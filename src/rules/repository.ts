@@ -31,3 +31,13 @@ export interface ResidentIncomeTaxRuleSet {
   // MODEL.md does not yet specify the values needed to calculate LITO.
   lowIncomeTaxOffset: null
 }
+
+export interface SuperRuleSet {
+  sgRate: VersionedRuleValue<number>
+  generalConcessionalCap: VersionedRuleValue<number>
+  maximumContributionBase: VersionedRuleValue<number>
+  contributionsTaxRate: VersionedRuleValue<number>
+  division293Threshold: VersionedRuleValue<number>
+  division293TaxRate: VersionedRuleValue<number>
+  generalTransferBalanceCap: VersionedRuleValue<number>
+}

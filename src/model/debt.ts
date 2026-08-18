@@ -13,6 +13,18 @@ export interface MortgageMonthResult {
   isRepaid: boolean
 }
 
+export interface MortgageInterestInput {
+  openingPrincipalBalance: number
+  annualInterestRate: number
+  minimumRingfencedOffsetBalance: number
+}
+
+export interface MortgageInterestResult {
+  monthlyLoanRate: number
+  interestBearingBalance: number
+  interest: number
+}
+
 function requireFinite(value: number, name: string): void {
   if (!Number.isFinite(value)) {
     throw new RangeError(`${name} must be finite`)
@@ -72,23 +84,52 @@ function repaidMortgageResult(
   }
 }
 
+export function calculateMonthlyMortgageInterest(
+  input: MortgageInterestInput,
+): MortgageInterestResult {
+  requireNonNegative(
+    input.openingPrincipalBalance,
+    'openingPrincipalBalance',
+  )
+  requireNonNegative(
+    input.minimumRingfencedOffsetBalance,
+    'minimumRingfencedOffsetBalance',
+  )
+  requireFinite(input.annualInterestRate, 'annualInterestRate')
+
+  if (input.annualInterestRate <= -1) {
+    throw new RangeError('annualInterestRate must be greater than -1')
+  }
+
+  const monthlyLoanRate = input.annualInterestRate / 12
+  const interestBearingBalance = Math.max(
+    0,
+    input.openingPrincipalBalance - input.minimumRingfencedOffsetBalance,
+  )
+  const interest = interestBearingBalance * monthlyLoanRate
+
+  requireFinite(interest, 'interest')
+
+  return { monthlyLoanRate, interestBearingBalance, interest }
+}
+
 export function calculateMortgageMonth(
   mortgage: MortgageInput,
   openingPrincipalBalance = mortgage.currentPrincipalBalance,
 ): MortgageMonthResult {
   validateMortgage(mortgage, openingPrincipalBalance)
 
-  const monthlyLoanRate = mortgage.annualInterestRate / 12
+  const { monthlyLoanRate, interestBearingBalance, interest } =
+    calculateMonthlyMortgageInterest({
+      openingPrincipalBalance,
+      annualInterestRate: mortgage.annualInterestRate,
+      minimumRingfencedOffsetBalance:
+        mortgage.minimumRingfencedOffsetBalance,
+    })
 
   if (openingPrincipalBalance === 0) {
     return repaidMortgageResult(openingPrincipalBalance, monthlyLoanRate)
   }
-
-  const interestBearingBalance = Math.max(
-    0,
-    openingPrincipalBalance - mortgage.minimumRingfencedOffsetBalance,
-  )
-  const interest = interestBearingBalance * monthlyLoanRate
 
   if (mortgage.scheduledMonthlyRepaymentExcludingFees < interest) {
     throw new RangeError(

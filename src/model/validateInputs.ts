@@ -1,0 +1,352 @@
+import type { FireInputs, ISODate } from '../types/inputs'
+import { calculateExactAge, compareISODates } from './dates'
+import { calculateMonthlyMortgageInterest } from './debt'
+
+export type InputValidationErrorCode =
+  | 'NEGATIVE_ASSET_BALANCE'
+  | 'DOB_AFTER_AS_OF_DATE'
+  | 'TARGET_AGE_NOT_ABOVE_YOUNGEST'
+  | 'NEGATIVE_SALARY'
+  | 'NEGATIVE_EXPENSE'
+  | 'SALARY_SACRIFICE_EXCEEDS_CASH_INCOME'
+  | 'DEBT_PRINCIPAL_NOT_POSITIVE'
+  | 'DEBT_REPAYMENT_NOT_POSITIVE'
+  | 'NEGATIVE_RINGFENCED_OFFSET'
+  | 'DEBT_INTEREST_RATE_AT_OR_BELOW_NEGATIVE_100_PERCENT'
+  | 'MORTGAGE_NEGATIVE_AMORTISATION'
+  | 'HOUSEHOLD_PERSON_COUNT_MISMATCH'
+  | 'NON_FINITE_NUMBER'
+  | 'INVALID_DATE'
+
+export interface InputValidationError {
+  code: InputValidationErrorCode
+  path: string
+  message: string
+}
+
+export interface InputValidationResult {
+  valid: boolean
+  errors: InputValidationError[]
+}
+
+function addError(
+  errors: InputValidationError[],
+  code: InputValidationErrorCode,
+  path: string,
+  message: string,
+): void {
+  errors.push({ code, path, message })
+}
+
+function isFiniteInput(
+  errors: InputValidationError[],
+  path: string,
+  value: number,
+): boolean {
+  if (Number.isFinite(value)) return true
+
+  addError(
+    errors,
+    'NON_FINITE_NUMBER',
+    path,
+    'Value must be a finite number.',
+  )
+  return false
+}
+
+function isValidDate(
+  errors: InputValidationError[],
+  path: string,
+  date: ISODate,
+): boolean {
+  try {
+    compareISODates(date, date)
+    return true
+  } catch {
+    addError(errors, 'INVALID_DATE', path, 'Value must be a valid ISO date.')
+    return false
+  }
+}
+
+function validateFiniteNumbers(
+  inputs: FireInputs,
+  errors: InputValidationError[],
+): void {
+  for (const [path, value] of Object.entries({
+    'assumptions.inflation': inputs.assumptions.inflation,
+    'assumptions.nonSuperNominalReturnAfterTaxFees':
+      inputs.assumptions.nonSuperNominalReturnAfterTaxFees,
+    'assumptions.superAccumulationNominalReturnAfterTaxFees':
+      inputs.assumptions.superAccumulationNominalReturnAfterTaxFees,
+    'assumptions.superRetirementNominalReturnAfterTaxFees':
+      inputs.assumptions.superRetirementNominalReturnAfterTaxFees,
+    'assumptions.targetAge': inputs.assumptions.targetAge,
+    'assumptions.targetEndingBalanceReal':
+      inputs.assumptions.targetEndingBalanceReal,
+    'assumptions.additionalWorkAfterFireMonths':
+      inputs.assumptions.additionalWorkAfterFireMonths,
+    'nonSuper.balance': inputs.nonSuper.balance,
+  })) {
+    isFiniteInput(errors, path, value)
+  }
+
+  inputs.people.forEach((person, index) => {
+    const prefix = `people[${index}]`
+    const values: Array<[string, number | undefined]> = [
+      ['superBalance', person.superBalance],
+      ['annualSalaryExcludingSuper', person.annualSalaryExcludingSuper],
+      ['annualBonus', person.annualBonus],
+      ['annualSalarySacrifice', person.annualSalarySacrifice],
+      ['annualTaxDeductions', person.annualTaxDeductions],
+      ['employerSuperRate', person.employerSuperRate],
+      ['realSalaryGrowth', person.realSalaryGrowth],
+    ]
+
+    for (const [field, value] of values) {
+      if (value !== undefined) {
+        isFiniteInput(errors, `${prefix}.${field}`, value)
+      }
+    }
+  })
+
+  inputs.expenses.forEach((expense, index) => {
+    const prefix = `expenses[${index}]`
+    const values: Array<[string, number | undefined]> = [
+      ['annualAmount', expense.annualAmount],
+      ['inflationMultiplier', expense.inflationMultiplier],
+      ['retirementMultiplier', expense.retirementMultiplier],
+    ]
+
+    for (const [field, value] of values) {
+      if (value !== undefined) {
+        isFiniteInput(errors, `${prefix}.${field}`, value)
+      }
+    }
+  })
+
+  inputs.debts.forEach((debt, index) => {
+    const prefix = `debts[${index}]`
+    for (const [field, value] of [
+      ['currentPrincipalBalance', debt.currentPrincipalBalance],
+      [
+        'scheduledMonthlyRepaymentExcludingFees',
+        debt.scheduledMonthlyRepaymentExcludingFees,
+      ],
+      ['annualInterestRate', debt.annualInterestRate],
+      ['annualFees', debt.annualFees],
+      [
+        'minimumRingfencedOffsetBalance',
+        debt.minimumRingfencedOffsetBalance,
+      ],
+    ] as const) {
+      isFiniteInput(errors, `${prefix}.${field}`, value)
+    }
+  })
+}
+
+export function validateInputs(inputs: FireInputs): InputValidationResult {
+  const errors: InputValidationError[] = []
+  validateFiniteNumbers(inputs, errors)
+
+  const expectedPeople =
+    inputs.household.relationshipStatus === 'single' ? 1 : 2
+  if (inputs.people.length !== expectedPeople) {
+    addError(
+      errors,
+      'HOUSEHOLD_PERSON_COUNT_MISMATCH',
+      'people',
+      `${inputs.household.relationshipStatus} households require ${expectedPeople} person${expectedPeople === 1 ? '' : 's'}.`,
+    )
+  }
+
+  const asOfDateIsValid = isValidDate(errors, 'asOfDate', inputs.asOfDate)
+  const currentAges: number[] = []
+
+  inputs.people.forEach((person, index) => {
+    const prefix = `people[${index}]`
+    const dobIsValid = isValidDate(
+      errors,
+      `${prefix}.dateOfBirth`,
+      person.dateOfBirth,
+    )
+
+    if (dobIsValid && asOfDateIsValid) {
+      if (compareISODates(person.dateOfBirth, inputs.asOfDate) > 0) {
+        addError(
+          errors,
+          'DOB_AFTER_AS_OF_DATE',
+          `${prefix}.dateOfBirth`,
+          'Date of birth must not be after the as-of date.',
+        )
+      } else {
+        currentAges.push(
+          calculateExactAge(person.dateOfBirth, inputs.asOfDate),
+        )
+      }
+    }
+
+    if (
+      Number.isFinite(person.superBalance) &&
+      person.superBalance < 0
+    ) {
+      addError(
+        errors,
+        'NEGATIVE_ASSET_BALANCE',
+        `${prefix}.superBalance`,
+        'Super balance must not be negative.',
+      )
+    }
+
+    for (const [field, value] of [
+      ['annualSalaryExcludingSuper', person.annualSalaryExcludingSuper],
+      ['annualBonus', person.annualBonus],
+    ] as const) {
+      if (Number.isFinite(value) && value < 0) {
+        addError(
+          errors,
+          'NEGATIVE_SALARY',
+          `${prefix}.${field}`,
+          'Salary and bonus amounts must not be negative.',
+        )
+      }
+    }
+
+    if (
+      Number.isFinite(person.annualSalarySacrifice) &&
+      Number.isFinite(person.annualSalaryExcludingSuper) &&
+      Number.isFinite(person.annualBonus) &&
+      person.annualSalarySacrifice >
+        person.annualSalaryExcludingSuper + person.annualBonus
+    ) {
+      addError(
+        errors,
+        'SALARY_SACRIFICE_EXCEEDS_CASH_INCOME',
+        `${prefix}.annualSalarySacrifice`,
+        'Salary sacrifice must not exceed salary and bonus cash income.',
+      )
+    }
+  })
+
+  if (
+    Number.isFinite(inputs.nonSuper.balance) &&
+    inputs.nonSuper.balance < 0
+  ) {
+    addError(
+      errors,
+      'NEGATIVE_ASSET_BALANCE',
+      'nonSuper.balance',
+      'Non-super balance must not be negative.',
+    )
+  }
+
+  inputs.expenses.forEach((expense, index) => {
+    if (Number.isFinite(expense.annualAmount) && expense.annualAmount < 0) {
+      addError(
+        errors,
+        'NEGATIVE_EXPENSE',
+        `expenses[${index}].annualAmount`,
+        'Expense amount must not be negative.',
+      )
+    }
+
+    if (expense.startDate !== undefined) {
+      isValidDate(errors, `expenses[${index}].startDate`, expense.startDate)
+    }
+    if (expense.endDate !== undefined) {
+      isValidDate(errors, `expenses[${index}].endDate`, expense.endDate)
+    }
+  })
+
+  if (
+    currentAges.length === inputs.people.length &&
+    currentAges.length > 0 &&
+    Number.isFinite(inputs.assumptions.targetAge)
+  ) {
+    const youngestAge = Math.min(...currentAges)
+    if (inputs.assumptions.targetAge <= youngestAge) {
+      addError(
+        errors,
+        'TARGET_AGE_NOT_ABOVE_YOUNGEST',
+        'assumptions.targetAge',
+        'Target age must be above the current age of the youngest person.',
+      )
+    }
+  }
+
+  inputs.debts.forEach((debt, index) => {
+    const prefix = `debts[${index}]`
+    const principalValid = Number.isFinite(debt.currentPrincipalBalance)
+    const repaymentValid = Number.isFinite(
+      debt.scheduledMonthlyRepaymentExcludingFees,
+    )
+    const offsetValid = Number.isFinite(
+      debt.minimumRingfencedOffsetBalance,
+    )
+    const rateValid = Number.isFinite(debt.annualInterestRate)
+
+    if (principalValid && debt.currentPrincipalBalance <= 0) {
+      addError(
+        errors,
+        'DEBT_PRINCIPAL_NOT_POSITIVE',
+        `${prefix}.currentPrincipalBalance`,
+        'Current debt principal must be greater than zero.',
+      )
+    }
+    if (
+      repaymentValid &&
+      debt.scheduledMonthlyRepaymentExcludingFees <= 0
+    ) {
+      addError(
+        errors,
+        'DEBT_REPAYMENT_NOT_POSITIVE',
+        `${prefix}.scheduledMonthlyRepaymentExcludingFees`,
+        'Scheduled monthly repayment must be greater than zero.',
+      )
+    }
+    if (offsetValid && debt.minimumRingfencedOffsetBalance < 0) {
+      addError(
+        errors,
+        'NEGATIVE_RINGFENCED_OFFSET',
+        `${prefix}.minimumRingfencedOffsetBalance`,
+        'Ring-fenced offset balance must not be negative.',
+      )
+    }
+    if (rateValid && debt.annualInterestRate <= -1) {
+      addError(
+        errors,
+        'DEBT_INTEREST_RATE_AT_OR_BELOW_NEGATIVE_100_PERCENT',
+        `${prefix}.annualInterestRate`,
+        'Debt interest rate must be greater than -100%.',
+      )
+    }
+
+    if (
+      principalValid &&
+      debt.currentPrincipalBalance > 0 &&
+      repaymentValid &&
+      debt.scheduledMonthlyRepaymentExcludingFees > 0 &&
+      offsetValid &&
+      debt.minimumRingfencedOffsetBalance >= 0 &&
+      rateValid &&
+      debt.annualInterestRate > -1
+    ) {
+      const { interest } = calculateMonthlyMortgageInterest({
+        openingPrincipalBalance: debt.currentPrincipalBalance,
+        annualInterestRate: debt.annualInterestRate,
+        minimumRingfencedOffsetBalance:
+          debt.minimumRingfencedOffsetBalance,
+      })
+
+      if (debt.scheduledMonthlyRepaymentExcludingFees < interest) {
+        addError(
+          errors,
+          'MORTGAGE_NEGATIVE_AMORTISATION',
+          `${prefix}.scheduledMonthlyRepaymentExcludingFees`,
+          'Scheduled repayment must cover modelled monthly mortgage interest.',
+        )
+      }
+    }
+  })
+
+  return { valid: errors.length === 0, errors }
+}
