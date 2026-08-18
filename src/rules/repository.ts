@@ -2,6 +2,7 @@ import type { FutureRulePolicy, ISODate } from '../types/inputs'
 import { compareISODates } from '../model/dates'
 import { superRules2026_27 } from './super/2026-27'
 import { residentIncomeTaxRules2026_27 } from './tax/2026-27'
+import { pensionRules2026_07 } from './pension/2026-07'
 
 export interface RuleMetadata {
   sourceName: string
@@ -43,6 +44,36 @@ export interface SuperRuleSet {
   division293Threshold: VersionedRuleValue<number>
   division293TaxRate: VersionedRuleValue<number>
   generalTransferBalanceCap: VersionedRuleValue<number>
+}
+
+export interface PensionDeemingThresholds {
+  single: number
+  coupleCombined: number
+}
+
+export interface PensionRelationshipAmounts {
+  single: number
+  coupleCombined: number
+}
+
+export interface PensionAssetThresholds {
+  homeowner: PensionRelationshipAmounts
+  nonHomeowner: PensionRelationshipAmounts
+}
+
+export interface PensionRuleSet {
+  agePensionAge: VersionedRuleValue<number>
+  deemingThresholds: VersionedRuleValue<PensionDeemingThresholds>
+  lowerDeemingRate: VersionedRuleValue<number>
+  upperDeemingRate: VersionedRuleValue<number>
+  incomeFreeAreasPerFortnight: VersionedRuleValue<PensionRelationshipAmounts>
+  incomeTaperPerDollarByEligiblePerson: VersionedRuleValue<number>
+  assetThresholds: VersionedRuleValue<PensionAssetThresholds>
+  assetTaperPerFortnightPerThousandByEligiblePerson: VersionedRuleValue<number>
+  maximumPensionPerFortnight: VersionedRuleValue<{
+    single: number
+    coupleEach: number
+  }>
 }
 
 export type RuleKind = 'tax' | 'super' | 'pension'
@@ -203,7 +234,7 @@ export function createRuleRepository<TTax, TSuper, TPension>(
 export const australianRuleRepository: RuleRepository<
   ResidentIncomeTaxRuleSet,
   SuperRuleSet,
-  never
+  PensionRuleSet
 > = createRuleRepository({
   tax: [
     {
@@ -219,5 +250,11 @@ export const australianRuleRepository: RuleRepository<
       futurePolicy: 'hold_nominal',
     },
   ],
-  pension: [],
+  pension: [
+    {
+      value: pensionRules2026_07,
+      metadata: pensionRules2026_07.deemingThresholds.metadata,
+      futurePolicy: 'hold_nominal',
+    },
+  ],
 })

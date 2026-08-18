@@ -170,12 +170,16 @@ describe('australianRuleRepository', () => {
     )
   })
 
-  it('reports missing pension coverage without inventing values', () => {
-    expect(australianRuleRepository.resolvePension('2026-07-01')).toEqual({
-      status: 'missing',
-      ruleKind: 'pension',
-      requestedDate: '2026-07-01',
-      reason: 'no_versions',
-    })
+  it('resolves installed pension rules by transaction date', () => {
+    const result = australianRuleRepository.resolvePension('2026-07-01')
+
+    expect(result.status).toBe('resolved')
+    if (result.status === 'resolved') {
+      expect(result.value.agePensionAge.value).toBe(67)
+      expect(result.value.deemingThresholds.value).toEqual({
+        single: 66_800,
+        coupleCombined: 110_600,
+      })
+    }
   })
 })
