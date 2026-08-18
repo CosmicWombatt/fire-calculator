@@ -1,0 +1,2232 @@
+# Australian FIRE Calculator — Model Specification
+
+**Status:** Authoritative calculation contract for the web application  
+**Rule reference date:** 18 August 2026  
+**Base jurisdiction:** Australia  
+**Primary implementation:** Pure TypeScript calculation engine running entirely in the browser
+
+---
+
+## 1. Purpose
+
+The Australian FIRE Calculator estimates the earliest date at which a household can stop employment and fund its planned real spending through a combination of:
+
+- non-super investments,
+- superannuation once legally accessible,
+- Age Pension when eligible,
+- and any other explicitly modelled cash flows.
+
+The model is a **scenario modeller**, not a prediction of investment returns or future government policy. It should answer:
+
+> If these assumptions and the modelled Australian tax/superannuation rules hold, when can this household retire without its accessible assets being exhausted before the target age?
+
+The spreadsheet from which this project originated is **not** the source of truth. This document is.
+
+---
+
+## 2. Design principles
+
+### 2.1 Calculation engine first
+
+The financial model must be independent of React, browser storage, charts, routing, analytics, or any server API.
+
+```ts
+const result = calculateFirePlan(inputs);
+```
+
+The same call with the same inputs and rule set must always produce the same result.
+
+### 2.2 Local-only financial data
+
+User financial inputs must not be sent to a server.
+
+The application may serve static HTML, JavaScript, CSS, and rule metadata from a host, but all household modelling occurs locally in the browser.
+
+No calculator state is to be placed in:
+
+- query strings,
+- URL fragments intended for sharing,
+- analytics events,
+- error-report payloads,
+- session replay,
+- server logs,
+- or AI/API requests.
+
+Persistence, if enabled, is explicit and local to the device.
+
+### 2.3 Legislation is data, not algorithm
+
+Tax rates, super caps, Age Pension thresholds, deeming rates, preservation ages, and similar government parameters must live in versioned rule modules.
+
+Do not scatter government constants through projection code.
+
+### 2.4 No silent corrections or caps
+
+If a user's assumptions create a contribution-cap breach, invalid mortgage structure, impossible date, or unsupported situation, the engine must expose a warning or validation error. It must not silently alter the user's inputs to make them fit.
+
+### 2.5 Nominal engine, real-dollar reporting
+
+All projection state and cash flows are calculated internally in **nominal dollars at the date of the cash flow**.
+
+User-entered current balances, salaries, expenses, and other present-day amounts are expressed in dollars at the `asOfDate`. Future nominal amounts are derived from those inputs using the model assumptions and applicable rule/indexation logic.
+
+Headline results, charts, and normal user-facing forecast values are expressed in **real dollars at the as-of date**, unless explicitly labelled nominal.
+
+The engine must provide explicit conversion helpers such as:
+
+```ts
+toNominalAtDate(asOfRealAmount, amountDate, assumptions)
+toAsOfReal(nominalAmount, amountDate, assumptions)
+```
+
+Do not mix nominal and real values implicitly. Every internal balance/cash-flow field and every returned money value must have an unambiguous money basis.
+
+### 2.6 Present value defines the FIRE capital requirement
+
+The primary FIRE calculation is a **present-value capital requirement constrained by asset accessibility**, not a withdrawal-rate multiple and not a forward-simulation-only solvency test.
+
+At each candidate FIRE month, the model asks:
+
+> How much accessible non-super capital is required at this date to fund obligations before super becomes accessible and, once super is accessible, any remaining positive funding gap after all accessible retirement resources are considered?
+
+The calculation must respect distinct accessibility periods. Future super may fund obligations after it becomes accessible, including mortgage obligations, but it may never be used to reduce capital required for cash flows that occur before access.
+
+The monthly forward retirement simulation remains mandatory as a validation and projection layer. It must not silently replace the PV calculation as the definition of FIRE.
+
+## 3. Scope for v1
+
+### Included
+
+- one or two adults,
+- Australian resident individual income tax,
+- Low Income Tax Offset where applicable,
+- Medicare levy including low-income reduction logic where rule data is available,
+- employment income and bonuses,
+- salary sacrifice,
+- employer superannuation guarantee,
+- concessional contributions tax,
+- Division 293 tax,
+- concessional-cap headroom and warnings,
+- non-super investment accumulation,
+- super accumulation,
+- one or more principal-and-interest mortgages/splits including a ring-fenced minimum offset balance,
+- PV-based FIRE capital requirement calculated at each candidate month,
+- monthly retirement simulation for validation and detailed projection,
+- person-specific super access timing for couples,
+- signed post-super-access funding-gap calculation,
+- optional additional months of work after FIRE,
+- preservation age / super condition-of-release assumption,
+- retirement drawdown,
+- Age Pension age, income test, assets test, and deeming,
+- a configurable target age and target ending balance,
+- current and legislated future rule changes that are known to the rule set.
+
+### Explicitly excluded from v1
+
+Unless later added as a dedicated module, v1 does **not** model:
+
+- HELP/HECS repayments,
+- Medicare Levy Surcharge,
+- private health insurance rebate,
+- detailed itemised personal tax deductions beyond a user-entered deduction amount,
+- Family Tax Benefit or childcare subsidy,
+- defined-benefit super,
+- transition-to-retirement strategies,
+- one partner retiring, or reducing work, before the other — the household is modelled as stopping employment together on a single `fireDate`/`plannedRetirementDate` (§13.2); only *super access* and *Age Pension* timing are person-specific, not the retirement date itself,
+- early release of super,
+- non-concessional contribution strategies,
+- downsizer contributions,
+- carry-forward concessional contributions,
+- detailed CGT parcel accounting,
+- franking credits,
+- tax-loss harvesting,
+- investment property tax/depreciation,
+- non-mortgage debt types/strategies,
+- Rent Assistance,
+- DVA pensions,
+- Home Equity Access Scheme,
+- Age Pension transitional-rate rules,
+- overseas social-security agreements,
+- detailed minimum pension drawdown rules,
+- estate tax/legal outcomes,
+- stochastic/Monte Carlo returns,
+- sequence-of-returns cash-reserve strategies or market-downturn-triggered cash drawdown rules.
+
+Excluded items must be visible in user-facing assumptions/limitations; they must not be silently implied to be included.
+
+---
+
+## 4. Time, money, annualisation, and numeric conventions
+
+### 4.1 Projection frequency and month boundary
+
+The projection runs monthly.
+
+A projection month is identified by the first day of the month. The model intentionally uses a simplified month-end cash-flow convention rather than daily or partial-month modelling.
+
+`fireDate` is the first day of the first calendar month in which the household is modelled as retired. The previous calendar month is the final working month.
+
+If `asOfDate` is not the first day of a month, the engine begins projection activity on the first day of the following month. The partial month between `asOfDate` and that date is ignored in v1.
+
+### 4.2 Monthly event ordering
+
+For every projection month, use this ordering consistently:
+
+```text
+opening balances/state
+    ↓
+start-of-month transition events that are defined to occur immediately
+(e.g. `pay_off` at the start of the first retired month)
+    ↓
+investment returns and debt interest accrue on balances remaining after those transitions
+    ↓
+end-of-month employment cash flows and super contributions
+    ↓
+end-of-month non-employment income / Age Pension
+    ↓
+end-of-month living expenses and debt payments
+    ↓
+end-of-month retirement withdrawals / surplus investment
+    ↓
+closing balances/state
+```
+
+Recurring cash flows are therefore treated as end-of-month cash flows. Present-value helpers for recurring monthly cash flows should use the same convention.
+
+### 4.3 Events occurring during a month
+
+The engine tracks exact DOBs and exact rule effective dates, but v1 does not prorate within a month.
+
+For eligibility events that occur during a projection month, use the state applicable at the **end of that month** for that month's end-of-month transactions.
+
+Examples:
+
+- a person turning preservation age on 17 September may access super for the September end-of-month retirement cash flow if the modelled condition of release is otherwise satisfied,
+- a person reaching Age Pension age during September is treated as age-eligible for the September end-of-month pension calculation,
+- a rule change effective during a month applies to the end-of-month transaction if it is effective by that date.
+
+Balance returns for the month use the account phase/status applicable after any start-of-month transitions. A super-access event that occurs later during the month may permit an end-of-month withdrawal, but it does not retrospectively change the return applied earlier in that month.
+
+This is an intentional v1 simplification.
+
+### 4.4 Nominal calculations and real reporting
+
+All internal projection balances and cash flows are nominal at their transaction date.
+
+For a nominal effective annual investment return `r`:
+
+```text
+nominalMonthlyReturn = (1 + r)^(1/12) - 1
+```
+
+For inflation `i`, the equivalent real return is available for reporting/PV reasoning as:
+
+```text
+realAnnualReturn = (1 + r) / (1 + i) - 1
+realMonthlyReturn = (1 + realAnnualReturn)^(1/12) - 1
+```
+
+Do **not** approximate investment returns as `annualReturn / 12`.
+
+Mortgage interest uses the separate loan convention in Section 12: `annualInterestRate / 12`.
+
+All normal forecast outputs are converted to as-of-date real dollars before display. This follows the useful presentation principle in ASIC RG 276 that future retirement estimates should be understandable in today's dollars; this specification uses RG 276 as a design benchmark and does not claim that the application falls within or complies with that relief framework.
+
+### 4.5 Salary, bonus, deductions, and contribution annualisation
+
+v1 deliberately does **not** collect financial-year-to-date figures.
+
+The following inputs represent assumed **full-financial-year totals/run rates** under the scenario:
+
+- annual salary excluding super,
+- annual bonus,
+- annual salary sacrifice,
+- annual tax deductions.
+
+Use those annual figures as annualised/end-of-year scenario assumptions. Derive monthly employment cash flows by dividing by 12 and apply them only in projected months in which the person is working. Current-year balances are not reconciled back to YTD salary, tax, or contributions.
+
+Annual tax used for monthly employment cash flow is therefore an annualised withholding-style approximation: calculate tax from the assumed full-year income/deduction figures and divide it by 12. The engine does not perform a tax-return true-up when the projection begins part-way through a financial year or when retirement occurs part-way through a future financial year.
+
+Concessional-cap headroom shown to the user is calculated from the supplied full-financial-year contribution assumptions, not from inferred YTD activity.
+
+Conceptually:
+
+```text
+monthlySalary = annualSalary / 12
+monthlyBonus = annualBonus / 12
+monthlySalarySacrifice = annualSalarySacrifice / 12
+monthlyTax = annualModelledTax / 12
+monthlyNetSuperContribution = annualNetSuperContribution / 12
+```
+
+Future annual salary/expense values are escalated consistently with inflation and any explicit real growth assumptions before annualised tax/contribution calculations are performed.
+
+Because no YTD data is collected, concessional contribution headroom is a **projected full-financial-year headroom under the scenario assumptions**, not an estimate of how much the person can still contribute from the current date.
+
+### 4.6 Salary and spending growth
+
+Salary and expenses are entered in as-of-date dollars.
+
+Default behaviour:
+
+- expenses maintain constant real purchasing power,
+- salary maintains constant real purchasing power,
+- optional real salary growth may be supplied per person.
+
+The engine therefore converts them into the appropriate future nominal amounts before applying them to nominal projection state.
+
+### 4.7 Future government rule continuation
+
+The application must distinguish known legislation from modelling assumptions. Continuation policy is assigned **per rule value**, not through one global assumption.
+
+```ts
+type FutureRulePolicy =
+  | 'legislated_schedule'
+  | 'statutory_indexation'
+  | 'hold_nominal';
+```
+
+Priority:
+
+1. if an explicit future value/effective date is already legislated, use `legislated_schedule`,
+2. if the rule has a statutory indexation mechanism that the engine can model with the required forecast/index assumption, use `statutory_indexation`,
+3. otherwise hold the last known value nominally using `hold_nominal`.
+
+Do not invent future tax brackets, caps, thresholds, rates, or indexation formulas.
+
+A rule marked `statutory_indexation` must identify the exact statutory indexation mechanism and the forecast input used to project it. CPI-linked indexation may use the model inflation assumption where appropriate. If the engine cannot support the required index basis or statutory rounding/indexation process accurately, fall back to `hold_nominal` and emit a policy-horizon warning.
+
+The result must identify the explicit rule horizon and which continuation policies were used.
+
+### 4.8 Numeric precision and rounding
+
+Financial calculations use full JavaScript numeric precision. Do not round intermediate balances to cents, dollars, or displayed values unless the applicable government rule explicitly requires a statutory rounding step.
+
+Comparisons and solvers must use unrounded internal values.
+
+Recommended conventions:
+
+```text
+solver monetary tolerance              $1
+headline projected monetary values     nearest 3 significant figures
+detailed future projected values       nearest $100 for display
+current balances / user inputs          nearest $1 for display/input
+statutory thresholds                    display exact rule value
+percentage inputs                       0.1 percentage point display precision
+internal percentages                    unrounded supplied/stored value
+```
+
+The three-significant-figure headline convention is adopted as an anti-false-precision presentation principle consistent with ASIC RG 276's treatment of retirement estimates. It is a display rule only and must never feed back into the calculation engine.
+
+Government-rule modules may implement different rounding where legislation or official calculation methods require it.
+
+## 5. Input model
+
+```ts
+export interface FireInputs {
+  asOfDate: ISODate;
+
+  household: HouseholdInputs;
+  assumptions: ModelAssumptions;
+  people: PersonInputs[]; // length 1 or 2
+
+  nonSuper: NonSuperInputs;
+  expenses: ExpenseItem[];
+  debts: DebtInput[];
+}
+```
+
+### 5.1 Household
+
+```ts
+export interface HouseholdInputs {
+  relationshipStatus: 'single' | 'couple';
+  homeownership: 'homeowner' | 'nonHomeowner';
+
+  // Simplifies Age Pension residence rules in v1.
+  assumeAgePensionResidenceEligible: boolean;
+}
+```
+
+If `relationshipStatus === 'single'`, `people.length` must be 1.
+
+If `relationshipStatus === 'couple'`, `people.length` must be 2.
+
+### 5.2 Person
+
+```ts
+export interface PersonInputs {
+  id: string;
+  dateOfBirth: ISODate;
+
+  superBalance: number;
+
+  annualSalaryExcludingSuper: number;
+  annualBonus: number;
+  annualSalarySacrifice: number;
+  annualTaxDeductions: number;
+
+  employerSuperRate?: number; // defaults to rule-set SG rate
+
+  // Whether bonus/other earnings are qualifying earnings for SG.
+  bonusQualifiesForSuper: boolean;
+
+  // Whether any Division 293 liability is assumed paid from super or cash.
+  // Defaults to 'cash' if omitted.
+  division293PaymentSource?: 'super' | 'cash';
+
+  realSalaryGrowth?: number;
+}
+```
+
+### 5.3 Non-super investments
+
+```ts
+export interface NonSuperInputs {
+  balance: number;
+}
+```
+
+v1 treats investable non-super wealth as a single liquid investment pool.
+
+`nonSuper.balance` must **exclude** any amount entered as `minimumRingfencedOffsetBalance`; the two are separate asset states and must never be double-counted.
+
+The return assumption must therefore be an **after-fees, after-investment-tax effective portfolio return assumption**. The engine does not perform detailed CGT parcel accounting in v1.
+
+### 5.4 Expenses
+
+```ts
+export interface ExpenseItem {
+  id: string;
+  name: string;
+  category?: string;
+
+  annualAmount: number;
+
+  // 1.0 means the item maintains purchasing power with CPI.
+  // 0.0 means nominally fixed. Values above/below are permitted.
+  inflationMultiplier?: number;
+
+  // Optional retirement-only adjustment, e.g. 0.8 means 20% lower after FIRE.
+  retirementMultiplier?: number;
+
+  startDate?: ISODate;
+  endDate?: ISODate;
+}
+```
+
+Expense inflation is applied as an effective annual growth rate:
+
+```text
+expenseNominalGrowth = (1 + inflation)^(inflationMultiplier) - 1
+```
+
+If `inflationMultiplier` is omitted, default to `1.0`.
+
+Expenses are **after-tax household spending**.
+
+Do not gross-up retirement expenses using marginal tax brackets. The retirement simulation should instead model cash available and explicit taxes/cash flows.
+
+### 5.5 Debts
+
+v1 supports principal-and-interest mortgages using the **current forward-looking loan state**, rather than attempting to reconstruct loan history from original principal and term.
+
+```ts
+export type DebtInput = MortgageInput;
+
+export interface MortgageInput {
+  id: string;
+  name: string;
+  type: 'mortgage';
+
+  currentPrincipalBalance: number;
+  scheduledMonthlyRepaymentExcludingFees: number;
+  annualInterestRate: number;
+  annualFees: number;
+
+  repaymentType: 'principalAndInterest';
+
+  // Minimum cash balance assumed to remain in the mortgage offset for the
+  // entire remaining life of the mortgage. This is normally an emergency-fund
+  // floor, not the observed current offset account balance.
+  minimumRingfencedOffsetBalance: number;
+
+  mortgageAtRetirement:
+    | 'continue_repayments'
+    | 'pay_off';
+}
+```
+
+`minimumRingfencedOffsetBalance` is **not the current offset balance**. It is the minimum offset amount the user expects to maintain for as long as the mortgage exists, typically because that amount represents an emergency fund.
+
+The engine assumes this minimum amount is already available at the as-of date and remains in the offset. It is ring-fenced and cannot be counted as non-super investments, FIRE bridge capital, retirement spending capital, or mortgage payoff capital under either retirement strategy.
+
+If the user's actual offset balance is temporarily higher than this minimum, that additional transient amount is deliberately ignored by the mortgage model. Do not add it to `nonSuper.balance` unless the user genuinely expects that excess amount to be available as investable non-super capital rather than remain in the offset.
+
+Historical interest rates, historical offset balances, redraws, refinancing history, and past extra repayments are deliberately ignored. v1 projects the mortgage forward from the current principal using the supplied current/modelled rate, repayment, fees, and minimum ring-fenced offset.
+
+Multiple mortgage debts/splits are supported. Non-mortgage debt types are outside v1 and should be added later as additional discriminated-union members rather than overloading mortgage fields.
+
+## 6. Model assumptions
+
+```ts
+export interface ModelAssumptions {
+  inflation: number;
+
+  nonSuperNominalReturnAfterTaxFees: number;
+  superAccumulationNominalReturnAfterTaxFees: number;
+  superRetirementNominalReturnAfterTaxFees: number;
+
+  targetAge: number; // e.g. 100
+  targetEndingBalanceReal: number; // default 0
+
+  // Optional employment period after financial independence is first reached.
+  // This changes the planned retirement date, not the underlying FIRE date.
+  additionalWorkAfterFireMonths: number; // default 0
+}
+```
+
+The three return assumptions are separate because tax/fee environments differ between non-super, super accumulation, and retirement phase.
+
+The application UI may offer a simple mode that links them, but the engine must keep them distinct.
+
+`targetAge` uses the policy:
+
+```text
+projection ends when the youngest household member reaches targetAge
+```
+
+The engine must return the resulting `projectionEndDate`.
+
+`targetEndingBalanceReal` applies to **investable assets only** and excludes the ring-fenced offset/emergency cash. The emergency cash may still be reported as part of total household assets/estate value, but it is not available to satisfy retirement spending or the investable legacy target in v1.
+
+v1 does not model mortality, survivor spending changes, or widow/widower Age Pension transitions. Both household members remain in the scenario until the projection end date.
+
+### 6.1 Sequence-of-returns reserve deferred to v2
+
+v1 uses deterministic constant-return assumptions and therefore has no genuine market-downturn event that could trigger a cash reserve strategy.
+
+Do not model a `cashBalanceAtRetirement` or describe a generic cash buffer as sequence-of-returns protection in v1.
+
+A future v2 may add a dedicated retirement cash reserve such as a multiple of nominal annual retirement expenses, but that feature must be introduced together with a return-path stress/volatility model and explicit rules for drawing and replenishing the reserve. Until then, the ring-fenced mortgage offset is an emergency-fund constraint, not a sequence-of-returns strategy.
+
+## 7. Tax model
+
+### 7.1 Taxable employment income
+
+For each person and financial year:
+
+```text
+taxableEmploymentIncome =
+    salary
+  + bonus
+  - salarySacrifice
+  - taxDeductions
+```
+
+Clamp taxable income at zero.
+
+Employer SG contributions are not included as ordinary taxable employment income.
+
+### 7.2 Individual income tax
+
+Use date-versioned Australian resident tax brackets.
+
+The tax function must be pure:
+
+```ts
+calculateResidentIncomeTax(taxableIncome, taxRules): TaxBreakdown
+```
+
+`TaxBreakdown` should expose at least:
+
+```ts
+interface TaxBreakdown {
+  taxableIncome: number;
+  grossIncomeTax: number;
+  lowIncomeTaxOffset: number;
+  medicareLevy: number;
+  totalTax: number;
+}
+```
+
+### 7.3 2026–27 resident rates
+
+For the 2026–27 financial year, the rule module must encode:
+
+| Taxable income | Rate |
+|---|---:|
+| $0–$18,200 | Nil |
+| $18,201–$45,000 | 15% of amount over $18,200 |
+| $45,001–$135,000 | $4,020 + 30% over $45,000 |
+| $135,001–$190,000 | $31,020 + 37% over $135,000 |
+| Over $190,000 | $51,370 + 45% over $190,000 |
+
+The legislated 2027–28 rule set must also be separate rather than achieved by mutating the 2026–27 module.
+
+### 7.4 Medicare levy
+
+The normal Medicare levy rate is modelled separately from income tax.
+
+Implement low-income reduction/exemption using the most recent applicable ATO thresholds available to the rule set.
+
+Because Medicare low-income thresholds are updated by income year and may not be known far in advance, future years beyond the explicit rule horizon use the policy-continuation mechanism rather than invented statutory values.
+
+### 7.5 Medicare Levy Surcharge
+
+MLS is not modelled in v1.
+
+The result must produce a warning when household income suggests MLS could be relevant unless the feature is explicitly disabled in the UI because the user confirms appropriate hospital cover.
+
+### 7.6 Other tax items
+
+HELP/HECS, private-health adjustments, foreign income, business income, rental property tax, and most specialist offsets are outside v1.
+
+The engine must not describe `totalTax` as an exact tax-return estimate when excluded items could apply.
+
+---
+
+## 8. Employment cash flow
+
+For each person while working:
+
+```text
+grossCashIncome = salary + bonus - salarySacrifice
+netEmploymentCash = grossCashIncome - incomeTax - medicareLevy
+```
+
+If Division 293 is paid from cash, deduct the modelled payment from household cash flow in the relevant year/month.
+
+Household employment cash is the sum across working people.
+
+---
+
+## 9. Superannuation contributions
+
+### 9.1 Employer super
+
+```text
+qualifyingEarnings = salary + qualifyingBonus
+employerContribution = min(qualifyingEarnings, maximumContributionBase) * employerSuperRate
+```
+
+The rule set provides the statutory SG rate and maximum contribution base.
+
+`bonusQualifiesForSuper` exists because entitlement depends on the nature of the payment/qualifying earnings; do not assume every bonus is or is not included.
+
+### 9.2 Concessional contributions
+
+```text
+grossConcessional = employerContribution + salarySacrifice
+```
+
+Do not apply contributions tax twice.
+
+Normal contributions tax:
+
+```text
+standardContributionsTax = grossConcessional * 15%
+```
+
+Net contribution before Division 293:
+
+```text
+netConcessional = grossConcessional - standardContributionsTax
+```
+
+### 9.3 Concessional cap and contribution headroom
+
+For 2026–27 the general concessional cap is $32,500.
+
+Carry-forward concessional contributions are **not modelled in v1**. The calculator uses only the general concessional cap applicable to the financial year.
+
+For each person the engine must calculate both cap usage and the maximum additional concessional contribution that can be made under the model without exceeding the general cap:
+
+```text
+projectedConcessionalContributions = employerContribution + salarySacrifice
+additionalConcessionalContributionHeadroom =
+    max(0, generalCap - projectedConcessionalContributions)
+capExcess = max(0, projectedConcessionalContributions - generalCap)
+```
+
+The UI must expose `additionalConcessionalContributionHeadroom` prominently as an informational value, for example **Projected full-year additional concessional contribution available**. It must not describe this amount as a recommendation to contribute. Because v1 does not collect YTD contribution data, this value is a full-financial-year scenario calculation and must not be presented as the amount still available to contribute from the as-of date.
+
+A cap excess produces a warning. v1 does not attempt to reproduce the full excess concessional contributions assessment process.
+
+Do not silently cap contributions at the concessional cap.
+
+### 9.4 Division 293
+
+For v1, a person's **Division 293 income** is defined as:
+
+```text
+division293Income = taxableEmploymentIncome
+```
+
+This is a simplification: the statutory definition also includes reportable fringe benefits, net investment/rental losses, and certain other items, all of which are outside v1's scope (§3). `division293Income` will therefore understate the real figure for anyone with those excluded income types; this must be disclosed as an approximation wherever the `DIV293_APPLIES` warning is shown.
+
+Division 293 must be modelled when:
+
+```text
+division293Income + lowTaxContributions > division293Threshold
+```
+
+where `lowTaxContributions` is the person's concessional contributions counted for Division 293 purposes (§9.2's `grossConcessional`, before contributions tax).
+
+The additional tax is 15% of the lesser of:
+
+- the concessional contributions subject to Division 293, and
+- the amount above the Division 293 threshold.
+
+The default 2026–27 threshold is $250,000.
+
+The liability is attributed according to `division293PaymentSource` (default `'cash'` — see §5.2):
+
+- `super`: the liability reduces that person's super balance directly,
+- `cash`: the liability reduces household surplus cash for the year it is incurred (funded like any other cash outflow, reducing the amount available to invest/save that year) — it does not reduce concessional-cap headroom or contribution capacity.
+
+### 9.5 2026–27 reference values
+
+The 2026–27 rule module includes at least:
+
+- SG rate: **12%**,
+- general concessional cap: **$32,500**,
+- maximum contribution base: **$270,830** annual qualifying earnings,
+- Division 293 threshold: **$250,000**,
+- general transfer balance cap: **$2.1 million**.
+
+These values belong in rule files, not calculation functions.
+
+---
+
+## 10. Super preservation and access
+
+### 10.1 Preservation age
+
+Preservation age is derived from DOB using ATO rules.
+
+For anyone born after 30 June 1964, preservation age is 60.
+
+Do not hard-code `60` globally because older DOBs have different preservation ages.
+
+### 10.2 FIRE condition-of-release assumption
+
+For v1, retiring means the person ceases gainful employment and is assumed to satisfy the ordinary retirement condition of release once preservation age is reached.
+
+Therefore:
+
+- retirement before preservation age → super remains inaccessible until preservation age,
+- retirement at/after preservation age → super is available from retirement if the retirement condition of release is satisfied,
+- age 65 → access is available regardless of employment status under ordinary rules.
+
+The UI must describe this as an assumption, not legal advice.
+
+### 10.3 Person-specific access for couples
+
+Super accessibility is determined **independently for each person**. There is no household-level age at which all super becomes accessible.
+
+For a couple with different dates of birth:
+
+- when Person A satisfies the modelled condition of release, Person A's super becomes accessible,
+- Person B's super remains inaccessible until Person B independently satisfies the condition of release,
+- accessible super belonging to either person may fund household expenses,
+- inaccessible super continues to compound and cannot be used to fund the household,
+- retirement-phase commencement and transfer-balance-cap treatment are applied separately to each person.
+
+The retirement simulation must therefore handle an intermediate period in which one person's super is accessible and the other person's is not.
+
+### 10.4 Do not merge super and non-super state
+
+Even after super becomes accessible, maintain separate balances.
+
+Reasons:
+
+- different assumed returns,
+- future tax treatment,
+- transfer balance cap,
+- Centrelink assessment differences,
+- person-specific access dates,
+- future withdrawal-strategy features.
+
+The spreadsheet's permanent merge into one accessible balance is not retained.
+
+---
+
+## 11. Super retirement phase and transfer balance cap
+
+The engine must not assume an unlimited super balance can enter tax-free retirement phase.
+
+For v1, retirement phase commences automatically at the first modelled opportunity after household retirement for each person:
+
+```text
+retirementPhaseCommencementDate(person) =
+  max(householdRetirementDate, personSuperAccessDate)
+```
+
+At that date:
+
+```text
+retirementPhaseOpeningBalance = min(eligibleSuper, remainingPersonalTransferBalanceCap)
+remainingAccumulationSuper = eligibleSuper - retirementPhaseOpeningBalance
+```
+
+For a person who has never previously used their cap, the current general cap may be used. The 2026–27 general transfer balance cap is $2.1 million.
+
+v1 does not attempt to reconstruct historical personal-transfer-balance-cap usage. If a user indicates prior retirement-phase usage, the calculator must either accept a user-entered remaining personal cap or mark the scenario unsupported.
+
+Balances remaining in accumulation phase continue using the super-accumulation return assumption. Retirement-phase balances use the super-retirement return assumption.
+
+There is no user-selectable retirement-phase commencement timing strategy in v1.
+
+## 12. Mortgage/debt model
+
+### 12.1 Forward mortgage projection
+
+v1 begins from the current principal balance rather than reconstructing mortgage history.
+
+`annualInterestRate`, `scheduledMonthlyRepaymentExcludingFees`, and `annualFees` are held fixed in nominal terms for the forward mortgage projection unless the user changes the scenario. v1 does not forecast lender rate changes, repayment resets, or fee changes.
+
+Using the supplied loan rate:
+
+```text
+monthlyLoanRate = annualInterestRate / 12
+```
+
+This division by 12 is intentional for the modelled mortgage convention. Do not convert the mortgage rate using `(1 + annualRate)^(1/12) - 1`.
+
+The minimum ring-fenced offset reduces the balance on which mortgage interest accrues:
+
+```text
+interestBearingBalance =
+  max(0, openingPrincipalBalance - minimumRingfencedOffsetBalance)
+
+interest = interestBearingBalance * monthlyLoanRate
+
+cashRepaymentExcludingFees =
+  min(
+    scheduledMonthlyRepaymentExcludingFees,
+    openingPrincipalBalance + interest
+  )
+
+principalPaid = cashRepaymentExcludingFees - interest
+closingPrincipalBalance = openingPrincipalBalance - principalPaid
+```
+
+Fees are cash expenses but do not reduce principal unless explicitly specified by a future feature.
+
+If the scheduled repayment is insufficient to cover modelled interest, v1 treats the input as an unsupported/invalid amortisation scenario rather than silently modelling negative amortisation. The final repayment is reduced to the amount required to clear remaining principal plus that month's interest; do not overpay the loan.
+
+The mortgage ends when principal reaches zero. Because the ring-fenced offset lowers interest while the scheduled repayment remains unchanged, the mortgage may be repaid earlier than it would be without the offset.
+
+The model uses monthly rather than daily interest in v1.
+
+### 12.2 Minimum ring-fenced offset
+
+`minimumRingfencedOffsetBalance` is an emergency-fund floor assumed to be maintained for the **entire remaining life of the mortgage**. In v1 it is treated as a fixed nominal-dollar floor rather than being automatically indexed with inflation.
+
+It must be treated as a dedicated asset state, not as ordinary non-super investments.
+
+While the mortgage exists:
+
+- it reduces the mortgage's interest-bearing balance,
+- it earns no separate investment return,
+- it cannot fund living expenses,
+- it cannot satisfy the FIRE bridge requirement,
+- it cannot satisfy a positive post-super funding gap,
+- it cannot be used to make scheduled mortgage repayments,
+- it cannot be consumed in a retirement-date mortgage payoff,
+- it cannot be counted simultaneously as an offset and as an accessible investment asset.
+
+This ring-fencing applies under **both** `continue_repayments` and `pay_off`.
+
+When the mortgage is fully repaid, the offset account no longer exists as a mortgage offset. v1 continues to treat the same amount as ring-fenced emergency cash and does not automatically release it into investable assets or retirement spending. A future cash-reserve module may provide explicit rules for that asset.
+
+### 12.3 Mortgage strategy at retirement
+
+Each mortgage has an explicit retirement strategy:
+
+```ts
+mortgageAtRetirement:
+  | 'continue_repayments'
+  | 'pay_off'
+```
+
+#### `continue_repayments`
+
+The household retains the mortgage after retirement. Scheduled repayments and fees continue until principal is zero.
+
+The minimum ring-fenced offset remains in place and reduces interest throughout the remaining mortgage life.
+
+Mortgage cash flows are not automatically assigned a separate reserve outside the super-access calculation. Instead, they occur on their actual months and are funded according to which assets are accessible at that time.
+
+Mortgage payments that occur before any super is accessible must be funded by non-super capital. Payments occurring after super becomes accessible may be funded from any asset accessible under the withdrawal policy.
+
+#### `pay_off`
+
+The household repays the mortgage principal in full as a **start-of-month transition at the opening of the first retired month**, before that month's mortgage interest, scheduled repayment, or mortgage fee is applied.
+
+The payoff requirement is:
+
+```text
+mortgagePayoffAtRetirement = openingPrincipalBalanceOfFirstRetiredMonth
+```
+
+The ring-fenced offset is **not** applied to reduce this payoff amount. It remains ring-fenced emergency cash.
+
+Only assets legally accessible at the opening of the retirement month may fund this immediate payoff. Super that becomes accessible later during that same month may fund end-of-month retirement cash flows but cannot retrospectively fund the opening payoff.
+
+After payoff:
+
+- mortgage principal becomes zero,
+- no mortgage interest is accrued for that retirement month or later months,
+- no scheduled mortgage repayment is generated for that retirement month or later months,
+- no later mortgage fees are generated,
+- the ring-fenced emergency cash remains excluded from investable/retirement assets in v1.
+
+No early-repayment, discharge, or break fee is modelled in v1.
+
+### 12.4 Mortgage obligations and accessibility periods
+
+Mortgage obligations must be classified by when they occur rather than permanently separated from the retirement funding solver.
+
+At a candidate FIRE date:
+
+```text
+preSuperMortgageCashFlows =
+  mortgage payments/payoff occurring before first accessible super
+
+postSuperMortgageCashFlows =
+  mortgage payments occurring from first accessible super onward
+```
+
+Under `pay_off`, the entire payoff occurs at the opening of the first retired month. If no super is legally accessible at that opening instant, it is a pre-super accessible-capital requirement. If super is already accessible at that opening instant, the payoff is part of the post-access retirement funding problem and accessible super may contribute to funding it.
+
+Under `continue_repayments`, each scheduled mortgage cash flow falls into the accessibility period in which it occurs.
+
+This is the key rule:
+
+> Future inaccessible super cannot reduce mortgage or living-cost capital required before super access, but once super is accessible it may fund both living costs and mortgage obligations.
+
+### 12.5 No double counting
+
+The ring-fenced offset, mortgage cash flows, and accessible investment assets must each appear exactly once in funding logic.
+
+Do not:
+
+- count the ring-fenced offset as non-super FIRE capital,
+- subtract the offset from a `pay_off` payoff amount,
+- calculate a separate lifetime mortgage reserve and also include the same post-access mortgage payments in the retirement solver,
+- include post-payoff repayments under `pay_off`.
+
+Historical mortgage behaviour remains outside v1.
+
+## 13. Monthly accumulation simulation
+
+The engine first constructs the household's path while employment continues using the month convention in Section 4.
+
+For each month:
+
+1. load opening balances and debt state,
+2. apply any start-of-month transition events such as a retirement-date mortgage payoff,
+3. determine end-of-month ages/eligibility and applicable rules,
+4. accrue investment returns on balances remaining after start-of-month transitions,
+5. accrue mortgage interest on the offset-adjusted interest-bearing balance if the mortgage still exists,
+6. apply monthly employment cash flow and monthly super contributions,
+7. apply Age Pension/non-employment income where applicable,
+8. pay living expenses,
+9. pay scheduled debt repayments/fees where the debt still exists,
+10. apply retirement withdrawals or invest working-period cash surplus,
+11. update debt principal and account balances,
+12. record warnings and closing state.
+
+### 13.1 Non-super update
+
+Conceptually:
+
+```text
+closingNonSuper = openingNonSuper
+                + investmentReturn
+                + netHouseholdCashSurplus
+                - retirementWithdrawalsFromNonSuper
+```
+
+`minimumRingfencedOffsetBalance` is not part of `openingNonSuper` or `closingNonSuper`.
+
+### 13.2 Super update
+
+For each person/account phase:
+
+```text
+closingSuper = openingSuper
+             + investmentReturn
+             + netConcessionalContributions
+             - superPaidDivision293
+             - withdrawals
+```
+
+Do not add employment super contributions after that person retires.
+
+### 13.3 Full-year tax/contribution assumptions in monthly projection
+
+Annual employment/tax/super figures are calculated as full-financial-year scenario values and allocated monthly as described in Section 4.5.
+
+Do not infer or request YTD tax, YTD salary, YTD employer super, or YTD salary-sacrifice amounts.
+
+## 14. FIRE capital requirement and FIRE date
+
+FIRE is defined by the household's **required accessible non-super capital at the candidate retirement date**, using present-value mathematics for pre-access cash flows and a deterministic feasibility solver for the retirement period once super becomes accessible.
+
+It is not defined by a fixed withdrawal-rate multiple and not solely by whether an opaque forward simulation survives.
+
+### 14.1 Accessibility periods
+
+Retirement funding is organised around the dates on which additional assets become legally accessible.
+
+For a two-person household the timeline may be:
+
+```text
+candidate retirement
+    │
+    ├── Period 1: no super accessible
+    │     accessible assets: non-super only
+    │
+    ├── Period 2: Person A super accessible
+    │     accessible assets: non-super + A accessible super
+    │
+    ├── Period 3: Person B super accessible
+    │     accessible assets: non-super + A super + B super
+    │
+    ├── later Age Pension/rule events
+    │
+    └── projection end
+```
+
+Super access is represented as a **transaction instant**, not only as a calendar-month label. This avoids ambiguity when retirement begins at the start of a month but super becomes accessible later during that same month.
+
+Conceptually:
+
+```ts
+type MonthInstant = 'start_of_month' | 'end_of_month';
+
+interface FirstAccessibleSuperPoint {
+  month: ISODate; // first day identifying the calendar month
+  instant: MonthInstant;
+
+  // Number of monthly non-super investment-return periods between the
+  // candidate retirement opening state and this first-access state.
+  returnPeriodsFromCandidateStart: number;
+}
+```
+
+Define `firstAccessibleSuperPointAtCandidate` as follows:
+
+- if any person's super is already legally accessible at the **opening** of the candidate retirement month, the first-access point is `start_of_month` in that month and `returnPeriodsFromCandidateStart = 0`,
+- otherwise use the earliest month in which a person's super becomes available for that month's end-of-month withdrawal; the first-access point is `end_of_month`, and `returnPeriodsFromCandidateStart = calendarMonthsBetween(candidateMonth, accessMonth) + 1`.
+
+Examples:
+
+```text
+retire 1 Sep; super already accessible at 1 Sep opening
+→ first access = 1 Sep start-of-month
+→ return periods = 0
+
+retire 1 Sep; person turns preservation age on 17 Sep
+→ first access = September end-of-month state
+→ return periods = 1
+
+retire 1 Sep; person first becomes accessible during November
+→ first access = November end-of-month state
+→ return periods = 3
+```
+
+For an `end_of_month` first-access point, construct the state **after that month's investment/debt return accrual and eligibility transition, but before end-of-month income, living expenses, mortgage payments, or retirement withdrawals**. Super that becomes accessible during the month may therefore fund those end-of-month cash flows, but it does not retrospectively receive a retirement-phase return for that month.
+
+For a `start_of_month` first-access point, construct the state at the opening of the retirement month before start-of-month retirement transitions such as a `pay_off`. Super already accessible at that opening instant may therefore help fund the payoff.
+
+Opening-of-month obligations cannot use super that becomes accessible only later during the same month.
+
+### 14.2 Pre-super living-cost capital
+
+The living-cost bridge is the PV at the candidate FIRE date of non-mortgage retirement living cash flows that occur before `firstAccessibleSuperPointAtCandidate`. End-of-month cash flows occurring at an `end_of_month` first-access point are post-access cash flows because accessible super may fund them.
+
+Use nominal cash flows and the nominal non-super investment return internally. The equivalent user-facing component is returned in as-of real dollars.
+
+```text
+preSuperLivingCapitalAtFire =
+  PV_nominal(
+    living cash flows before first accessible super,
+    nominalMonthlyNonSuperReturn
+  )
+```
+
+If super is accessible at retirement, this component is zero.
+
+### 14.3 Pre-super mortgage capital
+
+The mortgage component included directly in required non-super FIRE capital is only the PV/value of mortgage obligations that must be funded **before any super is accessible**.
+
+For `continue_repayments`, this is the PV of scheduled repayments/fees occurring before first accessible super.
+
+For `pay_off`:
+
+- if no super is accessible at the **opening** of the first retired month, the full opening principal payoff is a pre-super requirement,
+- if super is already accessible at that opening instant, the payoff belongs to the post-access funding problem and this pre-super component is zero.
+
+The ring-fenced offset is never applied as funding and is not included in this component.
+
+### 14.4 Signed post-super-access funding gap
+
+The model must calculate a signed `postSuperFundingGapAtFirstAccessReal` at `firstAccessibleSuperPointAtCandidate`.
+
+It answers:
+
+> Once the first super is accessible, how much additional accessible capital is required, or how much surplus could theoretically be removed, while still funding all subsequent retirement obligations through the projection end and meeting the target ending balance?
+
+The solver uses a **normalised first-access state** at the exact transaction instant defined in §14.1. The pre-super reserve is assumed to have funded all required pre-access living and mortgage cash flows and to leave no residual investable non-super capital at first access. The state still includes the correctly projected debt balance, ring-fenced emergency cash, accessible/inaccessible super balances, and all other non-investable state. Signed additional capital `x` is then added to that zero investable non-super baseline.
+
+If the first-access point is `end_of_month`, the normalised state is after that month's returns but before that month's end-of-month retirement cash flows. If it is `start_of_month`, it is the opening retirement state before start-of-month transitions. The solver must use the same timing convention as the production candidate-feasibility search.
+
+This makes the post-access gap a property of the retirement obligations/resources rather than a function of how much surplus non-super wealth the candidate household happens to have.
+
+The post-access simulation must include all later events and obligations, including:
+
+- all super already accessible at first access,
+- each younger person's inaccessible super continuing to accumulate,
+- later access to that person's super,
+- retirement-phase commencement and transfer balance cap treatment,
+- all living expenses from first access onward,
+- **all mortgage obligations from first access onward**, including an immediate opening-of-retirement `pay_off` only where super was already accessible at that opening instant,
+- Age Pension,
+- relevant retirement taxes/approximations,
+- target ending balance,
+- the ring-fenced offset remaining unavailable.
+
+The value is signed:
+
+- **positive** — additional accessible capital must exist at first access,
+- **zero** — projected resources are exactly sufficient within solver tolerance,
+- **negative** — projected post-access resources exceed the minimum required.
+
+A negative value is informative but must never reduce any living or mortgage funding requirement that occurs before first super access.
+
+### 14.5 Feasibility solver
+
+The post-access solver must solve for feasibility, not merely terminal balance.
+
+For signed additional capital `x` added to the normalised first-access state's zero investable non-super baseline:
+
+```text
+isRetirementFeasible(x) =
+    no month has unfunded required cash flow
+    AND no accessible required balance becomes invalid/negative
+    AND ending investable assets >= targetEndingBalance
+```
+
+The signed funding gap is the minimum `x` satisfying that predicate:
+
+```text
+postSuperFundingGapAtFirstAccess =
+  minimum x such that isRetirementFeasible(x)
+```
+
+The solver must allow `x < 0`.
+
+Apply the signed adjustment deterministically:
+
+- if `x >= 0`, add `x` as accessible non-super capital at first access,
+- if `x < 0`, model an immediate one-off removal of `abs(x)` from assets accessible at first access using the normal withdrawal allocation order; the removal must not create a negative account balance.
+
+A negative solution is therefore the maximum modelled amount that could be removed from then-accessible retirement resources while preserving feasibility and the target outcome. This is a measurement device, not a recommended withdrawal.
+
+Use deterministic bisection:
+
+```text
+method: bisection
+monetary convergence tolerance: $1 internal value
+maximum iterations: 100
+bounds: expand geometrically until a feasible/infeasible boundary is bracketed
+failure to bracket: explicit solver/model error
+```
+
+Do not use displayed/rounded values during solving.
+
+Bisection is valid only because `isRetirementFeasible(x)` is required to be monotonic over the supported v1 model domain: once a given added-capital amount is feasible, a larger added-capital amount must not become infeasible. This must be tested across Age Pension means-test boundaries and withdrawal-order transitions. If a future feature or rule treatment breaks this property, both the bisection solver and the production candidate-search shortcut in §14.9 must be redesigned before that feature is accepted.
+
+### 14.6 Capital at FIRE for a positive post-access gap
+
+Only the positive portion contributes to the required non-super FIRE capital:
+
+```text
+positivePostSuperGapAtFirstAccess =
+  max(0, postSuperFundingGapAtFirstAccess)
+```
+
+If the first-access point occurs after the candidate retirement opening state, discount this required future nominal capital back using the nominal monthly non-super investment return and the exact number of return periods defined in §14.1.
+
+If super is already accessible at the opening of retirement, `returnPeriodsFromCandidateStart = 0` and no discounting period exists.
+
+```text
+positivePostSuperGapCapitalAtFire =
+  positivePostSuperGapAtFirstAccess
+  / (1 + nominalMonthlyNonSuperReturn)
+      ^ firstAccessibleSuperPointAtCandidate.returnPeriodsFromCandidateStart
+```
+
+This timing is deliberate. For example, if the household retires on 1 September and super first becomes accessible for the September end-of-month cash flow, the funding gap is measured after one monthly return period and is discounted back by one period, not zero.
+
+A negative post-access surplus contributes zero to the FIRE capital requirement.
+
+### 14.7 Total FIRE capital requirement
+
+At candidate month `m`:
+
+```text
+requiredAccessibleCapitalAtFire =
+    preSuperLivingCapitalAtFire
+  + preSuperMortgageCapitalAtFire
+  + positivePostSuperGapCapitalAtFire
+```
+
+All three components are calculated internally in a consistent nominal basis at the candidate retirement date and converted to as-of real dollars for reporting.
+
+FIRE is achieved when:
+
+```text
+accessibleNonSuperInvestmentsAtCandidate
+  >= requiredAccessibleCapitalAtFire
+```
+
+`accessibleNonSuperInvestmentsAtCandidate` excludes all ring-fenced mortgage offset/emergency cash.
+
+This formulation deliberately permits accessible super to fund mortgage obligations **after** super access while preventing future inaccessible super from reducing the bridge required before access.
+
+### 14.8 User-facing capital decomposition
+
+Return and display the decomposition rather than one opaque number:
+
+```text
+Living-cost bridge before super access       A
+Mortgage funding before super access          B
+PV of positive post-super funding gap         C
+                                             ---
+Total accessible investments required       A+B+C
+```
+
+Also return the signed post-super funding gap separately, including when it is negative.
+
+The ring-fenced offset/emergency cash should be displayed separately as a non-spendable scenario constraint; it is not added to or subtracted from the accessible FIRE capital requirement because the model assumes it already exists and remains ring-fenced.
+
+### 14.9 Finding the FIRE date
+
+The production FIRE-date search is **sequential by month**. Candidate months must not be skipped or sampled on a coarse grid. This preserves the exact earliest-feasible-month guarantee without requiring a second event-detection model.
+
+The working accumulation path is built once from `projectionStartDate` through `projectionEndDate`. Candidate evaluation reads the already-computed working state for each month rather than re-simulating employment from the as-of date.
+
+The engine must **not** run the signed post-super funding-gap bisection at every candidate month merely to answer the yes/no question of whether that candidate can retire.
+
+For each candidate retirement month in chronological order:
+
+1. read the candidate opening state from the precomputed working accumulation path,
+2. calculate `preSuperLivingCapitalAtFire` and `preSuperMortgageCapitalAtFire`,
+3. if accessible non-super investments are less than the total pre-super requirement, reject the candidate immediately without running the post-access retirement simulation,
+4. otherwise calculate the residual non-super capital attributable to the post-access period,
+5. project that residual to `firstAccessibleSuperPointAtCandidate` using the same non-super return and transaction timing used by the PV calculation,
+6. construct the normalised first-access state from §14.4 and add the projected residual as non-negative accessible capital `x`,
+7. call `isRetirementFeasible(x)` **once**,
+8. the first candidate for which the pre-super requirement is affordable and `isRetirementFeasible(x)` is true is the underlying `fireDate`.
+
+Conceptually:
+
+```ts
+for (const candidate of candidateMonthsInChronologicalOrder) {
+  const state = accumulationPath[candidate];
+
+  const firstAccessPoint = getFirstAccessibleSuperPoint(candidate, state);
+  const preSuper = calculatePreSuperCapital(candidate, state, firstAccessPoint);
+
+  if (state.nonSuper < preSuper.total) {
+    continue;
+  }
+
+  const residualAtFire = state.nonSuper - preSuper.total;
+
+  const residualAtFirstAccess = projectResidualToFirstAccess({
+    residualAtFire,
+    candidate,
+    firstAccessPoint,
+    nominalMonthlyNonSuperReturn,
+  });
+
+  const firstAccessState = buildNormalisedFirstAccessState(
+    candidate,
+    firstAccessPoint,
+  );
+
+  if (isRetirementFeasible(firstAccessState, residualAtFirstAccess)) {
+    fireDate = candidate;
+    break;
+  }
+}
+```
+
+`projectResidualToFirstAccess` must be mathematically consistent with the PV helpers. If the entire pre-super requirement is represented as a PV at the candidate date using the same non-super return, the residual may be projected using the corresponding future-value identity. Tests must compare this shortcut with an explicit month-by-month bridge simulation, including start-of-month mortgage payoff cases and end-of-month first-super-access cases.
+
+This candidate test is algebraically equivalent to comparing available capital with the positive post-super funding gap, provided the feasibility predicate is monotonic in added accessible capital — the same monotonicity required by the bisection solver in §14.5. In practical terms, the search asks directly whether the capital actually available at first access is sufficient rather than first solving for the minimum sufficient capital.
+
+After the earliest feasible `fireDate` has been identified:
+
+1. run the signed funding-gap bisection for that winning candidate to calculate the exact `postSuperFundingGapAtFirstAccessReal`, including any negative surplus used for reporting,
+2. calculate the complete `FireCapitalRequirement` decomposition for that candidate,
+3. verify that the exact requirement and the production candidate-feasibility result agree within the model's monetary solver tolerance,
+4. run the full retirement validation in §14.10.
+
+The exact negative signed funding gap is therefore a **reporting/decomposition calculation**, not work that must be repeated for every rejected candidate.
+
+A full reference implementation that solves the signed funding gap and complete capital requirement for **every** candidate month may be retained in tests/debug tooling. It must return the same `fireDate` as the production sequential-feasibility search on all golden scenarios. It is not the production algorithm.
+
+Do not replace the sequential search with binary search, annual/coarse sampling, or event-aware skipping unless a future model revision can formally prove that no earlier feasible month can be missed.
+
+### 14.10 Forward retirement simulation as validation
+
+After the production sequential search identifies `fireDate` and the exact signed-gap/capital decomposition has been calculated for that winning candidate, run the full monthly retirement simulation from that date through `projectionEndDate` using actual balances and monthly cash flows.
+
+The validation simulation must include:
+
+- living expenses,
+- the selected mortgage strategy,
+- ring-fenced offset treatment,
+- investment returns,
+- each person's independent super access,
+- retirement-phase commencement,
+- withdrawal allocation,
+- Age Pension,
+- relevant tax approximations,
+- and the target ending balance.
+
+The expected relationship is:
+
+```text
+sequential monthly candidate-feasibility search
+(algebraically equivalent to the PV/accessibility threshold)
+        ↓
+exact signed-gap solve and capital decomposition at the winning FIRE date
+        ↓
+full forward simulation validates the result and produces projection detail
+```
+
+The candidate search is an optimisation of how the PV/accessibility definition is evaluated; it does not redefine FIRE as an unrelated simulation-only test.
+
+The full validation simulation must not silently choose a different FIRE date. A mismatch between the candidate search, exact capital requirement, or full validation produces an explicit model-consistency warning/error.
+
+### 14.11 Additional work after FIRE
+
+The model distinguishes financial independence from the chosen date employment stops:
+
+```text
+fireDate = earliest month accessible non-super investments meet the FIRE requirement
+plannedRetirementDate = fireDate + additionalWorkAfterFireMonths
+```
+
+`additionalWorkAfterFireMonths` defaults to zero.
+
+During the additional-work period, the normal working simulation continues, including employment income, annualised tax, employer SG, salary sacrifice, living expenses, debt repayments, and investment accumulation.
+
+The underlying `fireDate` must not change solely because the user chooses to work longer.
+
+At `plannedRetirementDate`, recalculate the accessibility-based FIRE requirement and show the resulting investable capital surplus and ending/legacy balance.
+
+## 15. Retirement spending and withdrawal order
+
+### 15.1 Cash-flow order
+
+Each retirement month follows the general month ordering in Section 4.2. For funding purposes:
+
+1. receive non-employment cash income,
+2. calculate/apply Age Pension where eligible,
+3. pay living expenses,
+4. pay mortgage/debt obligations due that month,
+5. fund any remaining shortfall from assets that are legally accessible in that month.
+
+The ring-fenced offset/emergency cash is never part of the withdrawal pool in v1.
+
+### 15.2 Withdrawal policy
+
+v1 uses a deterministic, explicit withdrawal policy rather than optimising tax/Centrelink outcomes.
+
+Default:
+
+1. non-super investments,
+2. retirement-phase super,
+3. accessible accumulation super.
+
+```ts
+allocateRetirementWithdrawal(state, requiredCash, policy)
+```
+
+Only accounts accessible under the current accessibility period may be considered.
+
+Alternative strategies may be added later without changing the projection engine.
+
+### 15.3 Minimum pension withdrawals
+
+Detailed statutory minimum account-based pension withdrawals are outside v1. The model treats retirement-phase withdrawals as the amount needed to fund the scenario.
+
+This limitation must be disclosed because actual pension accounts may require withdrawals above modelled spending.
+
+## 16. Age Pension
+
+### 16.1 Eligibility age
+
+Age Pension age is 67 under current rules.
+
+The rule is versioned, not embedded in the projection loop.
+
+### 16.2 Residence assumption
+
+If `assumeAgePensionResidenceEligible` is false, Age Pension is zero.
+
+If true, v1 assumes residence requirements are satisfied and does not reconstruct residence history or social-security agreements.
+
+### 16.3 Couple assessment
+
+For couples, assess household income and assets under couple rules even if only one member has reached Age Pension age, using the applicable Services Australia rules for the situation.
+
+### 16.4 Assessable assets
+
+Age Pension assets must be calculated from a dedicated function rather than equating `investmentBalance` with `assessableAssets`.
+
+```ts
+calculateAssessableAssets(state, people, pensionRules)
+```
+
+The principal home is excluded from assessable assets under ordinary homeowner rules, but homeownership changes the applicable assets-test thresholds.
+
+v1 assumes the non-super portfolio is assessable.
+
+The ring-fenced mortgage offset/emergency cash is also an assessable financial asset for Age Pension purposes even though the FIRE withdrawal engine treats it as unavailable for retirement spending. Mortgage offset accounts are financial assets under the social-security assessment framework; ring-fencing is a household modelling constraint, not an Age Pension exemption.
+
+Superannuation assessability is determined by **account phase and Age Pension age**, not by preservation/accessibility status:
+
+```text
+isSuperAssessable(person) =
+  person.age >= agePensionAge
+  OR person.superPhase === 'retirement'
+```
+
+- **Accumulation-phase** super is exempt from both the assets test and the income test for as long as its owner is under Age Pension age (67) — this applies even if the person has already met a condition of release (e.g. reached preservation age and retired) and their super is "accessible" under §10. Accessibility and Age Pension assessability are independent concepts and must not be conflated.
+- **Retirement-phase** super (an account-based pension, per §11) is assessable **regardless of the owner's age**. Because §11 auto-commences retirement phase as soon as a person's super becomes accessible and the household has retired — which for most FIRE scenarios happens well before Age Pension age — a large share of assessable assets in this model will typically come from retirement-phase super held by people still in their 50s or early 60s.
+- For a couple, each partner's super is assessed under this same person-specific rule and then combined for the couple assets/income test in §16.3.
+
+### 16.5 Deemed income
+
+```ts
+calculateDeemedIncome(financialAssets, relationshipStatus, pensionRules)
+```
+
+`financialAssets` must include the ring-fenced mortgage offset/emergency cash where applicable. It remains subject to deeming even though the retirement withdrawal policy cannot spend it.
+
+`financialAssets` must also include each person's assessable superannuation as determined in §16.4 (retirement-phase super always; accumulation-phase super only once that person reaches Age Pension age).
+
+Current reference values from 1 July 2026:
+
+- single: first **$66,800** deemed at **1.25%**, remainder at **3.25%**,
+- couple where at least one receives a pension: first **$110,600 combined** at **1.25%**, remainder at **3.25%**.
+
+### 16.6 Income test
+
+Current standard free areas:
+
+- single: **$226 per fortnight**,
+- couple: **$396 combined per fortnight**.
+
+Standard taper:
+
+- single: pension reduces by **$0.50 per $1** over the free area,
+- couple: each person's pension reduces by **$0.25 per $1** of combined income over the free area, equivalent to **$0.50 combined per $1**.
+
+### 16.7 Assets test
+
+Current full-pension asset thresholds from 1 July 2026:
+
+| Situation | Homeowner | Non-homeowner |
+|---|---:|---:|
+| Single | $333,000 | $600,000 |
+| Couple combined | $499,000 | $766,000 |
+
+The standard assets taper is $3 per fortnight per $1,000 of assets above the applicable free area for a single person, and $1.50 per person in a couple (equivalent to $3 combined).
+
+### 16.8 Maximum pension
+
+Current maximum total normal Age Pension rates before tax (20 March 2026 rates, current on the rule reference date):
+
+- single: **$1,200.90 per fortnight**,
+- couple: **$905.20 each / $1,810.40 combined per fortnight**.
+
+The rate payable is the lower amount produced by the income and assets tests, bounded between zero and the maximum rate.
+
+### 16.9 Tax on Age Pension
+
+Age Pension is taxable income, but full retirement-income taxation including SAPTO is outside v1.
+
+For v1 cash-flow purposes, Age Pension may be treated as available cash on the assumption that any tax is immaterial or offset for the modelled household. This must be flagged as an approximation when Age Pension is material to the result.
+
+A future retirement-tax module should replace this approximation.
+
+---
+
+## 17. Projection state
+
+```ts
+export interface ProjectionMonth {
+  date: ISODate;
+
+  people: PersonProjection[];
+
+  // Internal implementation may store nominal state separately; these returned
+  // projection values are normal display/reporting values in as-of real dollars.
+  nonSuperBalanceReal: number;
+  ringfencedOffsetEmergencyCashReal: number;
+  debtBalanceReal: number;
+
+  householdEmploymentIncomeReal: number;
+  householdTaxReal: number;
+  expensesReal: number;
+  debtRepaymentsReal: number;
+  agePensionReal: number;
+
+  accessibleInvestableAssetsReal: number;
+  totalInvestableAssetsReal: number;
+
+  hasRetired: boolean;
+  retirementFeasibleFromHere?: boolean;
+
+  warnings: ModelWarning[];
+}
+
+export interface PersonProjection {
+  id: string;
+  exactAge: number;
+
+  superAccumulationBalanceReal: number;
+  superRetirementBalanceReal: number;
+  canAccessSuper: boolean;
+
+  grossConcessionalContributionsReal: number;
+  additionalConcessionalContributionHeadroomReal: number;
+  contributionsTaxReal: number;
+  division293TaxReal: number;
+}
+```
+
+Internally the model uses nominal values for projection calculations. Returned real fields must be derived explicitly; do not overload one field with both nominal and real meaning.
+
+## 18. Result model
+
+```ts
+export interface FireCapitalRequirement {
+  // PV at FIRE of living expenses occurring before first accessible super.
+  preSuperLivingCapitalAtFireReal: number;
+
+  // PV/value at FIRE of mortgage obligations that occur before first accessible super.
+  preSuperMortgageCapitalAtFireReal: number;
+
+  // Signed funding gap measured when first super is accessible. Includes all
+  // post-access living costs and mortgage obligations. May be negative.
+  postSuperFundingGapAtFirstAccessReal: number;
+
+  // PV at FIRE of max(0, postSuperFundingGapAtFirstAccessReal).
+  positivePostSuperGapCapitalAtFireReal: number;
+
+  totalRequiredAccessibleCapitalAtFireReal: number;
+}
+
+export interface FireResult {
+  asOfDate: ISODate;
+  projectionStartDate: ISODate;
+  projectionEndDate: ISODate;
+
+  fireDate: ISODate | null;
+  fireAgeByPerson: Record<string, number> | null;
+  yearsToFire: number | null;
+
+  capitalRequirementAtFire: FireCapitalRequirement | null;
+  accessibleNonSuperAtFireReal: number | null;
+  ringfencedOffsetEmergencyCashAtFireReal: number;
+  capitalSurplusAtFireReal: number | null;
+
+  additionalWorkAfterFireMonths: number;
+  plannedRetirementDate: ISODate | null;
+  plannedRetirementAgeByPerson: Record<string, number> | null;
+  capitalRequirementAtPlannedRetirement?: FireCapitalRequirement | null;
+  capitalSurplusAtPlannedRetirementReal?: number | null;
+
+  targetAge: number;
+  targetEndingBalanceReal: number;
+  projectedEndingBalanceIfRetireAtFireReal: number | null;
+  projectedEndingBalanceAtPlannedRetirementReal: number | null;
+  additionalProjectedLegacyFromAdditionalWorkReal: number | null;
+
+  concessionalCapHeadroomRealByPerson: Record<string, number>;
+
+  superAccessByPerson: Record<string, {
+    accessDate: ISODate;
+    projectedBalanceAtAccessReal: number;
+  }>;
+
+  balancesAtFire?: {
+    nonSuperReal: number;
+    ringfencedOffsetEmergencyCashReal: number;
+    superRealByPerson: Record<string, number>;
+    debtReal: number;
+  };
+
+  validation: {
+    pvDefinedFireDateValidated: boolean | null;
+    firstUnfundedMonth?: ISODate;
+    solverError?: string;
+  };
+
+  ruleSetSummary: RuleSetSummary;
+  assumptionsSummary: AssumptionsSummary;
+
+  warnings: ModelWarning[];
+  projection: ProjectionMonth[];
+}
+```
+
+If no month reaches the PV/accessibility-defined FIRE capital requirement before `projectionEndDate`, `fireDate` is `null` and the result must explain why rather than returning an invented age.
+
+If the defined FIRE date does not pass the forward validation simulation, expose the inconsistency rather than silently replacing the FIRE date.
+
+## 19. Warnings and validation
+
+Warnings are part of the model contract, not UI-only text.
+
+```ts
+type ModelWarningCode =
+  | 'CONCESSIONAL_CAP_EXCEEDED'
+  | 'DIV293_APPLIES'
+  | 'MLS_NOT_MODELLED'
+  | 'HELP_NOT_MODELLED'
+  | 'AGE_PENSION_TAX_APPROXIMATED'
+  | 'AGE_PENSION_RESIDENCE_ASSUMED'
+  | 'TRANSFER_BALANCE_HISTORY_REQUIRED'
+  | 'RULES_PROJECTED_BEYOND_KNOWN_HORIZON'
+  | 'NEGATIVE_INVESTABLE_SURPLUS'
+  | 'INSUFFICIENT_PRE_SUPER_LIQUIDITY'
+  | 'PV_SIMULATION_MISMATCH'
+  | 'SOLVER_FAILED_TO_BRACKET'
+  | 'UNSUPPORTED_RULE_INDEXATION'
+  | 'MORTGAGE_NEGATIVE_AMORTISATION';
+```
+
+Hard validation errors include:
+
+- negative balances entered as assets,
+- DOB after as-of date,
+- target age not above the current age of the youngest household member,
+- negative salary/expense values,
+- salary sacrifice above gross salary/bonus cash income,
+- current debt principal <= 0,
+- scheduled monthly debt repayment <= 0,
+- ring-fenced offset balance < 0,
+- debt interest rate <= -100%,
+- scheduled mortgage repayment is insufficient to cover modelled monthly interest,
+- household/person-count mismatch,
+- projection rule gap for the as-of date.
+
+---
+
+## 20. Rule architecture
+
+```text
+src/
+  rules/
+    tax/
+      2025-26.ts
+      2026-27.ts
+      2027-28.ts
+    medicare/
+      2025-26.ts
+    super/
+      2026-27.ts
+    pension/
+      2026-07.ts
+    preservationAge.ts
+    repository.ts
+    continuation.ts
+```
+
+Each rule object includes source/effective-date metadata:
+
+```ts
+interface RuleMetadata {
+  sourceName: string;
+  sourceUrl: string;
+  effectiveFrom: ISODate;
+  effectiveTo?: ISODate;
+  retrievedAt: ISODate;
+}
+```
+
+Each value that may need to continue beyond the known rule horizon must also identify its continuation policy:
+
+```ts
+interface VersionedRuleValue<T> {
+  value: T;
+  metadata: RuleMetadata;
+  futurePolicy:
+    | 'legislated_schedule'
+    | 'statutory_indexation'
+    | 'hold_nominal';
+
+  indexation?: {
+    basis: 'cpi' | 'wage' | 'other';
+    statutoryMethod: string;
+  };
+}
+```
+
+`statutory_indexation` may only be used where the engine implements the required indexation basis and statutory rounding/process. Otherwise the repository holds the last known value nominally and emits a warning.
+
+A rule change should normally require editing rule data and tests, not projection code.
+
+## 21. Calculation architecture
+
+Recommended source layout:
+
+```text
+src/
+  model/
+    calculateFirePlan.ts
+    accumulate.ts
+    candidateFireSearch.ts
+    fireCapitalRequirement.ts
+    accessibilityPeriods.ts
+    presentValue.ts
+    preSuperCapital.ts
+    postSuperFundingGap.ts
+    retirementSimulation.ts
+    validateFireDate.ts
+    solver.ts
+    cashflow.ts
+    expenses.ts
+    debt.ts
+    returns.ts
+    withdrawalPolicy.ts
+    age.ts
+    dates.ts
+    money.ts
+
+  tax/
+    calculateIncomeTax.ts
+    calculateMedicareLevy.ts
+    calculateEmploymentCashflow.ts
+
+  super/
+    calculateContributions.ts
+    calculateDivision293.ts
+    preservation.ts
+    retirementPhase.ts
+
+  pension/
+    calculateAgePension.ts
+    calculateAssessableAssets.ts
+    calculateDeemedIncome.ts
+
+  rules/
+    ...
+
+  types/
+    inputs.ts
+    projection.ts
+    result.ts
+    warnings.ts
+
+tests/
+  unit/
+  boundary/
+  golden/
+```
+
+`presentValue.ts` must contain reusable, independently tested PV helpers for end-of-month periodic cash flows and terminal values.
+
+`accessibilityPeriods.ts` defines which accounts are available for each period of the retirement path. Mortgage and living cash flows are assigned by date to those periods rather than being given permanently separate funding pools.
+
+`candidateFireSearch.ts` performs the exact sequential monthly production search from §14.9. It uses cheap pre-super rejection and one post-access feasibility simulation for candidates that pass that rejection. It must not run the signed-gap bisection for every candidate.
+
+`postSuperFundingGap.ts` uses the deterministic solver and retirement engine to find the minimum signed additional capital required at first super access for the selected FIRE/planned-retirement reporting calculations and reference tests.
+
+`money.ts` owns nominal/as-of-real conversion and presentation-independent numeric helpers.
+
+`retirementSimulation.ts` is a validation/projection engine. It must not become a hidden alternative definition of FIRE.
+
+No file under `model/`, `tax/`, `super/`, `pension/`, or `rules/` may import React.
+
+## 22. Core invariants
+
+The following must hold for every valid projection:
+
+1. balances never become `NaN` or infinite,
+2. internal projection cash flows/balances have an explicit nominal basis; returned forecast values have an explicit real/nominal basis,
+3. debt principal never falls below zero,
+4. a fully repaid debt never generates another repayment or mortgage fee,
+5. mortgage interest is calculated on `max(0, principal - minimumRingfencedOffsetBalance)`,
+6. the minimum ring-fenced offset is never counted as accessible non-super investments,
+7. the ring-fenced offset is never used to fund spending, scheduled repayments, or a retirement-date payoff under either mortgage strategy,
+8. super contributions stop when that person stops employment,
+9. each person's super access is determined independently,
+10. super cannot be spent before that person's modelled condition of release,
+11. retirement phase commences automatically at the specified v1 commencement date,
+12. contributions tax is applied once,
+13. annual employment/tax/contribution inputs are treated as full-financial-year scenario values; no YTD amounts are inferred,
+14. FIRE is defined by accessible non-super capital meeting the PV/accessibility-based FIRE requirement,
+15. pre-super living capital contains only living cash flows occurring before the exact first-super-access transaction instant,
+16. pre-super mortgage capital contains only mortgage obligations occurring before the exact first-super-access transaction instant,
+17. all mortgage obligations from the first-super-access transaction instant onward are included in the post-access funding solver,
+18. a negative post-super funding gap never reduces a pre-super living or mortgage requirement,
+19. only `max(0, postSuperFundingGapAtFirstAccess)` is discounted back and added to the FIRE requirement,
+20. if super is already accessible at retirement there is no pre-super bridge and mortgage obligations may be funded by accessible super through the post-access solver,
+21. v1 debt inputs are mortgages only and each mortgage uses exactly one explicit `mortgageAtRetirement` strategy,
+22. under `continue_repayments`, repayments continue using the ring-fenced-offset-adjusted amortisation until principal reaches zero,
+23. under `pay_off`, full principal is paid at retirement without consuming the ring-fenced offset and no later mortgage payments occur,
+24. the post-access solver requires no unfunded month as well as the target ending balance,
+25. the feasibility predicate is monotonic in added accessible capital over the supported v1 rule/model domain; bisection and the candidate-search shortcut both rely on this invariant and tests must detect violations,
+26. first-super-access timing distinguishes start-of-month access from end-of-month access and uses the exact corresponding number of non-super return periods,
+27. the production FIRE search evaluates candidate months sequentially without coarse/event-based skipping,
+28. candidates that cannot meet the pre-super requirement are rejected without running a post-access simulation,
+29. candidates that pass the pre-super test require at most one post-access feasibility simulation for the search; the signed funding-gap solver is not run merely to reject/accept each candidate,
+30. the exact signed funding gap and full capital decomposition are solved for the winning FIRE date and must agree with the production feasibility result within tolerance,
+31. solver calculations use unrounded values and deterministic convergence rules,
+32. the forward retirement simulation validates the defined FIRE date but does not silently redefine it,
+33. a candidate-search/capital-requirement/simulation mismatch produces an explicit warning/error,
+34. `fireDate` is independent of `additionalWorkAfterFireMonths`,
+35. projection ends when the youngest household member reaches `targetAge`,
+36. government rules are selected by effective date and future continuation is explicit per rule,
+37. display rounding never feeds back into calculations,
+38. the projection makes no network request.
+
+## 23. Testing requirements
+
+Financial correctness is a first-class feature.
+
+### 23.1 Unit tests
+
+Required dedicated tests:
+
+- resident income tax,
+- LITO,
+- Medicare levy,
+- full-financial-year annualisation and `/12` monthly allocation,
+- SG calculation,
+- maximum contribution base,
+- contributions tax,
+- concessional cap headroom as a projected full-year value,
+- Division 293 boundaries,
+- preservation age boundaries and within-month eligibility convention,
+- independent super-access dates for couples,
+- automatic retirement-phase commencement,
+- transfer balance cap,
+- nominal/as-of-real money conversion,
+- investment effective annual-to-monthly conversion,
+- annuity PV and terminal-value PV helpers using end-of-month cash-flow timing,
+- current-principal mortgage amortisation with fixed nominal rate/repayment/fees,
+- mortgage interest with a ring-fenced offset,
+- mortgage early repayment caused by the offset,
+- `continue_repayments` strategy,
+- `pay_off` strategy,
+- ring-fenced offset excluded from payoff funding,
+- ring-fenced offset excluded from accessible FIRE assets under both strategies,
+- ring-fenced offset included in Age Pension assessable financial assets and deeming,
+- pre-super living PV,
+- pre-super mortgage PV/value,
+- post-super mortgage obligations included in the post-access solver,
+- positive post-super funding gap discounted back to FIRE,
+- negative post-super funding gap excluded from the FIRE requirement,
+- first-access timing with super already accessible at retirement opening (`0` return periods),
+- first-access timing when super becomes accessible during the candidate retirement month (`1` return period),
+- residual-capital projection to first access versus an explicit month-by-month bridge simulation,
+- sequential candidate pre-super early rejection,
+- single-simulation candidate feasibility versus the exact signed-gap threshold,
+- production candidate search versus exhaustive per-candidate signed-gap reference search,
+- feasibility monotonicity in added accessible capital across supported Age Pension/withdrawal-rule cases,
+- feasibility solver requiring no unfunded intermediate month,
+- solver negative-gap handling including deterministic removal from accessible assets,
+- solver bracketing/convergence/failure,
+- deeming,
+- Age Pension income test,
+- Age Pension assets test,
+- withdrawal allocation,
+- per-rule future policy selection,
+- statutory indexation where implemented,
+- nominal hold fallback/warning where indexation cannot be supported,
+- PV/accessibility-defined FIRE date versus forward-simulation validation,
+- additional-work-after-FIRE months,
+- projection end when youngest person reaches target age,
+- display rounding helpers tested separately from model calculations.
+
+### 23.2 Boundary tests
+
+Every government threshold requires tests immediately below, exactly at, and immediately above the threshold.
+
+Examples:
+
+```text
+$18,200 / $18,201
+$45,000 / $45,001
+$135,000 / $135,001
+$190,000 / $190,001
+
+concessional cap - $1 / exact / +$1
+Division 293 threshold - $1 / exact / +$1
+preservation age - 1 day / exact / +1 day
+Age Pension free area - $1 / exact / +$1
+asset threshold - $1 / exact / +$1
+mortgage repayment equal to monthly interest / $1 below / $1 above
+```
+
+### 23.3 Golden scenarios
+
+Create synthetic, privacy-safe household scenarios that exercise the full engine.
+
+At minimum:
+
+1. single, no mortgage, FIRE before 60,
+2. couple, FIRE before both reach 60,
+3. couple with the same super-access month,
+4. couple with a 3-year age gap where one super balance is accessible and the other remains locked,
+5. couple with a larger age gap where younger-partner later access materially changes the funding gap,
+6. FIRE after one person's super is already accessible,
+7. mortgage continues beyond FIRE with no offset,
+8. mortgage continues beyond FIRE with a material ring-fenced offset,
+9. ring-fenced offset causes mortgage to finish earlier than without the offset,
+10. minimum offset differs from an implied/current actual offset and only the minimum is modelled,
+11. ring-fenced offset is excluded from accessible FIRE assets but remains assessable/deemed for Age Pension,
+12. `continue_repayments` with mortgage payments spanning pre- and post-super periods,
+13. pre-super mortgage payments increase required non-super FIRE capital,
+14. post-super mortgage payments are funded through the post-access solver rather than a duplicate mortgage reserve,
+15. `pay_off` before super access requires full principal from accessible non-super assets,
+16. `pay_off` when super is already accessible can be funded through post-access resources,
+17. `pay_off` does not consume the ring-fenced offset,
+18. `pay_off` produces no mortgage repayments after retirement,
+19. high-income Division 293 case,
+20. concessional-cap breach,
+21. positive projected full-year concessional contribution headroom,
+22. FIRE one month before preservation age,
+23. FIRE one month after preservation age,
+24. birthday during month uses month-end eligibility convention,
+25. positive post-super funding gap,
+26. zero post-super funding gap,
+27. negative post-super funding gap that does not reduce pre-super requirements,
+28. intermediate accessible assets run out before younger spouse super access: scenario is infeasible even if terminal balance could recover later,
+29. positive gap correctly discounted from first super access back to FIRE,
+30. Age Pension becomes payable late in retirement,
+31. homeowner vs non-homeowner pension comparison,
+32. insufficient bridge assets despite high inaccessible super,
+33. FIRE requirement exceeds accessible assets by $1 and FIRE is not reached,
+34. accessible assets equal the FIRE requirement and FIRE is reached,
+35. defined FIRE date passes the forward retirement validation,
+36. deliberately inconsistent fixture produces `PV_SIMULATION_MISMATCH`,
+37. zero additional work after FIRE,
+38. 12 months additional work after FIRE with unchanged `fireDate`,
+39. negative current savings rate,
+40. target ending legacy > 0,
+41. youngest-person target-age projection end,
+42. known legislated future rule change,
+43. supported statutory indexation case,
+44. unsupported statutory indexation falls back to nominal hold with warning,
+45. no FIRE before projection end,
+46. retire at start of a month and first gain super access during that same month: first-access state uses one return period and super may fund that month's end-of-month cash flows,
+47. super already accessible at retirement opening: first-access state uses zero return periods and may fund an opening `pay_off`,
+48. production sequential-feasibility search returns the same FIRE date as exhaustive per-candidate signed-gap solving,
+49. a deliberately temporary early feasible window followed by later infeasibility confirms the sequential search returns the true earliest feasible month and guards against reintroducing coarse candidate skipping.
+
+### 23.4 Independent expected values
+
+Golden expected outputs must not be generated by the same function being tested.
+
+Government-rule unit tests should use worked examples/manual calculations from authoritative rules where feasible.
+
+Mortgage tests should include manually calculated month-by-month interest/principal examples with and without the ring-fenced offset.
+
+### 23.5 Regression rule
+
+A changed financial result requires one of:
+
+- a deliberate rule change,
+- a deliberate model-spec change,
+- or a bug fix with a test demonstrating the previous error.
+
+Do not update golden values merely to make tests pass.
+
+## 24. Performance
+
+A normal household projection to age 100 should complete comfortably in-browser.
+
+Optimisation priority:
+
+1. correctness,
+2. determinism,
+3. readability,
+4. performance.
+
+The production algorithm avoids the expensive form:
+
+```text
+candidate months × signed-gap solver iterations × retirement simulation length
+```
+
+by solving the signed funding gap only after the earliest feasible candidate has been found.
+
+The required performance structure is:
+
+```text
+1. build working accumulation path once                     O(C)
+2. scan candidate retirement months sequentially            O(C)
+3. reject candidates failing the pre-super capital test     cheap/PV only
+4. for remaining candidates run one feasibility simulation  O(R) each
+5. solve signed gap for winning candidate                    O(I × R)
+6. run final full validation/projection                      O(R)
+```
+
+where:
+
+```text
+C = number of candidate retirement months
+R = retirement months from the relevant access state to projection end
+I = signed-gap bisection iterations
+```
+
+The worst-case search is therefore approximately `O(C × R + I × R)` rather than `O(C × I × R)`, and practical runtime should be lower because early candidates will often fail the inexpensive pre-super capital test without any retirement simulation.
+
+Candidate months must not be skipped merely for speed. Do not use a coarse-to-fine, annual-grid, event-boundary, or binary-search candidate algorithm in v1.
+
+Precomputing the working accumulation path and deterministic date/rule schedules is encouraged because it does not alter model semantics. Beyond that, do not add memoisation, caching, approximate solvers, or closed-form FIRE shortcuts until profiling demonstrates a need and equivalence tests protect correctness.
+
+If realistic worst-case scenarios remain slow, move calculation to a Web Worker and provide progressive UI feedback rather than weakening the earliest-month guarantee.
+
+Performance tests should record at least:
+
+- total candidate months examined,
+- candidates rejected by the pre-super test,
+- post-access feasibility simulations executed,
+- signed-gap solver calls and iterations,
+- total runtime for representative and worst-case synthetic scenarios.
+
+The production FIRE-date search should normally execute the signed-gap solver once for `fireDate` (plus any explicitly requested planned-retirement/reporting calculation), not once per candidate month.
+
+---
+
+## 25. Privacy requirements
+
+The production app must satisfy all of the following:
+
+- no account required,
+- no backend database required,
+- no financial data transmitted during calculation,
+- no session-replay software on calculator pages,
+- analytics events contain no financial values,
+- error reporting excludes calculator inputs/state,
+- local save is opt-in,
+- local save can be deleted from the UI,
+- exported scenarios are generated locally,
+- imported scenarios are parsed locally,
+- sensitive state never appears in URLs.
+
+Automated tests should intercept browser network requests during a calculation and assert that changing financial inputs creates no outbound request.
+
+---
+
+## 26. User-facing interpretation
+
+The UI should prefer language such as:
+
+- "Estimated FIRE date under these assumptions",
+- "Projected balance",
+- "Current rule set",
+- "Scenario",
+- "Projected full-year concessional contribution headroom".
+
+Avoid language such as:
+
+- "You should retire on...",
+- "Recommended contribution",
+- "Guaranteed",
+- "Safe" without explaining deterministic assumptions.
+
+The result screen must show the assumptions that materially produced the result, particularly:
+
+- inflation,
+- investment returns,
+- target age and the youngest-person projection-end policy,
+- target ending balance,
+- tax-rule basis,
+- future-rule continuation policies,
+- Age Pension inclusion,
+- important exclusions/warnings,
+- deterministic-return limitation and absence of v1 sequence-of-returns modelling.
+
+The UI must also expose, where applicable:
+
+- **Projected full-year additional concessional contribution available** for each person, based on the general cap only and explicitly not YTD-aware,
+- each person's projected super-access date,
+- **Living-cost bridge before super access**,
+- **Mortgage funding before super access**,
+- **Mortgage strategy at retirement** for each mortgage,
+- **Minimum ring-fenced offset / emergency cash**, clearly described as the minimum assumed to remain unavailable for the mortgage's life and not necessarily the current offset balance,
+- the signed **Post-super funding gap at first access**,
+- **Capital at FIRE required to fund a positive post-super gap**,
+- **Total accessible investments required to FIRE**,
+- current/projected accessible non-super investments and gap/surplus,
+- underlying FIRE date,
+- **Work beyond FIRE** in months,
+- planned retirement date and investable capital surplus at that date,
+- projected ending/legacy balance with and without additional work.
+
+Forecast values should be displayed in as-of-date today's dollars by default. Headline projected values should use approximately three significant figures to avoid false precision; detailed views may show more granular rounded values without changing underlying calculations.
+
+The FIRE-number display should make accessibility explicit, for example:
+
+```text
+Required accessible investments to FIRE
+
+Living costs before super access            $xxx,xxx
+Mortgage funding before super access         $xxx,xxx
+Positive post-super funding-gap PV           $xxx,xxx
+                                            --------
+Total required                               $xxx,xxx
+
+Accessible non-super investments             $xxx,xxx
+Gap / surplus                                $xxx,xxx
+
+Ring-fenced mortgage offset / emergency cash $xx,xxx
+(not available to fund retirement)
+```
+
+If `postSuperFundingGapAtFirstAccessReal` is negative, the UI may describe it as a projected post-super surplus, but it must not subtract that surplus from pre-super living or mortgage requirements.
+
+The application may reference ASIC RG 276 as a presentation/design benchmark for today's-dollar communication, reasonable/transparent assumptions, and avoidance of false precision. Do not state or imply legal compliance with RG 276 unless separately established.
+
+## 27. Current rule snapshot used to bootstrap implementation
+
+This section is a bootstrap reference only. The executable source of truth is the versioned rule files and their tests.
+
+### Australian resident income tax — 2026–27
+
+- tax-free threshold: $18,200,
+- 15% marginal rate from $18,201 to $45,000,
+- 30% from $45,001 to $135,000,
+- 37% from $135,001 to $190,000,
+- 45% over $190,000.
+
+### Super — 2026–27
+
+- SG: 12%,
+- general concessional contributions cap: $32,500,
+- maximum contribution base: $270,830 annual qualifying earnings,
+- Division 293 threshold: $250,000,
+- general transfer balance cap: $2.1 million,
+- preservation age: 60 for people born after 30 June 1964.
+
+### Age Pension — current on 18 August 2026
+
+- Age Pension age: 67,
+- deeming: 1.25% / 3.25%,
+- single deeming threshold: $66,800,
+- pension-couple combined deeming threshold: $110,600,
+- standard income free area: $226/fortnight single; $396/fortnight couple combined,
+- maximum normal pension: $1,200.90/fortnight single; $1,810.40/fortnight couple combined,
+- full-pension assets threshold, homeowner: $333,000 single; $499,000 couple combined,
+- full-pension assets threshold, non-homeowner: $600,000 single; $766,000 couple combined.
+
+---
+
+## 28. Authoritative sources
+
+Rule modules should cite the exact authoritative source used. Initial sources:
+
+### Australian Taxation Office
+
+- Resident tax rates:  
+  https://www.ato.gov.au/tax-rates-and-codes/tax-rates-australian-residents
+- Medicare levy reduction:  
+  https://www.ato.gov.au/individuals-and-families/medicare-and-private-health-insurance/medicare-levy/medicare-levy-reduction
+- Concessional contributions cap:  
+  https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/super/growing-and-keeping-track-of-your-super/caps-limits-and-tax-on-super-contributions/concessional-contributions-cap
+- Division 293:  
+  https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/super/growing-and-keeping-track-of-your-super/caps-limits-and-tax-on-super-contributions/division-293-tax-on-concessional-contributions-by-high-income-earners
+- Super guarantee / maximum contribution base:  
+  https://www.ato.gov.au/tax-rates-and-codes/key-superannuation-rates-and-thresholds/super-guarantee
+- Transfer balance cap:  
+  https://www.ato.gov.au/tax-rates-and-codes/key-superannuation-rates-and-thresholds/transfer-balance-cap
+- Super withdrawal / preservation age:  
+  https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/super/withdrawing-and-using-your-super/super-withdrawal-options
+
+### Australian Securities and Investments Commission
+
+- RG 276 Superannuation forecasts: Calculators and retirement estimates (presentation/design benchmark; not a statement of application compliance):  
+  https://www.asic.gov.au/regulatory-resources/find-a-document/regulatory-guides/rg-276-superannuation-forecasts-calculators-and-retirement-estimates/
+
+### Department of Social Services
+
+- Social Security Guide — liquid assets (includes mortgage offset accounts):  
+  https://guides.dss.gov.au/social-security-guide/1/1/l/50
+- Social Security Guide — deeming of financial investments (includes home-loan offset accounts):  
+  https://guides.dss.gov.au/social-security-guide/4/4/2
+
+### Services Australia
+
+- Age Pension eligibility:  
+  https://www.servicesaustralia.gov.au/who-can-get-age-pension
+- Age Pension rates:  
+  https://www.servicesaustralia.gov.au/how-much-age-pension-you-can-get
+- Income test:  
+  https://www.servicesaustralia.gov.au/income-test-for-age-pension
+- Assets test:  
+  https://www.servicesaustralia.gov.au/assets-test-for-age-pension
+- Deeming:  
+  https://www.servicesaustralia.gov.au/deeming
+
+---
+
+## 29. Definition of a working v1 engine
+
+The calculation-engine milestone is complete when:
+
+1. a valid `FireInputs` object can be passed to `calculateFirePlan`,
+2. the engine begins on the defined projection start month and applies one deterministic month-end event order,
+3. all internal projection cash flows/balances use nominal dollars and user-facing forecast outputs are explicitly converted to as-of real dollars,
+4. annual salary, bonus, deductions, tax, super contributions, Division 293, and concessional-cap headroom use full-financial-year scenario values without YTD inputs,
+5. the engine runs and stores the working accumulation path once through the date the youngest household member reaches `targetAge`,
+6. mortgage projection starts from current principal/current scheduled repayment and models the minimum ring-fenced offset for the entire mortgage life,
+7. the ring-fenced offset reduces mortgage interest but is unavailable to fund FIRE, spending, repayments, or payoff under both retirement strategies,
+8. at every candidate retirement month the engine constructs the relevant asset-accessibility periods and exact first-super-access transaction instant,
+9. it calculates pre-super living and pre-super mortgage capital only for obligations occurring before that first-access instant,
+10. it scans candidate retirement months sequentially without coarse, annual-grid, event-boundary, or binary-search skipping,
+11. it rejects candidates that cannot fund the pre-super requirement without running a post-access retirement simulation,
+12. for each remaining candidate it projects residual capital to the first-access state and evaluates post-access feasibility once, including all living costs, mortgage obligations, later partner super access, Age Pension, and target ending balance,
+13. the candidate feasibility predicate is monotonic in added accessible capital over the supported v1 model domain,
+14. after the earliest feasible candidate is found, it runs the signed funding-gap solver for that winning date to calculate the exact positive/zero/negative reporting value and capital decomposition,
+15. the post-access solver permits a signed negative surplus but requires that no intermediate month is unfunded,
+16. a negative post-super surplus never reduces pre-super requirements,
+17. only a positive post-super funding gap is discounted back and added to required accessible FIRE capital using the exact number of return periods to the first-access state,
+18. the production sequential-feasibility search and exact capital requirement agree within tolerance and the earliest feasible month is returned, or `null` if none exists,
+19. if super is already accessible at retirement, post-retirement mortgage obligations may be funded through accessible super and are not forced into a separate non-super mortgage reserve,
+20. `continue_repayments` and `pay_off` both preserve the ring-fenced offset; `pay_off` pays full principal and generates no later payments,
+21. it independently runs the full monthly retirement simulation from `fireDate` to validate the defined result and produce detailed projection output,
+22. a candidate-search/capital-requirement/validation inconsistency is surfaced rather than silently changing the FIRE date,
+23. it derives the planned retirement date from `additionalWorkAfterFireMonths` and recalculates requirement/surplus at that date,
+24. each person's super-access and retirement-phase commencement dates are handled independently,
+25. rule values carry explicit future continuation policies and unsupported statutory indexation falls back to nominal hold with warning,
+26. numerical solvers and financial comparisons use unrounded values; display rounding is isolated from model logic,
+27. tax, super, mortgage, PV, accessibility, candidate-search, solver, Age Pension, and money-basis modules are independently unit-tested,
+28. the production sequential-feasibility search matches the exhaustive per-candidate signed-gap reference implementation on all applicable golden scenarios,
+29. all golden scenarios pass,
+30. no React/browser API is required to execute the model,
+31. no network access is required,
+32. current rule modules identify authoritative sources and effective dates,
+33. known exclusions generate appropriate warnings,
+34. results are reproducible and deterministic,
+35. v1 does not claim to model sequence-of-returns risk or a downturn-triggered retirement cash reserve.
+
+Only after this milestone should the project invest heavily in charts, styling, scenario management, stochastic return paths, sequence-of-returns cash-reserve logic, or deployment.
