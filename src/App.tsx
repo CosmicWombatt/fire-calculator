@@ -1,38 +1,15 @@
 import './App.css'
 
-import { calculateFirePlan, type FireInputs, type FireResult } from './engine'
+import { useState } from 'react'
 
-const exampleInputs: FireInputs = {
-  asOfDate: '2026-08-01',
-  household: { relationshipStatus: 'couple', homeownership: 'homeowner', assumeAgePensionResidenceEligible: true },
-  assumptions: {
-    inflation: 0.025,
-    nonSuperNominalReturnAfterTaxFees: 0.055,
-    superAccumulationNominalReturnAfterTaxFees: 0.065,
-    superRetirementNominalReturnAfterTaxFees: 0.055,
-    targetAge: 95,
-    targetEndingBalanceReal: 100_000,
-    additionalWorkAfterFireMonths: 0,
-  },
-  people: [
-    { id: 'you', dateOfBirth: '1984-11-18', superBalance: 310_000, annualSalaryExcludingSuper: 145_000, annualBonus: 0, annualSalarySacrifice: 10_000, annualTaxDeductions: 0, bonusQualifiesForSuper: false },
-    { id: 'partner', dateOfBirth: '1987-04-09', superBalance: 220_000, annualSalaryExcludingSuper: 105_000, annualBonus: 0, annualSalarySacrifice: 5_000, annualTaxDeductions: 0, bonusQualifiesForSuper: false },
-  ],
-  nonSuper: { balance: 420_000 },
-  expenses: [{ id: 'household-living', name: 'Household living expenses', annualAmount: 78_000 }],
-  debts: [{
-    id: 'home-mortgage', name: 'Home mortgage', type: 'mortgage',
-    currentPrincipalBalance: 460_000,
-    scheduledMonthlyRepaymentExcludingFees: 3_200,
-    annualInterestRate: 0.058,
-    annualFees: 0,
-    repaymentType: 'principalAndInterest',
-    minimumRingfencedOffsetBalance: 30_000,
-    mortgageAtRetirement: 'continue_repayments',
-  }],
-}
-
-const exampleResult = calculateFirePlan(exampleInputs)
+import type { FireResult, InputValidationError } from './engine'
+import type { CalculationPhase } from './features/calculator/calculationLifecycle'
+import { exampleInputs } from './features/calculator/exampleInputs'
+import {
+  householdDraftFromInputs,
+  type HouseholdDraft,
+} from './features/calculator/householdDraft'
+import { useFireCalculation } from './features/calculator/useFireCalculation'
 const sections = ['Household', 'People', 'Investments', 'Expenses', 'Mortgage', 'Assumptions'] as const
 
 function formatDate(value: string): string {
@@ -66,7 +43,17 @@ function InputNavigation() {
   )
 }
 
-function HouseholdSection() {
+function HouseholdSection({
+  draft,
+  onChange,
+  validationErrors,
+}: {
+  draft: HouseholdDraft
+  onChange: (draft: HouseholdDraft) => void
+  validationErrors: readonly InputValidationError[]
+}) {
+  const dateError = validationErrors.find(({ path }) => path === 'asOfDate')
+
   return (
     <section className="input-panel" aria-labelledby="household-heading">
       <header className="input-panel__header">
@@ -79,18 +66,45 @@ function HouseholdSection() {
         <div className="field-row">
           <label htmlFor="as-of-date">As-of date</label>
           <div className="field-control">
-            <input id="as-of-date" type="date" defaultValue={exampleInputs.asOfDate} />
-            <p className="field-help">The point from which projections begin.</p>
+            <input
+              id="as-of-date"
+              type="date"
+              value={draft.asOfDate}
+              aria-invalid={dateError === undefined ? undefined : true}
+              aria-describedby={dateError === undefined ? 'as-of-date-help' : 'as-of-date-help as-of-date-error'}
+              onChange={(event) => onChange({ ...draft, asOfDate: event.target.value })}
+            />
+            <p className="field-help" id="as-of-date-help">The point from which projections begin.</p>
+            {dateError !== undefined && <p className="field-error" id="as-of-date-error">{dateError.message}</p>}
           </div>
         </div>
 
-        <ChoiceRow legend="Relationship status" name="relationship" options={['Single', 'Couple']} selected="Couple" />
-        <ChoiceRow legend="Homeownership" name="homeownership" options={['Homeowner', 'Non-homeowner']} selected="Homeowner" />
+        <ChoiceRow
+          legend="Relationship status"
+          name="relationship"
+          options={[{ label: 'Single', value: 'single' }, { label: 'Couple', value: 'couple' }]}
+          selected={draft.relationshipStatus}
+          onChange={(relationshipStatus) => onChange({ ...draft, relationshipStatus })}
+        />
+        <ChoiceRow
+          legend="Homeownership"
+          name="homeownership"
+          options={[{ label: 'Homeowner', value: 'homeowner' }, { label: 'Non-homeowner', value: 'nonHomeowner' }]}
+          selected={draft.homeownership}
+          onChange={(homeownership) => onChange({ ...draft, homeownership })}
+        />
 
         <div className="field-row field-row--checkbox">
           <span className="field-label">Age Pension residence</span>
           <label className="checkbox-control">
-            <input type="checkbox" defaultChecked />
+            <input
+              type="checkbox"
+              checked={draft.assumeAgePensionResidenceEligible}
+              onChange={(event) => onChange({
+                ...draft,
+                assumeAgePensionResidenceEligible: event.target.checked,
+              })}
+            />
             <span>Assume residence requirements are met</span>
           </label>
         </div>
@@ -104,20 +118,27 @@ function HouseholdSection() {
   )
 }
 
-function ChoiceRow({ legend, name, options, selected }: {
+function ChoiceRow<Value extends string>({ legend, name, options, selected, onChange }: {
   legend: string
   name: string
-  options: readonly string[]
-  selected: string
+  options: readonly { label: string; value: Value }[]
+  selected: Value
+  onChange: (value: Value) => void
 }) {
   return (
     <fieldset className="field-row field-row--choice">
       <legend>{legend}</legend>
       <div className="segmented-control">
         {options.map((option) => (
-          <label key={option}>
-            <input type="radio" name={name} value={option} defaultChecked={option === selected} />
-            <span>{option}</span>
+          <label key={option.value}>
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              checked={option.value === selected}
+              onChange={() => onChange(option.value)}
+            />
+            <span>{option.label}</span>
           </label>
         ))}
       </div>
@@ -125,7 +146,15 @@ function ChoiceRow({ legend, name, options, selected }: {
   )
 }
 
-function FireOutcome({ result }: { result: FireResult }) {
+function FireOutcome({ result, phase }: { result: FireResult; phase: CalculationPhase }) {
+  const previousResultMessage = {
+    current: null,
+    debouncing: 'Update pending — showing the previous result.',
+    calculating: 'Calculating — showing the previous result.',
+    invalid: 'Check the highlighted input — showing the previous result.',
+    error: 'Calculation failed — showing the previous result.',
+  }[phase]
+
   if (result.fireDate === null || result.fireAgeByPerson === null) {
     return (
       <section className="results-panel" aria-labelledby="result-heading">
@@ -145,6 +174,7 @@ function FireOutcome({ result }: { result: FireResult }) {
         <p className="eyebrow">Retirement outcome</p>
         <h2 id="result-heading">Financial independence</h2>
         <p className="results-panel__context">Based on the complete example assumptions.</p>
+        {previousResultMessage !== null && <p className="result-freshness">{previousResultMessage}</p>}
       </header>
 
       <div className="fire-result">
@@ -175,6 +205,16 @@ function FireOutcome({ result }: { result: FireResult }) {
 }
 
 function App() {
+  const [draft, setDraft] = useState(() => householdDraftFromInputs(exampleInputs))
+  const calculation = useFireCalculation(exampleInputs, draft)
+  const statusLabel = {
+    current: 'Model current',
+    debouncing: 'Update pending',
+    calculating: 'Calculating',
+    invalid: 'Check inputs',
+    error: 'Calculation error',
+  }[calculation.phase]
+
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -183,14 +223,18 @@ function App() {
           <h1>FIRE planner</h1>
         </div>
         <div className="app-header__meta">
-          <div><span>As of</span><strong>{formatDate(exampleResult.asOfDate)}</strong></div>
-          <p className="calculation-status"><span aria-hidden="true" /> Model current</p>
+          <div><span>As of</span><strong>{formatDate(calculation.result.asOfDate)}</strong></div>
+          <p className="calculation-status" data-phase={calculation.phase} role="status" aria-live="polite" aria-atomic="true">
+            <span className="calculation-status__dot" aria-hidden="true" />
+            <span aria-hidden="true">{statusLabel}</span>
+            <span className="sr-only">{calculation.announcement}</span>
+          </p>
         </div>
       </header>
       <main className="workspace">
         <InputNavigation />
-        <HouseholdSection />
-        <FireOutcome result={exampleResult} />
+        <HouseholdSection draft={draft} onChange={setDraft} validationErrors={calculation.validationErrors} />
+        <FireOutcome result={calculation.result} phase={calculation.phase} />
       </main>
     </div>
   )
