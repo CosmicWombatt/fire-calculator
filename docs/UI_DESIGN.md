@@ -283,9 +283,22 @@ Do not use a generic SaaS-style “Add mortgage” interaction for the primary m
 ### Advanced
 
 - Annual fees
-- Minimum ring-fenced offset balance
+- Emergency fund
 
-The ring-fenced offset represents the **minimum expected balance maintained for the life of the mortgage**, not the current offset balance.
+
+Use the user-facing label **Emergency fund** rather than `Minimum ring-fenced offset` or `Offset balance`.
+
+Concise supporting text:
+
+**Cash reserve kept ring-fenced from FIRE spending and held in the mortgage offset while the loan remains open.**
+
+The UI label may differ from the underlying engine/domain field name; do not rename the domain field solely for presentation.
+
+The **Emergency fund** represents the minimum cash reserve expected to remain ring-fenced from FIRE spending while the mortgage remains outstanding.
+
+Where the household has a mortgage, this reserve is held in the mortgage offset while the loan remains open.
+
+It is **not** the user's current offset balance.
 
 It must remain ring-fenced under both mortgage-at-retirement scenarios.
 
@@ -354,26 +367,138 @@ inferred by the shared numeric control.
 
 ### Numeric editing behaviour
 
-Do not reformat numeric input text while the field has focus.
+Numeric fields have three distinct representations:
 
-While editing:
+1. the stored/domain numeric value
+2. the editable draft string
+3. the unfocused presentation string
 
-- preserve the user's draft string
+When an existing numeric value first receives focus, initialise the editable
+draft from a **clean human-readable decimal representation**.
+
+Do not expose raw floating-point serialisation or representation artefacts in
+edit mode.
+
+Examples:
+
+```text
+Stored/domain value          Focused edit string
+5.740000000000001            5.74
+5.5                          5.5
+5                            5
+928804.1000000001            928804.10
+```
+
+This cleaning is an edit/display concern only. Do not round or mutate the
+underlying engine/domain value merely because a cleaner edit string is shown.
+
+Once the user starts editing:
+
+- preserve the user's draft string exactly
+- do not continuously reformat on each keystroke
 - do not inject thousands separators into the editable value
 - do not move the cursor by rewriting the value
 - render units such as `$` and `%` separately from the editable string where practical
 
-Apply presentation formatting when the field loses focus or when an unfocused value is rendered.
+Apply presentation formatting when the field loses focus or when an unfocused
+value is rendered.
 
 Example:
 
 ```text
-Focused:     80000
-Unfocused:   80,000
-Focused:     80000
+Unfocused:   5.74%
+Focused:     5.74
+Typing:      5.7425
+Unfocused:   5.74%
 ```
 
-The same principle applies to percentages and other formatted numeric controls.
+If the user deliberately enters additional valid precision, preserve the parsed
+value supplied to the domain even when the unfocused presentation is more
+concise.
+
+Focusing and blurring a field without editing it must not mutate the underlying
+calculator value or trigger an artificial calculation change.
+
+The same principle applies to money, percentage, and other formatted numeric
+controls.
+
+
+Money is the exception to generic trailing-zero removal: cents are semantically
+two-digit. A money draft with a fractional-dollar component must preserve two
+decimal places in edit mode, even when the second digit is zero.
+
+
+### Numeric display precision
+
+Presentation formatting must not reduce the precision supplied to the calculation engine.
+
+#### Money
+
+Money fields represent dollars and cents.
+
+When a money field enters edit mode:
+
+- allow at most 2 decimal places
+- if a fractional-dollar component is present, preserve it as two-digit cents
+- do not shorten `.10` to `.1` or `.50` to `.5`
+- suppress floating-point artefacts before constructing the edit string
+- do not expose sub-cent precision
+
+Examples:
+
+```text
+Stored/domain value          Focused edit string
+928804                       928804
+928804.1                     928804.10
+928804.01                    928804.01
+928804.5                     928804.50
+928804.1000000001            928804.10
+```
+
+This fixed-two-digit fractional rule applies specifically to money edit strings.
+Percentage fields do not need to preserve insignificant trailing zeros in the
+same way.
+
+When a money input is not focused, display it rounded to the nearest whole dollar with normal currency/grouping formatting.
+
+Examples:
+
+```text
+928804.1   →   $928,804
+5421.49    →   $5,421
+5421.50    →   $5,422
+```
+
+This rounding is presentation-only. Preserve the underlying parsed value for calculation.
+
+When the field receives focus, initialise edit mode from the clean canonical
+money representation defined above, including two-digit cents where a
+fractional-dollar component exists. Do not initialise from the rounded
+presentation string or raw floating-point serialisation.
+
+#### Percentages
+
+When a percentage input is not focused:
+
+- display at most 2 decimal places
+- omit insignificant trailing zeros
+- suppress floating-point representation artefacts
+
+Examples:
+
+```text
+5                       →   5%
+5.5                     →   5.5%
+5.43                    →   5.43%
+5.430000000000000604    →   5.43%
+```
+
+This is display formatting only. Do not round or truncate the value passed to the engine merely to match the visual presentation.
+
+
+When a percentage field enters edit mode, use a clean canonical decimal string.
+For example, a floating-point value equivalent to `5.740000000000001%` should
+enter edit mode as `5.74`, not expose the floating-point artefact.
 
 ---
 
@@ -484,7 +609,7 @@ Show where applicable:
 - Pre-super mortgage capital
 - Positive post-super gap capital
 - Signed post-super funding gap at first access
-- Ring-fenced offset / emergency cash
+- Emergency fund
 - Target ending balance
 - Projected ending balance
 - Each person’s super access date

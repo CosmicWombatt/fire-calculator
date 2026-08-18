@@ -12,6 +12,7 @@ export type InputValidationErrorCode =
   | 'DEBT_PRINCIPAL_NOT_POSITIVE'
   | 'DEBT_REPAYMENT_NOT_POSITIVE'
   | 'NEGATIVE_RINGFENCED_OFFSET'
+  | 'NEGATIVE_MORTGAGE_FEES'
   | 'DEBT_INTEREST_RATE_AT_OR_BELOW_NEGATIVE_100_PERCENT'
   | 'MORTGAGE_NEGATIVE_AMORTISATION'
   | 'HOUSEHOLD_PERSON_COUNT_MISMATCH'
@@ -283,6 +284,7 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
       debt.minimumRingfencedOffsetBalance,
     )
     const rateValid = Number.isFinite(debt.annualInterestRate)
+    const feesValid = Number.isFinite(debt.annualFees)
 
     if (principalValid && debt.currentPrincipalBalance <= 0) {
       addError(
@@ -309,6 +311,14 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
         'NEGATIVE_RINGFENCED_OFFSET',
         `${prefix}.minimumRingfencedOffsetBalance`,
         'Ring-fenced offset balance must not be negative.',
+      )
+    }
+    if (feesValid && debt.annualFees < 0) {
+      addError(
+        errors,
+        'NEGATIVE_MORTGAGE_FEES',
+        `${prefix}.annualFees`,
+        'Annual mortgage fees must not be negative.',
       )
     }
     if (rateValid && debt.annualInterestRate <= -1) {

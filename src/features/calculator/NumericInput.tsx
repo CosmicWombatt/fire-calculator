@@ -1,9 +1,8 @@
 import { useState } from 'react'
 
 import {
+  cleanNumericEditDraft,
   formatNumericDraft,
-  parseMoneyDraft,
-  parsePercentDraft,
 } from './numericDraft'
 
 interface NumericInputProps {
@@ -25,55 +24,40 @@ function NumericInput({
   describedBy,
   maximumFractionDigits = 2,
 }: NumericInputProps) {
-  const [focused, setFocused] = useState(false)
-  const draftContainsUnit = unit === '$'
-    ? value.trimStart().startsWith('$')
-    : unit === '%'
-      ? value.trimEnd().endsWith('%')
-      : false
-  const handleBlur = () => {
-    setFocused(false)
-    const parsed = unit === '$'
-      ? parseMoneyDraft(value)
-      : unit === '%'
-        ? parsePercentDraft(value)
-        : { valid: false as const }
-    if (parsed.valid) onChange(String(parsed.value))
-  }
+  const kind = unit === '$' ? 'money' : unit === '%' ? 'percent' : 'plain'
+  const [editValue, setEditValue] = useState(() =>
+    cleanNumericEditDraft(value, kind),
+  )
   return (
-    <span className="numeric-control" data-unit={unit} data-focused={focused || undefined}>
-      {unit === '$' && !(focused && draftContainsUnit) && <span className="numeric-control__prefix" aria-hidden="true">$</span>}
+    <span className="numeric-control" data-unit={unit}>
+      {unit === '$' && <span className="numeric-control__prefix" aria-hidden="true">$</span>}
       <input
         id={id}
         type="text"
         inputMode="decimal"
-        value={value}
+        value={editValue}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
-        onFocus={() => setFocused(true)}
-        onBlur={handleBlur}
-        onChange={(event) => onChange(event.target.value)}
+        onFocus={() => setEditValue(cleanNumericEditDraft(value, kind))}
+        onChange={(event) => {
+          setEditValue(event.target.value)
+          onChange(event.target.value)
+        }}
       />
-      {!focused && (
-        <span className="numeric-control__display" aria-hidden="true">
-          {formatNumericDraft(
-            value,
-            maximumFractionDigits,
-            unit === '$' ? 'money' : unit === '%' ? 'percent' : 'plain',
-          )}
-        </span>
-      )}
-      {unit === '%' && !(focused && draftContainsUnit) && <span className="numeric-control__suffix" aria-hidden="true">%</span>}
+      <span className="numeric-control__display" aria-hidden="true">
+        {formatNumericDraft(editValue, maximumFractionDigits, kind)}
+      </span>
+      {unit === '%' && <span className="numeric-control__suffix" aria-hidden="true">%</span>}
     </span>
   )
 }
 
 export function MoneyInput(props: Omit<NumericInputProps, 'unit'>) {
-  return <NumericInput {...props} unit="$" />
+  return <NumericInput {...props} unit="$" maximumFractionDigits={0} />
 }
 
 export function PercentInput(props: Omit<NumericInputProps, 'unit'>) {
-  return <NumericInput {...props} unit="%" maximumFractionDigits={6} />
+  return <NumericInput {...props} unit="%" maximumFractionDigits={2} />
 }
 
 export function NumberInput(props: Omit<NumericInputProps, 'unit'>) {

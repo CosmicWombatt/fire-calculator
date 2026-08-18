@@ -9,11 +9,12 @@ export function parseNumericDraft(draft: string): ParsedNumericDraft {
   return Number.isFinite(number) ? { valid: true, value: number } : { valid: false }
 }
 
-type NumericDraftKind = 'plain' | 'money' | 'percent'
+export type NumericDraftKind = 'plain' | 'money' | 'percent'
 
 function parseDecoratedNumericDraft(
   draft: string,
   kind: NumericDraftKind,
+  maximumFractionDigits?: number,
 ): ParsedNumericDraft {
   let value = draft.trim()
   if (kind === 'money') value = value.replace(/^\$\s*/, '')
@@ -37,6 +38,9 @@ function parseDecoratedNumericDraft(
       ? /^\d{1,3}(?:\s+\d{3})+$/.test(integerDraft!)
       : integerDraft === '' || /^\d+$/.test(integerDraft!)
   if (!validInteger) return { valid: false }
+  if (maximumFractionDigits !== undefined && (fraction?.length ?? 0) > maximumFractionDigits) {
+    return { valid: false }
+  }
 
   const normalizedInteger = integerDraft === ''
     ? '0'
@@ -47,7 +51,7 @@ function parseDecoratedNumericDraft(
 }
 
 export function parseMoneyDraft(draft: string): ParsedNumericDraft {
-  return parseDecoratedNumericDraft(draft, 'money')
+  return parseDecoratedNumericDraft(draft, 'money', 2)
 }
 
 export function parsePercentDraft(draft: string): ParsedNumericDraft {
@@ -55,11 +59,45 @@ export function parsePercentDraft(draft: string): ParsedNumericDraft {
 }
 
 export function editableNumber(value: number): string {
-  return String(value)
+  return cleanFiniteNumber(value)
 }
 
 export function editablePercent(decimalValue: number): string {
-  return String(decimalValue * 100)
+  return cleanFiniteNumber(decimalValue * 100, true)
+}
+
+export function editableMoney(value: number): string {
+  if (!Number.isFinite(value)) return String(value)
+  const cents = Math.round(value * 100) / 100
+  return Number.isInteger(cents) ? cents.toFixed(0) : cents.toFixed(2)
+}
+
+function cleanFiniteNumber(value: number, suppressPercentageNoise = false): string {
+  if (!Number.isFinite(value)) return String(value)
+  if (suppressPercentageNoise) {
+    const displayedPrecision = Math.round(value * 100) / 100
+    if (Math.abs(value - displayedPrecision) < 1e-8) return String(displayedPrecision)
+  }
+  return String(Number(value.toPrecision(15)))
+}
+
+export function cleanNumericEditDraft(
+  draft: string,
+  kind: NumericDraftKind,
+): string {
+  if (kind === 'money') {
+    const looselyParsed = parseDecoratedNumericDraft(draft, 'money')
+    if (!looselyParsed.valid) return draft
+    const cents = Math.round(looselyParsed.value * 100) / 100
+    if (Math.abs(looselyParsed.value - cents) >= 1e-8) return draft
+    return editableMoney(cents)
+  }
+  const parsed = kind === 'percent'
+    ? parsePercentDraft(draft)
+    : parseNumericDraft(draft)
+  if (!parsed.valid) return draft
+
+  return cleanFiniteNumber(parsed.value, kind === 'percent')
 }
 
 export function formatNumericDraft(

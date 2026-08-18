@@ -146,12 +146,13 @@
   color: var(--color-text); background: transparent; border: 0; outline: 0;
   font-size: 15px; font-variant-numeric: tabular-nums;
 }
-.numeric-control:not([data-focused]) input { color: transparent; caret-color: transparent; }
+.numeric-control:not(:focus-within) input { color: transparent; caret-color: transparent; }
 .numeric-control__display {
   grid-column: 2; grid-row: 1; min-width: 0; padding: 8px 10px;
   overflow: hidden; color: var(--color-text); font-size: 15px;
   line-height: 1.4; pointer-events: none; white-space: nowrap;
 }
+.numeric-control:focus-within .numeric-control__display { visibility: hidden; }
 .numeric-control input:focus-visible { outline: 0; }
 .numeric-control__prefix { grid-column: 1; grid-row: 1; padding-left: 10px; color: var(--color-text-muted); font-size: 14px; }
 .numeric-control__prefix + input { padding-left: 6px; }
@@ -170,6 +171,7 @@
   padding: 0 0 8px; color: var(--color-text); font-size: 16px;
   font-weight: 700; line-height: 1.35;
 }
+.mortgage-treatment__help { grid-column: 2; margin-top: -16px; }
 
 .results-panel {
   padding: 32px clamp(40px, 4vw, 64px); background: #f8faf9; border-left: 1px solid var(--color-border);
@@ -214,6 +216,7 @@
   .workspace { grid-template-columns: 150px minmax(340px, 1fr) minmax(360px, .95fr); }
   .input-panel, .results-panel { padding-inline: 24px; }
   .field-row { grid-template-columns: 1fr; gap: 4px; }
+  .mortgage-treatment__help { grid-column: 1; margin-top: 2px; }
 }
 
 @media (max-width: 800px) {

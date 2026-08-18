@@ -146,6 +146,17 @@ describe('validateInputs', () => {
     expect(errorCodes(inputs)).toContain('MORTGAGE_NEGATIVE_AMORTISATION')
   })
 
+  it('rejects negative annual mortgage fees before calculation', () => {
+    const inputs = validInputs()
+    inputs.debts[0]!.annualFees = -1
+
+    expect(validateInputs(inputs).errors).toContainEqual({
+      code: 'NEGATIVE_MORTGAGE_FEES',
+      path: 'debts[0].annualFees',
+      message: 'Annual mortgage fees must not be negative.',
+    })
+  })
+
   it('accepts a repayment exactly equal to modelled interest', () => {
     const inputs = validInputs()
     inputs.debts[0]!.scheduledMonthlyRepaymentExcludingFees = 1_250
