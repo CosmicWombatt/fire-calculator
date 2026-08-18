@@ -39,14 +39,23 @@ describe('retirementPhaseCommencementDate', () => {
       retirementPhaseCommencementDate('2051-02-01', access.exactAccessDate),
     ).toBe('2051-02-01')
   })
+
+  it('selects the later exact date without relying on preservation helpers', () => {
+    expect(
+      retirementPhaseCommencementDate('2051-02-01', '2050-09-17'),
+    ).toBe('2051-02-01')
+    expect(
+      retirementPhaseCommencementDate('2048-01-01', '2050-09-17'),
+    ).toBe('2050-09-17')
+  })
 })
 
 describe('calculateRetirementPhaseCommencement', () => {
-  it('moves a balance below the general transfer balance cap into retirement phase', () => {
-    expect(calculate(1_500_000)).toMatchObject({
+  it('moves a balance $1 below the general transfer balance cap into retirement phase', () => {
+    expect(calculate(2_099_999)).toMatchObject({
       status: 'calculated',
       transferBalanceCapApplied: 2_100_000,
-      retirementPhaseOpeningBalance: 1_500_000,
+      retirementPhaseOpeningBalance: 2_099_999,
       remainingAccumulationSuper: 0,
     })
   })
@@ -58,10 +67,10 @@ describe('calculateRetirementPhaseCommencement', () => {
     })
   })
 
-  it('keeps the amount above the cap in accumulation phase', () => {
-    expect(calculate(2_500_000)).toMatchObject({
+  it('keeps the amount $1 above the cap in accumulation phase', () => {
+    expect(calculate(2_100_001)).toMatchObject({
       retirementPhaseOpeningBalance: 2_100_000,
-      remainingAccumulationSuper: 400_000,
+      remainingAccumulationSuper: 1,
     })
   })
 

@@ -45,3 +45,41 @@ describe.each([
     })
   },
 )
+
+describe.each([
+  {
+    label: '$1 below',
+    salary: 270_829,
+    expectedEmployerContribution: 32_499.48,
+  },
+  {
+    label: 'exactly at',
+    salary: 270_830,
+    expectedEmployerContribution: 32_499.6,
+  },
+  {
+    label: '$1 above',
+    salary: 270_831,
+    expectedEmployerContribution: 32_499.6,
+  },
+])(
+  'maximum contribution base boundary: $label the base',
+  ({ salary, expectedEmployerContribution }) => {
+    it('applies SG only up to the rule threshold', () => {
+      const result = calculateContributions(
+        {
+          annualSalaryExcludingSuper: salary,
+          annualBonus: 0,
+          annualSalarySacrifice: 0,
+          bonusQualifiesForSuper: false,
+        },
+        superRules2026_27,
+      )
+
+      expect(result.employerContribution).toBeCloseTo(
+        expectedEmployerContribution,
+        10,
+      )
+    })
+  },
+)

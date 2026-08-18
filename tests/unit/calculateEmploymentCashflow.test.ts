@@ -118,11 +118,19 @@ describe('calculateEmploymentCashflow', () => {
       () => 2_400,
     )
 
-    for (const key of Object.keys(result.annual) as Array<
-      keyof typeof result.annual
-    >) {
-      expect(result.monthly[key]).toBe(result.annual[key] / 12)
-    }
+    // Independently worked annual values: taxable $120,000, gross cash
+    // $126,000, tax $26,520, levy $2,400, net cash $97,080.
+    expect(result.monthly).toEqual({
+      salaryExcludingSuper: 10_000,
+      bonus: 1_000,
+      salarySacrifice: 500,
+      taxDeductions: 500,
+      taxableEmploymentIncome: 10_000,
+      grossCashIncome: 10_500,
+      grossResidentIncomeTax: 2_210,
+      medicareLevy: 200,
+      netEmploymentCash: 8_090,
+    })
   })
 
   it('has no YTD or partial-year proration input or behaviour', () => {

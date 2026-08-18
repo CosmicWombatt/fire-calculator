@@ -62,6 +62,35 @@ describe('calculateMortgageMonth', () => {
     expect(result.closingPrincipalBalance).toBe(896)
   })
 
+  it('matches a three-month worked amortisation with a ring-fenced offset', () => {
+    const loan = mortgage({ minimumRingfencedOffsetBalance: 400 })
+    const monthOne = calculateMortgageMonth(loan, 1_000)
+    const monthTwo = calculateMortgageMonth(
+      loan,
+      monthOne.closingPrincipalBalance,
+    )
+    const monthThree = calculateMortgageMonth(
+      loan,
+      monthTwo.closingPrincipalBalance,
+    )
+
+    // The $400 offset remains separate. Interest-bearing balances are $600,
+    // $496, and $390.96; worked closing principals are shown below.
+    expect(monthOne).toMatchObject({
+      interest: 6,
+      principalPaid: 104,
+      closingPrincipalBalance: 896,
+    })
+    expect(monthTwo).toMatchObject({
+      interest: 4.96,
+      principalPaid: 105.04,
+      closingPrincipalBalance: 790.96,
+    })
+    expect(monthThree.interest).toBeCloseTo(3.9096, 12)
+    expect(monthThree.principalPaid).toBeCloseTo(106.0904, 12)
+    expect(monthThree.closingPrincipalBalance).toBeCloseTo(684.8696, 12)
+  })
+
   it('charges no interest when the offset exceeds principal', () => {
     const result = calculateMortgageMonth(
       mortgage({ minimumRingfencedOffsetBalance: 1_500 }),

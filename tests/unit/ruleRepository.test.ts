@@ -95,6 +95,22 @@ describe('resolveVersionedValue', () => {
     }
   })
 
+  it('begins nominal hold on the day immediately after the known horizon', () => {
+    const result = resolveVersionedValue(
+      'super',
+      [firstVersion, secondVersion],
+      '2027-07-01',
+    )
+
+    expect(result).toMatchObject({
+      status: 'resolved',
+      value: 'second',
+      appliedFuturePolicy: 'hold_nominal',
+      explicitKnownHorizonEnd: '2027-06-30',
+      projectedBeyondKnownHorizon: true,
+    })
+  })
+
   it('marks unsupported statutory indexation while falling back to nominal hold', () => {
     const indexedVersion = version(
       'indexed',

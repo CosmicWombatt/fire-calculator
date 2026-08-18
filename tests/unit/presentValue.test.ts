@@ -27,6 +27,11 @@ describe('presentValueOfEndOfMonthCashFlows', () => {
   it('returns zero for an empty sequence', () => {
     expect(presentValueOfEndOfMonthCashFlows([], 0.05)).toBe(0)
   })
+
+  it('supports a negative monthly discount rate above a total loss', () => {
+    // At -50% per month: month 1 is 100/0.5 and month 2 is 100/0.25.
+    expect(presentValueOfEndOfMonthCashFlows([100, 100], -0.5)).toBe(600)
+  })
 })
 
 describe('presentValueOfLevelEndOfMonthAnnuity', () => {

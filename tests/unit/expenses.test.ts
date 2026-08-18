@@ -68,6 +68,20 @@ describe('expense nominal escalation', () => {
     ).toBeCloseTo(13_891.5, 10)
   })
 
+  it('uses the exact number of calendar months from the as-of month', () => {
+    // Thirteen months of 3% effective annual growth gives this independently
+    // calculated amount; a 12- or 14-month off-by-one produces a different value.
+    expect(
+      calculateExpenseNominalAnnualAmount(
+        expense(),
+        '2026-01-18',
+        '2027-02-01',
+        0.03,
+        false,
+      ),
+    ).toBeCloseTo(12_390.483094385672, 10)
+  })
+
   it('supports zero inflation', () => {
     expect(
       calculateExpenseNominalAnnualAmount(

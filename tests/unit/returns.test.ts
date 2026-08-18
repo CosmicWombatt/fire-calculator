@@ -8,7 +8,7 @@ import {
 describe('annualEffectiveRateToMonthly', () => {
   it('converts an effective annual rate using geometric compounding', () => {
     expect(annualEffectiveRateToMonthly(0.12)).toBeCloseTo(
-      (1.12) ** (1 / 12) - 1,
+      0.009488792934583046,
       15,
     )
   })
@@ -44,7 +44,7 @@ describe('annualEffectiveRateToMonthly', () => {
 describe('calculateRealAnnualReturn', () => {
   it('removes inflation geometrically from the nominal return', () => {
     expect(calculateRealAnnualReturn(0.08, 0.03)).toBeCloseTo(
-      1.08 / 1.03 - 1,
+      0.04854368932038833,
       15,
     )
   })
@@ -54,7 +54,10 @@ describe('calculateRealAnnualReturn', () => {
   })
 
   it('supports a negative real return', () => {
-    expect(calculateRealAnnualReturn(0.01, 0.03)).toBeLessThan(0)
+    expect(calculateRealAnnualReturn(0.01, 0.03)).toBeCloseTo(
+      -0.01941747572815533,
+      15,
+    )
   })
 
   it('rejects inflation at or below negative one', () => {

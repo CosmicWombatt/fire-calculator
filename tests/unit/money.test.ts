@@ -4,8 +4,9 @@ import { toAsOfReal, toNominalAtDate } from '../../src/model/money'
 
 describe('money basis conversion', () => {
   it('converts an as-of real amount to a future nominal amount', () => {
+    // Independently calculated compound value after ten annual periods.
     expect(toNominalAtDate(100_000, 10, 0.025)).toBeCloseTo(
-      100_000 * 1.025 ** 10,
+      128_008.45441963566,
       10,
     )
   })
@@ -18,9 +19,15 @@ describe('money basis conversion', () => {
 
   it('supports fractional years for monthly projection horizons', () => {
     expect(toNominalAtDate(1_000, 1 / 12, 0.12)).toBeCloseTo(
-      1_000 * 1.12 ** (1 / 12),
+      1_009.488792934583,
       12,
     )
+  })
+
+  it('supports zero and negative inflation without rounding', () => {
+    expect(toNominalAtDate(1_234.56789, 40, 0)).toBe(1_234.56789)
+    expect(toNominalAtDate(1_000, 2, -0.1)).toBeCloseTo(810, 12)
+    expect(toAsOfReal(810, 2, -0.1)).toBeCloseTo(1_000, 12)
   })
 
   it('round-trips without applying display rounding', () => {

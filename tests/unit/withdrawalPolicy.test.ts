@@ -177,4 +177,31 @@ describe('removeFromAccessibleAssets', () => {
     expect(original.nonSuperInvestmentsBalance).toBe(1_000)
     expect(original.people[0].retirementPhaseSuperBalance).toBe(2_000)
   })
+
+  it('allows removal exactly equal to all accessible assets', () => {
+    const result = removeFromAccessibleAssets(state(), 6_000)
+
+    expect(result.success).toBe(true)
+    expect(result).toMatchObject({
+      amountRemoved: 6_000,
+      updatedBalances: {
+        nonSuperInvestmentsBalance: 0,
+        minimumRingfencedOffsetBalance: 500,
+        people: [
+          {
+            retirementPhaseSuperBalance: 0,
+            accumulationSuperBalance: 0,
+          },
+        ],
+      },
+    })
+  })
+
+  it('does not mutate input state during a successful removal', () => {
+    const original = state()
+
+    removeFromAccessibleAssets(original, 3_500)
+
+    expect(original).toEqual(state())
+  })
 })

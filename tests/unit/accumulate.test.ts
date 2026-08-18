@@ -101,8 +101,6 @@ describe('buildWorkingAccumulationPath', () => {
     modelInputs.assumptions.superAccumulationNominalReturnAfterTaxFees = 0.12
 
     const month = build(modelInputs).months[0]!
-    const monthlyReturn = 1.12 ** (1 / 12) - 1
-
     // Gross SG is $14,400; after 15% contributions tax, $1,020 is added monthly.
     expect(month.people[0]!.monthlyGrossConcessionalContributionsNominal).toBe(
       1_200,
@@ -110,8 +108,9 @@ describe('buildWorkingAccumulationPath', () => {
     expect(month.people[0]!.monthlyNetConcessionalContributionsNominal).toBe(
       1_020,
     )
+    // Independent effective-rate calculation gives $13,133.865515214997.
     expect(month.people[0]!.closingSuperBalanceNominal).toBeCloseTo(
-      12_000 * (1 + monthlyReturn) + 1_020,
+      13_133.865515214997,
       10,
     )
   })
@@ -268,18 +267,13 @@ describe('buildWorkingAccumulationPath', () => {
     const modelInputs = inputs()
     modelInputs.assumptions.nonSuperNominalReturnAfterTaxFees = 0.12
     const path = build(modelInputs, '2026-09-01')
-    const monthlyReturn = 1.12 ** (1 / 12) - 1
-
     // Each month adds $7,790 after applying return to the opening balance.
-    const expectedMonthOne = 12_000 * (1 + monthlyReturn) + 7_790
-    const expectedMonthTwo = expectedMonthOne * (1 + monthlyReturn) + 7_790
-
     expect(path.months[0]!.closingNonSuperBalanceNominal).toBeCloseTo(
-      expectedMonthOne,
+      19_903.865515214995,
       10,
     )
     expect(path.months[1]!.closingNonSuperBalanceNominal).toBeCloseTo(
-      expectedMonthTwo,
+      27_882.729173686657,
       10,
     )
     expect(path.months[0]!.nonSuperInvestmentReturnNominal).not.toBeCloseTo(
