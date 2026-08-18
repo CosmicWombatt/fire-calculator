@@ -1,0 +1,40 @@
+import {
+  calculateFirePlan as calculateFirePlanInternal,
+  FireInputValidationError,
+} from './model/calculateFirePlan'
+import { validateInputs } from './model/validateInputs'
+import type { FireInputs } from './types/inputs'
+import type { FireResult } from './types/result'
+
+/** Primary UI-facing calculation boundary. */
+export function calculateFirePlan(inputs: FireInputs): FireResult {
+  return calculateFirePlanInternal(inputs)
+}
+
+export { FireInputValidationError, validateInputs }
+
+export type {
+  DebtInput,
+  ExpenseItem,
+  FireInputs,
+  FutureRulePolicy,
+  HouseholdInputs,
+  ISODate,
+  ModelAssumptions,
+  MortgageInput,
+  NonSuperInputs,
+  PersonInputs,
+} from './types/inputs'
+export type {
+  AssumptionsSummary,
+  FireCapitalRequirement,
+  FireResult,
+  RuleSetSummary,
+} from './types/result'
+export type { PersonProjection, ProjectionMonth } from './types/projection'
+export type { ModelWarning, ModelWarningCode } from './types/warnings'
+export type {
+  InputValidationError,
+  InputValidationErrorCode,
+  InputValidationResult,
+} from './model/validateInputs'

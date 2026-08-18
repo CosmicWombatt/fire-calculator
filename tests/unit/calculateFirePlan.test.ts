@@ -56,6 +56,9 @@ describe('calculateFirePlan', () => {
       targetAge: 68,
     })
     expect(result.capitalRequirementAtFire).not.toBeNull()
+    expect(result.warnings.map(({ code }) => code)).toEqual(
+      expect.arrayContaining(['MLS_NOT_MODELLED', 'HELP_NOT_MODELLED']),
+    )
     expect(result.projection).toHaveLength(18)
     expect(result.projection.every(({ hasRetired }) => hasRetired)).toBe(true)
 
@@ -166,5 +169,21 @@ describe('calculateFirePlan', () => {
     expect(() => calculateFirePlan(modelInputs)).toThrow(
       FireInputValidationError,
     )
+  })
+
+  it('performs no network request', () => {
+    const originalFetch = globalThis.fetch
+    let requests = 0
+    globalThis.fetch = (() => {
+      requests += 1
+      throw new Error('calculation engine attempted a network request')
+    }) as typeof fetch
+
+    try {
+      calculateFirePlan(inputs())
+      expect(requests).toBe(0)
+    } finally {
+      globalThis.fetch = originalFetch
+    }
   })
 })

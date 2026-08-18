@@ -55,10 +55,23 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     ...(options.evaluateRetirementFeasibility === undefined ? {} : { evaluateRetirementFeasibility: options.evaluateRetirementFeasibility }),
   })
   const accumulatedWarnings = collectWorkingWarnings(accumulationPath)
+  const modelLimitationWarnings: ModelWarning[] = [
+    {
+      code: 'MLS_NOT_MODELLED',
+      message: 'Medicare Levy Surcharge is outside the v1 model.',
+    },
+    {
+      code: 'HELP_NOT_MODELLED',
+      message: 'HELP/HECS repayments are outside the v1 model.',
+    },
+  ]
+  const baseWarnings = mergeWarnings(
+    accumulatedWarnings,
+    modelLimitationWarnings,
+  )
   const common = {
     concessionalCapHeadroomRealByPerson: calculateHeadroom(inputs, rules),
     ruleSetSummary: buildRuleSetSummary(rules, inputs.asOfDate),
-    assumptionsSummary: { ...inputs.assumptions, searchDiagnostics: search.diagnostics },
   }
 
   if (search.fireDate === null) {
@@ -82,9 +95,24 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
       projectedEndingBalanceAtPlannedRetirementReal: null,
       additionalProjectedLegacyFromAdditionalWorkReal: null,
       ...common,
+      assumptionsSummary: {
+        ...inputs.assumptions,
+        searchDiagnostics: search.diagnostics,
+        performanceDiagnostics: {
+          workingAccumulationPathBuilds: 1,
+          totalCandidateMonthsExamined:
+            search.diagnostics.candidateMonthsExamined.length,
+          candidatesRejectedByPreSuperTest:
+            search.diagnostics.candidatesRejectedByPreSuperTest,
+          postAccessFeasibilitySimulationsExecuted:
+            search.diagnostics.postAccessFeasibilitySimulationsExecuted,
+          signedGapSolverCalls: 0,
+          signedGapSolverIterations: 0,
+        },
+      },
       superAccessByPerson: buildSuperAccessSummary(inputs, null, undefined),
       validation: { pvDefinedFireDateValidated: null },
-      warnings: accumulatedWarnings,
+      warnings: baseWarnings,
       projection: buildWorkingProjection(inputs, accumulationPath),
     }
   }
@@ -116,11 +144,18 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
   const endingYears = yearsFromAsOf(inputs.asOfDate, projectionEndDate)
   const endingAtFireReal = toAsOfReal(validation.retirementSimulation!.endingInvestableAssetsNominal, endingYears, inputs.assumptions.inflation)
   const endingAtPlannedReal = toAsOfReal(plannedSimulation.endingInvestableAssetsNominal, endingYears, inputs.assumptions.inflation)
-  const warnings = mergeWarnings(accumulatedWarnings, [
+  const warnings = mergeWarnings(baseWarnings, [
     ...validation.warnings,
     ...validation.retirementSimulation!.warnings,
     ...(plannedRetirementDate === fireDate ? [] : plannedSimulation.warnings),
   ])
+  const signedGapSolverCalls = plannedRetirementDate === fireDate ? 1 : 2
+  const signedGapSolverIterations =
+    validation.capitalRequirement!.postSuperFundingGapCalculation.solver
+      .iterations +
+    (plannedRetirementDate === fireDate
+      ? 0
+      : plannedRequirement.postSuperFundingGapCalculation.solver.iterations)
 
   return {
     asOfDate: inputs.asOfDate,
@@ -144,6 +179,21 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     projectedEndingBalanceAtPlannedRetirementReal: endingAtPlannedReal,
     additionalProjectedLegacyFromAdditionalWorkReal: endingAtPlannedReal - endingAtFireReal,
     ...common,
+    assumptionsSummary: {
+      ...inputs.assumptions,
+      searchDiagnostics: search.diagnostics,
+      performanceDiagnostics: {
+        workingAccumulationPathBuilds: 1,
+        totalCandidateMonthsExamined:
+          search.diagnostics.candidateMonthsExamined.length,
+        candidatesRejectedByPreSuperTest:
+          search.diagnostics.candidatesRejectedByPreSuperTest,
+        postAccessFeasibilitySimulationsExecuted:
+          search.diagnostics.postAccessFeasibilitySimulationsExecuted,
+        signedGapSolverCalls,
+        signedGapSolverIterations,
+      },
+    },
     superAccessByPerson: buildSuperAccessSummary(inputs, plannedRetirementDate, plannedSimulation),
     balancesAtFire: buildBalancesAtFire(inputs, fireCandidate, fireYears),
     validation: validation.validation,
