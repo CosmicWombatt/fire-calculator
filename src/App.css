@@ -146,13 +146,12 @@
   color: var(--color-text); background: transparent; border: 0; outline: 0;
   font-size: 15px; font-variant-numeric: tabular-nums;
 }
-.numeric-control:not(:focus-within) input { color: transparent; caret-color: transparent; }
+.numeric-control:not([data-focused]) input { color: transparent; caret-color: transparent; }
 .numeric-control__display {
   grid-column: 2; grid-row: 1; min-width: 0; padding: 8px 10px;
   overflow: hidden; color: var(--color-text); font-size: 15px;
   line-height: 1.4; pointer-events: none; white-space: nowrap;
 }
-.numeric-control:focus-within .numeric-control__display { visibility: hidden; }
 .numeric-control input:focus-visible { outline: 0; }
 .numeric-control__prefix { grid-column: 1; grid-row: 1; padding-left: 10px; color: var(--color-text-muted); font-size: 14px; }
 .numeric-control__prefix + input { padding-left: 6px; }
@@ -165,6 +164,53 @@
 .advanced-disclosure summary::marker { color: var(--color-text-muted); }
 .advanced-disclosure[open] summary { border-bottom: 1px solid var(--color-border); }
 .advanced-fields .field-row:last-child { border-bottom: 0; }
+.expense-list { max-width: 100%; }
+.expense-guidance {
+  margin: 14px 0 0; color: var(--color-text-muted); font-size: 13px; line-height: 1.45;
+}
+.expense-item { margin: 0; padding: 22px 0 0; border: 0; border-bottom: 2px solid var(--color-border); }
+.expense-item__primary {
+  display: grid; grid-template-columns: minmax(100px, 1.25fr) minmax(100px, .85fr) minmax(115px, .75fr) auto;
+  align-items: start; gap: 12px;
+}
+.expense-field { min-width: 0; }
+.expense-field > label {
+  display: block; margin-bottom: 6px; color: var(--color-text); font-size: 13px;
+  font-weight: 650; line-height: 1.35;
+}
+.expense-field > label span, .expense-field__context { color: var(--color-text-muted); font-weight: 400; }
+.expense-field > input[type="text"] {
+  width: 100%; min-height: 40px; padding: 8px 10px; color: var(--color-text);
+  background: var(--color-surface); border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control); font-size: 15px;
+}
+.expense-field > select {
+  width: 100%; min-height: 40px; padding: 8px 28px 8px 9px; color: var(--color-text);
+  background: var(--color-surface); border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control); font-size: 14px;
+}
+.expense-field > select:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--color-focus) 35%, transparent); outline-offset: 2px;
+}
+.expense-field > input[type="text"]:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--color-focus) 35%, transparent); outline-offset: 2px;
+}
+.expense-field__context { display: block; margin-top: 5px; font-size: 12px; line-height: 1.35; }
+.expense-field--category { width: calc(65% - 7px); margin-top: 12px; }
+.expense-equivalent {
+  margin: 7px 0 0; color: var(--color-text-muted); font-size: 12px;
+  font-variant-numeric: tabular-nums; line-height: 1.35;
+}
+.expense-remove, .text-action {
+  border: 0; color: var(--color-accent); background: transparent; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 650;
+}
+.expense-remove { margin-top: 27px; padding: 6px 0; }
+.expense-remove:hover, .text-action:hover { text-decoration: underline; }
+.expense-remove:focus-visible, .text-action:focus-visible { outline: 3px solid color-mix(in srgb, var(--color-focus) 35%, transparent); outline-offset: 2px; }
+.expense-advanced { margin-top: 8px; border-bottom: 0; }
+.expense-add { margin-top: 20px; padding: 8px 0; font-size: 14px; }
+.expense-empty { margin-top: 24px; color: var(--color-text-muted); font-size: 14px; }
 .input-group { margin: 0; padding: 24px 0 0; border: 0; }
 .input-group + .input-group { margin-top: 16px; border-top: 2px solid var(--color-border); }
 .input-group > legend {
@@ -216,6 +262,10 @@
   .workspace { grid-template-columns: 150px minmax(340px, 1fr) minmax(360px, .95fr); }
   .input-panel, .results-panel { padding-inline: 24px; }
   .field-row { grid-template-columns: 1fr; gap: 4px; }
+  .expense-item__primary { grid-template-columns: minmax(0, 1fr) minmax(145px, .8fr); }
+  .expense-field--frequency { grid-column: 1; }
+  .expense-remove { grid-column: 2; grid-row: 2; margin-top: 27px; justify-self: end; }
+  .expense-field--category { width: calc(58% - 7px); }
   .mortgage-treatment__help { grid-column: 1; margin-top: 2px; }
 }
 
@@ -239,6 +289,10 @@
   .section-nav li + li { margin-top: 0; }
   .section-nav__item { width: auto; }
   .input-panel, .results-panel { padding: 24px 16px; }
+  .expense-item__primary { grid-template-columns: 1fr; }
+  .expense-field--frequency { grid-column: 1; }
+  .expense-remove { grid-column: 1; grid-row: auto; margin-top: -4px; justify-self: start; }
+  .expense-field--category { width: 100%; }
   .fire-result { margin-top: 32px; }
   .fire-result__date { font-size: 30px; }
 }

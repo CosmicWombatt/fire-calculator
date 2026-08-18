@@ -240,15 +240,71 @@ The ring-fenced offset is not part of Investments because it belongs to the mort
 
 Use a compact editable list based on the existing `ExpenseItem` fields.
 
+The UI may collect an expense amount at a user-selected frequency for convenience,
+while the engine continues to receive the annual amount required by `ExpenseItem`.
+
+### Section guidance
+
+Show a concise note near the top of the Expenses section:
+
+**Do not include mortgage repayments here. They are modelled separately under Mortgage.**
+
+Do not broaden this statement to imply that every type of loan repayment is
+modelled elsewhere unless the engine actually supports that debt.
+
 ### Core fields
 
 - Name
-- Annual amount
+- Amount
+- Frequency
 - Optional category
 
-Label annual amount clearly as:
+Supported frequency choices:
 
-**Annual amount, in today’s dollars**
+- Weekly
+- Fortnightly
+- Monthly
+- Annual
+
+The entered amount is interpreted according to the selected frequency.
+
+The UI converts the entered value to the engine's annual amount using:
+
+```text
+Weekly       × 52
+Fortnightly  × 26
+Monthly      × 12
+Annual       × 1
+```
+
+This conversion is a UI/domain-adapter convenience only. Do not add frequency
+to `ExpenseItem` solely to support the editor unless persistence or another
+product requirement later needs the user's chosen entry frequency.
+
+Changing Frequency changes the meaning of the currently entered Amount.
+
+For example, changing `$300 Weekly` to `$300 Monthly` means `$300 per month`;
+do not silently alter the entered amount in an attempt to preserve the previous
+annual equivalent.
+
+For Weekly, Fortnightly, and Monthly expenses, show a concise read-only annual
+equivalent to make the modelled amount clear, for example:
+
+```text
+$300 Weekly
+Equivalent to $15,600/year
+```
+
+The annual equivalent must be derived from the same current Amount and Frequency
+draft state used to build the engine input. Do not maintain a second annual
+amount that can drift out of sync.
+
+For Annual frequency, the derived annual-equivalent note may be omitted to keep
+the list compact.
+
+All expense amounts are entered in today's dollars. Communicate this once in the
+section heading/column context rather than repeating a long explanation on every
+expense.
 
 ### Advanced per-expense fields
 

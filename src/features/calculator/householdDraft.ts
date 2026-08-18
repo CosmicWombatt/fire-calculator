@@ -1,6 +1,7 @@
 import {
   validateInputs,
   type FireInputs,
+  type ExpenseItem,
   type HouseholdInputs,
   type InputValidationError,
   type MortgageInput,
@@ -50,12 +51,45 @@ export interface MortgageDraft {
   mortgageAtRetirement: MortgageInput['mortgageAtRetirement']
 }
 
+export interface ExpenseDraft {
+  id: string
+  name: string
+  category: string
+  amount: string
+  frequency: ExpenseFrequency
+  inflationMultiplier: string
+  retirementMultiplier: string
+  startDate: string
+  endDate: string
+}
+
+export type ExpenseFrequency = 'weekly' | 'fortnightly' | 'monthly' | 'annual'
+
+const expenseFrequencyMultipliers: Record<ExpenseFrequency, number> = {
+  weekly: 52,
+  fortnightly: 26,
+  monthly: 12,
+  annual: 1,
+}
+
+export function annualiseExpenseAmount(
+  amountDraft: string,
+  frequency: ExpenseFrequency,
+): number | null {
+  if (amountDraft.trim() === '') return 0
+  const parsed = parseMoneyDraft(amountDraft)
+  return parsed.valid
+    ? parsed.value * expenseFrequencyMultipliers[frequency]
+    : null
+}
+
 export interface HouseholdDraft {
   asOfDate: string
   relationshipStatus: HouseholdInputs['relationshipStatus']
   homeownership: HouseholdInputs['homeownership']
   people: PersonDraft[]
   nonSuperBalance: string
+  expenses: ExpenseDraft[]
   assumptions: AssumptionsDraft
   mortgage: MortgageDraft | null
 }
@@ -71,6 +105,7 @@ export function householdDraftFromInputs(inputs: FireInputs): HouseholdDraft {
     homeownership: inputs.household.homeownership,
     people: inputs.people.map(personDraftFromInputs),
     nonSuperBalance: editableMoney(inputs.nonSuper.balance),
+    expenses: inputs.expenses.map(expenseDraftFromInput),
     assumptions: {
       inflation: editablePercent(inputs.assumptions.inflation),
       nonSuperNominalReturnAfterTaxFees: editablePercent(inputs.assumptions.nonSuperNominalReturnAfterTaxFees),
@@ -84,6 +119,45 @@ export function householdDraftFromInputs(inputs: FireInputs): HouseholdDraft {
       ? null
       : mortgageDraftFromInput(inputs.debts[0]),
   }
+}
+
+function expenseDraftFromInput(expense: ExpenseItem): ExpenseDraft {
+  return {
+    id: expense.id,
+    name: expense.name,
+    category: expense.category ?? '',
+    amount: editableMoney(expense.annualAmount),
+    frequency: 'annual',
+    inflationMultiplier: expense.inflationMultiplier === undefined
+      ? ''
+      : editableNumber(expense.inflationMultiplier),
+    retirementMultiplier: expense.retirementMultiplier === undefined
+      ? ''
+      : editableNumber(expense.retirementMultiplier),
+    startDate: expense.startDate ?? '',
+    endDate: expense.endDate ?? '',
+  }
+}
+
+export function createExpenseDraft(id: string): ExpenseDraft {
+  return {
+    id,
+    name: '',
+    category: '',
+    amount: '',
+    frequency: 'annual',
+    inflationMultiplier: '',
+    retirementMultiplier: '',
+    startDate: '',
+    endDate: '',
+  }
+}
+
+export function nextExpenseId(expenses: readonly ExpenseDraft[]): string {
+  const ids = new Set(expenses.map(({ id }) => id))
+  let sequence = expenses.length + 1
+  while (ids.has(`expense-${sequence}`)) sequence += 1
+  return `expense-${sequence}`
 }
 
 function mortgageDraftFromInput(mortgage: MortgageInput): MortgageDraft {
@@ -169,6 +243,9 @@ export function prepareFireInputs(
     targetEndingBalanceReal: requiredValue(draft.assumptions.targetEndingBalanceReal, 'assumptions.targetEndingBalanceReal', 'money'),
     additionalWorkAfterFireMonths: requiredValue(draft.assumptions.additionalWorkAfterFireMonths, 'assumptions.additionalWorkAfterFireMonths', 'number'),
   }
+  const expenses = draft.expenses.map((expense, index) =>
+    prepareExpense(expense, index, draftErrors),
+  )
   const mortgage = draft.mortgage === null
     ? null
     : prepareMortgage(draft.mortgage, requiredValue)
@@ -192,7 +269,7 @@ export function prepareFireInputs(
     people,
     assumptions,
     nonSuper: { balance: nonSuperBalance },
-    expenses: baseInputs.expenses.map((expense) => ({ ...expense })),
+    expenses,
     debts: mortgage === null ? [] : [mortgage],
   }
 
@@ -200,6 +277,53 @@ export function prepareFireInputs(
   return validation.valid
     ? { valid: true, inputs }
     : { valid: false, errors: validation.errors }
+}
+
+function prepareExpense(
+  draft: ExpenseDraft,
+  index: number,
+  errors: InputValidationError[],
+): ExpenseItem {
+  const prefix = `expenses[${index}]`
+  const number = (
+    field: 'inflationMultiplier' | 'retirementMultiplier',
+    kind: 'money' | 'number',
+    blankValue: number | undefined,
+  ) => {
+    if (draft[field].trim() === '') return blankValue
+    const parsed = kind === 'money'
+      ? parseMoneyDraft(draft[field])
+      : parseNumericDraft(draft[field])
+    if (parsed.valid) return parsed.value
+    errors.push({
+      code: 'NON_FINITE_NUMBER',
+      path: `${prefix}.${field}`,
+      message: kind === 'money' ? 'Enter an amount.' : 'Enter a number.',
+    })
+    return Number.NaN
+  }
+  const annualAmount = annualiseExpenseAmount(draft.amount, draft.frequency)
+  if (annualAmount === null) {
+    errors.push({
+      code: 'NON_FINITE_NUMBER',
+      path: `${prefix}.annualAmount`,
+      message: 'Enter an amount.',
+    })
+  }
+  return {
+    id: draft.id,
+    name: draft.name,
+    ...(draft.category.trim() === '' ? {} : { category: draft.category }),
+    annualAmount: annualAmount ?? Number.NaN,
+    ...(draft.inflationMultiplier.trim() === ''
+      ? {}
+      : { inflationMultiplier: number('inflationMultiplier', 'number', undefined) }),
+    ...(draft.retirementMultiplier.trim() === ''
+      ? {}
+      : { retirementMultiplier: number('retirementMultiplier', 'number', undefined) }),
+    ...(draft.startDate.trim() === '' ? {} : { startDate: draft.startDate }),
+    ...(draft.endDate.trim() === '' ? {} : { endDate: draft.endDate }),
+  }
 }
 
 function prepareMortgage(

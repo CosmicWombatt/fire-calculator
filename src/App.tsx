@@ -14,9 +14,10 @@ import { PeopleSection } from './features/calculator/PeopleSection'
 import { InvestmentsSection } from './features/calculator/InvestmentsSection'
 import { AssumptionsSection } from './features/calculator/AssumptionsSection'
 import { MortgageSection } from './features/calculator/MortgageSection'
+import { ExpensesSection } from './features/calculator/ExpensesSection'
 import { localTodayISODate } from './features/calculator/sessionDate'
 const sections = ['Household', 'People', 'Investments', 'Expenses', 'Mortgage', 'Assumptions'] as const
-type ActiveSection = 'Household' | 'People' | 'Investments' | 'Mortgage' | 'Assumptions'
+type ActiveSection = 'Household' | 'People' | 'Investments' | 'Expenses' | 'Mortgage' | 'Assumptions'
 
 function formatDate(value: string): string {
   const [year, month, day] = value.split('-').map(Number)
@@ -36,8 +37,7 @@ function InputNavigation({ active, onChange }: { active: ActiveSection; onChange
               type="button"
               className={`section-nav__item${section === active ? ' is-active' : ''}`}
               aria-current={section === active ? 'step' : undefined}
-              disabled={section === 'Expenses'}
-              onClick={() => section !== 'Expenses' && onChange(section as ActiveSection)}
+              onClick={() => onChange(section)}
             >
               <span className="section-nav__number" aria-hidden="true">{index + 1}</span>
               {section}
@@ -199,6 +199,7 @@ function App() {
     Household: <HouseholdSection draft={draft} onChange={setDraft} />,
     People: <PeopleSection draft={draft} onChange={setDraft} validationErrors={calculation.validationErrors} />,
     Investments: <InvestmentsSection draft={draft} onChange={setDraft} validationErrors={calculation.validationErrors} />,
+    Expenses: <ExpensesSection draft={draft} onChange={setDraft} validationErrors={calculation.validationErrors} />,
     Mortgage: <MortgageSection draft={draft} onChange={setDraft} validationErrors={calculation.validationErrors} />,
     Assumptions: <AssumptionsSection draft={draft} onChange={setDraft} validationErrors={calculation.validationErrors} />,
   }[activeSection]

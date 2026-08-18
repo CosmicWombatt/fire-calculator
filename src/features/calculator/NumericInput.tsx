@@ -25,11 +25,12 @@ function NumericInput({
   maximumFractionDigits = 2,
 }: NumericInputProps) {
   const kind = unit === '$' ? 'money' : unit === '%' ? 'percent' : 'plain'
+  const [focused, setFocused] = useState(false)
   const [editValue, setEditValue] = useState(() =>
     cleanNumericEditDraft(value, kind),
   )
   return (
-    <span className="numeric-control" data-unit={unit}>
+    <span className="numeric-control" data-unit={unit} data-focused={focused || undefined}>
       {unit === '$' && <span className="numeric-control__prefix" aria-hidden="true">$</span>}
       <input
         id={id}
@@ -38,15 +39,18 @@ function NumericInput({
         value={editValue}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
-        onFocus={() => setEditValue(cleanNumericEditDraft(value, kind))}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         onChange={(event) => {
           setEditValue(event.target.value)
           onChange(event.target.value)
         }}
       />
-      <span className="numeric-control__display" aria-hidden="true">
-        {formatNumericDraft(editValue, maximumFractionDigits, kind)}
-      </span>
+      {!focused && (
+        <span className="numeric-control__display" aria-hidden="true">
+          {formatNumericDraft(editValue, maximumFractionDigits, kind)}
+        </span>
+      )}
       {unit === '%' && <span className="numeric-control__suffix" aria-hidden="true">%</span>}
     </span>
   )
