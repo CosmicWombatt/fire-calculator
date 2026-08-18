@@ -1,0 +1,170 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  calculateFirePlan,
+  FireInputValidationError,
+} from '../../src/model/calculateFirePlan'
+import type { FireInputs } from '../../src/types/inputs'
+
+function inputs(): FireInputs {
+  return {
+    asOfDate: '2026-08-01',
+    household: {
+      relationshipStatus: 'single',
+      homeownership: 'homeowner',
+      assumeAgePensionResidenceEligible: false,
+    },
+    assumptions: {
+      inflation: 0,
+      nonSuperNominalReturnAfterTaxFees: 0,
+      superAccumulationNominalReturnAfterTaxFees: 0,
+      superRetirementNominalReturnAfterTaxFees: 0,
+      targetAge: 68,
+      targetEndingBalanceReal: 0,
+      additionalWorkAfterFireMonths: 0,
+    },
+    people: [
+      {
+        id: 'person-a',
+        dateOfBirth: '1960-01-15',
+        superBalance: 0,
+        annualSalaryExcludingSuper: 0,
+        annualBonus: 0,
+        annualSalarySacrifice: 0,
+        annualTaxDeductions: 0,
+        bonusQualifiesForSuper: false,
+      },
+    ],
+    nonSuper: { balance: 100 },
+    expenses: [],
+    debts: [],
+  }
+}
+
+describe('calculateFirePlan', () => {
+  it('produces a complete deterministic FireResult for valid inputs', () => {
+    const modelInputs = inputs()
+    const result = calculateFirePlan(modelInputs)
+
+    expect(result).toMatchObject({
+      asOfDate: '2026-08-01',
+      projectionStartDate: '2026-08-01',
+      projectionEndDate: '2028-01-01',
+      fireDate: '2026-08-01',
+      plannedRetirementDate: '2026-08-01',
+      validation: { pvDefinedFireDateValidated: true },
+      targetAge: 68,
+    })
+    expect(result.capitalRequirementAtFire).not.toBeNull()
+    expect(result.projection).toHaveLength(18)
+    expect(result.projection.every(({ hasRetired }) => hasRetired)).toBe(true)
+
+    const repeated = calculateFirePlan(modelInputs)
+    expect(repeated).toEqual(result)
+  })
+
+  it('returns null rather than inventing FIRE before projection end', () => {
+    const modelInputs = inputs()
+    modelInputs.nonSuper.balance = 0
+    modelInputs.expenses = [
+      { id: 'living', name: 'Living', annualAmount: 1_200_000 },
+    ]
+
+    const result = calculateFirePlan(modelInputs)
+
+    expect(result.fireDate).toBeNull()
+    expect(result.capitalRequirementAtFire).toBeNull()
+    expect(result.plannedRetirementDate).toBeNull()
+    expect(result.validation.pvDefinedFireDateValidated).toBeNull()
+    expect(result.assumptionsSummary).toMatchObject({
+      searchDiagnostics: {
+        candidateMonthsExamined: expect.any(Array),
+      },
+    })
+  })
+
+  it('keeps planned retirement equal to FIRE for zero additional work', () => {
+    const result = calculateFirePlan(inputs())
+
+    expect(result.additionalWorkAfterFireMonths).toBe(0)
+    expect(result.plannedRetirementDate).toBe(result.fireDate)
+    expect(result.capitalRequirementAtPlannedRetirement).toEqual(
+      result.capitalRequirementAtFire,
+    )
+    expect(result.additionalProjectedLegacyFromAdditionalWorkReal).toBe(0)
+  })
+
+  it('models 12 additional working months without changing fireDate', () => {
+    const modelInputs = inputs()
+    modelInputs.assumptions.additionalWorkAfterFireMonths = 12
+    modelInputs.people[0]!.annualSalaryExcludingSuper = 120_000
+
+    const result = calculateFirePlan(modelInputs)
+
+    expect(result.fireDate).toBe('2026-08-01')
+    expect(result.plannedRetirementDate).toBe('2027-08-01')
+    expect(result.additionalWorkAfterFireMonths).toBe(12)
+    expect(result.capitalSurplusAtPlannedRetirementReal).toBeGreaterThan(
+      result.capitalSurplusAtFireReal!,
+    )
+    expect(result.projection.slice(0, 12).every(({ hasRetired }) => !hasRetired)).toBe(true)
+    expect(result.projection[12]!.hasRetired).toBe(true)
+  })
+
+  it('converts planned-retirement forecast values to as-of real dollars', () => {
+    const modelInputs = inputs()
+    modelInputs.assumptions.inflation = 0.1
+    modelInputs.assumptions.additionalWorkAfterFireMonths = 12
+
+    const result = calculateFirePlan(modelInputs)
+
+    expect(result.accessibleNonSuperAtFireReal).toBe(100)
+    // The unchanged nominal $100 balance one year later is $90.909... as-of real.
+    expect(result.capitalSurplusAtPlannedRetirementReal).toBeCloseTo(
+      90.9090909090909,
+      10,
+    )
+  })
+
+  it('propagates a production-search/validation mismatch', () => {
+    const modelInputs = inputs()
+    modelInputs.nonSuper.balance = 0
+    modelInputs.expenses = [
+      { id: 'living', name: 'Living', annualAmount: 1_200 },
+    ]
+
+    const result = calculateFirePlan(modelInputs, {
+      evaluateRetirementFeasibility: () => true,
+    })
+
+    expect(result.fireDate).toBe('2026-08-01')
+    expect(result.validation).toMatchObject({
+      pvDefinedFireDateValidated: false,
+      firstUnfundedMonth: '2026-08-01',
+    })
+    expect(result.warnings.map(({ code }) => code)).toContain(
+      'PV_SIMULATION_MISMATCH',
+    )
+  })
+
+  it('aggregates warnings generated by the working model', () => {
+    const modelInputs = inputs()
+    modelInputs.people[0]!.annualSalaryExcludingSuper = 300_000
+    modelInputs.people[0]!.annualSalarySacrifice = 1
+
+    const result = calculateFirePlan(modelInputs)
+    const warningCodes = result.warnings.map(({ code }) => code)
+
+    expect(warningCodes).toContain('DIV293_APPLIES')
+    expect(warningCodes).toContain('CONCESSIONAL_CAP_EXCEEDED')
+  })
+
+  it('rejects invalid inputs before projection', () => {
+    const modelInputs = inputs()
+    modelInputs.nonSuper.balance = -1
+
+    expect(() => calculateFirePlan(modelInputs)).toThrow(
+      FireInputValidationError,
+    )
+  })
+})

@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  calculatePreSuperCapital,
+  type PreSuperCapitalInput,
+} from '../../src/model/preSuperCapital'
+import type { MortgageInput } from '../../src/types/inputs'
+
+function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
+  return {
+    id: 'mortgage',
+    name: 'Mortgage',
+    type: 'mortgage',
+    currentPrincipalBalance: 1_000,
+    scheduledMonthlyRepaymentExcludingFees: 110,
+    annualInterestRate: 0.12,
+    annualFees: 120,
+    repaymentType: 'principalAndInterest',
+    minimumRingfencedOffsetBalance: 0,
+    mortgageAtRetirement: 'continue_repayments',
+    ...overrides,
+  }
+}
+
+function input(overrides: Partial<PreSuperCapitalInput> = {}): PreSuperCapitalInput {
+  return {
+    candidateRetirementMonth: '2050-09-01',
+    asOfDate: '2050-09-01',
+    personSuperAccessDates: [
+      { personId: 'person-a', exactAccessDate: '2050-11-17' },
+    ],
+    expenses: [{ id: 'living', name: 'Living', annualAmount: 1_200 }],
+    debts: [],
+    debtStates: [],
+    annualInflationRate: 0,
+    nominalMonthlyNonSuperReturn: 0,
+    ...overrides,
+  }
+}
+
+describe('calculatePreSuperCapital living bridge', () => {
+  it('returns no living bridge when super is accessible at retirement opening', () => {
+    const result = calculatePreSuperCapital(
+      input({
+        personSuperAccessDates: [
+          { personId: 'person-a', exactAccessDate: '2050-08-17' },
+        ],
+      }),
+    )
+
+    expect(result.firstAccessibleSuperPointAtCandidate).toEqual({
+      month: '2050-09-01',
+      instant: 'start_of_month',
+      returnPeriodsFromCandidateStart: 0,
+    })
+    expect(result.preSuperLivingCashFlowsNominal).toEqual([])
+    expect(result.preSuperLivingCapitalAtFire).toBe(0)
+  })
+
+  it('excludes the retirement-month expense when access occurs later that month', () => {
+    const result = calculatePreSuperCapital(
+      input({
+        personSuperAccessDates: [
+          { personId: 'person-a', exactAccessDate: '2050-09-17' },
+        ],
+      }),
+    )
+
+    expect(result.firstAccessibleSuperPointAtCandidate).toMatchObject({
+      month: '2050-09-01',
+      instant: 'end_of_month',
+      returnPeriodsFromCandidateStart: 1,
+    })
+    expect(result.preSuperLivingCashFlowsNominal).toEqual([])
+    expect(result.preSuperLivingCapitalAtFire).toBe(0)
+  })
+
+  it('includes only months before a later end-of-month access point', () => {
+    const result = calculatePreSuperCapital(input())
+
+    // September and October expenses precede November end-of-month access.
+    expect(result.preSuperLivingCashFlowsNominal).toEqual([100, 100])
+    expect(result.preSuperLivingCapitalAtFire).toBe(200)
+  })
+
+  it('uses end-of-month PV timing over multiple months', () => {
+    const result = calculatePreSuperCapital(
+      input({ nominalMonthlyNonSuperReturn: 0.1 }),
+    )
+
+    // $110 at month 1 and $121 at month 2 would each have PV $100. Here the
+    // level $100 flows have independently calculated PV $173.55371900826447.
+    expect(result.preSuperLivingCapitalAtFire).toBeCloseTo(
+      173.55371900826447,
+      12,
+    )
+  })
+
+  it('sums nominal cash flows without discounting at zero return', () => {
+    const result = calculatePreSuperCapital(input())
+
+    expect(result.preSuperLivingCapitalAtFire).toBe(200)
+    expect(result.totalPreSuperCapitalAtFire).toBe(200)
+  })
+})
+
+describe('calculatePreSuperCapital mortgage requirements', () => {
+  it('includes only continued repayments before access', () => {
+    const loan = mortgage()
+    const result = calculatePreSuperCapital(
+      input({
+        debts: [loan],
+        debtStates: [
+          { debtId: 'mortgage', openingPrincipalBalanceNominal: 1_000 },
+        ],
+      }),
+    )
+
+    // September and October each require $110 repayment plus $10 fee. The
+    // November payment is post-access and excluded.
+    expect(result.preSuperContinuedMortgageCashFlowsNominal).toEqual([120, 120])
+    expect(result.preSuperMortgageCapitalAtFire).toBe(240)
+  })
+
+  it('includes full opening principal for pay_off before super access', () => {
+    const loan = mortgage({ mortgageAtRetirement: 'pay_off' })
+    const result = calculatePreSuperCapital(
+      input({
+        debts: [loan],
+        debtStates: [
+          { debtId: 'mortgage', openingPrincipalBalanceNominal: 1_000 },
+        ],
+      }),
+    )
+
+    expect(result.openingMortgagePayoffNominal).toBe(1_000)
+    expect(result.preSuperMortgageCapitalAtFire).toBe(1_000)
+  })
+
+  it('excludes opening payoff when super is already accessible', () => {
+    const loan = mortgage({ mortgageAtRetirement: 'pay_off' })
+    const result = calculatePreSuperCapital(
+      input({
+        personSuperAccessDates: [
+          { personId: 'person-a', exactAccessDate: '2050-09-01' },
+        ],
+        debts: [loan],
+        debtStates: [
+          { debtId: 'mortgage', openingPrincipalBalanceNominal: 1_000 },
+        ],
+      }),
+    )
+
+    expect(result.openingMortgagePayoffNominal).toBe(0)
+    expect(result.preSuperMortgageCapitalAtFire).toBe(0)
+  })
+
+  it('does not subtract ring-fenced offset from opening payoff', () => {
+    const loan = mortgage({
+      mortgageAtRetirement: 'pay_off',
+      minimumRingfencedOffsetBalance: 400,
+    })
+    const result = calculatePreSuperCapital(
+      input({
+        debts: [loan],
+        debtStates: [
+          { debtId: 'mortgage', openingPrincipalBalanceNominal: 1_000 },
+        ],
+      }),
+    )
+
+    expect(result.openingMortgagePayoffNominal).toBe(1_000)
+    expect(result.preSuperMortgageCapitalAtFire).toBe(1_000)
+  })
+})

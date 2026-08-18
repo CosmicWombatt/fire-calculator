@@ -62,6 +62,11 @@ export interface RetirementSimulationOptions {
   startingState: RetirementStartingState
   rules?: RetirementRuleResolver
   assessableIncomePerFortnightExcludingDeemingNominal?: number
+  /** Resume at a later model instant while retaining the household retirement date. */
+  simulationStartDate?: ISODate
+  startingStateInstant?:
+    | 'start_of_month'
+    | 'end_of_month_before_cashflows'
 }
 
 export interface RetirementPersonMonthState {
@@ -148,6 +153,7 @@ export function simulateRetirement(
 ): RetirementSimulationResult {
   validateOptions(options)
   const { inputs, retirementStartDate, projectionEndDate } = options
+  const simulationStartDate = options.simulationStartDate ?? retirementStartDate
   const rules = options.rules ?? australianRuleRepository
   const personInputs = new Map(inputs.people.map((person) => [person.id, person]))
   const debtInputs = new Map(inputs.debts.map((debt) => [debt.id, debt]))
@@ -189,7 +195,7 @@ export function simulateRetirement(
   let firstUnfundedMonth: ISODate | undefined
 
   for (
-    let month = retirementStartDate;
+    let month = simulationStartDate;
     compareISODates(month, projectionEndDate) <= 0;
     month = addCalendarMonths(month, 1)
   ) {
@@ -214,11 +220,15 @@ export function simulateRetirement(
 
     const openingNonSuperBalanceNominal = nonSuperBalanceNominal
     const openingPeople = people.map((person) => ({ ...person }))
+    const resumesBeforeEndOfMonthCashFlows =
+      month === simulationStartDate &&
+      options.startingStateInstant === 'end_of_month_before_cashflows'
     let openingMortgagePayoffRequiredNominal = 0
     let openingMortgagePayoffFundedNominal = 0
     let openingMortgagePayoffUnfundedNominal = 0
 
     for (const person of people) {
+      if (resumesBeforeEndOfMonthCashFlows) continue
       if (
         !person.retirementPhaseCommenced &&
         compareISODates(person.exactAccessDate, month) <= 0
@@ -231,7 +241,7 @@ export function simulateRetirement(
       }
     }
 
-    if (month === retirementStartDate) {
+    if (month === retirementStartDate && !resumesBeforeEndOfMonthCashFlows) {
       openingMortgagePayoffRequiredNominal = inputs.debts.reduce(
         (total, debt) =>
           debt.mortgageAtRetirement === 'pay_off'
@@ -265,7 +275,9 @@ export function simulateRetirement(
     }
 
     const nonSuperInvestmentReturnNominal = finite(
-      nonSuperBalanceNominal * monthlyNonSuperReturn,
+      resumesBeforeEndOfMonthCashFlows
+        ? 0
+        : nonSuperBalanceNominal * monthlyNonSuperReturn,
       'nonSuperInvestmentReturnNominal',
     )
     nonSuperBalanceNominal += nonSuperInvestmentReturnNominal
@@ -277,11 +289,15 @@ export function simulateRetirement(
       const retirementPhaseCommencedBeforeReturns =
         person.retirementPhaseCommenced
       const accumulationReturnNominal = finite(
-        person.accumulationSuperBalanceNominal * monthlyAccumulationReturn,
+        resumesBeforeEndOfMonthCashFlows
+          ? 0
+          : person.accumulationSuperBalanceNominal * monthlyAccumulationReturn,
         'accumulationReturnNominal',
       )
       const retirementPhaseReturnNominal = finite(
-        person.retirementPhaseSuperBalanceNominal * monthlyRetirementReturn,
+        resumesBeforeEndOfMonthCashFlows
+          ? 0
+          : person.retirementPhaseSuperBalanceNominal * monthlyRetirementReturn,
         'retirementPhaseReturnNominal',
       )
       person.accumulationSuperBalanceNominal += accumulationReturnNominal
@@ -292,6 +308,7 @@ export function simulateRetirement(
         !opening.retirementPhaseCommenced &&
         retirementPhaseCommencedBeforeReturns
       if (
+        !resumesBeforeEndOfMonthCashFlows &&
         !person.retirementPhaseCommenced &&
         compareISODates(person.exactAccessDate, transactionDate) <= 0
       ) {
@@ -661,6 +678,20 @@ function validateOptions(options: RetirementSimulationOptions): void {
   }
   if (!isFirstDayOfMonth(options.projectionEndDate)) {
     throw new RangeError('projectionEndDate must be a first-of-month date')
+  }
+  if (
+    options.simulationStartDate !== undefined &&
+    !isFirstDayOfMonth(options.simulationStartDate)
+  ) {
+    throw new RangeError('simulationStartDate must be a first-of-month date')
+  }
+  const simulationStartDate =
+    options.simulationStartDate ?? options.retirementStartDate
+  if (compareISODates(simulationStartDate, options.retirementStartDate) < 0) {
+    throw new RangeError('simulationStartDate must not precede retirementStartDate')
+  }
+  if (compareISODates(options.projectionEndDate, simulationStartDate) < 0) {
+    throw new RangeError('projectionEndDate must not precede simulationStartDate')
   }
   if (
     compareISODates(options.projectionEndDate, options.retirementStartDate) < 0

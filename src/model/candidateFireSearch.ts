@@ -1,0 +1,213 @@
+import { getEarliestModelledSuperAccess } from '../super/preservation'
+import type { FireInputs, ISODate } from '../types/inputs'
+import type {
+  WorkingAccumulationMonth,
+  WorkingAccumulationPath,
+} from './accumulate'
+import type { AccessibleSuperPoint } from './accessibilityPeriods'
+import { addCalendarMonths, compareISODates } from './dates'
+import {
+  evaluatePostSuperFundingGapCandidate,
+  type PostSuperFundingGapInput,
+} from './postSuperFundingGap'
+import { calculatePreSuperCapital } from './preSuperCapital'
+import { futureValueAfterPeriods } from './presentValue'
+import type {
+  RetirementRuleResolver,
+  RetirementStartingState,
+} from './retirementSimulation'
+import { annualEffectiveRateToMonthly } from './returns'
+
+export interface CandidateFireSearchInput {
+  inputs: FireInputs
+  accumulationPath: WorkingAccumulationPath
+  projectionEndDate: ISODate
+  rules?: RetirementRuleResolver
+  assessableIncomePerFortnightExcludingDeemingNominal?: number
+  evaluateRetirementFeasibility?: CandidateRetirementFeasibilityEvaluator
+}
+
+export interface CandidateFireSearchDiagnostics {
+  candidateMonthsExamined: readonly ISODate[]
+  candidatesRejectedByPreSuperTest: number
+  postAccessFeasibilitySimulationsExecuted: number
+}
+
+export interface CandidateFireSearchResult {
+  fireDate: ISODate | null
+  diagnostics: CandidateFireSearchDiagnostics
+}
+
+export interface CandidateFeasibilityContext {
+  candidateRetirementMonth: ISODate
+  firstAccessibleSuperPointAtCandidate: AccessibleSuperPoint
+  normalisedPostSuperInput: PostSuperFundingGapInput
+  nonNegativeCapitalAtFirstAccess: number
+}
+
+export type CandidateRetirementFeasibilityEvaluator = (
+  context: CandidateFeasibilityContext,
+) => boolean
+
+/** Projects a candidate-date residual using the PV/FV inverse identity. */
+export function projectResidualToFirstAccess(
+  residualAtFire: number,
+  firstAccessibleSuperPoint: AccessibleSuperPoint,
+  nominalMonthlyNonSuperReturn: number,
+): number {
+  if (!Number.isFinite(residualAtFire) || residualAtFire < 0) {
+    throw new RangeError('residualAtFire must be finite and non-negative')
+  }
+
+  return futureValueAfterPeriods(
+    residualAtFire,
+    firstAccessibleSuperPoint.returnPeriodsFromCandidateStart,
+    nominalMonthlyNonSuperReturn,
+  )
+}
+
+export function searchEarliestFireDate(
+  input: CandidateFireSearchInput,
+): CandidateFireSearchResult {
+  validatePath(input.accumulationPath, input.projectionEndDate)
+  const nominalMonthlyNonSuperReturn = annualEffectiveRateToMonthly(
+    input.inputs.assumptions.nonSuperNominalReturnAfterTaxFees,
+  )
+  const evaluateFeasibility =
+    input.evaluateRetirementFeasibility ?? defaultFeasibilityEvaluator
+  const candidateMonthsExamined: ISODate[] = []
+  let candidatesRejectedByPreSuperTest = 0
+  let postAccessFeasibilitySimulationsExecuted = 0
+
+  for (const candidate of input.accumulationPath.months) {
+    if (compareISODates(candidate.month, input.projectionEndDate) > 0) break
+    candidateMonthsExamined.push(candidate.month)
+    const retirementStartingState = toRetirementOpeningState(candidate)
+    const personSuperAccessDates = input.inputs.people.map((person) => ({
+      personId: person.id,
+      exactAccessDate: getEarliestModelledSuperAccess(
+        person.dateOfBirth,
+        candidate.month,
+      ).exactAccessDate,
+    }))
+    const preSuper = calculatePreSuperCapital({
+      candidateRetirementMonth: candidate.month,
+      asOfDate: input.inputs.asOfDate,
+      personSuperAccessDates,
+      expenses: input.inputs.expenses,
+      debts: input.inputs.debts,
+      debtStates: retirementStartingState.debts.map(
+        ({ debtId, principalBalanceNominal }) => ({
+          debtId,
+          openingPrincipalBalanceNominal: principalBalanceNominal,
+        }),
+      ),
+      annualInflationRate: input.inputs.assumptions.inflation,
+      nominalMonthlyNonSuperReturn,
+    })
+    const totalPreSuperRequirement = preSuper.totalPreSuperCapitalAtFire
+
+    if (
+      retirementStartingState.nonSuperInvestmentsBalanceNominal <
+      totalPreSuperRequirement
+    ) {
+      candidatesRejectedByPreSuperTest += 1
+      continue
+    }
+
+    const residualAtFire =
+      retirementStartingState.nonSuperInvestmentsBalanceNominal -
+      totalPreSuperRequirement
+    const residualAtFirstAccess = projectResidualToFirstAccess(
+      residualAtFire,
+      preSuper.firstAccessibleSuperPointAtCandidate,
+      nominalMonthlyNonSuperReturn,
+    )
+    const normalisedPostSuperInput: PostSuperFundingGapInput = {
+      inputs: input.inputs,
+      candidateRetirementMonth: candidate.month,
+      projectionEndDate: input.projectionEndDate,
+      retirementStartingState,
+      ...(input.rules === undefined ? {} : { rules: input.rules }),
+      ...(input.assessableIncomePerFortnightExcludingDeemingNominal === undefined
+        ? {}
+        : {
+            assessableIncomePerFortnightExcludingDeemingNominal:
+              input.assessableIncomePerFortnightExcludingDeemingNominal,
+          }),
+    }
+    postAccessFeasibilitySimulationsExecuted += 1
+    const feasible = evaluateFeasibility({
+      candidateRetirementMonth: candidate.month,
+      firstAccessibleSuperPointAtCandidate:
+        preSuper.firstAccessibleSuperPointAtCandidate,
+      normalisedPostSuperInput,
+      nonNegativeCapitalAtFirstAccess: residualAtFirstAccess,
+    })
+
+    if (feasible) {
+      return {
+        fireDate: candidate.month,
+        diagnostics: {
+          candidateMonthsExamined,
+          candidatesRejectedByPreSuperTest,
+          postAccessFeasibilitySimulationsExecuted,
+        },
+      }
+    }
+  }
+
+  return {
+    fireDate: null,
+    diagnostics: {
+      candidateMonthsExamined,
+      candidatesRejectedByPreSuperTest,
+      postAccessFeasibilitySimulationsExecuted,
+    },
+  }
+}
+
+function defaultFeasibilityEvaluator(
+  context: CandidateFeasibilityContext,
+): boolean {
+  return evaluatePostSuperFundingGapCandidate(
+    context.normalisedPostSuperInput,
+    context.nonNegativeCapitalAtFirstAccess,
+  ).feasible
+}
+
+function toRetirementOpeningState(
+  candidate: WorkingAccumulationMonth,
+): RetirementStartingState {
+  return {
+    nonSuperInvestmentsBalanceNominal:
+      candidate.openingNonSuperBalanceNominal,
+    people: candidate.people.map((person) => ({
+      personId: person.id,
+      accumulationSuperBalanceNominal: person.openingSuperBalanceNominal,
+      retirementPhaseSuperBalanceNominal: 0,
+      retirementPhaseCommenced: false,
+    })),
+    debts: candidate.debts.map((debt) => ({
+      debtId: debt.id,
+      principalBalanceNominal: debt.openingPrincipalBalanceNominal,
+    })),
+  }
+}
+
+function validatePath(
+  path: WorkingAccumulationPath,
+  projectionEndDate: ISODate,
+): void {
+  if (compareISODates(projectionEndDate, path.projectionStartDate) < 0) {
+    throw new RangeError('projectionEndDate precedes the accumulation path')
+  }
+  for (let index = 0; index < path.months.length; index += 1) {
+    const expected = addCalendarMonths(path.projectionStartDate, index)
+    if (path.months[index]!.month !== expected) {
+      throw new RangeError(
+        'accumulationPath months must be consecutive and chronological',
+      )
+    }
+  }
+}
