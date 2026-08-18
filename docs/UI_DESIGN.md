@@ -654,27 +654,176 @@ The exact messaging remains a design decision until the relevant failure/shortfa
 
 ## 15. Secondary Results
 
-Use the engine’s capital decomposition directly rather than inventing new financial concepts.
+Secondary results should explain **what the FIRE capital requirement is made of**
+without exposing engine-oriented terminology or turning the Results workspace
+into a dashboard of unrelated cards.
 
-Show where applicable:
+Use user-facing FIRE terminology while preserving the engine values and
+semantics underneath. UI labels may differ from engine field names; do not
+rename engine fields solely for presentation.
 
-- Total required accessible capital at FIRE
-- Accessible non-super at FIRE
-- Capital surplus at FIRE
-- Pre-super living capital
-- Pre-super mortgage capital
-- Positive post-super gap capital
-- Signed post-super funding gap at first access
-- Emergency fund
-- Target ending balance
-- Projected ending balance
-- Each person’s super access date
-- Each person’s projected super balance at access
-- Mortgage balance
-- Mortgage retirement treatment
-- Planned-retirement surplus when additional work applies
+### Required at FIRE
 
-Negative signed post-super gaps require plain-language explanation because they represent modelled removable surplus, not a recommendation to withdraw or spend it.
+Present one clear capital decomposition beneath the primary FIRE outcome.
+
+Use the following user-facing concepts where applicable:
+
+- **Living expenses funding**
+- **Mortgage**
+- **Emergency fund**
+- **Super top-up required**
+- **Total required at FIRE**
+
+A representative structure is:
+
+```text
+Required at FIRE
+
+Living expenses funding          $620,000
+Mortgage                         $180,000
+Emergency fund                    $80,000
+Super top-up required            $140,000
+                                 ─────────
+Total required at FIRE         $1,020,000
+```
+
+Use the engine's capital-requirement outputs as the source of truth. Do not
+recreate the FIRE calculation in presentation code merely to produce this
+summary.
+
+The displayed components should reconcile to the engine's **Total required at
+FIRE** according to the model. If they do not reconcile, treat that as an
+implementation/model mapping issue rather than adding an unexplained balancing
+line.
+
+### Living expenses funding
+
+Use **Living expenses funding** rather than engine-facing labels such as
+`Pre-super living capital` or overly narrow terminology such as
+`Bridge-to-super expenses`.
+
+The user's expense assumptions may continue through multiple retirement phases;
+the label should describe what the capital funds, not imply that the underlying
+expenses exist only before super access.
+
+### Mortgage
+
+Use the simple user-facing label **Mortgage** in the capital decomposition where
+a mortgage requirement applies.
+
+The value must reflect the existing engine semantics for the selected mortgage
+treatment.
+
+Do not invent a separate mortgage requirement in UI code.
+
+### Emergency fund
+
+Use **Emergency fund** consistently with the Mortgage input terminology.
+
+This is the ring-fenced cash reserve defined by the model. It remains part of
+the FIRE capital requirement according to the existing model semantics.
+
+### Super funding position
+
+The signed post-super funding result has asymmetric presentation because a
+positive shortfall increases the FIRE capital requirement, while a negative
+surplus does not reduce the accessible capital needed before super.
+
+#### Positive result
+
+When the model reports a positive post-super funding gap, show:
+
+**Super top-up required**
+
+This amount must appear inside the **Required at FIRE** decomposition and is
+included in **Total required at FIRE**.
+
+Add concise supporting text where useful:
+
+**Included in the FIRE capital requirement to cover the modelled super-phase shortfall.**
+
+Do not present the positive super shortfall as merely informational or separate
+from the FIRE number.
+
+#### Zero result
+
+When no super top-up is required, either:
+
+- show **Super top-up required — $0**, if retaining the row improves clarity; or
+- omit the row where the surrounding context already makes the zero position
+  obvious.
+
+Be consistent within the Results design.
+
+#### Negative result
+
+A negative signed post-super funding gap is meaningful and must not be hidden.
+
+Do **not** show:
+
+```text
+Super top-up required     -$65,000
+```
+
+Instead show a separate **Super position** result:
+
+```text
+Super funding surplus      $65,000
+```
+
+Use the absolute value for the user-facing surplus amount while retaining the
+signed engine value internally.
+
+Add concise supporting text:
+
+**May indicate scope to reduce future super contributions.**
+
+Do not claim that contributions can be reduced dollar-for-dollar by the displayed
+surplus unless the model explicitly calculates that contribution reduction.
+
+The super funding surplus must **not** be subtracted from **Total required at
+FIRE** and must not visually appear as a negative component of the Required at
+FIRE decomposition.
+
+Where useful, state explicitly:
+
+**This surplus does not reduce the capital required at FIRE.**
+
+### Capital surplus / shortfall at the FIRE date
+
+Do not show a routine **Capital surplus / shortfall** metric alongside a valid
+FIRE result.
+
+At the selected FIRE date the model has, by definition, found a qualifying
+candidate. Any small positive excess may reflect monthly search granularity and
+is not a useful headline planning result.
+
+If no FIRE date is found, use the dedicated No-FIRE state and relevant
+failure/shortfall diagnostics rather than displaying a normal FIRE-date surplus
+metric.
+
+Any raw candidate surplus or signed diagnostic value may remain available in
+detailed calculation diagnostics if genuinely useful.
+
+### Other secondary context
+
+Show additional context only where it materially helps explain the FIRE result,
+such as:
+
+- each person's super access date
+- each person's projected super balance at access
+- mortgage balance and selected retirement treatment
+- target ending balance
+- projected ending balance
+- planned-retirement information when additional work after FIRE applies
+
+Do not give these values equal visual weight to **Total required at FIRE** or the
+primary FIRE date.
+
+Detailed engine-oriented values such as accessible non-super at FIRE, raw
+pre-super capital components, signed post-super gap values, and candidate search
+surpluses belong in detailed/diagnostic views unless needed to explain an
+exceptional state.
 
 ---
 

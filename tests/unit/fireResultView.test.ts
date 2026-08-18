@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest'
+
+import { buildSecondaryFireResultView } from '../../src/features/calculator/fireResultView'
+import type { FireResult } from '../../src/types/result'
+
+function resultWithGap(signedGap: number, positiveAtFire: number): FireResult {
+  return {
+    asOfDate: '2026-01-01', projectionStartDate: '2026-01-01', projectionEndDate: '2060-01-01',
+    fireDate: '2030-01-01', fireAgeByPerson: { you: 50 }, yearsToFire: 4,
+    capitalRequirementAtFire: {
+      preSuperLivingCapitalAtFireReal: 620_000,
+      preSuperMortgageCapitalAtFireReal: 180_000,
+      postSuperFundingGapAtFirstAccessReal: signedGap,
+      positivePostSuperGapCapitalAtFireReal: positiveAtFire,
+      totalRequiredAccessibleCapitalAtFireReal: 800_000 + positiveAtFire,
+    },
+    accessibleNonSuperAtFireReal: 1_000_000,
+    ringfencedOffsetEmergencyCashAtFireReal: 80_000,
+    capitalSurplusAtFireReal: 1,
+    additionalWorkAfterFireMonths: 0, plannedRetirementDate: '2030-01-01', plannedRetirementAgeByPerson: { you: 50 },
+    targetAge: 95, targetEndingBalanceReal: 100_000,
+    projectedEndingBalanceIfRetireAtFireReal: 100_000,
+    projectedEndingBalanceAtPlannedRetirementReal: 100_000,
+    additionalProjectedLegacyFromAdditionalWorkReal: 0,
+    concessionalCapHeadroomRealByPerson: { you: 0 },
+    superAccessByPerson: { you: { accessDate: '2040-01-01', projectedBalanceAtAccessReal: 500_000 } },
+    validation: { pvDefinedFireDateValidated: true }, ruleSetSummary: {}, assumptionsSummary: {}, warnings: [], projection: [],
+  }
+}
+
+describe('secondary FIRE result mapping', () => {
+  it('places a positive super top-up inside the additive capital rows', () => {
+    const view = buildSecondaryFireResultView(resultWithGap(150_000, 140_000))!
+    expect(view.rows).toEqual([
+      { label: 'Living expenses funding', value: 620_000 },
+      { label: 'Mortgage', value: 180_000 },
+      { label: 'Super top-up required', value: 140_000 },
+    ])
+    expect(view.totalRequiredAtFire).toBe(940_000)
+    expect(view.rows.reduce((sum, row) => sum + row.value, 0)).toBe(view.totalRequiredAtFire)
+    expect(view.superFundingSurplus).toBeNull()
+  })
+
+  it('presents a negative signed gap as a separate absolute surplus', () => {
+    const view = buildSecondaryFireResultView(resultWithGap(-65_000, 0))!
+    expect(view.rows.some(({ label }) => label === 'Super top-up required')).toBe(false)
+    expect(view.superFundingSurplus).toBe(65_000)
+    expect(view.totalRequiredAtFire).toBe(800_000)
+    expect(view.emergencyFund).toBe(80_000)
+  })
+
+  it('omits a zero super position and does not promote candidate surplus', () => {
+    const view = buildSecondaryFireResultView(resultWithGap(0, 0))!
+    expect(view.rows).toHaveLength(2)
+    expect(view.superFundingSurplus).toBeNull()
+    expect(view).not.toHaveProperty('capitalSurplusAtFireReal')
+  })
+
+  it('does not create a successful secondary summary for no-FIRE results', () => {
+    const result = resultWithGap(0, 0)
+    result.fireDate = null
+    result.capitalRequirementAtFire = null
+    expect(buildSecondaryFireResultView(result)).toBeNull()
+  })
+})

@@ -16,6 +16,7 @@ import { AssumptionsSection } from './features/calculator/AssumptionsSection'
 import { MortgageSection } from './features/calculator/MortgageSection'
 import { ExpensesSection } from './features/calculator/ExpensesSection'
 import { localTodayISODate } from './features/calculator/sessionDate'
+import { SecondaryFireResults } from './features/calculator/SecondaryFireResults'
 const sections = ['Household', 'People', 'Investments', 'Expenses', 'Mortgage', 'Assumptions'] as const
 type ActiveSection = 'Household' | 'People' | 'Investments' | 'Expenses' | 'Mortgage' | 'Assumptions'
 
@@ -172,6 +173,7 @@ function FireOutcome({ result, phase }: { result: FireResult; phase: Calculation
       <div className="result-basis">
         <span>Projection to age</span><strong>{result.targetAge}</strong>
       </div>
+      <SecondaryFireResults result={result} />
     </section>
   )
 }
