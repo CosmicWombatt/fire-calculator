@@ -1,0 +1,826 @@
+# UI Design
+
+## 1. Purpose
+
+This document defines the UX, information architecture, interaction model, and visual direction for the FIRE calculator UI.
+
+It is the frontend source of truth for product and design decisions.
+
+The financial model and calculation behaviour remain defined by the engine and `MODEL.md`. This document must not override or duplicate financial logic.
+
+---
+
+## 2. Product Principles
+
+The application should feel like a serious financial modelling tool.
+
+Design qualities:
+
+- clean
+- professional
+- calm
+- precise
+- restrained
+- medium-to-high information density
+- desktop-first, but responsive
+- designed for repeated modelling rather than one-time onboarding
+
+The core interaction is:
+
+**enter assumptions → see FIRE outcome → adjust assumptions → immediately see the effect**
+
+### Primary UX principle
+
+**The results are the product. Inputs support the results.**
+
+The interface should make the FIRE outcome immediately understandable while still allowing users to inspect the assumptions and calculations behind it.
+
+### Avoid generic AI/SaaS styling
+
+Do not use:
+
+- gradients
+- glassmorphism
+- glow effects
+- decorative illustrations
+- hero sections
+- oversized headings
+- excessive whitespace
+- excessive cards
+- rounded containers around every section
+- pill-shaped controls unless semantically appropriate
+- icons beside every heading
+- unnecessary icons
+- large or decorative shadows
+- arbitrary accent colours
+- dashboard grids of unrelated cards
+- verbose explanatory copy where a clear label is sufficient
+
+Prefer:
+
+- strong typographic hierarchy
+- restrained neutral colours
+- one restrained accent colour
+- subtle borders
+- modest corner radii
+- consistent spacing
+- compact financial inputs
+- clear alignment of labels, values, and units
+- progressive disclosure
+- accessible native-feeling controls
+- strong keyboard usability
+
+---
+
+## 3. Application Structure
+
+The application is a single modelling workspace.
+
+Routing is not required for v1.
+
+### Desktop structure
+
+Use a split workspace with three functional regions:
+
+```text
+┌─────────────────────────────────────────────────────────────┐
+│ Application header                                          │
+├──────────────┬───────────────────────┬──────────────────────┤
+│ Input        │ Active input section  │ Results              │
+│ navigation   │                       │                      │
+│              │ Compact form rows     │ FIRE age/date        │
+│ Household    │                       │ Capital summary      │
+│ People       │                       │ Warnings             │
+│ Investments  │                       │ Detail disclosure    │
+│ Expenses     │                       │                      │
+│ Mortgage     │                       │                      │
+│ Assumptions  │                       │                      │
+└──────────────┴───────────────────────┴──────────────────────┘
+```
+
+The navigation and form should occupy approximately 45% of the available width, with results receiving approximately 55%.
+
+The primary FIRE result should remain visible while the user edits assumptions.
+
+### Application header
+
+Keep the header compact.
+
+It may contain:
+
+- product name
+- as-of date summary
+- calculation status
+
+Do not introduce marketing-style navigation or hero content.
+
+---
+
+## 4. Input Information Architecture
+
+Use persistent section navigation with the following categories:
+
+1. Household
+2. People
+3. Investments
+4. Expenses
+5. Mortgage
+6. Assumptions
+
+Technical engine fields should not be exposed unless users need to edit them.
+
+Derived values should be displayed as context rather than editable inputs.
+
+---
+
+## 5. Household
+
+### Frequently used
+
+- As-of date
+- Relationship status
+- Homeownership
+- Age Pension residence eligibility assumption
+
+### Derived / display-only
+
+- Single versus two-person form structure
+- Current ages calculated from date of birth
+- Projection end date once results exist
+
+### Person labels
+
+Do not expose `Person 1` and `Person 2` as the primary UI labels.
+
+Use:
+
+- **You**
+- **Partner**
+
+These are presentation labels only and must not require new name fields in the engine.
+
+---
+
+## 6. People
+
+Render once or twice based on relationship status.
+
+### Frequently used
+
+- Date of birth
+- Current super balance
+- Annual salary excluding super
+- Annual bonus
+- Annual salary sacrifice
+
+### Advanced
+
+- Annual tax deductions
+- Employer super rate override
+- Whether bonus qualifies for super
+- Division 293 payment source
+- Real salary growth
+
+Advanced settings should be progressively disclosed.
+
+---
+
+## 7. Investments
+
+### Frequently used
+
+- Non-super investment balance
+
+The ring-fenced offset is not part of Investments because it belongs to the mortgage and has materially different withdrawal treatment.
+
+---
+
+## 8. Expenses
+
+Use a compact editable list based on the existing `ExpenseItem` fields.
+
+### Core fields
+
+- Name
+- Annual amount
+- Optional category
+
+Label annual amount clearly as:
+
+**Annual amount, in today’s dollars**
+
+### Advanced per-expense fields
+
+- Inflation multiplier
+- Retirement multiplier
+- Start date
+- End date
+
+Avoid making every expense a large card.
+
+---
+
+## 9. Mortgage
+
+The current model supports mortgage debt only.
+
+### Visibility
+
+Show the Mortgage section by default where the household/homeownership state makes mortgage inputs relevant.
+
+Do not use a generic SaaS-style “Add mortgage” interaction for the primary mortgage.
+
+### Frequently used
+
+- Current principal
+- Scheduled monthly repayment excluding fees
+- Annual interest rate
+- Retirement treatment:
+  - Continue repayments
+  - Pay off at retirement
+
+### Advanced
+
+- Annual fees
+- Minimum ring-fenced offset balance
+
+The ring-fenced offset represents the **minimum expected balance maintained for the life of the mortgage**, not the current offset balance.
+
+It must remain ring-fenced under both mortgage-at-retirement scenarios.
+
+### Derived / hidden engine values
+
+Where v1 fixes values such as mortgage type or repayment type, derive them in the UI layer rather than exposing unnecessary controls.
+
+---
+
+## 10. Assumptions
+
+### Frequently used
+
+- Inflation
+- Non-super nominal return after tax and fees
+- Super accumulation nominal return after tax and fees
+- Super retirement nominal return after tax and fees
+- Target age
+- Target ending balance
+- Additional work after FIRE
+
+Return fields must explicitly use the word **nominal** because that distinction is part of the model.
+
+Advanced or less commonly changed assumptions should be progressively disclosed where appropriate.
+
+---
+
+## 11. Input Design Rules
+
+Inputs should be compact and consistent.
+
+Prefer:
+
+```text
+Annual retirement expenses       $ 80,000
+```
+
+over a large card containing a label, oversized input, and explanatory paragraph.
+
+Requirements:
+
+- persistent labels
+- units visually associated with the field
+- users should not have to type `$` or `%`
+- sensible numeric formatting
+- inline validation
+- keyboard and tab navigation
+- supporting help only where needed
+- advanced settings progressively disclosed
+
+Money and percentage inputs may format displayed values, but must not pass rounded values to the engine.
+
+### Numeric editing behaviour
+
+Do not reformat numeric input text while the field has focus.
+
+While editing:
+
+- preserve the user's draft string
+- do not inject thousands separators into the editable value
+- do not move the cursor by rewriting the value
+- render units such as `$` and `%` separately from the editable string where practical
+
+Apply presentation formatting when the field loses focus or when an unfocused value is rendered.
+
+Example:
+
+```text
+Focused:     80000
+Unfocused:   80,000
+Focused:     80000
+```
+
+The same principle applies to percentages and other formatted numeric controls.
+
+---
+
+## 12. Initial State
+
+The calculator should open with a **realistic prefilled example state**, rather than an entirely blank form.
+
+Reasons:
+
+- immediately demonstrates how the calculator works
+- avoids an empty or broken-looking results workspace
+- provides realistic context for units and formatting
+- makes the initial visual design easier to understand
+
+The initial example values must be clearly treated as editable example inputs, not financial recommendations.
+
+Do not persist user data to a server as part of this behaviour.
+
+---
+
+## 13. Calculation Lifecycle
+
+Use live recalculation.
+
+### Calculation states
+
+The UI should distinguish between:
+
+- **current** — the displayed result corresponds to the current valid inputs
+- **debouncing** — a valid edit has been received but calculation has not started yet
+- **calculating** — a calculation is currently in progress
+- **stale** — the displayed result belongs to an earlier valid input state
+- **invalid** — the current draft inputs cannot produce a valid calculation
+- **error** — the calculation failed unexpectedly
+
+The application header or equivalent compact status area should communicate meaningful non-idle states without dominating the interface.
+
+### Recommended behaviour
+
+1. Preserve editable numeric values as UI draft strings.
+2. Convert them into engine input values only when parseable.
+3. Run `validateInputs`.
+4. Calculate only when validation succeeds.
+5. Retain the last valid result while the current edit is temporarily incomplete, invalid, debouncing, or calculating.
+6. Mark that retained result as stale whenever it no longer corresponds to the current input state.
+7. Replace the displayed result only when the latest relevant valid calculation completes.
+8. Older or superseded calculations must never overwrite a result from newer inputs.
+
+The implementation may satisfy the latest-result-wins requirement through cancellation, worker termination, calculation identifiers, discarding obsolete responses, or another reliable mechanism. The UX requirement is that outdated calculations cannot race and replace newer results.
+
+### Recalculation timing
+
+Use a short debounce for valid edits, approximately **150–300 ms**.
+
+This debounce controls **when a calculation starts** after editing. It is not a target or assumption for how long the calculation itself takes.
+
+Do not require a prominent Calculate button for normal use.
+
+Do not wait for blur before updating unless a specific control requires it.
+
+### Calculation performance
+
+Do not assume that all valid FIRE calculations complete near-instantly.
+
+The UI must remain understandable while a longer calculation is in progress, including retaining the prior result as stale where one exists.
+
+Calculation must not cause unacceptable UI blocking. If measured engine runtime makes input interaction visibly unresponsive, move calculation work off the main UI thread, for example using a Web Worker. This is a performance-driven implementation choice rather than a mandatory v1 architecture.
+
+The debounce and calculation duration are separate concerns and should be measured separately.
+
+---
+
+## 14. Results Information Architecture
+
+Results have three levels of importance.
+
+### Level 1 — Primary outcome
+
+The primary FIRE result must be understandable within a few seconds.
+
+Show prominently:
+
+- FIRE age for each household member
+- FIRE date
+- Years to FIRE
+- Planned retirement date where additional work after FIRE is non-zero
+
+For couples, do not collapse two different ages into one household FIRE age.
+
+### No-FIRE state
+
+When no FIRE date is found before the target age, provide a clear dedicated state.
+
+The exact messaging remains a design decision until the relevant failure/shortfall information is reviewed in the implemented UI.
+
+---
+
+## 15. Secondary Results
+
+Use the engine’s capital decomposition directly rather than inventing new financial concepts.
+
+Show where applicable:
+
+- Total required accessible capital at FIRE
+- Accessible non-super at FIRE
+- Capital surplus at FIRE
+- Pre-super living capital
+- Pre-super mortgage capital
+- Positive post-super gap capital
+- Signed post-super funding gap at first access
+- Ring-fenced offset / emergency cash
+- Target ending balance
+- Projected ending balance
+- Each person’s super access date
+- Each person’s projected super balance at access
+- Mortgage balance
+- Mortgage retirement treatment
+- Planned-retirement surplus when additional work applies
+
+Negative signed post-super gaps require plain-language explanation because they represent modelled removable surplus, not a recommendation to withdraw or spend it.
+
+---
+
+## 16. Detailed and Diagnostic Results
+
+Detailed outputs should be progressively disclosed and must not compete visually with the primary outcome.
+
+Possible detailed views:
+
+- monthly projection
+- person-specific super accumulation and retirement balances
+- income
+- tax
+- expenses
+- mortgage payments
+- Age Pension
+- asset balances
+- assumptions summary
+- rule-set summary
+- model warnings
+- validation status
+- first unfunded month
+- concessional-cap headroom
+- calculation consistency errors
+
+Warnings should be visually ranked:
+
+1. invalid input errors
+2. important model warnings
+3. detailed/diagnostic information
+
+---
+
+## 17. Responsive Behaviour
+
+### Desktop
+
+- persistent section navigation
+- inputs and results visible simultaneously
+- sticky or persistent primary FIRE result
+- projection tables may scroll horizontally within their own region
+
+### Tablet
+
+- collapse the dedicated navigation column into a compact section bar
+- retain a two-column input/results layout where practical
+- results summary should remain visible and occupy roughly 40–45% of the viewport
+- detailed results can move below the primary summary
+
+### Mobile
+
+Do not simply stack all inputs followed by all results.
+
+Use:
+
+- compact sticky FIRE summary below the app header
+- top-level **Inputs** and **Results** views
+- FIRE date/age remains visible while editing inputs
+- one active input section at a time
+- accessible section selector
+- warnings and stale-result status near the sticky summary
+- vertically structured projection views rather than forcing the full desktop projection table into the viewport
+
+---
+
+## 18. Visual System
+
+Keep v1 deliberately restrained.
+
+### Typography
+
+Use the existing system font stack if suitable.
+
+If no established application font exists, Inter is acceptable.
+
+Approximate hierarchy:
+
+- application/page title: 24–28 px
+- primary FIRE result: 32–40 px
+- section heading: 16–18 px
+- labels / inputs / body: 14–16 px
+- secondary/supporting text: 13–14 px
+
+Avoid marketing-sized headings.
+
+Use tabular numerals for financial and other aligned numeric data where supported, for example:
+
+```css
+font-variant-numeric: tabular-nums;
+```
+
+Apply this to monetary values, percentages, ages, key dates where alignment benefits scanning, result summaries, and numeric table columns rather than indiscriminately to all prose.
+
+### Spacing
+
+Use a 4 px base scale, primarily:
+
+- 4
+- 8
+- 12
+- 16
+- 24
+- 32
+- 48 px
+
+Most component spacing should fall between 8 and 24 px.
+
+### Corner radii
+
+Approximate starting point:
+
+- controls: 6 px
+- larger panels: 8 px
+
+Not every section needs its own rounded container.
+
+### Borders and elevation
+
+Prefer subtle borders over shadows for structural separation.
+
+Use shadows only when there is a clear interaction or layering reason.
+
+### Colour
+
+Start nearly monochrome:
+
+- white or near-white background
+- dark charcoal primary text
+- muted grey secondary text
+- light grey borders
+- one restrained accent colour
+
+Use a small explicit set of semantic colour roles:
+
+- **accent** — interactive emphasis and selected states
+- **error** — invalid inputs and calculation failures
+- **warning** — important modelling limitations or warnings
+- **neutral** — normal outcomes and information
+- **muted** — secondary information
+- **focus** — keyboard focus indication
+
+Do not introduce a generic green "success" treatment simply because a FIRE result exists. A calculated FIRE outcome is primarily information, not a success badge.
+
+A valid **No FIRE date found** result is not automatically an error. Its visual treatment should communicate importance without implying that the calculation failed.
+
+Final colour values should be selected during the visual-foundation stage rather than fixed in this document before visual review. They must remain restrained rather than traffic-light-bright.
+
+### Contrast
+
+Target WCAG 2.2 AA contrast:
+
+- at least **4.5:1** for normal body-sized text
+- at least **3:1** for qualifying large text
+- at least **3:1** for necessary non-text visual boundaries and states such as focus indicators and control boundaries where those boundaries are required to identify the component
+
+Muted text must still meet the applicable text contrast requirement.
+
+Decorative dividers and non-essential borders do not need to be artificially increased to 3:1 where they are not required to identify a control, state, or meaningful visual information.
+
+---
+
+## 19. Component Architecture
+
+Keep the component system shallow and deliberate.
+
+The following are sensible starting components, not permanent architectural requirements.
+
+### Form primitives
+
+- `FieldRow`
+- `MoneyInput`
+- `PercentInput`
+- `NumberInput`
+- `DateInput`
+- `SelectField`
+- `RadioGroup`
+- `Disclosure`
+- `InlineError`
+
+### Workspace
+
+- `AppShell`
+- `InputNavigation`
+- `InputWorkspace`
+- `ResultsWorkspace`
+- `CalculationStatus`
+
+### Input features
+
+- `HouseholdSection`
+- `PeopleSection`
+- `PersonFields`
+- `InvestmentsSection`
+- `ExpensesSection`
+- `ExpenseEditor`
+- `MortgageSection`
+- `AssumptionsSection`
+
+### Results
+
+- `FireOutcome`
+- `NoFireOutcome`
+- `CapitalRequirementSummary`
+- `SuperAccessSummary`
+- `EndingBalanceSummary`
+- `WarningsList`
+- `ProjectionTable`
+- `CalculationDetails`
+
+A small calculation hook may coordinate validation, calculation, stale results, and exceptions.
+
+It must call only the engine’s public API and must contain no financial logic.
+
+Component names and exact file boundaries may evolve during implementation.
+
+---
+
+## 20. Frontend Dependencies
+
+Do not introduce a large UI framework for v1.
+
+Prefer:
+
+- React state and memoisation
+- native HTML form controls
+- native `<details>` where appropriate
+- `Intl.NumberFormat`
+- `Intl.DateTimeFormat`
+- plain CSS using the existing build setup
+
+A charting library should not be introduced until the detailed projection design demonstrates that a chart materially improves comprehension.
+
+Frontend test dependencies may be added later where they materially improve interaction or accessibility testing.
+
+---
+
+## 21. Accessibility
+
+The UI should support:
+
+- full keyboard navigation
+- logical focus order
+- visible focus states
+- persistent labels
+- programmatic label/control association
+- error messages associated with the relevant fields
+- appropriate semantic HTML
+- screen-reader-friendly section navigation
+- responsive layouts without loss of critical information
+- WCAG 2.2 AA contrast targets defined in the visual system
+
+### Live recalculation and assistive technology
+
+Dynamic recalculation must not cause the entire results workspace to be re-announced by assistive technology on each update.
+
+Use a single concise polite status region, such as `role="status"` or an equivalent `aria-live="polite"` implementation, for meaningful calculation-state or result changes.
+
+Announcements should:
+
+- be concise
+- not move keyboard focus
+- avoid announcing the entire results panel
+- avoid creating a backlog of repetitive messages during rapid editing
+- coalesce or suppress low-value intermediate updates where appropriate
+
+Examples of suitable messages include:
+
+- `Calculating…`
+- `Results updated.`
+- `Results updated. FIRE date is March 2040.`
+
+The exact content should reflect the importance of the change without becoming noisy during normal modelling.
+
+Accessibility should be checked as each UI layer is implemented rather than added at the end.
+
+---
+
+## 22. Open Design Decisions
+
+The following should remain explicit design decisions rather than being left for implementation code to decide implicitly:
+
+- exact realistic example values used for the initial state
+- exact no-FIRE messaging and which diagnostic should lead that state
+- exact explanation and visual treatment of negative post-super funding gaps
+- prominence and placement of warnings such as `MLS_NOT_MODELLED`
+- whether detailed projections ultimately use a table, chart, or both
+- final ordering and default visibility of advanced assumptions
+- exact mobile switching interaction between Inputs and Results
+- exact empty/default structure of the expense list
+
+These decisions should be resolved as the relevant screen is designed.
+
+---
+
+## 23. Implementation Sequence
+
+Implementation should proceed in small, visually reviewable stages.
+
+### Stage 1 — Visual foundation
+
+Implement only:
+
+- application shell
+- desktop split workspace
+- typography
+- base colour, spacing, borders, and focus states
+- Household as one representative input section
+- real primary FIRE age/date output using a fixed valid input state
+
+The purpose of this stage is to establish and review the visual language before building the full calculator.
+
+### Stage 2 — Input foundations
+
+- money, percentage, date, select, radio, and number primitives
+- UI draft-to-domain conversion
+- structured inline validation
+
+### Stage 3 — Core input sections
+
+- People
+- Investments
+- Expenses
+- Mortgage
+- Assumptions
+- progressive disclosure
+- keyboard and screen-reader review
+
+### Stage 4 — Live calculation lifecycle
+
+- connect `validateInputs`
+- connect `calculateFirePlan`
+- handle incomplete inputs
+- handle invalid inputs
+- handle stale results
+- handle valid results
+- handle no-FIRE state
+- handle model errors
+- verify deterministic recalculation
+
+### Stage 5 — Secondary results
+
+- capital decomposition
+- super access
+- mortgage and ring-fenced cash
+- ending balances
+- additional-work comparison
+
+### Stage 6 — Detailed results
+
+- projections
+- assumptions and rule summaries
+- warnings
+- validation diagnostics
+
+### Stage 7 — Responsive refinement
+
+- tablet section navigation
+- mobile Inputs / Results views
+- sticky compact FIRE summary
+
+### Stage 8 — Frontend testing and accessibility
+
+- parsing and formatting tests
+- validation mapping tests
+- live recalculation interaction tests
+- keyboard navigation
+- focus order
+- labels
+- error association
+- responsive checks
+
+---
+
+## 24. Implementation Guardrails
+
+When implementing the UI:
+
+- read this document before making design decisions
+- read `MODEL.md` before mapping inputs or outputs
+- do not modify calculation logic as part of UI work
+- do not invent financial fields or outputs
+- keep engine terminology where it is meaningful to users
+- do not allow implementation convenience to override the results-first UX hierarchy
+- prefer simple explicit components over premature abstraction
+- review each stage visually before expanding the component system
