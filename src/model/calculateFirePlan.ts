@@ -196,6 +196,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     },
     superAccessByPerson: buildSuperAccessSummary(inputs, plannedRetirementDate, plannedSimulation),
     balancesAtFire: buildBalancesAtFire(inputs, fireCandidate, fireYears),
+    mortgagesAtFire: buildMortgagesAtFire(inputs, fireCandidate, fireYears),
     validation: validation.validation,
     warnings,
     projection: buildCombinedProjection(inputs, accumulationPath, plannedRetirementDate, plannedSimulation),
@@ -271,6 +272,9 @@ function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPa
       expensesReal: real(month.livingExpensesNominal),
       debtRepaymentsReal: real(month.mortgageCashOutflowNominal),
       agePensionReal: real(month.agePensionIncomeNominal),
+      portfolioFundingRequiredReal: real(
+        month.amountFundedByWithdrawalsNominal,
+      ),
       accessibleInvestableAssetsReal: real(month.closingNonSuperBalanceNominal + accessibleSuper),
       totalInvestableAssetsReal: real(month.closingInvestableAssetsNominal),
       hasRetired: true,
@@ -305,11 +309,31 @@ function workingProjectionMonth(inputs: FireInputs, month: WorkingAccumulationMo
     expensesReal: real(month.livingExpensesNominal),
     debtRepaymentsReal: real(month.mortgageCashOutflowNominal),
     agePensionReal: 0,
+    portfolioFundingRequiredReal: 0,
     accessibleInvestableAssetsReal: real(month.closingNonSuperBalanceNominal),
     totalInvestableAssetsReal: real(month.closingNonSuperBalanceNominal + totalSuper),
     hasRetired: false,
     warnings: [...month.warnings],
   }
+}
+
+function buildMortgagesAtFire(
+  inputs: FireInputs,
+  candidate: WorkingAccumulationMonth,
+  years: number,
+) {
+  const balances = new Map(
+    candidate.debts.map((debt) => [debt.id, debt.openingPrincipalBalanceNominal]),
+  )
+  return inputs.debts.map((debt) => ({
+    id: debt.id,
+    treatment: debt.mortgageAtRetirement,
+    projectedBalanceReal: toAsOfReal(
+      balances.get(debt.id) ?? 0,
+      years,
+      inputs.assumptions.inflation,
+    ),
+  }))
 }
 
 function realAtMonth(inputs: FireInputs, month: ISODate) {

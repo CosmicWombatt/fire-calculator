@@ -805,6 +805,181 @@ metric.
 Any raw candidate surplus or signed diagnostic value may remain available in
 detailed calculation diagnostics if genuinely useful.
 
+### Retirement graphs
+
+Secondary Results include two restrained time-series graphs placed after
+**Required at FIRE** and before the lower-priority Super / later-retirement
+detail.
+
+The two graphs have distinct jobs:
+
+1. **Retirement assets** — where retirement capital sits and when it becomes accessible.
+2. **Retirement funding** — how much the household spends and how much the invested portfolio must actually provide.
+
+Do not combine these into one overloaded chart.
+
+#### Retirement assets
+
+Title: **Retirement assets**
+
+Show:
+
+- **Accessible retirement assets** as the primary series.
+- **Non-super assets** as a visually subordinate secondary series.
+
+Before super access, inaccessible super must not be included in Accessible
+retirement assets merely because it exists.
+
+When a person's super becomes accessible, the accessible-assets series may show
+a step increase reflecting that newly available capital. Couples may therefore
+show separate step changes as each person's super becomes accessible.
+
+The non-super series should remain continuous according to the modelled
+projection and should show the bridge drawdown rather than stepping upward when
+super becomes accessible.
+
+If the selected mortgage treatment pays the mortgage off at retirement, the
+capital impact should be visible through the modelled asset balances. Do not add
+a fake annual-spending spike for a lump-sum mortgage payoff.
+
+Use existing modelled projection/accessibility data. Do not reimplement
+preservation-age or super-access rules in chart code.
+
+Event markers may include, where applicable:
+
+- FIRE
+- You — super accessible
+- Partner — super accessible
+- Mortgage paid off
+- Estimated Age Pension start
+
+Do not add separate super-balance lines in v1 unless later testing shows they
+are needed; the Super section provides person-specific balances at access.
+
+#### Retirement funding
+
+Title: **Retirement funding**
+
+Context: **Annual amounts in today's dollars**
+
+Show two series:
+
+1. **Household spending**
+2. **Portfolio funding required**
+
+##### Household spending
+
+Household spending represents the household's modelled cash spending burden.
+
+Include:
+
+- modelled living expenses;
+- scheduled mortgage repayments while applicable;
+- mortgage fees while applicable.
+
+Do not include tax itself in Household spending.
+
+Do not include a lump-sum mortgage payoff as an annual spending spike. A payoff
+at retirement is a capital event.
+
+Although mortgage repayments appear in this graph, users must still be told not
+to enter mortgage repayments in the Expenses input section. The graph combines
+the separately modelled Expenses and Mortgage cash flows for presentation.
+
+This should create an intuitive drop in Household spending when a continuing
+mortgage is fully repaid.
+
+##### Portfolio funding required
+
+Portfolio funding required is the amount that must actually be supplied from the
+household's invested retirement assets to support the modelled cash flows.
+
+It should reflect the engine's existing modelling of:
+
+- tax consequences of the funding source;
+- beneficial super-phase tax treatment;
+- Age Pension or other modelled non-portfolio funding;
+- mortgage cash flows where applicable.
+
+This series should make model transitions visible even where Household spending
+itself is unchanged. For example:
+
+- when super becomes accessible, Portfolio funding required may fall because the
+  same spending can be funded more tax-efficiently;
+- when Age Pension begins, Portfolio funding required may fall because part of
+  the cash requirement is met outside the portfolio;
+- when a continuing mortgage ends, both Household spending and Portfolio funding
+  required may fall.
+
+Use an existing engine/projection value representing portfolio withdrawals or
+portfolio-funded cash requirement if one exists.
+
+Do not recreate tax, Age Pension, super, or withdrawal-order calculations in
+frontend chart code merely to manufacture this series.
+
+If the engine does not expose enough projection data to derive Portfolio funding
+required safely from already-modelled cash flows, report the result-model/API
+gap rather than inventing a parallel frontend financial model.
+
+##### Real-dollar presentation
+
+The Retirement funding graph should be presented in today's dollars so ordinary
+inflation does not obscure meaningful changes.
+
+Use existing real/today-dollar projection values or an existing engine/model
+conversion where available. Do not introduce a second inflation model in chart
+code. If only nominal series are exposed and no established safe conversion
+exists at the result boundary, report the gap.
+
+##### Event markers
+
+Use major retirement events where applicable:
+
+- FIRE
+- Mortgage paid off
+- You — super accessible
+- Partner — super accessible
+- Estimated Age Pension start
+
+Keep the chart readable when events occur close together.
+
+#### Graph interaction and styling
+
+Both graphs should be calm, analytical, and subordinate to the primary FIRE
+date and Required-at-FIRE total.
+
+Prefer:
+
+- line charts;
+- restrained grid lines;
+- concise axes;
+- tabular currency tooltips;
+- clear series names;
+- accessible hover/focus values;
+- responsive width;
+- event markers rather than decorative annotation.
+
+Avoid:
+
+- gradients;
+- decorative filled areas;
+- animation that delays understanding;
+- glowing lines;
+- excessive colour;
+- markers on every period;
+- 3D effects;
+- dashboard-style chart cards.
+
+Tooltips should identify the date or age, each visible series value, and relevant
+events where applicable.
+
+Where practical, allow keyboard users to inspect meaningful chart values or
+provide an equivalent accessible data summary.
+
+Use enough projection granularity to preserve meaningful step changes and
+turning points. Do not arbitrarily sample away super-access, mortgage-payoff, or
+Age-Pension-start events.
+
 ### Other secondary context
 
 Show additional context only where it materially helps explain the FIRE result,
@@ -812,10 +987,55 @@ such as:
 
 - each person's super access date
 - each person's projected super balance at access
+- estimated Age Pension start
 - mortgage balance and selected retirement treatment
 - target ending balance
 - projected ending balance
 - planned-retirement information when additional work after FIRE applies
+
+#### Estimated Age Pension start
+
+Show **Estimated Age Pension start** as a later-retirement result.
+
+This means the first modelled projection period in which the relevant Age Pension
+payment is greater than zero. It is **not** merely the statutory Age Pension
+eligibility age.
+
+Where the engine/projection exposes Age Pension payments per person, show this
+per person alongside their other later-retirement timing:
+
+```text
+You
+Super accessible                 Age 60
+Estimated Age Pension start      Age 71
+
+Partner
+Super accessible                 Age 60
+Estimated Age Pension start      Not projected
+```
+
+Where useful and available, a date may accompany the age.
+
+Use the following presentation states:
+
+- first positive modelled payment in a later period → show the person's age,
+  optionally with the date;
+- positive Age Pension payment in the first relevant projection period →
+  **Already receiving** where that wording accurately reflects the model state;
+- no positive Age Pension payment anywhere in the projection horizon →
+  **Not projected**.
+
+Use **Not projected** rather than **Never**, because the model only establishes
+that no payment occurs within the modelled projection horizon.
+
+If the current engine exposes Age Pension only at household level rather than per
+person, do not invent a person-level allocation in UI code. Show a household-level
+**Estimated Age Pension start** result or report the result-model/API limitation
+for design review.
+
+Do not independently reimplement Age Pension eligibility, means testing, or
+payment rules in frontend code. Derive the displayed start from existing
+modelled projection/result data.
 
 Do not give these values equal visual weight to **Total required at FIRE** or the
 primary FIRE date.
@@ -1054,7 +1274,14 @@ Prefer:
 - `Intl.DateTimeFormat`
 - plain CSS using the existing build setup
 
-A charting library should not be introduced until the detailed projection design demonstrates that a chart materially improves comprehension.
+The two approved Secondary Results graphs — **Retirement assets** and
+**Retirement funding** — materially improve comprehension and may justify a
+charting dependency.
+
+If a chart library is introduced, prefer a small mature dependency that supports
+responsive line charts, accessible interaction, and event markers without
+forcing a dashboard visual style. Do not add a broader UI/dashboard framework
+solely for charting.
 
 Frontend test dependencies may be added later where they materially improve interaction or accessibility testing.
 

@@ -61,6 +61,12 @@ export interface FireResult {
     debtReal: number
   }
 
+  mortgagesAtFire?: Array<{
+    id: string
+    treatment: 'continue_repayments' | 'pay_off'
+    projectedBalanceReal: number
+  }>
+
   validation: {
     pvDefinedFireDateValidated: boolean | null
     firstUnfundedMonth?: ISODate

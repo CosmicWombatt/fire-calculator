@@ -2,6 +2,19 @@ import { describe, expect, it } from 'vitest'
 
 import { buildSecondaryFireResultView } from '../../src/features/calculator/fireResultView'
 import type { FireResult } from '../../src/types/result'
+import type { ProjectionMonth } from '../../src/types/projection'
+
+function month(overrides: Partial<ProjectionMonth> = {}): ProjectionMonth {
+  return {
+    date: '2030-01-01', people: [{ id: 'you', exactAge: 50, superAccumulationBalanceReal: 500_000, superRetirementBalanceReal: 0, canAccessSuper: false, grossConcessionalContributionsReal: 0, additionalConcessionalContributionHeadroomReal: 0, contributionsTaxReal: 0, division293TaxReal: 0 }],
+    nonSuperBalanceReal: 400_000, ringfencedOffsetEmergencyCashReal: 80_000,
+    debtBalanceReal: 180_000, householdEmploymentIncomeReal: 0,
+    householdTaxReal: 0, expensesReal: 5_000, debtRepaymentsReal: 2_000,
+    agePensionReal: 0, portfolioFundingRequiredReal: 7_000,
+    accessibleInvestableAssetsReal: 400_000, totalInvestableAssetsReal: 900_000,
+    hasRetired: true, warnings: [], ...overrides,
+  }
+}
 
 function resultWithGap(signedGap: number, positiveAtFire: number): FireResult {
   return {
@@ -61,5 +74,32 @@ describe('secondary FIRE result mapping', () => {
     result.fireDate = null
     result.capitalRequirementAtFire = null
     expect(buildSecondaryFireResultView(result)).toBeNull()
+  })
+
+  it('maps assets from engine accessibility and keeps non-super separate', () => {
+    const result = resultWithGap(0, 0)
+    result.projection = [
+      month(),
+      month({ date: '2040-01-01', people: [{ ...month().people[0]!, exactAge: 60, canAccessSuper: true }], nonSuperBalanceReal: 300_000, accessibleInvestableAssetsReal: 800_000 }),
+    ]
+    const view = buildSecondaryFireResultView(result)!
+    expect(view.assets).toEqual([
+      { date: '2030-01-01', accessible: 400_000, nonSuper: 400_000 },
+      { date: '2040-01-01', accessible: 800_000, nonSuper: 300_000 },
+    ])
+    expect(view.events).toContainEqual({ date: '2040-01-01', label: 'You — super accessible', kind: 'super' })
+  })
+
+  it('annualises already-real monthly spending and portfolio withdrawals', () => {
+    const result = resultWithGap(0, 0)
+    result.projection = [month()]
+    const view = buildSecondaryFireResultView(result)!
+    expect(view.funding[0]).toEqual({ date: '2030-01-01', householdSpending: 84_000, portfolioFunding: 84_000 })
+  })
+
+  it('finds household Age Pension from the first positive modelled month', () => {
+    const result = resultWithGap(0, 0)
+    result.projection = [month(), month({ date: '2047-06-01', agePensionReal: 900 })]
+    expect(buildSecondaryFireResultView(result)!.agePensionStart).toEqual({ date: '2047-06-01', alreadyReceiving: false })
   })
 })

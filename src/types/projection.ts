@@ -14,6 +14,9 @@ export interface ProjectionMonth {
   expensesReal: number
   debtRepaymentsReal: number
   agePensionReal: number
+  // Already-modelled cash supplied by invested assets in this month.
+  // Zero while working; excludes any opening lump-sum mortgage payoff.
+  portfolioFundingRequiredReal?: number
   accessibleInvestableAssetsReal: number
   totalInvestableAssetsReal: number
 
