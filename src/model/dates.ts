@@ -74,6 +74,11 @@ export function firstDayOfMonth(date: ISODate): ISODate {
   return formatISODate({ year, month, day: 1 })
 }
 
+export function lastDayOfMonth(date: ISODate): ISODate {
+  const { year, month } = parseISODate(date)
+  return formatISODate({ year, month, day: daysInMonth(year, month) })
+}
+
 export function addCalendarMonths(date: ISODate, months: number): ISODate {
   if (!Number.isSafeInteger(months)) {
     throw new RangeError('months must be a safe integer')
