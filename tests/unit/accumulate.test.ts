@@ -115,6 +115,50 @@ describe('buildWorkingAccumulationPath', () => {
     )
   })
 
+  it('uses inflation when salary growth above inflation is zero', () => {
+    const modelInputs = inputs()
+    modelInputs.assumptions.inflation = 0.025
+    modelInputs.people[0]!.realSalaryGrowth = 0
+
+    const monthAfterOneYear = build(modelInputs, '2027-08-01').months[12]!
+    // $120,000 × (1 + 2.5%) × 12% SG / 12 months = $1,230.
+    expect(monthAfterOneYear.people[0]!.monthlyGrossConcessionalContributionsNominal).toBeCloseTo(1_230, 10)
+  })
+
+  it('adds inflation and real salary growth without compounding', () => {
+    const modelInputs = inputs()
+    modelInputs.assumptions.inflation = 0.025
+    modelInputs.people[0]!.realSalaryGrowth = 0.01
+
+    const monthAfterOneYear = build(modelInputs, '2027-08-01').months[12]!
+    // Simple 3.5% growth gives $124,200 salary and $1,242 monthly gross SG.
+    // Compounding 2.5% and 1% would incorrectly produce $1,242.30.
+    expect(monthAfterOneYear.people[0]!.monthlyGrossConcessionalContributionsNominal).toBeCloseTo(1_242, 10)
+    // Tax: $4,020 + ($124,200 - $45,000) × 30% = $27,780;
+    // monthly employment cash is ($124,200 - $27,780) / 12 = $8,035.
+    expect(monthAfterOneYear.householdNetEmploymentCashNominal).toBeCloseTo(8_035, 10)
+
+    modelInputs.assumptions.inflation = 0.04
+    const higherInflationMonth = build(modelInputs, '2027-08-01').months[12]!
+    expect(modelInputs.people[0]!.realSalaryGrowth).toBe(0.01)
+    expect(higherInflationMonth.people[0]!.monthlyGrossConcessionalContributionsNominal).toBeCloseTo(1_260, 10)
+  })
+
+  it('leaves the existing bonus-growth behaviour unchanged', () => {
+    const modelInputs = inputs()
+    modelInputs.assumptions.inflation = 0.025
+    modelInputs.people[0] = person({
+      realSalaryGrowth: 0.01,
+      annualBonus: 12_000,
+      bonusQualifiesForSuper: true,
+    })
+
+    const monthAfterOneYear = build(modelInputs, '2027-08-01').months[12]!
+    // Salary uses additive 3.5% growth ($124,200). Bonus retains its prior
+    // compounded 3.525% growth ($12,423). Combined SG is $1,366.23/month.
+    expect(monthAfterOneYear.people[0]!.monthlyGrossConcessionalContributionsNominal).toBeCloseTo(1_366.23, 10)
+  })
+
   it('amortises a mortgage while working', () => {
     const modelInputs = inputs()
     modelInputs.debts = [

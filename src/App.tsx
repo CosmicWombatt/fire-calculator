@@ -2,7 +2,7 @@ import './App.css'
 
 import { useState } from 'react'
 
-import type { FireResult, InputValidationError } from './engine'
+import type { FireInputs, FireResult } from './engine'
 import type { CalculationPhase } from './features/calculator/calculationLifecycle'
 import { exampleInputs } from './features/calculator/exampleInputs'
 import {
@@ -10,7 +10,12 @@ import {
   type HouseholdDraft,
 } from './features/calculator/householdDraft'
 import { useFireCalculation } from './features/calculator/useFireCalculation'
+import { PeopleSection } from './features/calculator/PeopleSection'
+import { InvestmentsSection } from './features/calculator/InvestmentsSection'
+import { AssumptionsSection } from './features/calculator/AssumptionsSection'
+import { localTodayISODate } from './features/calculator/sessionDate'
 const sections = ['Household', 'People', 'Investments', 'Expenses', 'Mortgage', 'Assumptions'] as const
+type ActiveSection = 'Household' | 'People' | 'Investments' | 'Assumptions'
 
 function formatDate(value: string): string {
   const [year, month, day] = value.split('-').map(Number)
@@ -19,7 +24,7 @@ function formatDate(value: string): string {
   }).format(new Date(Date.UTC(year!, month! - 1, day!)))
 }
 
-function InputNavigation() {
+function InputNavigation({ active, onChange }: { active: ActiveSection; onChange: (section: ActiveSection) => void }) {
   return (
     <nav className="section-nav" aria-label="Calculator sections">
       <p className="section-nav__label">Inputs</p>
@@ -28,9 +33,10 @@ function InputNavigation() {
           <li key={section}>
             <button
               type="button"
-              className={`section-nav__item${index === 0 ? ' is-active' : ''}`}
-              aria-current={index === 0 ? 'step' : undefined}
-              disabled={index !== 0}
+              className={`section-nav__item${section === active ? ' is-active' : ''}`}
+              aria-current={section === active ? 'step' : undefined}
+              disabled={section === 'Expenses' || section === 'Mortgage'}
+              onClick={() => section !== 'Expenses' && section !== 'Mortgage' && onChange(section as ActiveSection)}
             >
               <span className="section-nav__number" aria-hidden="true">{index + 1}</span>
               {section}
@@ -46,14 +52,10 @@ function InputNavigation() {
 function HouseholdSection({
   draft,
   onChange,
-  validationErrors,
 }: {
   draft: HouseholdDraft
   onChange: (draft: HouseholdDraft) => void
-  validationErrors: readonly InputValidationError[]
 }) {
-  const dateError = validationErrors.find(({ path }) => path === 'asOfDate')
-
   return (
     <section className="input-panel" aria-labelledby="household-heading">
       <header className="input-panel__header">
@@ -63,22 +65,6 @@ function HouseholdSection({
       </header>
 
       <form className="household-form">
-        <div className="field-row">
-          <label htmlFor="as-of-date">As-of date</label>
-          <div className="field-control">
-            <input
-              id="as-of-date"
-              type="date"
-              value={draft.asOfDate}
-              aria-invalid={dateError === undefined ? undefined : true}
-              aria-describedby={dateError === undefined ? 'as-of-date-help' : 'as-of-date-help as-of-date-error'}
-              onChange={(event) => onChange({ ...draft, asOfDate: event.target.value })}
-            />
-            <p className="field-help" id="as-of-date-help">The point from which projections begin.</p>
-            {dateError !== undefined && <p className="field-error" id="as-of-date-error">{dateError.message}</p>}
-          </div>
-        </div>
-
         <ChoiceRow
           legend="Relationship status"
           name="relationship"
@@ -94,20 +80,6 @@ function HouseholdSection({
           onChange={(homeownership) => onChange({ ...draft, homeownership })}
         />
 
-        <div className="field-row field-row--checkbox">
-          <span className="field-label">Age Pension residence</span>
-          <label className="checkbox-control">
-            <input
-              type="checkbox"
-              checked={draft.assumeAgePensionResidenceEligible}
-              onChange={(event) => onChange({
-                ...draft,
-                assumeAgePensionResidenceEligible: event.target.checked,
-              })}
-            />
-            <span>Assume residence requirements are met</span>
-          </label>
-        </div>
       </form>
 
       <aside className="stage-note">
@@ -197,7 +169,6 @@ function FireOutcome({ result, phase }: { result: FireResult; phase: Calculation
       </dl>
 
       <div className="result-basis">
-        <span>As of</span><strong>{formatDate(result.asOfDate)}</strong>
         <span>Projection to age</span><strong>{result.targetAge}</strong>
       </div>
     </section>
@@ -205,8 +176,17 @@ function FireOutcome({ result, phase }: { result: FireResult; phase: Calculation
 }
 
 function App() {
-  const [draft, setDraft] = useState(() => householdDraftFromInputs(exampleInputs))
-  const calculation = useFireCalculation(exampleInputs, draft)
+  const [initialInputs] = useState<FireInputs>(() => ({
+    ...exampleInputs,
+    asOfDate: localTodayISODate(),
+    household: {
+      ...exampleInputs.household,
+      assumeAgePensionResidenceEligible: true,
+    },
+  }))
+  const [draft, setDraft] = useState(() => householdDraftFromInputs(initialInputs))
+  const [activeSection, setActiveSection] = useState<ActiveSection>('Household')
+  const calculation = useFireCalculation(initialInputs, draft)
   const statusLabel = {
     current: 'Model current',
     debouncing: 'Update pending',
@@ -214,6 +194,12 @@ function App() {
     invalid: 'Check inputs',
     error: 'Calculation error',
   }[calculation.phase]
+  const inputSection = {
+    Household: <HouseholdSection draft={draft} onChange={setDraft} />,
+    People: <PeopleSection draft={draft} onChange={setDraft} validationErrors={calculation.validationErrors} />,
+    Investments: <InvestmentsSection draft={draft} onChange={setDraft} validationErrors={calculation.validationErrors} />,
+    Assumptions: <AssumptionsSection draft={draft} onChange={setDraft} validationErrors={calculation.validationErrors} />,
+  }[activeSection]
 
   return (
     <div className="app-shell">
@@ -223,7 +209,7 @@ function App() {
           <h1>FIRE planner</h1>
         </div>
         <div className="app-header__meta">
-          <div><span>As of</span><strong>{formatDate(calculation.result.asOfDate)}</strong></div>
+          <p className="app-header__date">As at <strong>{formatDate(initialInputs.asOfDate)}</strong></p>
           <p className="calculation-status" data-phase={calculation.phase} role="status" aria-live="polite" aria-atomic="true">
             <span className="calculation-status__dot" aria-hidden="true" />
             <span aria-hidden="true">{statusLabel}</span>
@@ -232,8 +218,8 @@ function App() {
         </div>
       </header>
       <main className="workspace">
-        <InputNavigation />
-        <HouseholdSection draft={draft} onChange={setDraft} validationErrors={calculation.validationErrors} />
+        <InputNavigation active={activeSection} onChange={setActiveSection} />
+        {inputSection}
         <FireOutcome result={calculation.result} phase={calculation.phase} />
       </main>
     </div>

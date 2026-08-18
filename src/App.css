@@ -24,7 +24,7 @@
   display: flex; align-items: center; gap: 24px; color: var(--color-text-muted);
   font-size: 14px; font-variant-numeric: tabular-nums;
 }
-.app-header__meta > div { display: grid; gap: 1px; text-align: right; }
+.app-header__date { white-space: nowrap; }
 .app-header__meta strong { color: var(--color-text); font-weight: 600; }
 .calculation-status {
   min-width: 124px; padding-left: 20px; border-left: 1px solid var(--color-border);
@@ -86,6 +86,12 @@
   background: var(--color-surface); border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-control); font-size: 15px; font-variant-numeric: tabular-nums;
 }
+.field-control select {
+  width: 100%; min-height: 40px; padding: 8px 30px 8px 10px;
+  color: var(--color-text); background: var(--color-surface);
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-control);
+  font-size: 14px;
+}
 .field-help { margin-top: 6px; color: var(--color-text-muted); font-size: 13px; line-height: 1.4; }
 .field-error { margin-top: 5px; color: var(--color-error); font-size: 13px; font-weight: 600; line-height: 1.4; }
 .field-control input[aria-invalid="true"] { border-color: var(--color-error); }
@@ -115,6 +121,55 @@
   border-left: 3px solid var(--color-border-strong); font-size: 13px; line-height: 1.45;
 }
 .stage-note strong { color: var(--color-text); font-size: 14px; }
+
+.people-form { max-width: 100%; }
+.person-section { padding-top: 24px; }
+.person-section + .person-section { margin-top: 32px; border-top: 2px solid var(--color-border); }
+.person-section h3 {
+  margin: 0; padding-bottom: 8px; color: var(--color-text);
+  font-size: 16px; font-weight: 700; line-height: 1.35;
+}
+.numeric-control {
+  width: 100%; min-height: 40px; display: grid; align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto; color: var(--color-text);
+  background: var(--color-surface); border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control); font-variant-numeric: tabular-nums;
+}
+.numeric-control:focus-within {
+  outline: 3px solid color-mix(in srgb, var(--color-focus) 35%, transparent);
+  outline-offset: 2px;
+}
+.numeric-control:has(input[aria-invalid="true"]) { border-color: var(--color-error); }
+.numeric-control input {
+  grid-column: 2; grid-row: 1;
+  width: 100%; min-width: 0; height: 38px; padding: 8px 10px;
+  color: var(--color-text); background: transparent; border: 0; outline: 0;
+  font-size: 15px; font-variant-numeric: tabular-nums;
+}
+.numeric-control:not([data-focused]) input { color: transparent; caret-color: transparent; }
+.numeric-control__display {
+  grid-column: 2; grid-row: 1; min-width: 0; padding: 8px 10px;
+  overflow: hidden; color: var(--color-text); font-size: 15px;
+  line-height: 1.4; pointer-events: none; white-space: nowrap;
+}
+.numeric-control input:focus-visible { outline: 0; }
+.numeric-control__prefix { grid-column: 1; grid-row: 1; padding-left: 10px; color: var(--color-text-muted); font-size: 14px; }
+.numeric-control__prefix + input { padding-left: 6px; }
+.numeric-control__suffix { grid-column: 3; grid-row: 1; padding-right: 10px; color: var(--color-text-muted); font-size: 14px; }
+.advanced-disclosure { border-bottom: 1px solid var(--color-border); }
+.advanced-disclosure summary {
+  padding: 16px 0; color: var(--color-accent); cursor: pointer;
+  font-size: 14px; font-weight: 650; line-height: 1.4;
+}
+.advanced-disclosure summary::marker { color: var(--color-text-muted); }
+.advanced-disclosure[open] summary { border-bottom: 1px solid var(--color-border); }
+.advanced-fields .field-row:last-child { border-bottom: 0; }
+.input-group { margin: 0; padding: 24px 0 0; border: 0; }
+.input-group + .input-group { margin-top: 16px; border-top: 2px solid var(--color-border); }
+.input-group > legend {
+  padding: 0 0 8px; color: var(--color-text); font-size: 16px;
+  font-weight: 700; line-height: 1.35;
+}
 
 .results-panel {
   padding: 32px clamp(40px, 4vw, 64px); background: #f8faf9; border-left: 1px solid var(--color-border);
@@ -164,7 +219,7 @@
 @media (max-width: 800px) {
   .app-shell { border-inline: 0; }
   .app-header { align-items: flex-start; }
-  .app-header__meta > div { display: none; }
+  .app-header__date { display: none; }
   .workspace { grid-template-columns: 132px minmax(0, 1fr); }
   .results-panel { grid-column: 1 / -1; min-height: 440px; border-top: 1px solid var(--color-border); border-left: 0; }
 }

@@ -114,6 +114,10 @@ It may contain:
 
 Do not introduce marketing-style navigation or hero content.
 
+The as-of date is established once from the user's local calendar date when a
+calculator session begins. Show it once in the header as **As at [date]**; it is
+not a routine editable input or repeated in the primary result.
+
 ---
 
 ## 4. Input Information Architecture
@@ -137,10 +141,11 @@ Derived values should be displayed as context rather than editable inputs.
 
 ### Frequently used
 
-- As-of date
 - Relationship status
 - Homeownership
-- Age Pension residence eligibility assumption
+
+The normal UI quietly assumes Age Pension residence requirements are met. This
+is not exposed as a routine Household control.
 
 ### Derived / display-only
 
@@ -177,9 +182,45 @@ Render once or twice based on relationship status.
 
 - Annual tax deductions
 - Employer super rate override
-- Whether bonus qualifies for super
+- **Employer super is paid on bonus**
 - Division 293 payment source
-- Real salary growth
+- **Salary growth above inflation**
+
+This field represents annual salary growth above the calculator's Inflation
+assumption.
+
+For user-facing explanation and projected nominal salary growth, use the model's
+deliberately simplified additive relationship:
+
+**nominal salary growth = inflation + salary growth above inflation**
+
+Do not compound the two rates in the UI.
+
+Show concise read-only context derived from the same current Inflation
+assumption used by the calculator.
+
+When the salary-growth field is blank or zero, for example:
+
+**Inflation 2.5% + salary growth 0.0% → nominal salary growth 2.5%**
+
+When a value is entered, for example:
+
+**Inflation 2.5% + salary growth 1.0% → nominal salary growth 3.5%**
+
+The percentages above are examples only. The displayed Inflation value and
+derived nominal salary growth must come from the calculator's current shared
+assumption state. They must never be hard-coded or maintained as a separate
+People-specific copy.
+
+When Inflation changes in the Assumptions section, this People-page context must
+update automatically without a reload or duplicate edit.
+
+If the Inflation draft is temporarily invalid, do not present a derived nominal
+salary-growth figure based on that invalid draft.
+
+Employer super rate is an optional override. Blank means use the model SG rate;
+supporting text should show the applicable rate only when it is available from
+the engine/rule API rather than being duplicated in UI code.
 
 Advanced settings should be progressively disclosed.
 
@@ -296,6 +337,20 @@ Requirements:
 - advanced settings progressively disclosed
 
 Money and percentage inputs may format displayed values, but must not pass rounded values to the engine.
+
+
+Numeric parsing should accept familiar pasted presentation values. Money fields
+may tolerate an appropriate currency symbol, valid grouping commas or spaces,
+and surrounding whitespace. Percentage fields may tolerate a trailing `%`.
+Malformed or ambiguous grouping remains invalid.
+
+Blank semantics are field-specific:
+
+- additive values whose natural default is zero map blank drafts to zero;
+- optional override values map blank drafts to the model/default value, not zero.
+
+This distinction belongs in draft-to-domain conversion rather than being
+inferred by the shared numeric control.
 
 ### Numeric editing behaviour
 

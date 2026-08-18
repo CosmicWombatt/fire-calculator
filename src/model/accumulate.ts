@@ -166,9 +166,14 @@ function nominalEmploymentInputs(
     month,
   )
   const yearsFromAsOfDate = monthsFromAsOfDate / 12
-  const realSalaryGrowth = person.realSalaryGrowth ?? 0
   const salaryNominalGrowth =
-    (1 + inputs.assumptions.inflation) * (1 + realSalaryGrowth) - 1
+    inputs.assumptions.inflation + (person.realSalaryGrowth ?? 0)
+  // Bonus growth is deliberately unchanged by the salary-only semantic
+  // correction in MODEL.md §4.6.
+  const bonusNominalGrowth =
+    (1 + inputs.assumptions.inflation) *
+      (1 + (person.realSalaryGrowth ?? 0)) -
+    1
 
   return {
     ...person,
@@ -180,7 +185,7 @@ function nominalEmploymentInputs(
     annualBonus: toNominalAtDate(
       person.annualBonus,
       yearsFromAsOfDate,
-      salaryNominalGrowth,
+      bonusNominalGrowth,
     ),
     annualSalarySacrifice: toNominalAtDate(
       person.annualSalarySacrifice,

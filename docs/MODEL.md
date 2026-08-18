@@ -275,6 +275,14 @@ Default behaviour:
 
 The engine therefore converts them into the appropriate future nominal amounts before applying them to nominal projection state.
 
+For salary, v1 deliberately uses the simple additive relationship:
+
+```text
+nominal salary growth = inflation + real salary growth
+```
+
+The two rates are not compounded.
+
 ### 4.7 Future government rule continuation
 
 The application must distinguish known legislation from modelling assumptions. Continuation policy is assigned **per rule value**, not through one global assumption.

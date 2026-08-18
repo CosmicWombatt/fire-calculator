@@ -3,13 +3,47 @@ import {
   type FireInputs,
   type HouseholdInputs,
   type InputValidationError,
+  type PersonInputs,
 } from '../../engine'
+import {
+  editableNumber,
+  editablePercent,
+  parseMoneyDraft,
+  parseNumericDraft,
+  parsePercentDraft,
+} from './numericDraft'
+
+export interface PersonDraft {
+  id: string
+  dateOfBirth: string
+  superBalance: string
+  annualSalaryExcludingSuper: string
+  annualBonus: string
+  annualSalarySacrifice: string
+  annualTaxDeductions: string
+  employerSuperRate: string
+  bonusQualifiesForSuper: boolean
+  division293PaymentSource: 'cash' | 'super'
+  realSalaryGrowth: string
+}
+
+export interface AssumptionsDraft {
+  inflation: string
+  nonSuperNominalReturnAfterTaxFees: string
+  superAccumulationNominalReturnAfterTaxFees: string
+  superRetirementNominalReturnAfterTaxFees: string
+  targetAge: string
+  targetEndingBalanceReal: string
+  additionalWorkAfterFireMonths: string
+}
 
 export interface HouseholdDraft {
   asOfDate: string
   relationshipStatus: HouseholdInputs['relationshipStatus']
   homeownership: HouseholdInputs['homeownership']
-  assumeAgePensionResidenceEligible: boolean
+  people: PersonDraft[]
+  nonSuperBalance: string
+  assumptions: AssumptionsDraft
 }
 
 export type PreparedFireInputs =
@@ -21,8 +55,39 @@ export function householdDraftFromInputs(inputs: FireInputs): HouseholdDraft {
     asOfDate: inputs.asOfDate,
     relationshipStatus: inputs.household.relationshipStatus,
     homeownership: inputs.household.homeownership,
-    assumeAgePensionResidenceEligible:
-      inputs.household.assumeAgePensionResidenceEligible,
+    people: inputs.people.map(personDraftFromInputs),
+    nonSuperBalance: editableNumber(inputs.nonSuper.balance),
+    assumptions: {
+      inflation: editablePercent(inputs.assumptions.inflation),
+      nonSuperNominalReturnAfterTaxFees: editablePercent(inputs.assumptions.nonSuperNominalReturnAfterTaxFees),
+      superAccumulationNominalReturnAfterTaxFees: editablePercent(inputs.assumptions.superAccumulationNominalReturnAfterTaxFees),
+      superRetirementNominalReturnAfterTaxFees: editablePercent(inputs.assumptions.superRetirementNominalReturnAfterTaxFees),
+      targetAge: editableNumber(inputs.assumptions.targetAge),
+      targetEndingBalanceReal: editableNumber(inputs.assumptions.targetEndingBalanceReal),
+      additionalWorkAfterFireMonths: editableNumber(inputs.assumptions.additionalWorkAfterFireMonths),
+    },
+  }
+}
+
+function personDraftFromInputs(person: PersonInputs): PersonDraft {
+  return {
+    id: person.id,
+    dateOfBirth: person.dateOfBirth,
+    superBalance: editableNumber(person.superBalance),
+    annualSalaryExcludingSuper: editableNumber(person.annualSalaryExcludingSuper),
+    annualBonus: editableNumber(person.annualBonus),
+    annualSalarySacrifice: editableNumber(person.annualSalarySacrifice),
+    annualTaxDeductions: editableNumber(person.annualTaxDeductions),
+    employerSuperRate:
+      person.employerSuperRate === undefined
+        ? ''
+        : editablePercent(person.employerSuperRate),
+    bonusQualifiesForSuper: person.bonusQualifiesForSuper,
+    division293PaymentSource: person.division293PaymentSource ?? 'cash',
+    realSalaryGrowth:
+      person.realSalaryGrowth === undefined
+        ? ''
+        : editablePercent(person.realSalaryGrowth),
   }
 }
 
@@ -43,20 +108,57 @@ export function prepareFireInputs(
     }
   }
 
+  const draftErrors: InputValidationError[] = []
+  const requiredValue = (
+    draftValue: string,
+    path: string,
+    kind: 'money' | 'percent' | 'number',
+  ): number => {
+    const parsed = kind === 'money'
+      ? parseMoneyDraft(draftValue)
+      : kind === 'percent'
+        ? parsePercentDraft(draftValue)
+        : parseNumericDraft(draftValue)
+    if (parsed.valid) return kind === 'percent' ? parsed.value / 100 : parsed.value
+    draftErrors.push({
+      code: 'NON_FINITE_NUMBER',
+      path,
+      message: kind === 'percent' ? 'Enter a percentage.' : 'Enter a number.',
+    })
+    return Number.NaN
+  }
+  const nonSuperBalance = draft.nonSuperBalance.trim() === ''
+    ? 0
+    : requiredValue(draft.nonSuperBalance, 'nonSuper.balance', 'money')
+  const assumptions = {
+    inflation: requiredValue(draft.assumptions.inflation, 'assumptions.inflation', 'percent'),
+    nonSuperNominalReturnAfterTaxFees: requiredValue(draft.assumptions.nonSuperNominalReturnAfterTaxFees, 'assumptions.nonSuperNominalReturnAfterTaxFees', 'percent'),
+    superAccumulationNominalReturnAfterTaxFees: requiredValue(draft.assumptions.superAccumulationNominalReturnAfterTaxFees, 'assumptions.superAccumulationNominalReturnAfterTaxFees', 'percent'),
+    superRetirementNominalReturnAfterTaxFees: requiredValue(draft.assumptions.superRetirementNominalReturnAfterTaxFees, 'assumptions.superRetirementNominalReturnAfterTaxFees', 'percent'),
+    targetAge: requiredValue(draft.assumptions.targetAge, 'assumptions.targetAge', 'number'),
+    targetEndingBalanceReal: requiredValue(draft.assumptions.targetEndingBalanceReal, 'assumptions.targetEndingBalanceReal', 'money'),
+    additionalWorkAfterFireMonths: requiredValue(draft.assumptions.additionalWorkAfterFireMonths, 'assumptions.additionalWorkAfterFireMonths', 'number'),
+  }
+  const activePeople = draft.people.slice(
+    0,
+    draft.relationshipStatus === 'single' ? 1 : 2,
+  )
+  const people = activePeople.map((person, index) =>
+    preparePerson(person, index, draftErrors),
+  )
+  if (draftErrors.length > 0) return { valid: false, errors: draftErrors }
+
   const inputs: FireInputs = {
     ...baseInputs,
     asOfDate: draft.asOfDate,
     household: {
       relationshipStatus: draft.relationshipStatus,
       homeownership: draft.homeownership,
-      assumeAgePensionResidenceEligible:
-        draft.assumeAgePensionResidenceEligible,
+      assumeAgePensionResidenceEligible: true,
     },
-    people: baseInputs.people
-      .slice(0, draft.relationshipStatus === 'single' ? 1 : 2)
-      .map((person) => ({ ...person })),
-    assumptions: { ...baseInputs.assumptions },
-    nonSuper: { ...baseInputs.nonSuper },
+    people,
+    assumptions,
+    nonSuper: { balance: nonSuperBalance },
     expenses: baseInputs.expenses.map((expense) => ({ ...expense })),
     debts: baseInputs.debts.map((debt) => ({ ...debt })),
   }
@@ -65,4 +167,48 @@ export function prepareFireInputs(
   return validation.valid
     ? { valid: true, inputs }
     : { valid: false, errors: validation.errors }
+}
+
+function preparePerson(
+  draft: PersonDraft,
+  index: number,
+  errors: InputValidationError[],
+): PersonInputs {
+  const prefix = `people[${index}]`
+  const additiveMoney = (field: keyof PersonDraft): number => {
+    if (String(draft[field]).trim() === '') return 0
+    const parsed = parseMoneyDraft(String(draft[field]))
+    if (parsed.valid) return parsed.value
+    errors.push({
+      code: 'NON_FINITE_NUMBER',
+      path: `${prefix}.${field}`,
+      message: 'Enter a number.',
+    })
+    return Number.NaN
+  }
+  const optionalPercent = (field: 'employerSuperRate' | 'realSalaryGrowth') => {
+    if (draft[field].trim() === '') return undefined
+    const parsed = parsePercentDraft(draft[field])
+    if (parsed.valid) return parsed.value / 100
+    errors.push({
+      code: 'NON_FINITE_NUMBER',
+      path: `${prefix}.${field}`,
+      message: 'Enter a percentage or leave this blank.',
+    })
+    return undefined
+  }
+
+  return {
+    id: draft.id,
+    dateOfBirth: draft.dateOfBirth,
+    superBalance: additiveMoney('superBalance'),
+    annualSalaryExcludingSuper: additiveMoney('annualSalaryExcludingSuper'),
+    annualBonus: additiveMoney('annualBonus'),
+    annualSalarySacrifice: additiveMoney('annualSalarySacrifice'),
+    annualTaxDeductions: additiveMoney('annualTaxDeductions'),
+    employerSuperRate: optionalPercent('employerSuperRate'),
+    bonusQualifiesForSuper: draft.bonusQualifiesForSuper,
+    division293PaymentSource: draft.division293PaymentSource,
+    realSalaryGrowth: optionalPercent('realSalaryGrowth') ?? 0,
+  }
 }

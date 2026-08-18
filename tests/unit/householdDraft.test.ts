@@ -8,20 +8,23 @@ import {
 
 describe('Household draft conversion', () => {
   it('creates an editable draft from the example domain inputs', () => {
-    expect(householdDraftFromInputs(exampleInputs)).toEqual({
+    expect(householdDraftFromInputs(exampleInputs)).toMatchObject({
       asOfDate: '2026-08-01',
       relationshipStatus: 'couple',
       homeownership: 'homeowner',
-      assumeAgePensionResidenceEligible: true,
+      people: [
+        { id: 'you', superBalance: '310000', employerSuperRate: '' },
+        { id: 'partner', superBalance: '220000', employerSuperRate: '' },
+      ],
     })
   })
 
   it('maps Household edits while retaining unexposed assumptions', () => {
     const prepared = prepareFireInputs(exampleInputs, {
+      ...householdDraftFromInputs(exampleInputs),
       asOfDate: '2027-01-15',
       relationshipStatus: 'single',
       homeownership: 'nonHomeowner',
-      assumeAgePensionResidenceEligible: false,
     })
 
     expect(prepared.valid).toBe(true)
@@ -31,7 +34,7 @@ describe('Household draft conversion', () => {
       household: {
         relationshipStatus: 'single',
         homeownership: 'nonHomeowner',
-        assumeAgePensionResidenceEligible: false,
+        assumeAgePensionResidenceEligible: true,
       },
       assumptions: exampleInputs.assumptions,
       nonSuper: exampleInputs.nonSuper,
