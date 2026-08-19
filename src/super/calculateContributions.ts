@@ -101,3 +101,18 @@ export function calculateContributions(
 
   return result
 }
+
+export function calculateMaximumModelledExtraContribution(
+  inputs: SuperContributionInputs,
+  rules: SuperRuleSet,
+): number {
+  const withoutVoluntaryContributions = calculateContributions(
+    { ...inputs, annualSalarySacrifice: 0 },
+    rules,
+  )
+  return Math.max(
+    0,
+    rules.generalConcessionalCap.value -
+      withoutVoluntaryContributions.employerContribution,
+  )
+}

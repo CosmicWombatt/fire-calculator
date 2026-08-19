@@ -1,8 +1,8 @@
 # Australian FIRE Calculator — Model Specification
 
-**Status:** Authoritative calculation contract for the web application  
-**Rule reference date:** 18 August 2026  
-**Base jurisdiction:** Australia  
+**Status:** Authoritative calculation contract for the web application — UX boundary clarified 19 August 2026
+**Rule reference date:** 18 August 2026
+**Base jurisdiction:** Australia
 **Primary implementation:** Pure TypeScript calculation engine running entirely in the browser
 
 ---
@@ -549,8 +549,11 @@ export interface PersonInputs {
   // Whether bonus/other earnings are qualifying earnings for SG.
   bonusQualifiesForSuper: boolean;
 
-  // Whether any Division 293 liability is assumed paid from super or cash.
-  // Defaults to 'cash' if omitted.
+  // Engine-level representation of the Division 293 payment source.
+  // The supported product UI exposes one household-level choice and maps the
+  // same value to every person before calculation. The engine retains this
+  // per-person field so the tax calculation remains person-specific. Defaults
+  // to 'cash' if omitted.
   division293PaymentSource?: 'super' | 'cash';
 
   realSalaryGrowth?: number;
@@ -1034,14 +1037,68 @@ For each person the engine must calculate both cap usage and the maximum additio
 projectedConcessionalContributions = employerContribution + salarySacrifice
 additionalConcessionalContributionHeadroom =
     max(0, generalCap - projectedConcessionalContributions)
+maximumModelledExtraConcessionalContribution =
+    max(0, generalCap - employerContribution)
 capExcess = max(0, projectedConcessionalContributions - generalCap)
 ```
 
-The UI must expose `additionalConcessionalContributionHeadroom` prominently as an informational value, for example **Projected full-year additional concessional contribution available**. It must not describe this amount as a recommendation to contribute. Because v1 does not collect YTD contribution data, this value is a full-financial-year scenario calculation and must not be presented as the amount still available to contribute from the as-of date.
+`additionalConcessionalContributionHeadroom` retains its existing meaning: unused general-cap headroom **after** the currently modelled voluntary contribution.
 
-A cap excess produces a warning. v1 does not attempt to reproduce the full excess concessional contributions assessment process.
+`maximumModelledExtraConcessionalContribution` is the maximum voluntary concessional contribution the current full-financial-year v1 scenario can model for that person after expected employer contributions.
 
-Do not silently cap contributions at the concessional cap.
+The engine/domain boundary must make `maximumModelledExtraConcessionalContribution` available to the UI without requiring a successful calculation using an over-limit salary-sacrifice draft. Reuse the same contribution/rule logic used by the engine; do not duplicate SG/cap formulas in React.
+
+The normal UI must expose this as **Maximum modelled extra contribution** or equivalent plain-language wording.
+
+It is:
+
+- a full-financial-year scenario value,
+- based on the general concessional cap,
+- reduced by expected employer super,
+- independent for each person,
+- not YTD-aware,
+- not carry-forward-aware,
+- not a recommendation,
+- not a statement of the person's legal maximum contribution.
+
+### Current-year user-input boundary
+
+In the supported v1 UI, a current entered voluntary concessional contribution above the person's current-year modelled headroom is an unsupported draft.
+
+The UI may allow the user to type the value while editing, but it must remain invalid for calculation until:
+
+```text
+salarySacrifice <= maximumModelledExtraConcessionalContribution
+```
+
+The UI must:
+
+- show the applicable maximum modelled amount immediately,
+- explain that carry-forward cap amounts are not modelled,
+- offer a convenience action such as **Use maximum modelled amount** if useful,
+- never silently clamp or rewrite the user's draft.
+
+The UI may retain a dormant salary-sacrifice value while the **Extra super contributions** strategy is Off. In that state the adapter must pass:
+
+```text
+salarySacrifice = 0
+```
+
+to the calculation engine. Switching the strategy back On restores the retained UI draft value.
+
+This On/Off state is presentation/draft state and does not require a new financial-engine strategy field.
+
+For couples, values and headroom remain person-specific even when the UI uses one household-level Extra super contributions toggle.
+
+### Future projected cap breaches
+
+A scenario that is valid at the current-year input boundary may still develop a cap excess in a future projection year because salary, employer contributions or indexed caps change differently.
+
+Such a future projected cap excess produces `CONCESSIONAL_CAP_EXCEEDED`.
+
+v1 does not reproduce the full excess concessional contributions assessment process.
+
+Do not silently cap future projected contributions.
 
 ### 9.4 Division 293
 
@@ -1072,6 +1129,36 @@ The liability is attributed according to `division293PaymentSource` (default `'c
 
 - `super`: the liability reduces that person's super balance directly,
 - `cash`: the liability reduces household surplus cash for the year it is incurred (funded like any other cash outflow, reducing the amount available to invest/save that year) — it does not reduce concessional-cap headroom or contribution capacity.
+
+#### Supported product input semantics
+
+The public calculator exposes **one household-level Division 293 payment-source choice**:
+
+```text
+household cash
+each affected person's super
+```
+
+The product/UI draft stores one shared choice. Before calling the financial engine, the draft-to-domain adapter maps that choice to every household member:
+
+```text
+shared source = household cash
+→ each person.division293PaymentSource = 'cash'
+
+shared source = each affected person's super
+→ each person.division293PaymentSource = 'super'
+```
+
+When `super` is selected, any Division 293 liability remains person-specific and reduces **that affected person's own super balance**. When `cash` is selected, applicable liabilities reduce household surplus cash as described above.
+
+The engine may retain per-person `division293PaymentSource` support for calculation modularity and low-level tests, but the supported public UI must not create a mixed-source couple scenario. This is a product-input constraint; the Division 293 tax formula itself is unchanged.
+
+Legacy persisted drafts must migrate to the shared household choice as follows:
+
+- single-person draft: preserve that person's stored source;
+- couple with the same stored source for both people: preserve that source;
+- couple with different stored sources: migrate to `cash`;
+- missing legacy source: use `cash`.
 
 ### 9.5 2026–27 reference values and future continuation
 
@@ -2258,6 +2345,12 @@ export interface FireResult {
 
   concessionalCapHeadroomRealByPerson: Record<string, number>;
 
+  // Current-year full-financial-year maximum voluntary concessional contribution
+  // under the v1 general-cap model, after expected employer super.
+  // This value must also be obtainable at the validation/domain boundary for
+  // over-limit UI drafts; the UI must not duplicate contribution rules.
+  maximumModelledExtraConcessionalContributionRealByPerson: Record<string, number>;
+
   superAccessByPerson: Record<string, {
     accessDate: ISODate;
     projectedBalanceAtAccessReal: number;
@@ -2321,6 +2414,7 @@ Hard validation errors include:
 - target age not above the current age of the youngest household member,
 - negative salary/expense values,
 - salary sacrifice above gross salary/bonus cash income,
+- current entered salary sacrifice above the current-year full-financial-year `maximumModelledExtraConcessionalContribution`,
 - current debt principal <= 0,
 - scheduled monthly debt repayment <= 0,
 - current offset balance < 0,
@@ -2825,15 +2919,22 @@ Automated tests should intercept browser network requests during a calculation a
 
 ## 26. User-facing interpretation
 
-The UI should prefer language such as:
+Normal product language should describe household decisions and results rather than engine internals.
 
-- "FIRE date" for actual retirement after additional work,
-- "Financial independence reached" for the earlier economic threshold,
-- "FIRE number today" for the total immediate-retirement accessible capital requirement (not a current gap or deflated future target),
-- "Projected balance",
-- "Current rule set",
-- "Scenario",
-- "Projected full-year concessional contribution headroom".
+Preferred user-facing concepts include:
+
+- **Estimated retirement date** for the actual retirement date after any selected extra work;
+- **Financially independent from** for the earlier economic threshold where relevant;
+- **Capital needed to retire today** for `fireNumberTodayReal`;
+- **Investments needed when you retire** for the accessible investment capital requirement at the actual retirement date;
+- **Living costs before super is available**;
+- **Mortgage costs before super is available**;
+- **Extra capital needed after super access** for a positive later-retirement funding gap;
+- **After super becomes available — Projected surplus** for a negative later-retirement funding gap;
+- **Maximum modelled extra contribution** for current-year full-financial-year concessional headroom;
+- **Cash currently in offset** and **Emergency cash kept aside** for the user-facing mortgage inputs.
+
+Avoid presenting internal identifiers, warning codes or rule-continuation enum values as normal user copy.
 
 Avoid language such as:
 
@@ -2842,90 +2943,93 @@ Avoid language such as:
 - "Guaranteed",
 - "Safe" without explaining deterministic assumptions.
 
-The result screen must show or make readily accessible the assumptions and
-limitations that materially produced the result.
+### Product explanation
 
-Material engine warnings are part of the user-facing product contract. They
-must not exist only in diagnostic JSON or internal metadata.
+The normal UI should provide this high-level mental model without describing implementation mechanics:
 
-The result screen must show the assumptions that materially produced the result, particularly:
+> **How the calculator works**
+>
+> The calculator projects your household month by month using the income, spending, investments, super, mortgage and assumptions you enter. It tracks the period before each person can access super, then continues through retirement to the plan-through age and ending balance you choose.
+>
+> For each possible retirement month, it checks whether your accessible investments can cover the remaining plan, including Australian tax and Age Pension rules where relevant. The result comes from that projection, with no fixed safe-withdrawal-rate or 25× expenses shortcut.
+>
+> Results are estimates and will change with the assumptions you use.
 
-- inflation,
-- investment returns,
-- target age and the youngest-person projection-end policy,
+The UI does not need to expose PV functions, candidate search, solver mechanics, rule repositories or Worker architecture to explain the model.
+
+### Capital-result timing
+
+The interface must make the timing distinction explicit:
+
+```text
+Capital needed to retire today
+= total accessible investment capital required for immediate retirement now
+
+Investments needed when you retire
+= total accessible investment capital required at the modelled actual retirement date
+```
+
+Neither value is a current shortfall.
+
+The retirement-date decomposition is:
+
+```text
+Living costs before super is available       A
+Mortgage costs before super is available      B
+Extra capital needed after super access       C
+                                             ---
+Total investments needed at retirement       A+B+C
+```
+
+The Emergency fund is shown separately as **Emergency cash kept aside**. It is not part of `totalRequiredAccessibleCapitalAtFireReal`.
+
+If `postSuperFundingGapAtFirstAccessReal` is negative, the UI may show its absolute value as **Projected surplus after super access**. It must explain that this later-retirement surplus does not replace the accessible investment bridge required before super becomes available.
+
+### Concessional headroom
+
+Where applicable the UI must expose each person's current-year:
+
+**Maximum modelled extra contribution**
+
+This is the full-financial-year maximum voluntary concessional contribution after expected employer super. It is not YTD-aware and does not include carry-forward cap amounts.
+
+A current entered voluntary contribution above this amount remains invalid for normal v1 calculation as defined in §9.3.
+
+### Results assumptions and limitations
+
+The result experience must make material assumptions and limitations accessible without presenting all of them as errors.
+
+Use three user-facing levels:
+
+1. **Needs attention** — input or calculation states requiring action;
+2. **Important modelling notes** — applicable assumptions and exclusions;
+3. **How future government values are estimated** — provenance and continuation methodology.
+
+Raw model warning codes remain internal identifiers.
+
+The UI should make accessible, where relevant:
+
+- inflation and investment return assumptions,
+- plan-through age and youngest-person policy,
 - target ending balance,
-- tax-rule basis, including LITO, WATO and ordinary Medicare levy where applicable,
-- the single-deductions-input simplification and automatic statutory standard-deduction floor,
-- future-rule continuation policies and projection proxies,
-- the internal national wage-growth proxy used for AWOTE-linked rules,
-- Age Pension inclusion,
-- important exclusions/warnings,
-- deterministic-return limitation and absence of v1 sequence-of-returns modelling,
-- Division 296 warning where the projected super balance enters the affected region,
-- Age Pension rate-indexation approximation where pension materially contributes.
-
-The UI must also expose, where applicable:
-
-- **Projected full-year additional concessional contribution available** for each person, based on the general cap only and explicitly not YTD-aware,
-- each person's projected super-access date,
-- **Living-cost bridge before super access**,
-- **Mortgage funding before super access**,
-- **Mortgage strategy at retirement** for each mortgage,
-- **Current offset balance**, clearly described as actual cash currently held in the offset and excluded from non-super investments,
-- **Emergency fund**, clearly described as the minimum portion of offset cash that remains ring-fenced from ordinary FIRE spending/payoff,
-- **Excess offset / offset available for payoff** where `pay_off` applies, clearly distinguished from the Emergency fund,
-- the signed **Post-super funding gap at first access**,
-- **Capital at FIRE required to fund a positive post-super gap**,
-- **Total accessible investments required to FIRE**,
-- current/projected accessible non-super investments and gap/surplus,
-- financial-independence threshold and effective FIRE date,
-- **Work beyond FIRE** in months,
-- planned retirement date and investable capital surplus at that date,
-- projected ending/legacy balance with and without additional work.
+- deterministic-return limitation,
+- tax-rule scope including LITO, WATO and ordinary Medicare,
+- the single-deductions-input simplification,
+- Age Pension inclusion and residence assumption,
+- Division 296 warning-only treatment,
+- future Age Pension rate approximation,
+- government-rule projection proxies,
+- current offset, Emergency cash kept aside and mortgage strategy,
+- each person's expected super-access date,
+- each person's projected super balance at access.
 
 Forecast values should be displayed in as-of-date today's dollars by default. Headline projected values should use approximately three significant figures to avoid false precision; detailed views may show more granular rounded values without changing underlying calculations.
 
-The FIRE-number display should make accessibility explicit, for example:
+The application may reference ASIC RG 276 and the current superannuation-calculator framework as a presentation/consumer-protection benchmark for clear purpose, explainable assumptions, today's-dollar communication, material limitations, product-neutral outputs and avoidance of false precision.
 
-```text
-Required accessible investments to FIRE
+v1 does **not** claim ASIC approval or formal reliance on Instrument 2022/603. That instrument is scheduled to repeal on 1 July 2027, so regulatory posture must be reassessed before any public compliance claim.
 
-Living costs before super access            $xxx,xxx
-Mortgage funding before super access         $xxx,xxx
-Positive post-super funding-gap PV           $xxx,xxx
-                                            --------
-Total required                               $xxx,xxx
-
-Accessible non-super investments             $xxx,xxx
-Gap / surplus                                $xxx,xxx
-
-Ring-fenced mortgage offset / emergency cash $xx,xxx
-(not available to fund retirement)
-```
-
-If `postSuperFundingGapAtFirstAccessReal` is negative, the UI may describe it as a projected post-super surplus, but it must not subtract that surplus from pre-super living or mortgage requirements.
-
-The application may reference ASIC RG 276 and the current superannuation-calculator
-framework as a presentation/consumer-protection benchmark for:
-
-- clear calculator purpose,
-- reasonable and explainable assumptions,
-- today's-dollar communication,
-- prominent material limitations,
-- product-neutral outputs,
-- avoidance of false precision.
-
-v1 does **not** claim ASIC approval or formal reliance on Instrument 2022/603.
-That instrument is scheduled to repeal on 1 July 2027, so regulatory posture must
-be reassessed before any public compliance claim.
-
-The UI should make clear that results are estimates based on assumptions and are
-not guarantees or product recommendations.
-
-Normal browser printing should remain usable. Dedicated export/compliance
-retention infrastructure is deferred until the intended regulatory pathway is
-confirmed; do not store user financial data server-side merely for regulatory
-version retention.
+Normal browser printing should remain usable. Dedicated export/compliance retention infrastructure is deferred until the intended regulatory pathway is confirmed; do not store user financial data server-side merely for regulatory version retention.
 
 ## 27. Current rule snapshot used to bootstrap implementation
 
@@ -3016,55 +3120,55 @@ Rule modules should cite the exact authoritative source used. Initial sources:
 
 ### Australian Taxation Office
 
-- Resident tax rates:  
+- Resident tax rates:
   https://www.ato.gov.au/tax-rates-and-codes/tax-rates-australian-residents
-- Working Australians Tax Offset:  
+- Working Australians Tax Offset:
   https://www.ato.gov.au/about-ato/new-legislation/in-detail/individuals/working-australians-tax-offset
-- Standard deduction for work-related expenses:  
+- Standard deduction for work-related expenses:
   https://www.ato.gov.au/individuals-and-families/income-deductions-offsets-and-records/deductions-you-can-claim/work-related-deductions/standard-deduction-for-work-related-expenses
-- LITO:  
+- LITO:
   https://www.ato.gov.au/individuals-and-families/income-deductions-offsets-and-records/tax-offsets/low-income-tax-offset
-- Medicare levy reduction:  
+- Medicare levy reduction:
   https://www.ato.gov.au/individuals-and-families/medicare-and-private-health-insurance/medicare-levy/medicare-levy-reduction
-- Concessional contributions cap:  
+- Concessional contributions cap:
   https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/super/growing-and-keeping-track-of-your-super/caps-limits-and-tax-on-super-contributions/concessional-contributions-cap
-- Division 293:  
+- Division 293:
   https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/super/growing-and-keeping-track-of-your-super/caps-limits-and-tax-on-super-contributions/division-293-tax-on-concessional-contributions-by-high-income-earners
-- Division 296 tax on large super balances:  
+- Division 296 tax on large super balances:
   https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/super/growing-and-keeping-track-of-your-super/caps-limits-and-tax-on-super-contributions/division-296-tax/division-296-tax-on-large-super-balances
-- Super guarantee / maximum contribution base:  
+- Super guarantee / maximum contribution base:
   https://www.ato.gov.au/tax-rates-and-codes/key-superannuation-rates-and-thresholds/super-guarantee
-- Transfer balance cap:  
+- Transfer balance cap:
   https://www.ato.gov.au/tax-rates-and-codes/key-superannuation-rates-and-thresholds/transfer-balance-cap
-- Super withdrawal / preservation age:  
+- Super withdrawal / preservation age:
   https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/super/withdrawing-and-using-your-super/super-withdrawal-options
 
 ### Australian Securities and Investments Commission
 
-- RG 276 Superannuation forecasts: Calculators and retirement estimates (presentation/design benchmark; not a statement of application compliance):  
+- RG 276 Superannuation forecasts: Calculators and retirement estimates (presentation/design benchmark; not a statement of application compliance):
   https://www.asic.gov.au/regulatory-resources/find-a-document/regulatory-guides/rg-276-superannuation-forecasts-calculators-and-retirement-estimates/
 - ASIC Corporations (Superannuation Calculators and Retirement Estimates)
-  Instrument 2022/603 (current benchmark; scheduled repeal 1 July 2027):  
+  Instrument 2022/603 (current benchmark; scheduled repeal 1 July 2027):
   https://www.legislation.gov.au/F2022L00895/latest
 
 ### Department of Social Services
 
-- Social Security Guide — liquid assets (includes mortgage offset accounts):  
+- Social Security Guide — liquid assets (includes mortgage offset accounts):
   https://guides.dss.gov.au/social-security-guide/1/1/l/50
-- Social Security Guide — deeming of financial investments (includes home-loan offset accounts):  
+- Social Security Guide — deeming of financial investments (includes home-loan offset accounts):
   https://guides.dss.gov.au/social-security-guide/4/4/2
 
 ### Services Australia
 
-- Age Pension eligibility:  
+- Age Pension eligibility:
   https://www.servicesaustralia.gov.au/who-can-get-age-pension
-- Age Pension rates:  
+- Age Pension rates:
   https://www.servicesaustralia.gov.au/how-much-age-pension-you-can-get
-- Income test:  
+- Income test:
   https://www.servicesaustralia.gov.au/income-test-for-age-pension
-- Assets test:  
+- Assets test:
   https://www.servicesaustralia.gov.au/assets-test-for-age-pension
-- Deeming:  
+- Deeming:
   https://www.servicesaustralia.gov.au/deeming
 
 ---

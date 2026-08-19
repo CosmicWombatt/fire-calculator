@@ -73,4 +73,51 @@ describe('Household draft conversion', () => {
       'DOB_AFTER_AS_OF_DATE',
     )
   })
+
+  it('retains dormant strategy values while passing zero when strategies are off', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.extraSuperContributionsEnabled = false
+    draft.additionalWorkEnabled = false
+    draft.assumptions.additionalWorkAfterFireMonths = '12'
+    const prepared = prepareFireInputs(exampleInputs, draft)
+    expect(prepared.valid).toBe(true)
+    if (!prepared.valid) return
+    expect(draft.people.map(({ annualSalarySacrifice }) => annualSalarySacrifice)).toEqual(['10000', '5000'])
+    expect(prepared.inputs.people.map(({ annualSalarySacrifice }) => annualSalarySacrifice)).toEqual([0, 0])
+    expect(prepared.inputs.assumptions.additionalWorkAfterFireMonths).toBe(0)
+  })
+
+  it('restores retained strategy values when enabled', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.additionalWorkEnabled = true
+    draft.assumptions.additionalWorkAfterFireMonths = '12'
+    const prepared = prepareFireInputs(exampleInputs, draft)
+    expect(prepared.valid).toBe(true)
+    if (!prepared.valid) return
+    expect(prepared.inputs.people.map(({ annualSalarySacrifice }) => annualSalarySacrifice)).toEqual([10_000, 5_000])
+    expect(prepared.inputs.assumptions.additionalWorkAfterFireMonths).toBe(12)
+  })
+
+  it('maps the shared Division 293 source to every active person', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.division293PaymentSource = 'super'
+    const prepared = prepareFireInputs(exampleInputs, draft)
+    expect(prepared.valid).toBe(true)
+    if (!prepared.valid) return
+    expect(prepared.inputs.people.map(({ division293PaymentSource }) => division293PaymentSource)).toEqual(['super', 'super'])
+  })
+
+  it('rejects an enabled contribution above the maximum without clamping the draft', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.people[0]!.annualSalarySacrifice = '20000'
+    const prepared = prepareFireInputs(exampleInputs, draft)
+    expect(prepared.valid).toBe(false)
+    if (prepared.valid) return
+    expect(prepared.errors).toContainEqual(expect.objectContaining({
+      code: 'CONCESSIONAL_CONTRIBUTION_EXCEEDS_MODELLED_MAXIMUM',
+      path: 'people[0].annualSalarySacrifice',
+      message: 'Enter up to $15,100 per year. Carry-forward concessional cap amounts are not included.',
+    }))
+    expect(draft.people[0]!.annualSalarySacrifice).toBe('20000')
+  })
 })

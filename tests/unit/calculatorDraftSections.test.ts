@@ -6,8 +6,8 @@ import { salaryGrowthContext } from '../../src/features/calculator/salaryGrowthC
 
 describe('shared calculator section draft', () => {
   it('derives salary-growth context from the shared inflation draft using addition', () => {
-    expect(salaryGrowthContext('2.5', '1')).toBe('Inflation 2.5% + salary growth 1.0% → nominal salary growth 3.5%')
-    expect(salaryGrowthContext('2.5', '')).toBe('Inflation 2.5% + salary growth 0.0% → nominal salary growth 2.5%')
+    expect(salaryGrowthContext('2.5', '1')).toBe('Inflation 2.5% + pay growth 1.0% → total pay growth 3.5%')
+    expect(salaryGrowthContext('2.5', '')).toBe('Inflation 2.5% + pay growth 0.0% → total pay growth 2.5%')
     expect(salaryGrowthContext('.', '1')).toBeNull()
   })
 
@@ -23,6 +23,7 @@ describe('shared calculator section draft', () => {
       targetEndingBalanceReal: '$150,000',
       additionalWorkAfterFireMonths: '12',
     }
+    draft.additionalWorkEnabled = true
     const prepared = prepareFireInputs(exampleInputs, draft)
     expect(prepared.valid).toBe(true)
     if (!prepared.valid) return
@@ -65,6 +66,6 @@ describe('shared calculator section draft', () => {
     expect(draft.people[0]!.realSalaryGrowth).toBe('1.25')
     expect(draft.nonSuperBalance).toBe('275000')
     expect(draft.assumptions.inflation).toBe('3.25')
-    expect(salaryGrowthContext(draft.assumptions.inflation, draft.people[0]!.realSalaryGrowth)).toContain('nominal salary growth 4.5%')
+    expect(salaryGrowthContext(draft.assumptions.inflation, draft.people[0]!.realSalaryGrowth)).toContain('total pay growth 4.5%')
   })
 })

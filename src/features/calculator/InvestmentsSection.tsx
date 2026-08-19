@@ -12,15 +12,16 @@ export function InvestmentsSection({ draft, onChange, validationErrors }: {
   return (
     <section className="input-panel" aria-labelledby="investments-heading">
       <header className="input-panel__header">
-        <p className="eyebrow">Inputs / Investments</p>
+        <p className="eyebrow">Your situation</p>
         <h2 id="investments-heading">Investments</h2>
-        <p>Set the investable balance held outside super.</p>
+        <p>Enter the investments currently available outside super.</p>
       </header>
       <form>
         <div className="field-row">
-          <label htmlFor={id}>Non-super investment balance</label>
+          <label htmlFor={id}>Investments outside super</label>
           <div className="field-control">
-            <MoneyInput id={id} value={draft.nonSuperBalance} onChange={(nonSuperBalance) => onChange({ ...draft, nonSuperBalance })} invalid={error !== undefined} describedBy={error === undefined ? undefined : `${id}-error`} />
+            <MoneyInput id={id} value={draft.nonSuperBalance} onChange={(nonSuperBalance) => onChange({ ...draft, nonSuperBalance })} invalid={error !== undefined} describedBy={`${id}-help${error === undefined ? '' : ` ${id}-error`}`} />
+            <p className="field-help" id={`${id}-help`}>Current investable assets outside super, excluding offset cash and your Emergency cash kept aside.</p>
             {error !== undefined && <p className="field-error" id={`${id}-error`}>{error.message}</p>}
           </div>
         </div>

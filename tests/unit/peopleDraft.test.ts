@@ -6,13 +6,13 @@ import { householdDraftFromInputs, prepareFireInputs } from '../../src/features/
 describe('People draft conversion', () => {
   it('converts money and percentage drafts to exact domain values', () => {
     const draft = householdDraftFromInputs(exampleInputs)
+    draft.division293PaymentSource = 'super'
     draft.people[0] = {
       ...draft.people[0]!,
       superBalance: '333333.37',
       annualSalaryExcludingSuper: '151250',
       employerSuperRate: '11.56789%',
       realSalaryGrowth: '1.25 %',
-      division293PaymentSource: 'super',
     }
     const prepared = prepareFireInputs(exampleInputs, draft)
     expect(prepared.valid).toBe(true)

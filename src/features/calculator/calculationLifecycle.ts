@@ -54,7 +54,7 @@ export class CalculationController<Input, Result, ValidationError> {
       validationErrors: [],
       calculationError: null,
       lastCalculationDurationMs: null,
-      announcement: 'Model current.',
+      announcement: 'Results are up to date.',
     }
   }
 

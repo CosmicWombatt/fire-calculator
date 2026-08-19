@@ -22,6 +22,7 @@ describe('Expenses draft conversion', () => {
     expect(draft.expenses).toEqual([{
       id: 'travel', name: 'Travel', category: 'Lifestyle', amount: '8000.10', frequency: 'annual',
       inflationMultiplier: '1.5', retirementMultiplier: '0.8',
+      inflationBehaviour: 'custom', customInflationPercent: '150', retirementPercent: '80',
       startDate: '2027-01-01', endDate: '2030-12-31',
     }])
   })
@@ -31,18 +32,35 @@ describe('Expenses draft conversion', () => {
     draft.expenses = [{
       id: 'health', name: 'Health', category: '', amount: '$3,200.10', frequency: 'annual',
       inflationMultiplier: '', retirementMultiplier: '', startDate: '', endDate: '',
+      inflationBehaviour: 'inflation', customInflationPercent: '100', retirementPercent: '100',
     }, {
       id: 'travel', name: 'Travel', category: 'Lifestyle', amount: '8000', frequency: 'annual',
       inflationMultiplier: '1.5', retirementMultiplier: '0.8',
+      inflationBehaviour: 'custom', customInflationPercent: '150', retirementPercent: '80',
       startDate: '2027-01-01', endDate: '2030-12-31',
     }]
     const prepared = prepareFireInputs(exampleInputs, draft)
     expect(prepared.valid).toBe(true)
     if (!prepared.valid) return
     expect(prepared.inputs.expenses).toEqual([
-      { id: 'health', name: 'Health', annualAmount: 3_200.1 },
+      { id: 'health', name: 'Health', annualAmount: 3_200.1, inflationMultiplier: 1, retirementMultiplier: 1 },
       { id: 'travel', name: 'Travel', category: 'Lifestyle', annualAmount: 8_000, inflationMultiplier: 1.5, retirementMultiplier: 0.8, startDate: '2027-01-01', endDate: '2030-12-31' },
     ])
+  })
+
+  it('converts plain-language expense controls to engine multipliers', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    const expense = draft.expenses[0]!
+    expense.inflationBehaviour = 'fixed'
+    expense.retirementPercent = '80'
+    let prepared = prepareFireInputs(exampleInputs, draft)
+    expect(prepared.valid && prepared.inputs.expenses[0]).toMatchObject({ inflationMultiplier: 0, retirementMultiplier: 0.8 })
+
+    expense.inflationBehaviour = 'custom'
+    expense.customInflationPercent = '50'
+    expense.retirementPercent = '100'
+    prepared = prepareFireInputs(exampleInputs, draft)
+    expect(prepared.valid && prepared.inputs.expenses[0]).toMatchObject({ inflationMultiplier: 0.5, retirementMultiplier: 1 })
   })
 
   it('supports adding and removing a middle draft without changing neighbours', () => {

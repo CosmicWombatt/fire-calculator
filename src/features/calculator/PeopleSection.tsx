@@ -27,9 +27,9 @@ export function PeopleSection({
   return (
     <section className="input-panel people-panel" aria-labelledby="people-heading">
       <header className="input-panel__header">
-        <p className="eyebrow">Inputs / People</p>
-        <h2 id="people-heading">People</h2>
-        <p>Employment and super assumptions for each household member.</p>
+        <p className="eyebrow">Your situation</p>
+        <h2 id="people-heading">Income &amp; super</h2>
+        <p>Enter each person&apos;s income and super details.</p>
       </header>
 
       <form className="people-form">
@@ -81,47 +81,34 @@ function PersonSection({
         error={errorFor('dateOfBirth')}
         onChange={(value) => set('dateOfBirth', value)}
       />
-      <NumericField id={id('super-balance')} label="Current super balance" error={errorFor('superBalance')}>
+      <NumericField id={id('super-balance')} label="Current super balance" error={errorFor('superBalance')} help="Current total across this person's super accounts.">
         <MoneyInput id={id('super-balance')} value={person.superBalance} onChange={(value) => set('superBalance', value)} {...errorProps(id('super-balance'), errorFor('superBalance'))} />
       </NumericField>
-      <NumericField id={id('salary')} label="Annual salary excluding super" error={errorFor('annualSalaryExcludingSuper')}>
+      <NumericField id={id('salary')} label="Salary before tax, excluding super" error={errorFor('annualSalaryExcludingSuper')} help="Gross annual salary before tax, excluding employer super.">
         <MoneyInput id={id('salary')} value={person.annualSalaryExcludingSuper} onChange={(value) => set('annualSalaryExcludingSuper', value)} {...errorProps(id('salary'), errorFor('annualSalaryExcludingSuper'))} />
       </NumericField>
-      <NumericField id={id('bonus')} label="Annual bonus" error={errorFor('annualBonus')}>
+      <NumericField id={id('bonus')} label="Expected annual bonus before tax" error={errorFor('annualBonus')} help="Enter 0 if you do not expect a regular bonus.">
         <MoneyInput id={id('bonus')} value={person.annualBonus} onChange={(value) => set('annualBonus', value)} {...errorProps(id('bonus'), errorFor('annualBonus'))} />
       </NumericField>
-      <NumericField id={id('salary-sacrifice')} label="Annual salary sacrifice" error={errorFor('annualSalarySacrifice')}>
-        <MoneyInput id={id('salary-sacrifice')} value={person.annualSalarySacrifice} onChange={(value) => set('annualSalarySacrifice', value)} {...errorProps(id('salary-sacrifice'), errorFor('annualSalarySacrifice'))} />
-      </NumericField>
-
       <details className="advanced-disclosure">
         <summary>Advanced employment and super</summary>
         <div className="advanced-fields">
-          <NumericField id={id('tax-deductions')} label="Annual tax deductions" error={errorFor('annualTaxDeductions')} help="Expected total deductions for the year. From 2026–27 the model applies at least the statutory $1,000 standard work-expense deduction where eligible. If your expected total deduction is higher, enter that total.">
+          <NumericField id={id('tax-deductions')} label="Expected deductible expenses per year" error={errorFor('annualTaxDeductions')} help="Enter your expected total deductible expenses. Do not enter tax withheld. The applicable minimum deduction is used where eligible.">
             <MoneyInput id={id('tax-deductions')} value={person.annualTaxDeductions} onChange={(value) => set('annualTaxDeductions', value)} {...errorProps(id('tax-deductions'), errorFor('annualTaxDeductions'))} />
           </NumericField>
-          <NumericField id={id('employer-super-rate')} label="Employer super rate override" error={errorFor('employerSuperRate')} help="Leave blank to use the model SG rate.">
+          <NumericField id={id('employer-super-rate')} label="Employer super rate" error={errorFor('employerSuperRate')} help="Leave blank to use the legislated Super Guarantee rate.">
             <PercentInput id={id('employer-super-rate')} value={person.employerSuperRate} onChange={(value) => set('employerSuperRate', value)} {...errorProps(id('employer-super-rate'), errorFor('employerSuperRate'))} />
           </NumericField>
-          <NumericField id={id('salary-growth')} label="Salary growth above inflation" error={errorFor('realSalaryGrowth')} help={salaryGrowthContext(inflationDraft, person.realSalaryGrowth) ?? undefined}>
+          <NumericField id={id('salary-growth')} label="Pay growth above inflation" error={errorFor('realSalaryGrowth')} help={salaryGrowthContext(inflationDraft, person.realSalaryGrowth) ?? 'Use 0% if you expect pay to broadly keep pace with inflation.'}>
             <PercentInput id={id('salary-growth')} value={person.realSalaryGrowth} onChange={(value) => set('realSalaryGrowth', value)} {...errorProps(id('salary-growth'), errorFor('realSalaryGrowth'))} />
           </NumericField>
           <div className="field-row field-row--checkbox">
-            <span className="field-label">Employer super is paid on bonus</span>
+            <span className="field-label">Does your employer pay super on bonuses?</span>
             <label className="checkbox-control">
               <input type="checkbox" checked={person.bonusQualifiesForSuper} onChange={(event) => set('bonusQualifiesForSuper', event.target.checked)} />
               <span>Apply employer super to annual bonus</span>
             </label>
-          </div>
-          <div className="field-row">
-            <label htmlFor={id('division-293-source')}>Division 293 payment source</label>
-            <div className="field-control">
-              <select id={id('division-293-source')} value={person.division293PaymentSource} onChange={(event) => set('division293PaymentSource', event.target.value as 'cash' | 'super')}>
-                <option value="cash">Household cash</option>
-                <option value="super">Super balance</option>
-              </select>
-              <p className="field-help">Where additional Division 293 tax is attributed.</p>
-            </div>
+            <p className="field-help">Check your employment terms if unsure.</p>
           </div>
         </div>
       </details>

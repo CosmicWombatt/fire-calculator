@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 
 import type { InputValidationError } from '../../engine'
-import { MoneyInput, NumberInput } from './NumericInput'
+import { MoneyInput, PercentInput } from './NumericInput'
 import {
   annualiseExpenseAmount,
   createExpenseDraft,
@@ -43,11 +43,10 @@ export function ExpensesSection({ draft, onChange, validationErrors }: {
   return (
     <section className="input-panel" aria-labelledby="expenses-heading">
       <header className="input-panel__header">
-        <p className="eyebrow">Inputs / Expenses</p>
-        <h2 id="expenses-heading">Expenses</h2>
-        <p>Enter household spending in today&apos;s dollars.</p>
+        <p className="eyebrow">Your situation / Spending</p>
+        <h2 id="expenses-heading">Spending</h2>
+        <p>Enter your living costs in today&apos;s dollars. Enter mortgage repayments separately under Mortgage.</p>
       </header>
-      <p className="expense-guidance">Do not include mortgage repayments here. They are modelled separately under Mortgage.</p>
 
       {draft.expenses.length === 0 ? (
         <p className="expense-empty">No expenses added.</p>
@@ -99,7 +98,7 @@ function ExpenseEditor({ expense, index, onChange, onRemove, validationErrors }:
       <legend className="sr-only">{name}</legend>
       <div className="expense-item__primary">
         <div className="expense-field expense-field--name">
-          <label htmlFor={id('name')}>Expense</label>
+          <label htmlFor={id('name')}>Expense name</label>
           <input id={id('name')} type="text" value={expense.name} onChange={(event) => set('name', event.target.value)} />
         </div>
         <div className="expense-field expense-field--amount">
@@ -125,16 +124,32 @@ function ExpenseEditor({ expense, index, onChange, onRemove, validationErrors }:
 
       <div className="expense-field expense-field--category">
         <label htmlFor={id('category')}>Category <span>(optional)</span></label>
-        <input id={id('category')} type="text" value={expense.category} onChange={(event) => set('category', event.target.value)} />
+        <input id={id('category')} type="text" value={expense.category} aria-describedby={id('category-help')} onChange={(event) => set('category', event.target.value)} />
+        <p className="field-help" id={id('category-help')}>Used only to organise your expense list.</p>
       </div>
 
       <details className="advanced-disclosure expense-advanced">
         <summary>Advanced</summary>
         <div className="advanced-fields">
-          <ExpenseNumberField id={id('inflation-multiplier')} label="Inflation multiplier" value={expense.inflationMultiplier} onChange={(value) => set('inflationMultiplier', value)} error={errorFor('inflationMultiplier')} help="1 follows inflation, 0 remains nominally fixed." />
-          <ExpenseNumberField id={id('retirement-multiplier')} label="Retirement multiplier" value={expense.retirementMultiplier} onChange={(value) => set('retirementMultiplier', value)} error={errorFor('retirementMultiplier')} help="Applied after retirement; for example, 0.8 means 20% lower." />
-          <ExpenseDateField id={id('start-date')} label="Start date" value={expense.startDate} onChange={(value) => set('startDate', value)} error={errorFor('startDate')} help="Blank means effective from the projection start." />
-          <ExpenseDateField id={id('end-date')} label="End date" value={expense.endDate} onChange={(value) => set('endDate', value)} error={errorFor('endDate')} help="Blank means no end date." />
+          <fieldset className="expense-behaviour">
+            <legend>How this expense changes over time</legend>
+            {([
+              ['inflation', 'Keeps pace with inflation'],
+              ['fixed', 'Stays at the same dollar amount'],
+              ['custom', 'Custom'],
+            ] as const).map(([value, label]) => (
+              <label key={value}>
+                <input type="radio" name={id('inflation-behaviour')} checked={expense.inflationBehaviour === value} onChange={() => set('inflationBehaviour', value)} />
+                <span>{label}</span>
+              </label>
+            ))}
+          </fieldset>
+          {expense.inflationBehaviour === 'custom' && (
+            <ExpensePercentField id={id('inflation-percent')} label="Inflation applied" value={expense.customInflationPercent} onChange={(value) => set('customInflationPercent', value)} error={errorFor('inflationMultiplier')} help="100% follows inflation fully; 50% applies half of the inflation assumption." />
+          )}
+          <ExpensePercentField id={id('retirement-percent')} label="Spending in retirement" value={expense.retirementPercent} onChange={(value) => set('retirementPercent', value)} error={errorFor('retirementMultiplier')} help="100% keeps this expense unchanged in real terms; 80% models 20% less in retirement." />
+          <ExpenseDateField id={id('start-date')} label="Starts" value={expense.startDate} onChange={(value) => set('startDate', value)} error={errorFor('startDate')} help="Leave blank if this expense applies from today." />
+          <ExpenseDateField id={id('end-date')} label="Ends" value={expense.endDate} onChange={(value) => set('endDate', value)} error={errorFor('endDate')} help="Leave blank if this expense continues for the rest of the plan." />
         </div>
       </details>
     </fieldset>
@@ -149,7 +164,7 @@ function formatMoney(value: number): string {
   }).format(value)
 }
 
-function ExpenseNumberField({ id, label, value, onChange, error, help }: {
+function ExpensePercentField({ id, label, value, onChange, error, help }: {
   id: string
   label: string
   value: string
@@ -157,7 +172,7 @@ function ExpenseNumberField({ id, label, value, onChange, error, help }: {
   error?: InputValidationError
   help: string
 }) {
-  return <div className="field-row"><label htmlFor={id}>{label}</label><div className="field-control"><NumberInput id={id} value={value} onChange={onChange} invalid={error !== undefined} describedBy={`${id}-help${error === undefined ? '' : ` ${id}-error`}`} /><p className="field-help" id={`${id}-help`}>{help}</p>{error !== undefined && <p className="field-error" id={`${id}-error`}>{error.message}</p>}</div></div>
+  return <div className="field-row"><label htmlFor={id}>{label}</label><div className="field-control"><PercentInput id={id} value={value} onChange={onChange} invalid={error !== undefined} describedBy={`${id}-help${error === undefined ? '' : ` ${id}-error`}`} /><p className="field-help" id={`${id}-help`}>{help}</p>{error !== undefined && <p className="field-error" id={`${id}-error`}>{error.message}</p>}</div></div>
 }
 
 function ExpenseDateField({ id, label, value, onChange, error, help }: {

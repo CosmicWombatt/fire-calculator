@@ -46,9 +46,9 @@ describe('secondary FIRE result mapping', () => {
   it('places a positive super top-up inside the additive capital rows', () => {
     const view = buildSecondaryFireResultView(resultWithGap(150_000, 140_000))!
     expect(view.rows).toEqual([
-      { label: 'Living expenses funding', value: 620_000 },
-      { label: 'Mortgage', value: 180_000 },
-      { label: 'Super top-up required', value: 140_000 },
+      { label: 'Living costs before super is available', value: 620_000 },
+      { label: 'Mortgage costs before super is available', value: 180_000 },
+      { label: 'Extra capital needed after super access', value: 140_000 },
     ])
     expect(view.totalRequiredAtFire).toBe(940_000)
     expect(view.rows.reduce((sum, row) => sum + row.value, 0)).toBe(view.totalRequiredAtFire)
@@ -57,7 +57,7 @@ describe('secondary FIRE result mapping', () => {
 
   it('presents a negative signed gap as a separate absolute surplus', () => {
     const view = buildSecondaryFireResultView(resultWithGap(-65_000, 0))!
-    expect(view.rows.some(({ label }) => label === 'Super top-up required')).toBe(false)
+    expect(view.rows.some(({ label }) => label === 'Extra capital needed after super access')).toBe(false)
     expect(view.superFundingSurplus).toBe(65_000)
     expect(view.totalRequiredAtFire).toBe(800_000)
     expect(view.emergencyFund).toBe(80_000)

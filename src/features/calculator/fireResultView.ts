@@ -1,7 +1,7 @@
 import type { FireResult } from '../../engine'
 
 export interface CapitalRequirementRow {
-  label: 'Living expenses funding' | 'Mortgage' | 'Super top-up required'
+  label: 'Living costs before super is available' | 'Mortgage costs before super is available' | 'Extra capital needed after super access'
   value: number
 }
 export interface ResultEvent { date: string; label: string; kind: 'fire' | 'super' | 'mortgage' | 'pension' }
@@ -32,9 +32,9 @@ export function buildSecondaryFireResultView(result: FireResult): SecondaryFireR
   const requirement = result.capitalRequirementAtFire
   if (result.fireDate === null || requirement === null) return null
   const rows: CapitalRequirementRow[] = []
-  if (requirement.preSuperLivingCapitalAtFireReal !== 0) rows.push({ label: 'Living expenses funding', value: requirement.preSuperLivingCapitalAtFireReal })
-  if (requirement.preSuperMortgageCapitalAtFireReal !== 0) rows.push({ label: 'Mortgage', value: requirement.preSuperMortgageCapitalAtFireReal })
-  if (requirement.positivePostSuperGapCapitalAtFireReal > 0) rows.push({ label: 'Super top-up required', value: requirement.positivePostSuperGapCapitalAtFireReal })
+  if (requirement.preSuperLivingCapitalAtFireReal !== 0) rows.push({ label: 'Living costs before super is available', value: requirement.preSuperLivingCapitalAtFireReal })
+  if (requirement.preSuperMortgageCapitalAtFireReal !== 0) rows.push({ label: 'Mortgage costs before super is available', value: requirement.preSuperMortgageCapitalAtFireReal })
+  if (requirement.positivePostSuperGapCapitalAtFireReal > 0) rows.push({ label: 'Extra capital needed after super access', value: requirement.positivePostSuperGapCapitalAtFireReal })
 
   const pensionIndex = result.projection.findIndex(({ agePensionReal }) => agePensionReal > 0)
   const agePensionStart = pensionIndex < 0 ? null : { date: result.projection[pensionIndex]!.date, alreadyReceiving: pensionIndex === 0 }
@@ -44,7 +44,7 @@ export function buildSecondaryFireResultView(result: FireResult): SecondaryFireR
   })
   const events: ResultEvent[] = [{ date: result.fireDate, label: 'FIRE', kind: 'fire' }]
   superAccess.forEach((person) => events.push({ date: person.accessDate, label: `${person.label} — super accessible`, kind: 'super' }))
-  if (agePensionStart !== null) events.push({ date: agePensionStart.date, label: 'Estimated Age Pension start', kind: 'pension' })
+  if (agePensionStart !== null) events.push({ date: agePensionStart.date, label: 'Estimated first Age Pension payment', kind: 'pension' })
   const paidOffIndex = result.projection.findIndex((month, index, months) => month.debtBalanceReal <= 0 && index > 0 && months[index - 1]!.debtBalanceReal > 0)
   if (paidOffIndex >= 0) events.push({ date: result.projection[paidOffIndex]!.date, label: 'Mortgage paid off', kind: 'mortgage' })
 
@@ -61,7 +61,7 @@ export function buildSecondaryFireResultView(result: FireResult): SecondaryFireR
     agePensionStart,
     endingBalance: result.projectedEndingBalanceAtFireReal,
     targetEndingBalance: result.targetEndingBalanceReal,
-    mortgages: (result.mortgagesAtFire ?? []).filter(({ projectedBalanceReal }) => projectedBalanceReal > 0).map((mortgage) => ({ id: mortgage.id, treatment: mortgage.treatment === 'pay_off' ? 'Pay off at retirement' : 'Continue repayments', projectedBalance: mortgage.projectedBalanceReal, projectedOffset: mortgage.mortgageOffsetBalanceReal, emergencyFund: mortgage.ringfencedOffsetEmergencyCashReal, offsetAvailableForPayoff: mortgage.offsetAvailableForPayoffReal, remainingPayoffFromAssets: mortgage.remainingPayoffFromAccessibleAssetsReal })),
+    mortgages: (result.mortgagesAtFire ?? []).filter(({ projectedBalanceReal }) => projectedBalanceReal > 0).map((mortgage) => ({ id: mortgage.id, treatment: mortgage.treatment === 'pay_off' ? 'Pay off when you retire' : 'Continue repayments', projectedBalance: mortgage.projectedBalanceReal, projectedOffset: mortgage.mortgageOffsetBalanceReal, emergencyFund: mortgage.ringfencedOffsetEmergencyCashReal, offsetAvailableForPayoff: mortgage.offsetAvailableForPayoffReal, remainingPayoffFromAssets: mortgage.remainingPayoffFromAccessibleAssetsReal })),
     financialIndependenceDate: result.financialIndependenceDate !== result.fireDate ? result.financialIndependenceDate : null,
   }
 }

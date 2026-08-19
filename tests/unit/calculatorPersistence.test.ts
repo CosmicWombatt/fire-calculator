@@ -15,6 +15,9 @@ describe('calculator persistence', () => {
     expect(hydrated.expenses[0]!.frequency).toBe('fortnightly')
     expect(hydrated.people[0]!.employerSuperRate).toBe('')
     expect(hydrated.mortgage!.currentOffsetBalance).toBe('75000')
+    const persisted = JSON.parse(serializeCalculatorDraft(draft))
+    expect(persisted).toMatchObject({ version: 4, draft: { division293PaymentSource: 'cash' } })
+    expect(persisted.draft.people.every((person: Record<string, unknown>) => !('division293PaymentSource' in person))).toBe(true)
   })
 
   it('always uses the current session as-of date', () => {
@@ -45,5 +48,51 @@ describe('calculator persistence', () => {
     const hydrated = hydrateCalculatorDraft(legacy, defaults())
     expect(hydrated.mortgage!.currentOffsetBalance).toBe(hydrated.mortgage!.minimumRingfencedOffsetBalance)
     expect(hydrated.assumptions).not.toHaveProperty('removedLegacyField')
+  })
+
+  it('migrates v2 strategy state without disabling retained values', () => {
+    const draft = defaults()
+    const {
+      extraSuperContributionsEnabled: _extraEnabled,
+      additionalWorkEnabled: _workEnabled,
+      ...legacyDraft
+    } = draft
+    const legacyExpenses = legacyDraft.expenses.map(({
+      inflationBehaviour: _behaviour,
+      customInflationPercent: _custom,
+      retirementPercent: _retirement,
+      ...expense
+    }) => expense)
+    const nonZero = JSON.stringify({ version: 2, draft: { ...legacyDraft, expenses: legacyExpenses } })
+    const hydrated = hydrateCalculatorDraft(nonZero, defaults())
+    expect(hydrated.extraSuperContributionsEnabled).toBe(true)
+    expect(hydrated.additionalWorkEnabled).toBe(false)
+    expect(hydrated.expenses[0]).toMatchObject({
+      inflationBehaviour: 'inflation',
+      customInflationPercent: '100',
+      retirementPercent: '100',
+    })
+
+    const zeroPeople = legacyDraft.people.map((person) => ({ ...person, annualSalarySacrifice: '0' }))
+    const zero = JSON.stringify({ version: 2, draft: { ...legacyDraft, people: zeroPeople, expenses: legacyExpenses } })
+    expect(hydrateCalculatorDraft(zero, defaults()).extraSuperContributionsEnabled).toBe(false)
+  })
+
+  it.each([
+    ['single person source', 'single', ['super', 'cash'], 'super'],
+    ['matching couple sources', 'couple', ['super', 'super'], 'super'],
+    ['mixed couple sources', 'couple', ['super', 'cash'], 'cash'],
+    ['missing legacy source', 'couple', [undefined, undefined], 'cash'],
+  ] as const)('migrates v3 %s to one household Division 293 source', (_name, relationshipStatus, sources, expected) => {
+    const draft = defaults()
+    const { division293PaymentSource: _shared, ...legacyDraft } = draft
+    const people = legacyDraft.people.map((person, index) => ({
+      ...person,
+      ...(sources[index] === undefined ? {} : { division293PaymentSource: sources[index] }),
+    }))
+    const serialized = JSON.stringify({ version: 3, draft: { ...legacyDraft, relationshipStatus, people } })
+    const hydrated = hydrateCalculatorDraft(serialized, defaults())
+    expect(hydrated.division293PaymentSource).toBe(expected)
+    expect(hydrated.people.every((person) => !('division293PaymentSource' in person))).toBe(true)
   })
 })

@@ -5,6 +5,8 @@ import {
 import { validateInputs } from './model/validateInputs'
 import type { FireInputs } from './types/inputs'
 import type { FireResult } from './types/result'
+export { getMaximumModelledExtraContribution } from './super/maximumModelledExtraContribution'
+export type { MaximumModelledExtraContributionInput } from './super/maximumModelledExtraContribution'
 
 /** Primary UI-facing calculation boundary. */
 export function calculateFirePlan(inputs: FireInputs): FireResult {

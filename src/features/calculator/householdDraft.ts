@@ -6,6 +6,7 @@ import {
   type InputValidationError,
   type MortgageInput,
   type PersonInputs,
+  getMaximumModelledExtraContribution,
 } from '../../engine'
 import {
   editableNumber,
@@ -26,7 +27,6 @@ export interface PersonDraft {
   annualTaxDeductions: string
   employerSuperRate: string
   bonusQualifiesForSuper: boolean
-  division293PaymentSource: 'cash' | 'super'
   realSalaryGrowth: string
 }
 
@@ -60,6 +60,9 @@ export interface ExpenseDraft {
   frequency: ExpenseFrequency
   inflationMultiplier: string
   retirementMultiplier: string
+  inflationBehaviour: 'inflation' | 'fixed' | 'custom'
+  customInflationPercent: string
+  retirementPercent: string
   startDate: string
   endDate: string
 }
@@ -93,6 +96,9 @@ export interface HouseholdDraft {
   expenses: ExpenseDraft[]
   assumptions: AssumptionsDraft
   mortgage: MortgageDraft | null
+  extraSuperContributionsEnabled: boolean
+  additionalWorkEnabled: boolean
+  division293PaymentSource: 'cash' | 'super'
 }
 
 export type PreparedFireInputs =
@@ -119,22 +125,33 @@ export function householdDraftFromInputs(inputs: FireInputs): HouseholdDraft {
     mortgage: inputs.debts[0] === undefined
       ? null
       : mortgageDraftFromInput(inputs.debts[0]),
+    extraSuperContributionsEnabled: inputs.people.some(
+      ({ annualSalarySacrifice }) => annualSalarySacrifice > 0,
+    ),
+    additionalWorkEnabled:
+      inputs.assumptions.additionalWorkAfterFireMonths > 0,
+    division293PaymentSource: sharedDivision293PaymentSource(inputs.people),
   }
 }
 
 function expenseDraftFromInput(expense: ExpenseItem): ExpenseDraft {
+  const inflationMultiplier = expense.inflationMultiplier ?? 1
+  const retirementMultiplier = expense.retirementMultiplier ?? 1
   return {
     id: expense.id,
     name: expense.name,
     category: expense.category ?? '',
     amount: editableMoney(expense.annualAmount),
     frequency: 'annual',
-    inflationMultiplier: expense.inflationMultiplier === undefined
-      ? ''
-      : editableNumber(expense.inflationMultiplier),
-    retirementMultiplier: expense.retirementMultiplier === undefined
-      ? ''
-      : editableNumber(expense.retirementMultiplier),
+    inflationMultiplier: editableNumber(inflationMultiplier),
+    retirementMultiplier: editableNumber(retirementMultiplier),
+    inflationBehaviour: inflationMultiplier === 1
+      ? 'inflation'
+      : inflationMultiplier === 0
+        ? 'fixed'
+        : 'custom',
+    customInflationPercent: editablePercent(inflationMultiplier),
+    retirementPercent: editablePercent(retirementMultiplier),
     startDate: expense.startDate ?? '',
     endDate: expense.endDate ?? '',
   }
@@ -149,6 +166,9 @@ export function createExpenseDraft(id: string): ExpenseDraft {
     frequency: 'annual',
     inflationMultiplier: '',
     retirementMultiplier: '',
+    inflationBehaviour: 'inflation',
+    customInflationPercent: '100',
+    retirementPercent: '100',
     startDate: '',
     endDate: '',
   }
@@ -189,7 +209,6 @@ function personDraftFromInputs(person: PersonInputs): PersonDraft {
         ? ''
         : editablePercent(person.employerSuperRate),
     bonusQualifiesForSuper: person.bonusQualifiesForSuper,
-    division293PaymentSource: person.division293PaymentSource ?? 'cash',
     realSalaryGrowth:
       person.realSalaryGrowth === undefined
         ? ''
@@ -243,7 +262,9 @@ export function prepareFireInputs(
     superRetirementNominalReturnAfterTaxFees: requiredValue(draft.assumptions.superRetirementNominalReturnAfterTaxFees, 'assumptions.superRetirementNominalReturnAfterTaxFees', 'percent'),
     targetAge: requiredValue(draft.assumptions.targetAge, 'assumptions.targetAge', 'number'),
     targetEndingBalanceReal: requiredValue(draft.assumptions.targetEndingBalanceReal, 'assumptions.targetEndingBalanceReal', 'money'),
-    additionalWorkAfterFireMonths: requiredValue(draft.assumptions.additionalWorkAfterFireMonths, 'assumptions.additionalWorkAfterFireMonths', 'number'),
+    additionalWorkAfterFireMonths: draft.additionalWorkEnabled
+      ? requiredValue(draft.assumptions.additionalWorkAfterFireMonths, 'assumptions.additionalWorkAfterFireMonths', 'number')
+      : 0,
   }
   const expenses = draft.expenses.map((expense, index) =>
     prepareExpense(expense, index, draftErrors),
@@ -256,8 +277,38 @@ export function prepareFireInputs(
     draft.relationshipStatus === 'single' ? 1 : 2,
   )
   const people = activePeople.map((person, index) =>
-    preparePerson(person, index, draftErrors),
+    preparePerson(
+      person,
+      index,
+      draftErrors,
+      draft.extraSuperContributionsEnabled,
+      draft.division293PaymentSource,
+    ),
   )
+  if (
+    draft.extraSuperContributionsEnabled &&
+    Number.isFinite(assumptions.inflation)
+  ) {
+    people.forEach((person, index) => {
+      if (!Number.isFinite(person.annualSalarySacrifice)) return
+      try {
+        const maximum = getMaximumModelledExtraContribution({
+          asOfDate: draft.asOfDate,
+          inflation: assumptions.inflation,
+          person,
+        })
+        if (person.annualSalarySacrifice > maximum) {
+          draftErrors.push({
+            code: 'CONCESSIONAL_CONTRIBUTION_EXCEEDS_MODELLED_MAXIMUM',
+            path: `people[${index}].annualSalarySacrifice`,
+            message: `Enter up to ${formatWholeDollars(maximum)} per year. Carry-forward concessional cap amounts are not included.`,
+          })
+        }
+      } catch {
+        // Existing date/rule validation reports unsupported dates separately.
+      }
+    })
+  }
   if (draftErrors.length > 0) return { valid: false, errors: draftErrors }
 
   const inputs: FireInputs = {
@@ -287,23 +338,6 @@ function prepareExpense(
   errors: InputValidationError[],
 ): ExpenseItem {
   const prefix = `expenses[${index}]`
-  const number = (
-    field: 'inflationMultiplier' | 'retirementMultiplier',
-    kind: 'money' | 'number',
-    blankValue: number | undefined,
-  ) => {
-    if (draft[field].trim() === '') return blankValue
-    const parsed = kind === 'money'
-      ? parseMoneyDraft(draft[field])
-      : parseNumericDraft(draft[field])
-    if (parsed.valid) return parsed.value
-    errors.push({
-      code: 'NON_FINITE_NUMBER',
-      path: `${prefix}.${field}`,
-      message: kind === 'money' ? 'Enter an amount.' : 'Enter a number.',
-    })
-    return Number.NaN
-  }
   const annualAmount = annualiseExpenseAmount(draft.amount, draft.frequency)
   if (annualAmount === null) {
     errors.push({
@@ -312,17 +346,39 @@ function prepareExpense(
       message: 'Enter an amount.',
     })
   }
+  const customInflation = parsePercentDraft(draft.customInflationPercent)
+  const retirementPercent = parsePercentDraft(draft.retirementPercent)
+  if (draft.inflationBehaviour === 'custom' && !customInflation.valid) {
+    errors.push({
+      code: 'NON_FINITE_NUMBER',
+      path: `${prefix}.inflationMultiplier`,
+      message: 'Enter a percentage.',
+    })
+  }
+  if (!retirementPercent.valid) {
+    errors.push({
+      code: 'NON_FINITE_NUMBER',
+      path: `${prefix}.retirementMultiplier`,
+      message: 'Enter a percentage.',
+    })
+  }
+  const inflationMultiplier = draft.inflationBehaviour === 'inflation'
+    ? 1
+    : draft.inflationBehaviour === 'fixed'
+      ? 0
+      : customInflation.valid
+        ? customInflation.value / 100
+        : Number.NaN
+  const retirementMultiplier = retirementPercent.valid
+    ? retirementPercent.value / 100
+    : Number.NaN
   return {
     id: draft.id,
     name: draft.name,
     ...(draft.category.trim() === '' ? {} : { category: draft.category }),
     annualAmount: annualAmount ?? Number.NaN,
-    ...(draft.inflationMultiplier.trim() === ''
-      ? {}
-      : { inflationMultiplier: number('inflationMultiplier', 'number', undefined) }),
-    ...(draft.retirementMultiplier.trim() === ''
-      ? {}
-      : { retirementMultiplier: number('retirementMultiplier', 'number', undefined) }),
+    inflationMultiplier,
+    retirementMultiplier,
     ...(draft.startDate.trim() === '' ? {} : { startDate: draft.startDate }),
     ...(draft.endDate.trim() === '' ? {} : { endDate: draft.endDate }),
   }
@@ -361,6 +417,8 @@ function preparePerson(
   draft: PersonDraft,
   index: number,
   errors: InputValidationError[],
+  extraSuperContributionsEnabled: boolean,
+  division293PaymentSource: 'cash' | 'super',
 ): PersonInputs {
   const prefix = `people[${index}]`
   const additiveMoney = (field: keyof PersonDraft): number => {
@@ -392,11 +450,67 @@ function preparePerson(
     superBalance: additiveMoney('superBalance'),
     annualSalaryExcludingSuper: additiveMoney('annualSalaryExcludingSuper'),
     annualBonus: additiveMoney('annualBonus'),
-    annualSalarySacrifice: additiveMoney('annualSalarySacrifice'),
+    annualSalarySacrifice: extraSuperContributionsEnabled
+      ? additiveMoney('annualSalarySacrifice')
+      : 0,
     annualTaxDeductions: additiveMoney('annualTaxDeductions'),
     employerSuperRate: optionalPercent('employerSuperRate'),
     bonusQualifiesForSuper: draft.bonusQualifiesForSuper,
-    division293PaymentSource: draft.division293PaymentSource,
+    division293PaymentSource,
     realSalaryGrowth: optionalPercent('realSalaryGrowth') ?? 0,
   }
+}
+
+function sharedDivision293PaymentSource(
+  people: readonly PersonInputs[],
+): 'cash' | 'super' {
+  if (people.length === 1) return people[0]?.division293PaymentSource ?? 'cash'
+  return people.length > 1 && people.every(
+    ({ division293PaymentSource }) => division293PaymentSource === 'super',
+  )
+    ? 'super'
+    : 'cash'
+}
+
+export function maximumModelledExtraContributionForDraftPerson(
+  draft: HouseholdDraft,
+  personIndex: number,
+): number | null {
+  const person = draft.people[personIndex]
+  if (person === undefined || draft.asOfDate.trim() === '') return null
+  const salary = parseMoneyDraft(person.annualSalaryExcludingSuper)
+  const bonus = parseMoneyDraft(person.annualBonus)
+  const inflation = parsePercentDraft(draft.assumptions.inflation)
+  const employerRate = person.employerSuperRate.trim() === ''
+    ? null
+    : parsePercentDraft(person.employerSuperRate)
+  if (
+    !salary.valid ||
+    !bonus.valid ||
+    !inflation.valid ||
+    (employerRate !== null && !employerRate.valid)
+  ) return null
+  try {
+    return getMaximumModelledExtraContribution({
+      asOfDate: draft.asOfDate,
+      inflation: inflation.value / 100,
+      person: {
+        annualSalaryExcludingSuper: salary.value,
+        annualBonus: bonus.value,
+        annualSalarySacrifice: 0,
+        ...(employerRate === null ? {} : { employerSuperRate: employerRate.value / 100 }),
+        bonusQualifiesForSuper: person.bonusQualifiesForSuper,
+      },
+    })
+  } catch {
+    return null
+  }
+}
+
+function formatWholeDollars(value: number): string {
+  return new Intl.NumberFormat('en-AU', {
+    style: 'currency',
+    currency: 'AUD',
+    maximumFractionDigits: 0,
+  }).format(value)
 }

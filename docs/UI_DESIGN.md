@@ -1,5 +1,7 @@
 # UI Design
 
+**Status:** Authoritative product/UX specification — usability, landing-page and navigation revision (20 August 2026)
+
 ## 1. Purpose
 
 This document defines the UX, information architecture, interaction model, and visual direction for the FIRE calculator UI.
@@ -72,6 +74,43 @@ Prefer:
 
 ---
 
+### User-facing copy style
+
+User-facing copy should sound like a well-written financial tool rather than implementation documentation or marketing copy.
+
+Prefer:
+
+- short declarative sentences,
+- familiar household and FIRE terminology,
+- labels that describe what the user should enter or what a result means,
+- one concise helper sentence where a good label still leaves ambiguity,
+- detail on demand for methodology and government-rule provenance.
+
+Avoid:
+
+- model property names as labels,
+- raw warning codes,
+- implementation terms,
+- slogan-like reversals or formulaic contrast phrasing such as “not X, but Y”,
+- “more than X” / “it’s not just X” constructions,
+- conversational filler,
+- long explanatory paragraphs under routine fields,
+- technical precision that belongs in expanded methodology.
+
+When explaining a model limitation or methodology choice, state the relevant fact directly. Prefer positive definitions over corrective phrases such as “This is not your shortfall” when the value can be defined clearly in one sentence.
+
+Public copy must not expose development-stage language. In particular, rendered UI, accessible announcements and public warning detail must not contain:
+
+- `v1` / `V1`,
+- “outside v1”,
+- “v1 simplification”,
+- “current model” where **calculation** or **estimate** is the real user concept,
+- raw solver/PV/candidate/repository language,
+- raw engine warning messages.
+
+Every warning that can reach the normal UI must have an explicit public-facing title and detail mapping. A generic fallback may say **Calculation issue** / **Part of this result could not be calculated reliably.** Diagnostic codes and raw engine messages belong in development/test diagnostics, not ordinary product copy.
+
+
 ### Regulatory and projection posture
 
 Use ASIC RG 276 and the current superannuation-calculator framework as a
@@ -94,70 +133,239 @@ without separate legal/compliance confirmation. The current instrument is
 scheduled to repeal on 1 July 2027, so the product should remain adaptable to a
 replacement framework.
 
-## 3. Application Structure
+## 3. Product Shell and Application Structure
 
-The application is a single modelling workspace.
+The product must support more than one calculator without making each calculator feel like a separate website.
 
-Routing is not required for v1.
+The product identity and calculator identity are separate layers.
+
+### Product identity
+
+Preserve the existing product/site name and brand treatment in this revision. Do not rename or rebrand the product.
+
+The global product identity and the active calculator identity must nevertheless be separate structural layers so another calculator can be added later without redesigning the FIRE workspace.
+
+
+### Product-level navigation
+
+For the near-term product with one to three calculators, use direct text navigation in the global header:
+
+```text
+[Product]     Home     FIRE Planner     About
+```
+
+When a second calculator is available:
+
+```text
+[Product]     Home     FIRE Planner     Debt Recycling     About
+```
+
+Do not show unavailable calculator placeholders.
+
+Calculator destinations are product navigation, not segmented controls. Style them as navigation links/tabs with an active state that is visually distinct from strategy controls such as Off/On.
+
+If the calculator suite later becomes too large for direct navigation, calculator links may collapse into a **Calculators** menu. Do not introduce that indirection before it is needed.
+
+At narrow widths, collapse product navigation into one compact menu. Do not use horizontally scrolling product-level calculator tabs.
+
+### Home / landing page
+
+Home is the primary product landing page and calculator-discovery surface.
+
+Keep it restrained. It should contain:
+
+- the existing product identity;
+- a short product purpose statement;
+- an **Available calculators** list;
+- one entry for each calculator that actually exists;
+- a clear open action for each calculator;
+- a short local-storage/privacy note where accurate;
+- low-prominence access to About and methodology information.
+
+Do not use:
+
+- a marketing hero;
+- testimonials;
+- feature-grid marketing;
+- decorative illustrations;
+- unavailable calculator placeholders;
+- financial result summaries.
+
+Recommended product purpose copy:
+
+> **Australian calculators for exploring retirement, debt and investment decisions using your own figures.**
+
+For the current calculator entry:
+
+> **FIRE Planner**
+>
+> Estimate when your household could retire using income, spending, investments, super and mortgage.
+>
+> **Open FIRE Planner**
+
+### FIRE explanation on Home
+
+The detailed FIRE explanation belongs on Home rather than permanently above the working calculator.
+
+Use:
+
+> **How the FIRE calculation works**
+>
+> FIRE Planner projects your household finances through the years before and after super becomes available. It includes income, spending, investments, super, mortgage, Australian income tax and Age Pension where relevant.
+>
+> While you are working, any savings left after expenses, tax, super contributions and mortgage commitments are assumed to be invested in liquid, income-producing assets outside super.
+>
+> The calculator tests when your projected assets can support retirement through to your chosen planning age and ending balance. It uses a cash-flow projection rather than a fixed safe-withdrawal-rate or 25× expenses calculation.
+>
+> Results are estimates based on the figures and assumptions you enter.
+
+Provide a calculator-specific **Methodology and assumptions** link for users who want deeper detail.
+
+Do not place this multi-paragraph explanation above the active FIRE workspace.
+
+### FIRE Planner working screen
+
+Opening **FIRE Planner** from Home or global navigation should open the calculator directly.
+
+Do not add a separate intermediate FIRE landing page.
+
+The active calculator screen should begin quickly with:
+
+```text
+FIRE Planner
+Estimate when your household could retire.      Methodology
+```
+
+The one-line description may be omitted if the calculator identity is already obvious at the target viewport.
+
+If the built-in example values are still active, show a compact notice:
+
+> **Example figures are shown. Edit any field to start your plan.**
+
+Do not repeat the detailed FIRE explanation in the workspace.
 
 ### Desktop structure
 
-Use a split workspace with three functional regions:
+At widths above approximately 1100px, use a three-region FIRE workspace:
 
 ```text
-┌─────────────────────────────────────────────────────────────┐
-│ Application header                                          │
-├──────────────┬───────────────────────┬──────────────────────┤
-│ Input        │ Active input section  │ Results              │
-│ navigation   │                       │                      │
-│              │ Compact form rows     │ FIRE age/date        │
-│ Household    │                       │ Capital summary      │
-│ People       │                       │ Warnings             │
-│ Investments  │                       │ Detail disclosure    │
-│ Expenses     │                       │                      │
-│ Mortgage     │                       │                      │
-│ Assumptions  │                       │                      │
-└──────────────┴───────────────────────┴──────────────────────┘
+┌──────────────┬───────────────────────┬───────────────────────────┐
+│ FIRE local   │ Active input section  │ Results                   │
+│ navigation   │                       │                           │
+│              │ Compact form rows     │ Retirement outcome        │
+│ Household    │                       │ Calculation status        │
+│ Income &     │                       │ Capital summary           │
+│ super        │                       │ Assumptions / warnings    │
+│ Investments  │                       │ Charts and detail         │
+│ Mortgage     │                       │                           │
+│ Spending     │                       │                           │
+│ Returns &    │                       │                           │
+│ horizon      │                       │                           │
+│ Your plan    │                       │                           │
+└──────────────┴───────────────────────┴───────────────────────────┘
 ```
 
-The navigation and form should occupy approximately 45% of the available width, with results receiving approximately 55%.
+The FIRE-local navigation and form should occupy roughly 45% of the available workspace and Results roughly 55%.
 
-The primary FIRE result should remain visible while the user edits assumptions.
+The primary retirement result should remain visible while the user edits inputs.
 
-### Application header
+Short input sections may leave blank space beside long Results. Do not fill this space with unnecessary copy or controls.
 
-Keep the header compact.
+### Calculator-local navigation
 
-It may contain:
+The existing FIRE section navigation is calculator-local navigation.
 
-- product name
-- as-of date summary
-- calculation status
+It must sit visually beneath the global product header and clearly belong to FIRE Planner.
 
-Do not introduce marketing-style navigation or hero content.
+Retain the grouped and numbered structure defined in §4.
 
-The as-of date is established once from the user's local calendar date when a
-calculator session begins. Show it once in the header as **As at [date]**; it is
-not a routine editable input or repeated in the primary result.
+Numbers are visually secondary and provide a suggested first-use path without turning the calculator into a wizard.
 
----
+The active local section should use an accessible selected state, including `aria-current="step"` or equivalent semantics where appropriate.
+
+Future calculators use their own local navigation while the global product header remains unchanged.
+
+### Result/status metadata
+
+The calculation date and freshness state are FIRE-result metadata, not global product navigation.
+
+Do not place these in the global product header.
+
+Show them in or immediately above the Results region:
+
+```text
+As at 20 Aug 2026
+● Results up to date
+```
+
+The as-of date is established once from the user's local calendar date when a calculator session begins. It is not a routine editable input.
+
+Use **Results up to date** for a result that corresponds to the current visible valid inputs.
+
+Never expose **Model current**, including in screen-reader-only announcements.
+
+`Results up to date` describes input/result freshness only. It does not imply that all future government values are officially published.
+
+### Multi-calculator state
+
+Each calculator should own an independent, versioned browser-local draft.
+
+Navigating between calculators must not reset another calculator.
+
+Returning to FIRE Planner should restore its saved draft and, where practical, the last active FIRE section.
+
+Home may show a restrained **Saved on this device** indicator for a calculator. Do not expose financial values or result summaries on Home.
+
+Site navigation must never silently clear calculator data.
+
+### About and methodology
+
+Use **About** for product-level information such as:
+
+- what the product is;
+- privacy/local-processing posture;
+- general reliance/disclaimer information.
+
+Keep calculator methodology calculator-specific.
+
+FIRE Planner should expose a low-prominence **Methodology** or **Methodology and assumptions** link from the calculator heading/Results assumptions area.
+
+Detailed tax, super, Age Pension, projection and rule-source material belongs there or in the existing progressive disclosures, not in the global product header.
 
 ## 4. Input Information Architecture
 
-Use persistent section navigation with the following categories:
+Use persistent section navigation with the following user-facing structure:
 
+```text
+Your situation
 1. Household
-2. People
+2. Income & super
 3. Investments
-4. Expenses
-5. Mortgage
-6. Assumptions
+4. Mortgage
+5. Spending
+
+Future assumptions
+6. Returns & horizon
+
+Your plan
+7. Your plan
+```
+
+The grouping labels may be visually subtle; the seven sections remain the primary navigation targets.
+
+The sections serve different purposes:
+
+- **Your situation** records the household's current position and known obligations.
+- **Future assumptions** contains uncertain future rates and the plan horizon.
+- **Your plan** contains deliberate strategy choices that users may change repeatedly to compare outcomes.
 
 Technical engine fields should not be exposed unless users need to edit them.
 
 Derived values should be displayed as context rather than editable inputs.
 
----
+A control should remain beside the field it modifies when it is contextual rather than a strategy. Examples include employer super on bonus and expense frequency.
+
+Do not centralise switches merely because they are switches.
 
 ## 5. Household
 
@@ -188,73 +396,80 @@ These are presentation labels only and must not require new name fields in the e
 
 ---
 
-## 6. People
+## 6. Income & super
 
-Render once or twice based on relationship status.
+Render once or twice based on relationship status, using **You** and **Partner**.
 
 ### Frequently used
 
-- Date of birth
-- Current super balance
-- Annual salary excluding super
-- Annual bonus
-- Annual salary sacrifice
+- **Date of birth**
+- **Current super balance**
+  - Helper: **Your current total balance across this person's super accounts.**
+- **Salary before tax, excluding super**
+  - Helper: **Gross annual salary before tax, excluding employer super.**
+- **Expected annual bonus before tax**
+  - Helper: **Enter 0 if you do not expect a regular bonus.**
+
+Extra voluntary concessional contributions are a strategy choice and belong in **Your plan**, not this section.
 
 ### Advanced
 
-- Annual tax deductions
-- Employer super rate override
-- **Employer super is paid on bonus**
-- Division 293 payment source
-- **Salary growth above inflation**
+- **Expected tax deductions per year**
+  - Helper: **Expected total deductions for the year. The statutory minimum is applied where eligible.**
+- **Employer super rate, if different**
+  - Helper: **Leave blank to use the legislated super guarantee rate.**
+- **Does your employer pay super on bonuses?**
+  - This remains beside the bonus/employer-super context because it changes how the bonus is treated.
+- **Pay growth above inflation**
+  - Helper: **Use 0% if you expect pay to broadly keep pace with inflation.**
 
-This field represents annual salary growth above the calculator's Inflation
-assumption.
+Division 293 payment source is a strategy choice and moves to **Your plan**, shown only when relevant.
 
-For user-facing explanation and projected nominal salary growth, use the model's
-deliberately simplified additive relationship:
+### Pay growth context
 
-**nominal salary growth = inflation + salary growth above inflation**
+**Pay growth above inflation** represents annual salary growth above the calculator's Inflation assumption.
 
-Do not compound the two rates in the UI.
+For user-facing explanation and projected nominal salary growth, use the model's deliberately simplified additive relationship:
 
-Show concise read-only context derived from the same current Inflation
-assumption used by the calculator.
+**nominal salary growth = inflation + pay growth above inflation**
 
-When the salary-growth field is blank or zero, for example:
+Do not require the user to understand the term “nominal” to operate the field.
 
-**Inflation 2.5% + salary growth 0.0% → nominal salary growth 2.5%**
+Show concise read-only context derived from the same current Inflation assumption used by the calculator.
+
+When the pay-growth field is blank or zero, for example:
+
+**Inflation 2.5% + pay growth 0.0% → total pay growth 2.5%**
 
 When a value is entered, for example:
 
-**Inflation 2.5% + salary growth 1.0% → nominal salary growth 3.5%**
+**Inflation 2.5% + pay growth 1.0% → total pay growth 3.5%**
 
-The percentages above are examples only. The displayed Inflation value and
-derived nominal salary growth must come from the calculator's current shared
-assumption state. They must never be hard-coded or maintained as a separate
-People-specific copy.
+The percentages above are examples only. The displayed Inflation value and derived total pay growth must come from the calculator's current shared assumption state.
 
-When Inflation changes in the Assumptions section, this People-page context must
-update automatically without a reload or duplicate edit.
+When Inflation changes in **Returns & horizon**, this context must update automatically.
 
-If the Inflation draft is temporarily invalid, do not present a derived nominal
-salary-growth figure based on that invalid draft.
+If the Inflation draft is temporarily invalid, do not present a derived total pay-growth figure based on that invalid draft.
 
-Employer super rate is an optional override. Blank means use the model SG rate;
-supporting text should show the applicable rate only when it is available from
-the engine/rule API rather than being duplicated in UI code.
+### Employer super rate
 
-For **Annual tax deductions**, keep one field. Do not split work-related and
-other deductions in v1.
+Employer super rate is an optional override. Blank means use the model SG rate.
 
-Supporting text:
+Where helpful, supporting context may show the applicable legislated rate, but it must come from the engine/rule API rather than duplicated UI constants.
 
-**Expected total deductions for the year. From 2026–27 the model applies at
-least the statutory $1,000 standard work-expense deduction where eligible. If
-your expected total deduction is higher, enter that total.**
+### Tax deductions
 
-The UI does not ask users to classify deductions for WATO. The engine uses the
-same effective deduction as a deliberate v1 approximation.
+Keep one deductions field. Do not split work-related and other deductions in v1.
+
+The primary helper stays concise:
+
+**Expected total deductions for the year. The statutory minimum is applied where eligible.**
+
+Provide the fuller rule detail through accessible help or methodology:
+
+**Enter your expected total deductible expenses. From 2026–27 the calculation applies the available $1,000 minimum deduction where eligible. If your expected total is higher, enter that total.**
+
+The UI does not ask users to classify deductions for WATO. The engine uses the same effective deduction as a deliberate v1 approximation.
 
 Do not add:
 
@@ -266,40 +481,36 @@ Do not add:
 
 Advanced settings should be progressively disclosed.
 
----
-
 ## 7. Investments
 
 ### Frequently used
 
-- Non-super investment balance
+- **Investments outside super**
+  - Helper: **Current investable assets outside super, excluding offset cash and your Emergency cash kept aside.**
 
 The ring-fenced offset is not part of Investments because it belongs to the mortgage and has materially different withdrawal treatment.
 
----
-
-## 8. Expenses
+## 8. Spending
 
 Use a compact editable list based on the existing `ExpenseItem` fields.
 
-The UI may collect an expense amount at a user-selected frequency for convenience,
-while the engine continues to receive the annual amount required by `ExpenseItem`.
+The UI may collect an expense amount at a user-selected frequency for convenience, while the engine continues to receive the annual amount required by `ExpenseItem`.
 
 ### Section guidance
 
-Show a concise note near the top of the Expenses section:
+Show concise guidance near the top:
 
-**Do not include mortgage repayments here. They are modelled separately under Mortgage.**
+**Enter your living costs in today's dollars. Enter mortgage repayments separately under Mortgage.**
 
-Do not broaden this statement to imply that every type of loan repayment is
-modelled elsewhere unless the engine actually supports that debt.
+Do not broaden this statement to imply that every type of loan repayment is modelled elsewhere unless the engine actually supports that debt.
 
 ### Core fields
 
-- Name
-- Amount
-- Frequency
-- Optional category
+- **Expense name**
+- **Amount**
+- **Frequency**
+- **Category (optional)**
+  - Helper: **For organising expenses only; it does not change the calculation.**
 
 Supported frequency choices:
 
@@ -319,45 +530,89 @@ Monthly      × 12
 Annual       × 1
 ```
 
-This conversion is a UI/domain-adapter convenience only. Do not add frequency
-to `ExpenseItem` solely to support the editor unless persistence or another
-product requirement later needs the user's chosen entry frequency.
+This conversion is a UI/domain-adapter convenience only. Do not add frequency to `ExpenseItem` solely to support the editor unless persistence or another product requirement later needs the user's chosen entry frequency.
 
 Changing Frequency changes the meaning of the currently entered Amount.
 
-For example, changing `$300 Weekly` to `$300 Monthly` means `$300 per month`;
-do not silently alter the entered amount in an attempt to preserve the previous
-annual equivalent.
+For example, changing `$300 Weekly` to `$300 Monthly` means `$300 per month`; do not silently alter the entered amount in an attempt to preserve the previous annual equivalent.
 
-For Weekly, Fortnightly, and Monthly expenses, show a concise read-only annual
-equivalent to make the modelled amount clear, for example:
+For Weekly, Fortnightly, and Monthly expenses, show a concise read-only annual equivalent, for example:
 
 ```text
 $300 Weekly
 Equivalent to $15,600/year
 ```
 
-The annual equivalent must be derived from the same current Amount and Frequency
-draft state used to build the engine input. Do not maintain a second annual
-amount that can drift out of sync.
+The annual equivalent must be derived from the same current Amount and Frequency draft state used to build the engine input.
 
-For Annual frequency, the derived annual-equivalent note may be omitted to keep
-the list compact.
-
-All expense amounts are entered in today's dollars. Communicate this once in the
-section heading/column context rather than repeating a long explanation on every
-expense.
+For Annual frequency, the annual-equivalent note may be omitted.
 
 ### Advanced per-expense fields
 
-- Inflation multiplier
-- Retirement multiplier
-- Start date
-- End date
+Expose these in user representations rather than raw engine multipliers:
+
+#### How this expense changes over time
+
+Choices:
+
+```text
+Keeps pace with inflation
+Stays at the same dollar amount
+Custom
+```
+
+Adapter mapping:
+
+```text
+Keeps pace with inflation       -> inflationMultiplier = 1
+Stays at same dollar amount     -> inflationMultiplier = 0
+Custom                          -> user enters Inflation applied (%)
+                                   inflationMultiplier = percent / 100
+```
+
+For Custom, label the percentage field:
+
+**Inflation applied**
+
+Helper:
+
+**100% follows inflation fully; 50% applies half of the inflation assumption.**
+
+Do not expose a raw `Inflation multiplier` field to normal users.
+
+#### Spending in retirement
+
+Present as:
+
+```text
+Spending in retirement       [ 80 ] % of current
+```
+
+Adapter mapping:
+
+```text
+retirementMultiplier = displayedPercentage / 100
+```
+
+Helper:
+
+**100% keeps this expense unchanged in real terms; 80% models 20% less in retirement.**
+
+Do not ask users to type raw factors such as `0.8`.
+
+#### Starts
+
+Helper:
+
+**Leave blank if this expense applies from today.**
+
+#### Ends
+
+Helper:
+
+**Leave blank if this expense continues for the rest of the plan.**
 
 Avoid making every expense a large card.
-
----
 
 ## 9. Mortgage
 
@@ -371,43 +626,43 @@ Do not use a generic SaaS-style “Add mortgage” interaction for the primary m
 
 ### Frequently used
 
-- Current principal
-- Current offset balance
-- Scheduled monthly repayment excluding fees
-- Annual interest rate
-- Retirement treatment:
-  - Continue repayments
-  - Pay off at retirement
+- **Current mortgage balance**
+  - Helper: **Amount currently owing before allowing for offset cash.**
+- **Cash currently in offset**
+  - Helper: **Actual offset cash today. Keep this separate from Investments outside super.**
+- **Monthly repayment, excluding fees**
+  - Helper: **Your required repayment, excluding voluntary extra repayments.**
+- **Interest rate**
+
+The retirement mortgage choice is a strategy lever and belongs in **Your plan**.
 
 ### Advanced
 
-- Annual fees
-- Emergency fund
+- **Mortgage fees per year**
+- **Emergency cash kept aside**
+  - Helper: **Minimum offset cash permanently protected from retirement spending and mortgage payoff.**
 
-Use the user-facing labels:
+Engine fields retain their existing names. Use the user-facing labels **Cash currently in offset** and **Emergency cash kept aside** in normal forms.
 
-- **Current offset balance**
-- **Emergency fund**
-
-**Current offset balance** means the actual cash held in the mortgage offset today.
+**Cash currently in offset** means the actual cash held in the mortgage offset today.
 
 Supporting text:
 
-**Actual cash currently held in the offset. Keep this separate from non-super investments.**
+**Actual offset cash today. Keep this separate from Investments outside super.**
 
-**Emergency fund** means the minimum part of that offset balance that must remain ring-fenced.
+**Emergency cash kept aside** means the minimum part of that offset balance that must remain ring-fenced.
 
 Supporting text:
 
-**Minimum cash reserve kept ring-fenced from FIRE spending and from a mortgage payoff.**
+**Minimum offset cash permanently protected from retirement spending and mortgage payoff.**
 
 Require:
 
 ```text
-Current offset balance >= Emergency fund
+Cash currently in offset >= Emergency cash kept aside
 ```
 
-The non-super investment input must exclude the entire Current offset balance.
+The Investments outside super input must exclude the entire Cash currently in offset balance.
 
 ### Strategy treatment of current offset
 
@@ -438,32 +693,32 @@ Do not imply that the Emergency fund is used to pay the mortgage.
 Where useful, show:
 
 ```text
-Projected mortgage balance       $500,000
-Projected offset balance         $500,000
-Emergency fund                   $100,000
-Offset available for payoff      $400,000
-Remaining payoff from assets     $100,000
+Mortgage balance at retirement       $500,000
+Offset balance at retirement             $500,000
+Emergency cash kept aside                $100,000
+Offset cash available for payoff          $400,000
+Mortgage still payable from investments   $100,000
 ```
 
 Use:
 
 ```text
-Projected offset balance =
-  Emergency fund
-  + Offset available for payoff
+Offset balance at retirement =
+  Emergency cash kept aside
+  + Offset cash available for payoff
 ```
 
 and:
 
 ```text
-Remaining payoff from assets =
-  Projected mortgage balance
-  - Offset available for payoff
+Mortgage still payable from investments =
+  Mortgage balance at retirement
+  - Offset cash available for payoff
 ```
 
 The Emergency fund remains after payoff.
 
-Prefer **Offset available for payoff** in user-facing results over an
+Prefer **Offset cash available for payoff** in user-facing results over an
 engine-oriented label such as `Mortgage payoff reserve`.
 
 ### Derived / hidden engine values
@@ -472,23 +727,28 @@ Where v1 fixes values such as mortgage type or repayment type, derive them in th
 
 ---
 
-## 10. Assumptions
+## 10. Returns & horizon
 
 ### Frequently used
 
-- Inflation
-- Non-super nominal return after tax and fees
-- Super accumulation nominal return after tax and fees
-- Super retirement nominal return after tax and fees
-- Target age
-- Target ending balance
-- Additional work after FIRE
+- **Inflation**
+  - Helper: **Expected average annual increase in prices and living costs.**
+- **Investment return outside super**
+  - Helper: **Expected annual return after tax and fees, before inflation.**
+- **Super return before retirement**
+  - Helper: **Expected annual return after tax and fees while super is accumulating, before inflation.**
+- **Super return after retirement**
+  - Helper: **Expected annual return after tax and fees once retirement phase begins, before inflation.**
+- **Plan runs until age**
+  - Helper: **The calculation continues until the younger person reaches this age.**
+- **Amount to leave at the end**
+  - Helper: **Assets you want remaining at the plan-through age, in today's dollars.**
 
-Return fields must explicitly use the word **nominal** because that distinction is part of the model.
+The visible labels do not need the word **nominal**. The helper text communicates the same basis in familiar language: the entered return is before adjusting for inflation.
 
-Show one concise note with the return assumptions:
+Provide deeper methodology on demand:
 
-**Returns are after tax and fees. v1 does not separately calculate CGT when non-super investments are sold or gross up withdrawals for tax. Set the non-super return to reflect your expected effective tax and fee drag, including expected realisation effects where material. Use the super retirement return to reflect the different retirement-phase tax environment.**
+**The return assumptions are effective returns after tax and fees. Non-super CGT is not calculated as a separate withdrawal tax, so the non-super return should reflect the tax and fee drag you expect over time.**
 
 Do not imply that the Retirement funding graph separately calculates a tax gross-up when moving from non-super to super.
 
@@ -496,12 +756,9 @@ Do not imply that the Retirement funding graph separately calculates a tax gross
 
 Do not add routine CPI-indexation or national-wage inputs.
 
-Use the existing **Inflation** assumption as the deterministic proxy for
-government parameters that are genuinely CPI-indexed, while preserving the
-engine's statutory timing/rounding rules.
+Use the existing **Inflation** assumption as the deterministic proxy for government parameters that are genuinely CPI-indexed, while preserving the engine's statutory timing/rounding rules.
 
-For AWOTE/wage-indexed super parameters, the engine uses an internal national
-wage-growth methodology:
+For AWOTE/wage-indexed super parameters, the engine uses an internal national wage-growth methodology:
 
 ```text
 nominal national wage growth =
@@ -509,20 +766,188 @@ nominal national wage growth =
   + 1.2% real national wage growth
 ```
 
-This is **not** the person's Salary growth above inflation.
+This is separate from the person's **Pay growth above inflation**.
 
-Normal UI should expose this only as concise methodology/assumption context, for
-example:
+Normal UI should expose this only as concise methodology/assumption context:
 
-**Government thresholds: legislated values are used where known; CPI-linked
-values are projected using your Inflation assumption; AWOTE-linked super caps
-use a separate national wage-growth assumption.**
+**Known legislated values are used where available. Some later government values are projected using your inflation assumption or a separate national wage-growth assumption.**
 
-Do not add a national-wage-growth input in v1.
+Do not add a user-facing national-wage-growth input.
 
 Advanced or less commonly changed assumptions should be progressively disclosed where appropriate.
 
----
+## 10A. Your plan
+
+This section contains deliberate choices that users are likely to switch repeatedly while comparing retirement outcomes.
+
+Keep the section compact and designed for quick what-if changes.
+
+### Extra super contributions
+
+Use one household-level strategy control:
+
+```text
+Extra super contributions        Off / On
+```
+
+When **Off**:
+
+- pass zero voluntary salary-sacrifice contribution to the engine for each person;
+- retain each person's previously entered contribution amount in UI draft state;
+- make it visually clear that the retained value is currently excluded from the calculation.
+
+When switched **On**, restore/use the retained per-person values.
+
+For each person show:
+
+```text
+You
+
+Maximum extra contribution included     $14,280 / year
+Extra pre-tax super contribution         $10,000 / year
+```
+
+Use the engine/rule-derived current-year full-financial-year headroom.
+
+Primary helper for the headroom:
+
+**Based on the general concessional cap and the employer super included in this calculation.**
+
+Accessible detail:
+
+**Calculated for a full financial year. Carry-forward concessional cap amounts and contributions already made this year are not included.**
+
+Primary helper for the contribution input:
+
+**Annual pre-tax contribution in addition to employer super.**
+
+For couples, keep independent amounts and independent headroom for **You** and **Partner**.
+
+#### Above-headroom input
+
+The displayed headroom is the **maximum extra contribution included by this calculator**, not a recommendation or statement of the person's legal maximum.
+
+Allow the user to type a draft above the displayed amount so normal editing remains easy, but treat that draft as invalid for calculation.
+
+Show an immediate inline validation message:
+
+**Enter up to $X per year. Carry-forward concessional cap amounts are not included.**
+
+Offer a secondary action such as:
+
+**Use maximum included amount**
+
+Do not silently clamp the user's draft.
+
+Do not calculate while the current entered voluntary contribution is above the current-year included general-cap headroom.
+
+Future projected cap breaches caused by changing salary/SG/cap relationships remain model warnings as defined by `MODEL.md`.
+
+### Mortgage when you retire
+
+Move the existing retirement treatment here:
+
+```text
+Mortgage when you retire
+
+Continue repayments
+Pay off when you retire
+```
+
+Helper:
+
+**Choose what happens to the remaining mortgage at your estimated retirement date.**
+
+The mortgage balances, offset and repayment facts remain in the Mortgage section.
+
+### Work longer after reaching financial independence
+
+Present as:
+
+```text
+Work longer after reaching financial independence       Off / On
+```
+
+When Off:
+
+```text
+additionalWorkAfterFireMonths = 0
+```
+
+When On, show:
+
+```text
+Extra time       [ 12 ] months
+```
+
+Retain the entered duration while Off so users can switch the strategy on and off without re-entering it.
+
+Helper:
+
+**Extra time worked after the plan first reaches financial independence.**
+
+### Division 293 payment source
+
+When Division 293 is relevant, expose one household-level control under an advanced subsection.
+
+Use:
+
+**Division 293 tax**
+
+**Pay Division 293 tax from**
+
+- **Household cash**
+- **Each affected person's super**
+
+Helper:
+
+**This choice applies to both people. If super is selected, each affected person's Division 293 tax is deducted from their own super balance.**
+
+For a single-person household, **Each affected person's super** may be shortened to **Super** if that is clearer in the rendered control.
+
+Do not label the option **This person's super** when the same dropdown applies to both household members.
+
+Do not describe the calculator as “paying” the tax.
+
+Do not show this strategy control prominently for households where Division 293 is irrelevant.
+
+#### Division 293 draft and persistence semantics
+
+This is a **household-level public planning choice**, even though the engine retains a person-level field for calculating each person's liability.
+
+The UI draft must store one shared value, conceptually:
+
+```text
+division293PaymentSource: 'cash' | 'super'
+```
+
+The draft-to-domain adapter applies that shared value to each `PersonInputs.division293PaymentSource` before calculation. The public UI must not expose or persist different payment sources for You and Partner.
+
+When migrating an older saved draft that contains per-person Division 293 payment sources:
+
+- single person: preserve that person's value;
+- couple with matching values: preserve the shared value;
+- couple with different values: use **Household cash**;
+- missing value: use **Household cash**.
+
+Do not add migration UI for the mixed legacy case. This application is pre-release; the deterministic migration default is sufficient.
+
+Keep low-level engine support for person-specific attribution. The UI constraint does not require removing engine tests that exercise different per-person values directly.
+
+### Controls that stay contextual
+
+Do not move these to Your plan:
+
+- employer super on bonus,
+- employer super rate override,
+- expense frequency,
+- expense inflation behaviour,
+- expense retirement-spending percentage,
+- expense dates,
+- Age Pension residence assumption.
+
+Age Pension is modelled when eligible under the supported assumptions. It is not a strategy toggle.
+
 
 ## 11. Input Design Rules
 
@@ -538,14 +963,27 @@ over a large card containing a label, oversized input, and explanatory paragraph
 
 Requirements:
 
-- persistent labels
-- units visually associated with the field
-- users should not have to type `$` or `%`
-- sensible numeric formatting
-- inline validation
-- keyboard and tab navigation
-- supporting help only where needed
-- advanced settings progressively disclosed
+- persistent labels,
+- units visually associated with the field,
+- users should not have to type `$` or `%`,
+- sensible numeric formatting,
+- inline validation,
+- keyboard and tab navigation,
+- supporting help only where needed,
+- advanced settings progressively disclosed.
+
+### Helper-text rule
+
+Improve the label before adding explanatory copy.
+
+Add one short visible helper sentence when a financially literate FIRE user could reasonably ask what to enter, what the amount includes, what it excludes, or what changing it does.
+
+Prefer roughly 8–20 words.
+
+Important meaning must not exist only in a hover tooltip. Longer methodology belongs in accessible expanded detail rather than under routine fields.
+
+Do not add an info icon beside every label.
+
 
 Money and percentage inputs may format displayed values, but must not pass rounded values to the engine.
 
@@ -702,20 +1140,29 @@ enter edit mode as `5.74`, not expose the floating-point artefact.
 
 ## 12. Initial State
 
-The calculator should open with a **realistic prefilled example state**, rather than an entirely blank form.
+The calculator should open with a **realistic prefilled example state** rather than an entirely blank form.
 
-Reasons:
+Immediately identify it as example data.
 
-- immediately demonstrates how the calculator works
-- avoids an empty or broken-looking results workspace
-- provides realistic context for units and formatting
-- makes the initial visual design easier to understand
+Show concise onboarding near the product introduction or top of the input workspace:
 
-The initial example values must be clearly treated as editable example inputs, not financial recommendations.
+> **Example scenario**
+>
+> Example values are pre-filled so you can see how the calculator works. Replace them with your own figures and the results will update automatically.
+
+The initial result may calculate immediately from those values.
+
+The UI must never imply that untouched example values belong to the user.
+
+Once the current draft differs from the built-in example state, remove the **Example scenario** context. Do not leave copy such as **Based on the complete example assumptions** attached to a customised scenario.
+
+`Reset calculator` restores the built-in example state and therefore restores the Example scenario context.
+
+This should be derived from the current draft/default relationship where practical rather than maintained as an unrelated financial state.
+
+The initial example values are demonstration inputs, not recommendations.
 
 Do not persist user data to a server as part of this behaviour.
-
----
 
 ## 13. Calculation Lifecycle
 
@@ -732,19 +1179,19 @@ The UI should distinguish between:
 - **invalid** — the current draft inputs cannot produce a valid calculation
 - **error** — the calculation failed unexpectedly
 
-The application header or equivalent compact status area should communicate meaningful non-idle states without dominating the interface.
+The Results status area should communicate meaningful non-idle calculation states without dominating the interface.
 
 ### Recommended behaviour
 
 
-A result labelled **Model current** must always have been calculated from the
+A result labelled **Results up to date** must always have been calculated from the
 currently visible valid domain inputs.
 
 Hard invariant:
 
 ```text
 visible inputs != inputs used for displayed result
-→ result cannot be Model current
+→ result cannot be Results up to date
 ```
 
 On hydration:
@@ -757,8 +1204,7 @@ On hydration:
 - do **not** calculate fallback/example inputs while leaving the invalid saved
   values visible.
 
-`Model current` means calculation freshness only. It does not mean that every
-future government rule is an officially published value.
+`Results up to date` means calculation freshness only. It does not imply that every future government rule is an officially published value.
 
 
 1. Preserve editable numeric values as UI draft strings.
@@ -800,91 +1246,74 @@ Results have three levels of importance.
 
 ### Level 1 — Primary outcome
 
-The primary FIRE result must be understandable within a few seconds.
+The primary retirement result must be understandable within a few seconds.
 
-Show prominently:
+Use **Financial independence** as the section context where useful, but make the headline user-facing output:
 
+- **Estimated retirement date**
 - FIRE age for each household member
-- FIRE date
-- time to FIRE in years/months
-- FIRE number today
+- **Retire in [years/months]**
+- **Investments needed to retire today**
 
-For couples, do not collapse two different ages into one household FIRE age.
+For couples, do not collapse two different ages into one household retirement age.
 
-### Effective FIRE date and additional work
+### Estimated retirement date and extra work
 
-The main user-facing **FIRE date** is the date the household actually plans to
-retire after applying **Additional work after FIRE**.
+The main user-facing **Estimated retirement date** is the date the household actually plans to retire after applying **Work longer after reaching FI**.
 
-If the engine first reaches financial independence at an earlier date and the
-user elects to continue working for additional months:
+If the engine first reaches financial independence at an earlier date and the user elects to continue working:
 
-- the headline **FIRE date** is the later planned-retirement date;
-- FIRE ages, years/months to FIRE, capital values, mortgage values, super values,
-  charts, and other headline/secondary statistics must be evaluated consistently
-  at that same later date;
-- do not show a headline FIRE date from one point in time while showing capital
-  or balance statistics from another.
+- the headline Estimated retirement date is the later planned-retirement date;
+- ages, years/months to retirement, capital values, mortgage values, super values, charts and other headline/secondary statistics must be evaluated consistently at that same later date;
+- do not combine values from different dates in one result presentation.
 
-Where additional work is non-zero, the earlier threshold may be shown quietly as:
+Where additional work is non-zero, show the earlier threshold quietly as:
 
-**Financial independence reached — [date]**
+**Financially independent from — [date]**
 
-Use natural time-to-retirement wording beneath the headline, for example:
+Supporting helper:
+
+**Retirement is delayed beyond this date by your extra-work choice.**
+
+Use natural time-to-retirement wording:
 
 **Retire in 13 years 10 months**
 
-Do not use technical phrasing such as:
-
-`13.8 years from the as-of date`
-
-### FIRE number today
+### Investments needed to retire today
 
 Show a compact result answering:
 
-> How much accessible investable capital would be required today to retire
-> immediately under the current scenario?
+> How much accessible investable capital would be required today for employment to stop immediately under the current scenario?
 
 Use the user-facing label:
 
-**FIRE number today**
+**Investments needed to retire today**
 
-Place it compactly within the primary/upper-secondary result area near the FIRE
-date rather than burying it in detailed diagnostics. It should be easy to find
-without competing visually with the FIRE date itself.
+Helper:
 
-This is the **total accessible investable capital requirement**, not the
-additional gap between that requirement and the household's current non-super
-investments.
+**Accessible investments required if retirement began today.**
 
-It is also not the future FIRE requirement deflated back to today's dollars.
+Place it near the estimated retirement date without giving it more visual weight than the retirement date itself.
 
-Conceptually, it answers the "lottery today" question: what total investable
-capital target would need to exist at the as-of date for employment to stop
-immediately while the rest of the model continues under the same assumptions?
+This is the total accessible investable capital requirement for immediate retirement.
 
-The calculation should retain the scenario's current:
+It is calculated using the current scenario's:
 
-- super balances;
-- mortgage state and retirement treatment;
-- living expenses;
-- Emergency fund;
-- investment-return assumptions;
-- super-return assumptions;
-- tax and Age Pension rules;
-- target ending balance;
+- super balances,
+- mortgage state and retirement treatment,
+- living expenses,
+- Emergency cash kept aside,
+- investment-return assumptions,
+- super-return assumptions,
+- tax and Age Pension rules,
+- target ending balance,
 - other retirement assumptions.
 
-Current non-super investments may be shown separately for comparison, but they
-must **not** be subtracted from the displayed FIRE number today.
+Current Investments outside super may be shown separately for comparison, but they must not be subtracted from this displayed value.
 
-Future employment income and future employment-driven contributions must not be
-assumed after immediate retirement, except where the model explicitly defines a
-same-period treatment.
+Future employment income and future employment-driven contributions must not be assumed after immediate retirement, except where the model explicitly defines a same-period treatment.
 
-Do not approximate this value by deflating the future Total required at FIRE.
-Use an engine/result calculation that evaluates the immediate-retirement capital
-requirement consistently with the model.
+Use the engine's immediate-retirement capital calculation. Do not derive this value by deflating the future retirement-date requirement.
 
 ### No-FIRE state
 
@@ -894,235 +1323,266 @@ The exact messaging remains a design decision until the relevant failure/shortfa
 
 ---
 
-## 14A. Important Assumptions and Limitations
+## 14A. Assumptions, warnings and government-rule detail
 
-Material warnings and assumptions must be visible from the Results experience;
-they must not exist only in diagnostics.
+Material limitations must be accessible from Results without presenting routine modelling notes as errors.
 
-Immediately below the primary result area, provide one compact,
-progressively-disclosed block such as:
+Use three distinct levels.
 
-**Important assumptions and limitations**
+### Needs attention
 
-Normal collapsed state should show only material active warnings/status, not a
-wall of legal text.
+Show only items that require the user's attention or materially undermine the current calculation.
 
-Examples of information that may appear:
+Examples:
 
-- deterministic returns; actual market returns will vary,
-- results shown in today's dollars,
-- current-law and future-rule projection method,
-- rules projected beyond explicit published values,
-- Division 296 not separately modelled where relevant,
-- Age Pension rate indexation is approximated where relevant,
-- Age Pension residence requirements assumed,
-- MLS/HELP or other excluded tax items where relevant,
+- extra super contribution above the included headroom,
+- mortgage negative amortisation,
+- insufficient accessible investments before super where surfaced as a failure state,
+- PV/simulation mismatch,
+- solver failure,
+- unsupported rule data required for the calculation.
+
+Use restrained but noticeable error/warning styling.
+
+Do not show raw warning codes as the title.
+
+### Important assumptions
+
+Show applicable limitations and assumptions in a compact progressively disclosed block.
+
+Examples:
+
+- deterministic investment returns,
+- today's-dollar reporting,
+- Division 296 not separately calculated where relevant,
+- Age Pension residence eligibility assumed,
+- MLS/HELP excluded where relevant,
+- Age Pension tax simplification,
+- future Age Pension rate approximation,
 - super-access condition-of-release assumption,
-- standard-deduction/WATO deduction-classification simplification.
+- standard-deduction/WATO simplification.
 
-Always distinguish:
+Do not count every routine note as an “active warning”.
+
+Use plain-language titles such as:
+
+- **Tax on large super balances is not included**
+- **Medicare Levy Surcharge is not included**
+- **Student loan repayments are not included**
+- **Future Age Pension rates are estimated**
+
+### Government values used
+
+Provide a separate deeper disclosure for rule provenance and continuation.
+
+Translate engine policies into user language:
 
 ```text
-calculation warning
-model limitation
-government-rule projection assumption
+legislated_schedule   -> Known legislated value
+statutory_indexation  -> Projected using the applicable indexation method
+hold_nominal          -> Held at the current dollar value
 ```
 
-Do not use generic alarming styling for routine modelling limitations.
+Where relevant, make clear whether projection uses:
+
+- the user's Inflation assumption,
+- the internal national wage-growth assumption,
+- a known legislated future value.
+
+Source names/dates and detailed rounding methodology belong in this expanded view.
+
+Raw internal identifiers such as `RULES_PROJECTED_BEYOND_KNOWN_HORIZON`, `DIV296_NOT_MODELLED`, `statutory_indexation` or repository family keys must not be the primary text shown to ordinary users.
 
 ### Purpose / reliance wording
 
-Use concise product-neutral wording in or adjacent to this disclosure area.
+Keep reliance wording concise and product-neutral.
 
 The UI should convey that:
 
-- this is an estimate based on the user's assumptions and modelled rules,
-- results are not guaranteed,
-- it does not recommend a particular financial product,
-- users should not rely on the calculation alone for a financial-product or tax
-  decision where professional advice is appropriate.
+- results are estimates based on the user's inputs and assumptions,
+- outcomes can change when assumptions or future rules change,
+- no financial product is recommended,
+- professional advice may be appropriate for personal tax or financial-product decisions.
 
 Do not rely on **Not financial advice** as the only disclosure.
 
-Do not state or imply ASIC approval or formal compliance with a relief
-instrument.
-
-### Rule provenance
-
-Provide an expandable assumptions/rules view capable of showing:
-
-- rule family,
-- effective/source date,
-- whether the value is explicit, projected/indexed or held,
-- CPI/wage proxy where used,
-- material engine warnings.
-
-Keep source URLs and detailed methodology out of the primary result hierarchy;
-they belong in this expandable view.
+Do not state or imply ASIC approval or formal compliance with a relief instrument.
 
 ### Printing
 
-The normal browser print flow must remain usable and produce an intelligible
-result/assumptions summary.
+The normal browser print flow must remain usable and produce an intelligible result/assumptions summary.
 
-Dedicated PDF/export and compliance-retention infrastructure are deferred in v1
-unless later required by the chosen regulatory pathway.
+Dedicated PDF/export and compliance-retention infrastructure remain deferred in v1.
 
-Do not introduce server-side storage of user financial data to support
-printing/version retention.
+Do not introduce server-side storage of user financial data to support printing/version retention.
 
 ## 15. Secondary Results
 
-Secondary results should explain **what the FIRE capital requirement is made of**
-without exposing engine-oriented terminology or turning the Results workspace
-into a dashboard of unrelated cards.
+Secondary results should explain what the retirement plan requires without exposing engine-oriented terminology.
 
-Use user-facing FIRE terminology while preserving the engine values and
-semantics underneath. UI labels may differ from engine field names; do not
-rename engine fields solely for presentation.
+UI labels may differ from engine field names. Do not rename engine fields solely for presentation.
 
-### Required at FIRE
+### Investments needed when you retire
 
-Present one clear capital decomposition beneath the primary FIRE outcome.
+Present one clear capital decomposition beneath the primary outcome.
 
-Use the following user-facing concepts where applicable:
+Use:
 
-- **Living expenses funding**
-- **Mortgage**
-- **Emergency fund**
-- **Super top-up required**
-- **Total required at FIRE**
+- **Living costs before super is available**
+- **Mortgage costs before super is available**
+- **Extra capital needed after super access**
+- **Total investments needed at retirement**
 
-A representative structure is:
+Representative structure:
 
 ```text
-Required at FIRE
+Investments needed when you retire
 
-Living expenses funding          $620,000
-Mortgage                         $180,000
-Emergency fund                    $80,000
-Super top-up required            $140,000
-                                 ─────────
-Total required at FIRE         $1,020,000
+Living costs before super is available       $620,000
+Mortgage costs before super is available      $180,000
+Extra capital needed after super access       $140,000
+                                             ─────────
+Total investments needed at retirement        $940,000
+
+Emergency cash kept aside                      $80,000
+Kept separately and never used for retirement spending.
 ```
 
-Use the engine's capital-requirement outputs as the source of truth. Do not
-recreate the FIRE calculation in presentation code merely to produce this
-summary.
+The total investment requirement must reconcile to:
 
-The displayed components should reconcile to the engine's **Total required at
-FIRE** according to the model. If they do not reconcile, treat that as an
-implementation/model mapping issue rather than adding an unexplained balancing
-line.
+```text
+preSuperLivingCapitalAtFireReal
++ preSuperMortgageCapitalAtFireReal
++ positivePostSuperGapCapitalAtFireReal
+```
 
-### Living expenses funding
+The protected Emergency fund / Emergency cash kept aside is shown separately and is not added to `totalRequiredAccessibleCapitalAtFireReal`.
 
-Use **Living expenses funding** rather than engine-facing labels such as
-`Pre-super living capital` or overly narrow terminology such as
-`Bridge-to-super expenses`.
+Use the engine's capital-requirement outputs as the source of truth. Do not recreate the FIRE calculation in presentation code.
 
-The user's expense assumptions may continue through multiple retirement phases;
-the label should describe what the capital funds, not imply that the underlying
-expenses exist only before super access.
+### Living costs before super is available
 
-### Mortgage
+This is the capital required at retirement to fund living costs until the first super becomes accessible.
 
-Use the simple user-facing label **Mortgage** in the capital decomposition where
-a mortgage requirement applies.
+Helper:
 
-The value must reflect the existing engine semantics for the selected mortgage
-treatment.
+**Accessible investments needed for living costs before the first super balance becomes available.**
 
-Do not invent a separate mortgage requirement in UI code.
+### Mortgage costs before super is available
 
-### Emergency fund
+This is the modelled mortgage capital requirement before first super access under the selected mortgage plan.
 
-Use **Emergency fund** consistently with the Mortgage input terminology.
+Helper:
 
-This is the ring-fenced cash reserve defined by the model. It remains part of
-the FIRE capital requirement according to the existing model semantics.
+**Accessible investments needed for mortgage costs before the first super balance becomes available.**
 
-### Super funding position
+### Extra capital needed after super access
 
-Only the **household-level super funding position** moves above the Retirement
-assets graph.
+When the signed later-retirement funding gap is positive, include its FIRE-date capital value in the total above.
 
-Do **not** move the person-specific Super access/balance detail with it.
+Helper:
 
-This block is never nested beneath **You** or **Partner**.
+**Extra capital needed at retirement for the later years as super becomes available for withdrawals.**
+
+Do not label this as a contribution recommendation.
+
+### Emergency cash kept aside
+
+Show the protected Emergency fund separately from the investment total.
+
+Helper:
+
+**This cash remains set aside throughout the calculation.**
+
+### Retirement funding after super becomes available
+
+Use this heading for the household-level later-retirement funding position. It must remain clear that this result covers the later years as super becomes accessible for drawdown.
+
+Helper beneath the heading:
+
+**Covers the later retirement years as each person's super becomes available and can be withdrawn.**
+
+Only the household-level later-retirement funding position moves above the Retirement assets graph.
+
+Do not move person-specific Super access/balance detail with it.
+
+This block is never nested beneath You or Partner.
 
 #### Positive result
 
-Keep **Super top-up required** inside **Required at FIRE**, included in **Total required at FIRE**.
-
-Immediately before the first graph, show a compact household-level result such as:
+Where a later-retirement top-up is required, show a compact confirmation such as:
 
 ```text
-Super position
+Retirement funding after super becomes available
 
-Top-up required                 $6,079
-Included in Total required at FIRE.
+Extra capital needed              $6,079
+Included in Investments needed when you retire.
 ```
 
-It is acceptable to omit the repeated dollar value and show **Top-up required —
-included above** if visually cleaner.
+It is acceptable to omit the repeated amount and show **Included in the total above** if visually cleaner.
 
 #### Zero result
 
-The separate Super position block may be omitted where it adds no information.
+The separate block may be omitted where it adds no information.
 
 #### Negative result
 
-Show before the first graph:
+Show:
 
 ```text
-Super position
+Retirement funding after super becomes available
 
-Super funding surplus           $65,000
-May indicate scope to reduce future super contributions.
-This surplus does not reduce the capital required at FIRE.
+Estimated surplus                 $65,000
+Projected funding exceeds the estimated requirement for the later retirement years. The retirement-date investment total above covers the period before super access begins.
 ```
 
 Use the absolute value for presentation.
 
-### Capital surplus / shortfall at the FIRE date
+Do not describe this as a simple “super account surplus”. This result covers the later retirement period as each person's super becomes available for withdrawals.
 
-Do not show a routine **Capital surplus / shortfall** metric alongside a valid
-FIRE result.
+### Capital surplus / shortfall at the retirement date
 
-At the selected FIRE date the model has, by definition, found a qualifying
-candidate. Any small positive excess may reflect monthly search granularity and
-is not a useful headline planning result.
+Do not show a routine capital surplus/shortfall metric alongside a valid retirement result.
 
-If no FIRE date is found, use the dedicated No-FIRE state and relevant
-failure/shortfall diagnostics rather than displaying a normal FIRE-date surplus
-metric.
+At the selected retirement date the model has, by definition, found a qualifying candidate. Any small positive excess may reflect monthly search granularity and is not a useful headline planning result.
 
-Any raw candidate surplus or signed diagnostic value may remain available in
-detailed calculation diagnostics if genuinely useful.
+If no retirement date is found, use the dedicated No-FIRE state and relevant failure/shortfall diagnostics.
 
 ### Secondary-results order
 
 Use this order:
 
 ```text
-Primary FIRE outcome
-Required at FIRE
-Super position — household top-up/surplus only
+Primary retirement outcome
+Assumptions / warnings / government-rule detail
+Investments needed when you retire
+Retirement funding after super becomes available — household result only
 Retirement assets
 Retirement funding
-Super — person-specific access dates and balances
-Later retirement / Age Pension
-Mortgage at FIRE
+Super access — person-specific access dates and balances
+Later-life outlook / Age Pension
 ```
 
-The household-level Super position must never be nested beneath You or Partner.
+The household-level later-retirement funding position must never be nested beneath You or Partner.
+
+### No standalone mortgage-at-retirement Results section
+
+Do not show a separate **Mortgage when you retire** Results section.
+
+The retirement mortgage strategy remains a control under **Your plan**. Mortgage effects should be visible only where they help explain the retirement result, including:
+
+- the mortgage component within **Investments needed when you retire** where applicable;
+- mortgage spending in the **Retirement funding** chart while repayments continue;
+- a mortgage-paid-off event marker where relevant;
+- the selected strategy in **Your plan** itself.
+
+Do not add a separate Results block for projected mortgage balance, projected offset balance, offset available for payoff, remaining payoff from investments, or retirement treatment. Those are implementation/decomposition details unless already required to explain another approved result.
 
 ### Retirement graphs
 
 Secondary Results include two restrained time-series graphs placed after
-**Required at FIRE** and the household-level **Super position**, and before the
-person-specific **Super** / later-retirement detail.
+**Investments needed when you retire** and the household-level **Retirement funding after super becomes available** result, and before the
+person-specific **Super access** / later-life detail.
 
 The two graphs have distinct jobs:
 
@@ -1137,13 +1597,12 @@ Title: **Retirement assets**
 
 Show:
 
-- **Accessible retirement assets** as the primary series.
-- **Non-super assets** as a visually subordinate secondary series.
+- **Assets available to spend** as the primary series.
+- **Investments outside super** as a visually subordinate secondary series.
 - **Cash reserves** as an additional restrained series where the model exposes
   ring-fenced cash.
 
-Before super access, inaccessible super must not be included in Accessible
-retirement assets merely because it exists.
+Before super access, inaccessible super must not be included in **Assets available to spend** merely because it exists.
 
 When a person's super becomes accessible, the accessible-assets series may show
 a step increase reflecting that newly available capital. Couples may therefore
@@ -1173,8 +1632,8 @@ Use the series label **Cash reserves**.
 
 Tooltips may decompose it into:
 
-- **Emergency fund**
-- **Excess offset / Offset available for payoff**
+- **Emergency cash kept aside**
+- **Excess offset / Offset cash available for payoff**
 
 Do not label the whole series **Emergency fund** and do not imply it is ordinary spendable non-super wealth.
 
@@ -1195,8 +1654,8 @@ Event markers may include, where applicable:
 - Mortgage paid off
 - Estimated Age Pension start
 
-Do not add separate super-balance lines in v1 unless later testing shows they
-are needed; the Super section provides person-specific balances at access.
+Do not add separate super-balance lines unless later testing shows they
+are needed; the Super access section provides person-specific balances at access.
 
 #### Retirement funding
 
@@ -1208,17 +1667,17 @@ Begin this graph at the effective user-facing **FIRE date**, not the as-of date.
 Before retirement, salary is funding the household and a zero
 portfolio-withdrawal line adds little useful information.
 
-If Additional work after FIRE is non-zero, begin this graph at the later planned
+If Work longer after reaching FI is enabled, begin this graph at the later planned
 FIRE date used by the rest of the headline results.
 
 Show two series:
 
-1. **Household spending**
-2. **Portfolio withdrawals**
+1. **Total household spending**
+2. **Withdrawn from investments**
 
-##### Household spending
+##### Total household spending
 
-Household spending represents the household's modelled cash spending burden.
+Total household spending represents the household's modelled cash spending burden.
 
 Include:
 
@@ -1226,23 +1685,22 @@ Include:
 - scheduled mortgage repayments while applicable;
 - mortgage fees while applicable.
 
-Do not include tax itself in Household spending.
+Do not include tax itself in Total household spending.
 
 Do not include a lump-sum mortgage payoff as an annual spending spike. A payoff
 at retirement is a capital event.
 
-Although mortgage repayments appear in this graph, users must still be told not
-to enter mortgage repayments in the Expenses input section. The graph combines
-the separately modelled Expenses and Mortgage cash flows for presentation.
+Although mortgage repayments appear in this graph, users must still be told not to enter mortgage repayments in the Spending input section. The graph combines
+the separately modelled Spending and Mortgage cash flows for presentation.
 
 This should create an intuitive drop in Household spending when a continuing
 mortgage is fully repaid.
 
-##### Portfolio withdrawals
+##### Withdrawn from investments
 
 Show:
 
-**Portfolio withdrawals**
+**Withdrawn from investments**
 
 This is the regular amount actually withdrawn from investable retirement assets
 to fund the household cash shortfall after modelled non-portfolio income such as
@@ -1254,8 +1712,7 @@ v1 does **not** separately gross-up non-super withdrawals for CGT or another
 generic investment tax. The non-super and super return assumptions are already
 defined as after-tax-and-fee effective returns.
 
-Therefore Household spending and Portfolio withdrawals may legitimately be the
-same while there is no Age Pension or other modelled non-portfolio cash income.
+Therefore Total household spending and Withdrawn from investments may legitimately be the same while there is no Age Pension or other modelled non-portfolio cash income.
 
 Do not manufacture a difference merely because super becomes accessible.
 
@@ -1263,7 +1720,7 @@ The tax/fee benefit of the super environment is represented through the
 different after-tax-and-fee return assumption and should appear in the
 **Retirement assets** trajectory, not through a fake funding gross-up.
 
-Portfolio withdrawals should fall below Household spending when actual modelled
+Withdrawn from investments should fall below Total household spending when actual modelled
 non-portfolio income, such as Age Pension, supplies part of the household cash
 requirement.
 
@@ -1287,11 +1744,11 @@ To make that shape understandable, decompose Household spending in the tooltip
 where practical:
 
 ```text
-Household spending        $164,959
-  Living expenses         $121,000
-  Mortgage                 $43,959
+Total household spending   $164,959
+  Living expenses          $121,000
+  Mortgage                  $43,959
 
-Portfolio withdrawals     $164,959
+Withdrawn from investments $164,959
 ```
 
 The living-expense component should remain broadly flat in real terms where the
@@ -1358,20 +1815,20 @@ Use enough projection granularity to preserve meaningful step changes and
 turning points. Do not arbitrarily sample away super-access, mortgage-payoff, or
 Age-Pension-start events.
 
-### Person-specific Super detail
+### Person-specific Super access detail
 
-Keep the person-specific **Super** section below the two retirement graphs:
+Keep the person-specific **Super access** section below the two retirement graphs:
 
 ```text
-Super
+Super access
 
 You
-Super accessible                Mar 2049
-Balance at access               $1,087,729
+Expected super access             Mar 2049
+Estimated balance at access     $1,087,729
 
 Partner
-Super accessible                Jan 2052
-Balance at access                 $700,874
+Expected super access             Jan 2052
+Estimated balance at access       $700,874
 ```
 
 Do not display the predictable access age alongside the date.
@@ -1384,11 +1841,10 @@ Do not place the household-level top-up/surplus result under You or Partner.
 Show additional context only where it materially helps explain the FIRE result,
 such as:
 
-- the person-specific **Super** section below the graphs
+- the person-specific **Super access** section below the graphs
 - each person's super access date
 - each person's projected super balance at access
 - estimated Age Pension start
-- mortgage balance and selected retirement treatment
 - target ending balance
 - projected ending balance
 - planned-retirement information when additional work after FIRE applies
@@ -1437,8 +1893,8 @@ Do not independently reimplement Age Pension eligibility, means testing, or
 payment rules in frontend code. Derive the displayed start from existing
 modelled projection/result data.
 
-Do not give these values equal visual weight to **Total required at FIRE** or the
-primary FIRE date.
+Do not give these values equal visual weight to **Total investments needed at retirement** or the
+primary Estimated retirement date.
 
 Detailed engine-oriented values such as accessible non-super at FIRE, raw
 pre-super capital components, signed post-super gap values, and candidate search
@@ -1471,18 +1927,20 @@ Detailed views should include, where relevant:
 
 Warnings must be rendered, not merely returned by the engine.
 
-Warnings should be visually ranked:
+Warnings and notes should follow the user-facing hierarchy defined in §14A:
 
-1. invalid input errors
-2. material calculation/rule warnings visible from Results
-3. model limitations/assumptions
-4. detailed diagnostic information
+1. **Needs attention**
+2. **Important assumptions**
+3. **Government values used**
+4. developer/diagnostic detail where genuinely needed
+
+Raw warning codes may remain in diagnostic tooling but must not be primary user-facing copy.
 
 Examples of material warnings include:
 
 - rules projected beyond the explicit known horizon,
 - unsupported rule indexation,
-- Division 296 not separately modelled for an affected balance,
+- Division 296 tax not separately calculated for an affected balance,
 - Age Pension maximum-rate indexation approximation when material,
 - MLS/HELP exclusions when relevant,
 - PV/simulation mismatch or solver errors.
@@ -1494,37 +1952,59 @@ warning solely inside developer diagnostics.
 
 ## 17. Responsive Behaviour
 
-### Desktop
+Product-level navigation and calculator-local navigation are different systems and may respond differently.
 
-- persistent section navigation
-- inputs and results visible simultaneously
-- sticky or persistent primary FIRE result
-- projection tables may scroll horizontally within their own region
-
-### Tablet
-
-- collapse the dedicated navigation column into a compact section bar
-- retain a two-column input/results layout where practical
-- results summary should remain visible and occupy roughly 40–45% of the viewport
-- detailed results can move below the primary summary
-
-### Mobile
-
-Do not simply stack all inputs followed by all results.
+### Wide desktop — above approximately 1100px
 
 Use:
 
-- compact sticky FIRE summary below the app header
-- top-level **Inputs** and **Results** views
-- FIRE date/age remains visible while editing inputs
-- one active input section at a time
-- accessible section selector
-- warnings and stale-result status near the sticky summary
-- vertically structured projection views rather than forcing the full desktop projection table into the viewport
+- full product header with direct calculator links;
+- persistent FIRE-local section navigation;
+- active input section and Results visible simultaneously;
+- Results as the widest workspace region;
+- sticky or persistent primary retirement result where useful;
+- projection tables scrolling only within their own region when required.
 
----
+Removing the permanent FIRE explanation should bring the actual workspace substantially higher in the first viewport.
+
+### Compact desktop / tablet — approximately 768px to 1100px
+
+Do not preserve the desktop side-by-side form/Results layout by shrinking both columns.
+
+Use:
+
+- full product header where `Home`, available calculator links and `About` still fit comfortably;
+- FIRE-local navigation beside or above the active input;
+- the active input section at a comfortable reading width;
+- Results below the input workspace at full available width;
+- charts wide enough for readable labels and tooltips.
+
+Do not introduce Inputs/Results tabs merely to preserve simultaneous access. The stacked flow is simpler at this width.
+
+### Narrow layouts — below approximately 768px
+
+Use:
+
+- existing product identity plus one compact product-navigation menu;
+- no horizontally scrolling product-level calculator tabs;
+- FIRE-local sections as an accessible horizontal section bar or compact selector;
+- one active input section at a time;
+- Results stacked below inputs;
+- calculation status in the Results region rather than the product header;
+- vertically structured projections rather than compressed desktop tables.
+
+The application remains desktop-first. Narrow layouts must remain understandable and operable, not merely free of document-level overflow.
+
+### Future calculator navigation
+
+With one to three available calculators, expose them directly in desktop product navigation.
+
+If the suite later becomes too wide for a stable header, move calculator discovery into a **Calculators** menu while keeping Home and About stable.
+
+This future collapse must not change each calculator's local navigation or saved draft.
 
 ## 18. Visual System
+
 
 Keep v1 deliberately restrained.
 
@@ -1648,14 +2128,17 @@ The following are sensible starting components, not permanent architectural requ
 
 ### Input features
 
-- `HouseholdSection`
-- `PeopleSection`
-- `PersonFields`
-- `InvestmentsSection`
-- `ExpensesSection`
-- `ExpenseEditor`
-- `MortgageSection`
-- `AssumptionsSection`
+Conceptual user-facing sections:
+
+- Household
+- Income & super
+- Investments
+- Mortgage
+- Spending
+- Returns & horizon
+- Your plan
+
+Existing internal component/file names such as `PeopleSection` or `ExpensesSection` may remain where renaming adds no value. Internal names must not determine user-facing terminology.
 
 ### Results
 
@@ -1678,7 +2161,7 @@ Component names and exact file boundaries may evolve during implementation.
 
 ## 20. Frontend Dependencies
 
-Do not introduce a large UI framework for v1.
+Do not introduce a large UI framework solely for this interface.
 
 Prefer:
 
@@ -1745,19 +2228,24 @@ Accessibility should be checked as each UI layer is implemented rather than adde
 
 ## 22. Open Design Decisions
 
-The following should remain explicit design decisions rather than being left for implementation code to decide implicitly:
+The following remain implementation-detail choices rather than unresolved product semantics:
 
-- exact realistic example values used for the initial state
-- exact no-FIRE messaging and which diagnostic should lead that state
-- exact explanation and visual treatment of negative post-super funding gaps
-- whether detailed projections ultimately use a table, chart, or both
-- final ordering and default visibility of advanced assumptions
-- exact mobile switching interaction between Inputs and Results
-- exact empty/default structure of the expense list
+- exact breakpoint at which the wide split workspace becomes the stacked/Results-below layout;
+- whether the compact-width layout uses a simple stack or an Inputs/Results view switch;
+- exact visual treatment of the Example scenario notice;
+- exact accessible affordance used for deeper field methodology.
 
-These decisions should be resolved as the relevant screen is designed.
+The following decisions are **closed for v1**:
 
----
+- use **Your plan** for strategy controls;
+- Extra super contributions has one household On/Off control with independent per-person values;
+- Off retains draft values but passes zero to the engine;
+- current-year extra contribution above modelled headroom is invalid for calculation and is never silently clamped;
+- mortgage-at-retirement and extra-work choices belong in Your plan;
+- Age Pension is not a strategy toggle;
+- retirement-spending multipliers are presented as percentages;
+- raw expense inflation multipliers are replaced by plain-language choices plus optional custom percentage;
+- items needing attention, important assumptions and government-value detail are presented as separate levels.
 
 ## 23. Local Persistence and Data Privacy
 
@@ -1774,7 +2262,8 @@ Do not send calculator input data to a server merely to implement persistence.
 
 Persist user-editable calculator draft state required to restore the scenario,
 including UI-only state that materially changes interpretation, such as expense
-frequency.
+frequency and the household-level Division 293 payment-source choice. Do not
+persist separate public Division 293 choices for each person.
 
 Do not persist transient calculation status, worker state, stale flags, or
 derived chart data where it can be recalculated.
@@ -1796,7 +2285,7 @@ On load:
 5. if the hydrated draft is domain-invalid, keep that draft visible and enter
    the normal invalid/stale result state;
 6. never calculate example/fallback inputs while leaving different invalid
-   hydrated values visible and labelling the fallback result **Model current**.
+   hydrated values visible and labelling the fallback result **Results up to date**.
 
 A safe full fallback is allowed only when both the visible draft and calculation
 state fall back together.
@@ -1837,92 +2326,72 @@ to create the appearance of stronger security.
 
 ## 24. Implementation Sequence
 
-Implementation should proceed in small, visually reviewable stages.
+Implement this new-user UX revision in small, reviewable stages without changing financial-model calculations.
 
-### Stage 1 — Visual foundation
+### Stage 1 — Product framing and navigation
 
-Implement only:
+- add the generic product shell, Home and calculator-level navigation;
+- add explicit Example scenario onboarding;
+- rename navigation to the approved information architecture;
+- add **Your plan**;
+- preserve the existing live Results workspace on wide desktop.
 
-- application shell
-- desktop split workspace
-- typography
-- base colour, spacing, borders, and focus states
-- Household as one representative input section
-- real primary FIRE age/date output using a fixed valid input state
+### Stage 2 — Input terminology and helper text
 
-The purpose of this stage is to establish and review the visual language before building the full calculator.
+- apply approved user-facing labels;
+- add short helper text only where specified/needed;
+- keep deeper methodology progressively disclosed;
+- convert raw expense multipliers to the approved percentage/choice representations;
+- preserve existing engine values through UI/domain adapter conversion.
 
-### Stage 2 — Input foundations
+### Stage 3 — Your plan controls
 
-- money, percentage, date, select, radio, and number primitives
-- UI draft-to-domain conversion
-- structured inline validation
+- move Extra super contributions;
+- implement Off/On draft semantics;
+- expose person-specific maximum extra contribution included;
+- block calculation for current entered contribution above the supported headroom;
+- move mortgage-at-retirement strategy;
+- move extra-work strategy;
+- move Division 293 payment source when relevant;
+- keep contextual controls with their source inputs.
 
-### Stage 3 — Core input sections
+### Stage 4 — Results language and warning hierarchy
 
-- People
-- Investments
-- Expenses
-- Mortgage
-- Assumptions
-- progressive disclosure
-- keyboard and screen-reader review
+- rename the primary and secondary result labels;
+- clarify immediate-retirement versus future-retirement capital;
+- present Emergency cash separately from the accessible investment total;
+- rename the later-retirement funding position;
+- split Needs attention / Important assumptions / government-value detail;
+- remove raw warning-code titles from normal UI.
 
-### Stage 4 — Live calculation lifecycle
+### Stage 5 — Chart and detail terminology
 
-- connect `validateInputs`
-- connect `calculateFirePlan`
-- handle incomplete inputs
-- handle invalid inputs
-- handle stale results
-- handle valid results
-- handle no-FIRE state
-- handle model errors
-- render material model/rule warnings
-- ensure **Model current** always corresponds to the visible valid inputs
-- verify deterministic recalculation and hydration behaviour
+- apply the approved chart labels;
+- preserve source data and financial semantics;
+- update tooltips and person-specific Super access labels;
+- update mortgage-at-retirement and later-life result wording.
 
-### Stage 5 — Secondary results
+### Stage 6 — Responsive comprehension
 
-- capital decomposition
-- super access
-- mortgage and ring-fenced cash
-- ending balances
-- additional-work comparison
+- retain the split workspace above approximately 1100px;
+- stop squeezing full form and Results into narrow side-by-side columns below that point;
+- implement the approved stacked or Inputs/Results compact treatment;
+- verify 1024px and 768px comprehension as well as overflow.
 
-### Stage 6 — Detailed results
+### Stage 7 — Browser, accessibility and regression verification
 
-- projections
-- assumptions and rule summaries
-- detailed warning/provenance expansion
-- validation diagnostics
-- browser-print review
-
-### Stage 7 — Responsive refinement
-
-- tablet section navigation
-- mobile Inputs / Results views
-- sticky compact FIRE summary
-
-### Stage 8 — Frontend testing and accessibility
-
-- parsing and formatting tests
-- validation mapping tests
-- live recalculation interaction tests
-- invalid persisted-draft hydration regression
-- latest-result-wins rapid-edit regression
-- warning/provenance rendering
-- Results semantic ordering
-- retirement-chart tooltip semantics
-- both mortgage strategies with current offset/Emergency fund
-- browser-print smoke test
-- keyboard navigation
-- focus order
-- labels
-- error association
-- responsive checks at supported desktop/tablet widths
-
----
+- keyboard navigation and focus order;
+- helper/error association;
+- strategy toggle semantics;
+- invalid extra-contribution drafts;
+- example-state behaviour;
+- result freshness wording;
+- Results ordering;
+- chart tooltip semantics;
+- warning/provenance disclosure;
+- responsive screenshots;
+- print smoke test;
+- existing financial/golden/reference suites unchanged.
 
 ## 25. Implementation Guardrails
 

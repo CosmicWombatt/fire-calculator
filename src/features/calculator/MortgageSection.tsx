@@ -11,9 +11,9 @@ export function MortgageSection({ draft, onChange, validationErrors }: {
     return (
       <section className="input-panel" aria-labelledby="mortgage-heading">
         <header className="input-panel__header">
-          <p className="eyebrow">Inputs / Mortgage</p>
+          <p className="eyebrow">Your situation</p>
           <h2 id="mortgage-heading">Mortgage</h2>
-          <p>No mortgage is included in the current model.</p>
+          <p>No mortgage is included in this calculation.</p>
         </header>
       </section>
     )
@@ -27,41 +27,21 @@ export function MortgageSection({ draft, onChange, validationErrors }: {
   return (
     <section className="input-panel" aria-labelledby="mortgage-heading">
       <header className="input-panel__header">
-        <p className="eyebrow">Inputs / Mortgage</p>
+        <p className="eyebrow">Your situation</p>
         <h2 id="mortgage-heading">Mortgage</h2>
-        <p>Set the current forward-looking mortgage assumptions.</p>
+        <p>Enter the current details of your mortgage and offset.</p>
       </header>
       <form className="mortgage-form">
-        <MortgageNumericField id="mortgage-principal" label="Current principal" value={draft.mortgage.currentPrincipalBalance} error={errorFor('currentPrincipalBalance')} onChange={(value) => update('currentPrincipalBalance', value)} kind="money" />
-        <MortgageNumericField id="mortgage-repayment" label="Scheduled monthly repayment excluding fees" value={draft.mortgage.scheduledMonthlyRepaymentExcludingFees} error={errorFor('scheduledMonthlyRepaymentExcludingFees')} onChange={(value) => update('scheduledMonthlyRepaymentExcludingFees', value)} kind="money" />
-        <MortgageNumericField id="mortgage-interest-rate" label="Annual interest rate" value={draft.mortgage.annualInterestRate} error={errorFor('annualInterestRate')} onChange={(value) => update('annualInterestRate', value)} kind="percent" />
-
-        <fieldset className="field-row field-row--choice mortgage-treatment">
-          <legend>Mortgage treatment at retirement</legend>
-          <div className="segmented-control">
-            {([
-              ['continue_repayments', 'Continue repayments'],
-              ['pay_off', 'Pay off at retirement'],
-            ] as const).map(([value, label]) => (
-              <label key={value}>
-                <input type="radio" name="mortgage-retirement-treatment" value={value} checked={draft.mortgage!.mortgageAtRetirement === value} onChange={() => update('mortgageAtRetirement', value)} />
-                <span>{label}</span>
-              </label>
-            ))}
-          </div>
-          <p className="field-help mortgage-treatment__help">
-            {draft.mortgage.mortgageAtRetirement === 'continue_repayments'
-              ? 'Mortgage repayments continue after retirement.'
-              : 'The remaining mortgage is included in capital required at retirement.'}
-          </p>
-        </fieldset>
+        <MortgageNumericField id="mortgage-principal" label="Current mortgage balance" value={draft.mortgage.currentPrincipalBalance} error={errorFor('currentPrincipalBalance')} onChange={(value) => update('currentPrincipalBalance', value)} kind="money" help="Amount currently owing before allowing for offset cash." />
+        <MortgageNumericField id="mortgage-repayment" label="Monthly repayment, excluding fees" value={draft.mortgage.scheduledMonthlyRepaymentExcludingFees} error={errorFor('scheduledMonthlyRepaymentExcludingFees')} onChange={(value) => update('scheduledMonthlyRepaymentExcludingFees', value)} kind="money" help="Your required repayment, excluding voluntary extra repayments." />
+        <MortgageNumericField id="mortgage-interest-rate" label="Interest rate" value={draft.mortgage.annualInterestRate} error={errorFor('annualInterestRate')} onChange={(value) => update('annualInterestRate', value)} kind="percent" />
 
         <details className="advanced-disclosure">
           <summary>Advanced mortgage assumptions</summary>
           <div className="advanced-fields">
-            <MortgageNumericField id="mortgage-annual-fees" label="Annual fees" value={draft.mortgage.annualFees} error={errorFor('annualFees')} onChange={(value) => update('annualFees', value)} kind="money" />
-            <MortgageNumericField id="mortgage-current-offset" label="Current offset balance" value={draft.mortgage.currentOffsetBalance} error={errorFor('currentOffsetBalance')} onChange={(value) => update('currentOffsetBalance', value)} kind="money" help="Actual cash currently held in the offset. Keep this separate from non-super investments." />
-            <MortgageNumericField id="mortgage-ringfenced-offset" label="Emergency fund" value={draft.mortgage.minimumRingfencedOffsetBalance} error={errorFor('minimumRingfencedOffsetBalance')} onChange={(value) => update('minimumRingfencedOffsetBalance', value)} kind="money" help="Minimum cash reserve kept ring-fenced from FIRE spending and from a mortgage payoff." />
+            <MortgageNumericField id="mortgage-annual-fees" label="Mortgage fees per year" value={draft.mortgage.annualFees} error={errorFor('annualFees')} onChange={(value) => update('annualFees', value)} kind="money" />
+            <MortgageNumericField id="mortgage-current-offset" label="Cash currently in offset" value={draft.mortgage.currentOffsetBalance} error={errorFor('currentOffsetBalance')} onChange={(value) => update('currentOffsetBalance', value)} kind="money" help="Actual offset cash today. Keep this separate from Investments outside super." />
+            <MortgageNumericField id="mortgage-ringfenced-offset" label="Emergency cash kept aside" value={draft.mortgage.minimumRingfencedOffsetBalance} error={errorFor('minimumRingfencedOffsetBalance')} onChange={(value) => update('minimumRingfencedOffsetBalance', value)} kind="money" help="Minimum offset cash permanently protected from retirement spending and mortgage payoff." />
           </div>
         </details>
       </form>

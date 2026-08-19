@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { superRules2026_27 } from '../../src/rules/super/2026-27'
 import {
   calculateContributions,
+  calculateMaximumModelledExtraContribution,
   type SuperContributionInputs,
 } from '../../src/super/calculateContributions'
 
@@ -101,5 +102,36 @@ describe('calculateContributions', () => {
     expect(result.netConcessional).toBe(31_450)
     expect(result.additionalConcessionalContributionHeadroom).toBe(0)
     expect(result.capExcess).toBe(4_500)
+  })
+
+  it.each([
+    ['default SG without bonus', {}, 20_500],
+    ['qualifying bonus', { annualBonus: 20_000, bonusQualifiesForSuper: true }, 18_100],
+    ['non-qualifying bonus', { annualBonus: 20_000, bonusQualifiesForSuper: false }, 20_500],
+    ['employer rate override', { employerSuperRate: 0.1 }, 22_500],
+  ])('calculates the maximum modelled extra contribution for %s', (_name, overrides, expected) => {
+    expect(calculateMaximumModelledExtraContribution(inputs(overrides), superRules2026_27)).toBe(expected)
+  })
+
+  it('applies the maximum contribution base to the maximum extra contribution', () => {
+    expect(calculateMaximumModelledExtraContribution(
+      inputs({ annualSalaryExcludingSuper: 300_000 }),
+      superRules2026_27,
+    )).toBeCloseTo(0.4, 10)
+  })
+
+  it('is independent of the currently entered voluntary contribution', () => {
+    const without = calculateMaximumModelledExtraContribution(inputs(), superRules2026_27)
+    const withContribution = calculateMaximumModelledExtraContribution(
+      inputs({ annualSalarySacrifice: 30_000 }),
+      superRules2026_27,
+    )
+    expect(withContribution).toBe(without)
+    expect(calculateContributions(inputs({ annualSalarySacrifice: 5_000 }), superRules2026_27).additionalConcessionalContributionHeadroom).toBe(15_500)
+  })
+
+  it('keeps couple maximums independent', () => {
+    expect(calculateMaximumModelledExtraContribution(inputs({ annualSalaryExcludingSuper: 145_000 }), superRules2026_27)).toBe(15_100)
+    expect(calculateMaximumModelledExtraContribution(inputs({ annualSalaryExcludingSuper: 105_000 }), superRules2026_27)).toBe(19_900)
   })
 })

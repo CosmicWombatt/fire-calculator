@@ -3,10 +3,10 @@ import { MoneyInput, NumberInput, PercentInput } from './NumericInput'
 import type { AssumptionsDraft, HouseholdDraft } from './householdDraft'
 
 const returnFields = [
-  ['inflation', 'Inflation'],
-  ['nonSuperNominalReturnAfterTaxFees', 'Non-super nominal return after tax and fees'],
-  ['superAccumulationNominalReturnAfterTaxFees', 'Super accumulation nominal return after tax and fees'],
-  ['superRetirementNominalReturnAfterTaxFees', 'Super retirement nominal return after tax and fees'],
+  ['inflation', 'Inflation', 'Expected average annual increase in prices and living costs.'],
+  ['nonSuperNominalReturnAfterTaxFees', 'Investment return outside super', 'Expected annual return after tax and fees, before inflation.'],
+  ['superAccumulationNominalReturnAfterTaxFees', 'Super return before retirement', 'Expected annual return after tax and fees while super is accumulating, before inflation.'],
+  ['superRetirementNominalReturnAfterTaxFees', 'Super return after retirement', 'Expected annual return after tax and fees once retirement phase begins, before inflation.'],
 ] as const
 
 export function AssumptionsSection({ draft, onChange, validationErrors }: {
@@ -21,23 +21,22 @@ export function AssumptionsSection({ draft, onChange, validationErrors }: {
   return (
     <section className="input-panel" aria-labelledby="assumptions-heading">
       <header className="input-panel__header">
-        <p className="eyebrow">Inputs / Assumptions</p>
-        <h2 id="assumptions-heading">Assumptions</h2>
-        <p>Set the return assumptions and retirement target used by the model.</p>
+        <p className="eyebrow">Future assumptions</p>
+        <h2 id="assumptions-heading">Returns &amp; horizon</h2>
+        <p>Set the future returns and how long the retirement plan should run.</p>
       </header>
       <form className="assumptions-form">
         <fieldset className="input-group">
           <legend>Returns and inflation</legend>
-          {returnFields.map(([field, label]) => (
-            <AssumptionField key={field} field={field} label={label} value={draft.assumptions[field]} error={errorFor(field)} onChange={(value) => update(field, value)} kind="percent" />
+          {returnFields.map(([field, label, help]) => (
+            <AssumptionField key={field} field={field} label={label} value={draft.assumptions[field]} error={errorFor(field)} onChange={(value) => update(field, value)} kind="percent" help={help} />
           ))}
-          <p className="field-help returns-note">Returns are after tax and fees. v1 does not separately calculate CGT when non-super investments are sold or gross up withdrawals for tax. Set the non-super return to reflect your expected effective tax and fee drag, including expected realisation effects where material. Use the super retirement return to reflect the different retirement-phase tax environment.</p>
+          <details className="inline-detail returns-note"><summary>Return assumption detail</summary><p>Investment return assumptions are entered after tax and fees and before inflation. Withdrawals use those after-tax balances.</p></details>
         </fieldset>
         <fieldset className="input-group">
           <legend>Retirement target</legend>
-          <AssumptionField field="targetAge" label="Target age" value={draft.assumptions.targetAge} error={errorFor('targetAge')} onChange={(value) => update('targetAge', value)} kind="number" />
-          <AssumptionField field="targetEndingBalanceReal" label="Target ending balance, in today's dollars" value={draft.assumptions.targetEndingBalanceReal} error={errorFor('targetEndingBalanceReal')} onChange={(value) => update('targetEndingBalanceReal', value)} kind="money" />
-          <AssumptionField field="additionalWorkAfterFireMonths" label="Additional work after FIRE" value={draft.assumptions.additionalWorkAfterFireMonths} error={errorFor('additionalWorkAfterFireMonths')} onChange={(value) => update('additionalWorkAfterFireMonths', value)} kind="number" help="Months" />
+          <AssumptionField field="targetAge" label="Plan runs until age" value={draft.assumptions.targetAge} error={errorFor('targetAge')} onChange={(value) => update('targetAge', value)} kind="number" help="The calculation continues until the younger person reaches this age." />
+          <AssumptionField field="targetEndingBalanceReal" label="Target balance at the end of the plan" value={draft.assumptions.targetEndingBalanceReal} error={errorFor('targetEndingBalanceReal')} onChange={(value) => update('targetEndingBalanceReal', value)} kind="money" help="Assets you want remaining at the plan-through age, in today's dollars." />
         </fieldset>
       </form>
     </section>
@@ -54,13 +53,19 @@ function AssumptionField({ field, label, value, error, onChange, kind, help }: {
   help?: string
 }) {
   const id = `assumption-${field}`
-  const inputProps = { id, value, onChange, invalid: error !== undefined, describedBy: error === undefined ? undefined : `${id}-error` }
+  const inputProps = {
+    id,
+    value,
+    onChange,
+    invalid: error !== undefined,
+    describedBy: `${help === undefined ? '' : `${id}-help`}${error === undefined ? '' : ` ${id}-error`}`.trim() || undefined,
+  }
   return (
     <div className="field-row">
       <label htmlFor={id}>{label}</label>
       <div className="field-control">
         {kind === 'percent' ? <PercentInput {...inputProps} /> : kind === 'money' ? <MoneyInput {...inputProps} /> : <NumberInput {...inputProps} />}
-        {help !== undefined && <p className="field-help">{help}</p>}
+        {help !== undefined && <p className="field-help" id={`${id}-help`}>{help}</p>}
         {error !== undefined && <p className="field-error" id={`${id}-error`}>{error.message}</p>}
       </div>
     </div>

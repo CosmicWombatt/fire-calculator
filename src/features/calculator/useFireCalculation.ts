@@ -56,7 +56,7 @@ export function useFireCalculation(
     validationErrors: initialPreparation.valid ? [] : initialPreparation.errors,
     calculationError: null,
     lastCalculationDurationMs: null,
-    announcement: initialPreparation.valid ? 'Model current.' : 'Inputs need attention. Results are unavailable for the restored draft.',
+    announcement: initialPreparation.valid ? 'Results are up to date.' : 'Inputs need attention. Results are unavailable for the restored draft.',
   })
   const [hasModelledDraftResult, setHasModelledDraftResult] = useState(initialPreparation.valid)
   const controllerRef = useRef<

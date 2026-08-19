@@ -2,60 +2,90 @@ import { expect, test, type Page } from '@playwright/test'
 
 async function waitForRecalculation(page: Page): Promise<void> {
   await expect(page.locator('.calculation-status')).toHaveAttribute('data-phase', /debouncing|calculating/)
-  await expect(page.getByText('Model current', { exact: true })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
 }
 
-test('renders the approved result order and inspectable chart decompositions', async ({ page }) => {
+async function openFirePlanner(page: Page): Promise<void> {
   await page.goto('/')
-  await expect(page.getByText('Model current', { exact: true })).toBeVisible()
-  expect(await page.locator('.results-panel h2, .important-assumptions > summary > span, .results-panel h3').allTextContents()).toEqual([
+  await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
+  await expect(page.getByRole('heading', { name: 'FIRE Planner', exact: true })).toBeVisible()
+}
+
+test('provides a restrained product Home and preserves the FIRE draft across navigation', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Available calculators' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'How the FIRE calculation works' })).toBeVisible()
+  await expect(page.getByText('While you are working, any savings left after expenses, tax, super contributions and mortgage commitments are assumed to be invested in liquid, income-producing assets outside super.')).toBeVisible()
+  await expect(page.getByText(/Debt Recycling/)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
+  await expect(page.getByRole('heading', { name: 'How the FIRE calculation works' })).toHaveCount(0)
+  await page.getByRole('button', { name: /Investments/ }).click()
+  await page.getByLabel('Investments outside super').fill('123456')
+  await waitForRecalculation(page)
+  await page.locator('.product-nav--desktop').getByRole('button', { name: 'Home' }).click()
+  await page.locator('.product-nav--desktop').getByRole('button', { name: 'FIRE Planner' }).click()
+  await page.getByRole('button', { name: /Investments/ }).click()
+  await expect(page.getByLabel('Investments outside super')).toHaveValue('123456')
+})
+
+test('renders the approved result order and inspectable chart decompositions', async ({ page }) => {
+  await openFirePlanner(page)
+  await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+  await expect(page.locator('.product-header')).not.toContainText('Results up to date')
+  await expect(page.locator('.results-panel')).toContainText(/As at \d{1,2} [A-Z][a-z]{2} \d{4}/)
+  await expect(page.locator('body')).not.toContainText('Model current')
+  expect(await page.locator('.results-panel h2, .important-assumptions > details > summary > span, .results-panel h3').allTextContents()).toEqual([
     'Financial independence',
-    'Important assumptions and limitations',
-    'Required at FIRE',
-    'Super position',
+    'Important assumptions',
+    'Investments needed when you retire',
+    'Retirement funding after super becomes available',
     'Retirement assets',
     'Retirement funding',
-    'Super',
-    'Later retirement',
-    'Mortgage at FIRE',
+    'Super access',
+    'Later-life outlook',
   ])
+  await expect(page.getByText('Investments needed to retire today')).toBeVisible()
+  await expect(page.getByText('Accessible investments required if retirement began today.')).toBeVisible()
+  await expect(page.getByText('This is not your current shortfall.')).toHaveCount(0)
+  await expect(page.getByText("Covers the later retirement years as each person's super becomes available and can be withdrawn.")).toBeVisible()
 
   const assets = page.locator('.result-chart').filter({ hasText: 'Retirement assets' })
   await assets.getByLabel('Inspect month').fill('0')
-  await expect(assets.locator('.chart-tooltip')).toContainText('Accessible retirement assets')
+  await expect(assets.locator('.chart-tooltip')).toContainText('Assets available to spend')
 
   const funding = page.locator('.result-chart').filter({ hasText: 'Retirement funding' })
   await funding.getByLabel('Inspect month').fill('0')
   const fundingTooltip = funding.locator('.chart-tooltip')
-  await expect(fundingTooltip).toContainText('Household spending')
+  await expect(fundingTooltip).toContainText('Total household spending')
   await expect(fundingTooltip).toContainText('Living expenses')
   await expect(fundingTooltip).toContainText('Mortgage')
-  await expect(fundingTooltip).toContainText('Portfolio withdrawals')
+  await expect(fundingTooltip).toContainText('Withdrawn from investments')
 })
 
 test('never calculates or presents a restored invalid draft as current', async ({ page }) => {
-  await page.goto('/')
+  await openFirePlanner(page)
   await page.getByRole('button', { name: /Mortgage/ }).click()
   await page.locator('summary', { hasText: 'Advanced mortgage assumptions' }).click()
-  await page.getByLabel('Current principal').fill('500000')
-  await page.getByLabel('Current offset balance').fill('1')
-  await page.getByLabel('Emergency fund').fill('75000')
+  await page.getByLabel('Current mortgage balance').fill('500000')
+  await page.getByLabel('Cash currently in offset').fill('1')
+  await page.getByLabel('Emergency cash kept aside').fill('75000')
   await page.waitForTimeout(500)
   await page.reload()
+  await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
   await expect(page.getByText('Check inputs', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: /Mortgage/ }).click()
   await page.locator('summary', { hasText: 'Advanced mortgage assumptions' }).click()
-  await expect(page.getByLabel('Current offset balance')).toHaveValue('1')
-  await expect(page.getByLabel('Emergency fund')).toHaveValue('75000')
-  await expect(page.getByText('Model current', { exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('Cash currently in offset')).toHaveValue('1')
+  await expect(page.getByLabel('Emergency cash kept aside')).toHaveValue('75000')
+  await expect(page.getByText('Results up to date', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Results unavailable' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Financial independence' })).toHaveCount(0)
 })
 
 test('latest rapid edit controls the consequential result', async ({ page }) => {
-  await page.goto('/')
+  await openFirePlanner(page)
   await page.getByRole('button', { name: /Investments/ }).click()
-  const investments = page.getByLabel('Non-super investment balance')
+  const investments = page.getByLabel('Investments outside super')
   const fireDate = page.locator('.fire-result__date')
 
   await investments.fill('120000')
@@ -73,57 +103,72 @@ test('latest rapid edit controls the consequential result', async ({ page }) => 
 })
 
 test('mortgage strategy changes displayed financial results', async ({ page }) => {
-  await page.goto('/')
+  await openFirePlanner(page)
   await page.getByRole('button', { name: /Mortgage/ }).click()
   await page.locator('summary', { hasText: 'Advanced mortgage assumptions' }).click()
-  await page.getByLabel('Current principal').fill('500000')
-  await page.getByLabel('Current offset balance').fill('100000')
-  await page.getByLabel('Emergency fund').fill('25000')
+  await page.getByLabel('Current mortgage balance').fill('500000')
+  await page.getByLabel('Cash currently in offset').fill('100000')
+  await page.getByLabel('Emergency cash kept aside').fill('25000')
   await waitForRecalculation(page)
 
   const total = page.locator('.capital-breakdown__total dd')
-  const mortgageResult = page.locator('.secondary-detail').filter({ hasText: 'Mortgage at FIRE' })
-  await expect(mortgageResult).toContainText('Continue repayments')
   const continueTotal = await total.textContent()
-  const continueBalance = await mortgageResult.getByText(/\$[\d,]+/).first().textContent()
+  await expect(page.locator('.results-panel').getByRole('heading', { name: 'Mortgage when you retire' })).toHaveCount(0)
+  await expect(page.locator('.capital-breakdown')).toContainText('Mortgage costs before super is available')
 
-  await page.getByLabel('Pay off at retirement', { exact: true }).check()
+  await page.getByRole('button', { name: /Your plan/ }).click()
+  await page.getByLabel('Pay off when you retire', { exact: true }).check()
   await waitForRecalculation(page)
-  await expect(mortgageResult).toContainText('Pay off at retirement')
-  await expect(mortgageResult).toContainText('Offset available for payoff')
-  await expect(mortgageResult).toContainText('Remaining payoff from accessible assets')
   await expect(total).not.toHaveText(continueTotal!)
-  await expect(mortgageResult.getByText(/\$[\d,]+/).first()).not.toHaveText(continueBalance!)
+  await expect(page.getByLabel('Pay off when you retire', { exact: true })).toBeChecked()
 })
 
 test('discloses active warnings and government-rule provenance without a compliance claim', async ({ page }) => {
-  await page.goto('/')
-  await page.getByRole('button', { name: /People/ }).click()
+  await openFirePlanner(page)
+  await page.getByRole('button', { name: /Income & super/ }).click()
   await page.getByLabel('Current super balance').first().fill('3200000')
   await waitForRecalculation(page)
 
   const assumptions = page.locator('.important-assumptions')
-  await expect(assumptions.locator('summary').first()).toContainText('active')
+  await expect(assumptions.locator('summary').first()).toContainText('Important assumptions')
   await assumptions.locator('summary').first().click()
-  await expect(assumptions).toContainText('DIV296 NOT MODELLED')
+  await expect(assumptions).toContainText('Tax on large super balances is not included')
   await assumptions.locator('.rule-provenance > summary').click()
-  await expect(assumptions).toContainText('Government-rule projection details')
+  await expect(assumptions).toContainText('Government values used')
   await expect(assumptions).toContainText(/Projected|Explicit rule/)
   await expect(page.locator('body')).not.toContainText(/ASIC (approved|approval|compliant|compliance)/i)
+  await expect(page.locator('body')).not.toContainText(/DIV296_NOT_MODELLED|statutory_indexation|hold_nominal|legislated_schedule|\bv1\b|\bsolver\b|\bPV\b/i)
+})
+
+test('uses one household Division 293 source and public contribution wording', async ({ page }) => {
+  await openFirePlanner(page)
+  await page.getByRole('button', { name: /Your plan/ }).click()
+  await expect(page.getByText('Maximum extra contribution included').first()).toBeVisible()
+  await expect(page.getByText('Maximum modelled extra contribution')).toHaveCount(0)
+  await page.getByLabel('Off').first().check()
+  await waitForRecalculation(page)
+  await page.getByRole('button', { name: /Income & super/ }).click()
+  await page.getByLabel('Salary before tax, excluding super').first().fill('300000')
+  await waitForRecalculation(page)
+  await page.getByRole('button', { name: /Your plan/ }).click()
+  await page.locator('summary', { hasText: 'Division 293 tax' }).click()
+  await expect(page.getByLabel('Pay Division 293 tax from')).toHaveCount(1)
+  await expect(page.getByLabel('Pay Division 293 tax from').locator('option')).toHaveText(['Household cash', "Each affected person's super"])
+  await expect(page.getByText("This choice applies to both people. If super is selected, each affected person's Division 293 tax is deducted from their own super balance.")).toBeVisible()
 })
 
 test('has no responsive overflow and keeps key results printable', async ({ page }) => {
   for (const [width, height] of [[1440, 900], [1280, 800], [1024, 800], [768, 900]] as const) {
     await page.setViewportSize({ width, height })
-    await page.goto('/')
-    await expect(page.getByText('Model current', { exact: true })).toBeVisible()
+    await openFirePlanner(page)
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
   }
 
   await page.emulateMedia({ media: 'print' })
   await expect(page.getByRole('heading', { name: 'Financial independence' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Required at FIRE' })).toBeVisible()
-  await expect(page.getByText('Total required at FIRE', { exact: true })).toBeVisible()
-  await expect(page.getByText('Important assumptions and limitations')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Investments needed when you retire' })).toBeVisible()
+  await expect(page.getByText('Total investments needed at retirement', { exact: true })).toBeVisible()
+  await expect(page.getByText('Important assumptions')).toBeVisible()
   await expect(page.locator('.results-panel')).not.toBeEmpty()
 })

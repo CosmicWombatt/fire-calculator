@@ -13,5 +13,5 @@ export function salaryGrowthContext(
     minimumFractionDigits: 1,
     maximumFractionDigits: 6,
   })
-  return `Inflation ${format(inflation.value)}% + salary growth ${format(growth.value)}% → nominal salary growth ${format(inflation.value + growth.value)}%`
+  return `Inflation ${format(inflation.value)}% + pay growth ${format(growth.value)}% → total pay growth ${format(inflation.value + growth.value)}%`
 }
