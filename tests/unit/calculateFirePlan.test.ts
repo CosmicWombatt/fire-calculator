@@ -161,12 +161,37 @@ describe('calculateFirePlan', () => {
     const modelInputs = inputs()
     modelInputs.people[0]!.annualSalaryExcludingSuper = 300_000
     modelInputs.people[0]!.annualSalarySacrifice = 1
+    modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 1_000_000 }]
+    modelInputs.nonSuper.balance = 0
 
     const result = calculateFirePlan(modelInputs)
     const warningCodes = result.warnings.map(({ code }) => code)
 
+    expect(result.fireDate).toBeNull()
     expect(warningCodes).toContain('DIV293_APPLIES')
     expect(warningCodes).toContain('CONCESSIONAL_CAP_EXCEEDED')
+    const breach = result.warnings.find(({ code }) => code === 'CONCESSIONAL_CAP_EXCEEDED')?.concessionalCapBreach
+    expect(breach).toMatchObject({
+      personId: modelInputs.people[0]!.id,
+      firstBreachTransactionDate: '2026-08-31',
+      financialYear: '2026-27',
+      generalConcessionalCap: 32_500,
+    })
+    expect(breach!.employerContribution + breach!.voluntaryConcessionalContribution).toBeCloseTo(breach!.totalConcessionalContributions)
+    expect(breach!.totalConcessionalContributions - breach!.generalConcessionalCap).toBeCloseTo(breach!.capExcess)
+  })
+
+  it('does not surface working-path cap breaches after the selected retirement date', () => {
+    const modelInputs = inputs()
+    modelInputs.people[0]!.annualSalaryExcludingSuper = 300_000
+    modelInputs.people[0]!.annualSalarySacrifice = 1
+    modelInputs.nonSuper.balance = 10_000_000
+    modelInputs.expenses = []
+
+    const result = calculateFirePlan(modelInputs)
+
+    expect(result.fireDate).toBe(result.projectionStartDate)
+    expect(result.warnings.some(({ code }) => code === 'CONCESSIONAL_CAP_EXCEEDED')).toBe(false)
   })
 
   it('rejects invalid inputs before projection', () => {

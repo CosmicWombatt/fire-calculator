@@ -2,7 +2,7 @@ import './App.css'
 
 import { useEffect, useState } from 'react'
 
-import type { FireInputs, FireResult } from './engine'
+import type { FireInputs, FireResult, ModelWarning } from './engine'
 import type { CalculationPhase } from './features/calculator/calculationLifecycle'
 import { exampleInputs } from './features/calculator/exampleInputs'
 import {
@@ -222,12 +222,12 @@ function ImportantAssumptions({ result }: { result: FireResult }) {
   return <div className="important-assumptions">
     {attention.length > 0 && <details className="attention-disclosure">
       <summary><span>Needs attention</span><strong>{attention.length}</strong></summary>
-      <ul className="model-warning-list">{attention.map((warning) => <li key={`${warning.code}-${warning.message}`}><strong>{warningTitle(warning.code)}</strong><span>{warningDetail(warning.code)}</span></li>)}</ul>
+      <ul className="model-warning-list">{attention.map((warning) => <li key={`${warning.code}-${warning.message}`}><strong>{warningTitle(warning.code)}</strong><span>{warningDetail(warning, result)}</span></li>)}</ul>
     </details>}
     <details>
       <summary><span>Important assumptions</span></summary>
       <div className="important-assumptions__body">
-      {notes.length > 0 && <ul className="model-warning-list">{notes.map((warning) => <li key={`${warning.code}-${warning.message}`}><strong>{warningTitle(warning.code)}</strong><span>{warningDetail(warning.code)}</span></li>)}</ul>}
+      {notes.length > 0 && <ul className="model-warning-list">{notes.map((warning) => <li key={`${warning.code}-${warning.message}`}><strong>{warningTitle(warning.code)}</strong><span>{warningDetail(warning, result)}</span></li>)}</ul>}
       <ul className="assumption-list">
         <li>Results are deterministic estimates in today’s dollars; actual market returns and outcomes will vary.</li>
         <li>Legislated values are used where known. CPI-linked values use Inflation; AWOTE-linked caps use a separate national wage-growth proxy.</li>
@@ -246,7 +246,7 @@ function ImportantAssumptions({ result }: { result: FireResult }) {
 
 function warningTitle(code: string): string {
   return ({
-    CONCESSIONAL_CAP_EXCEEDED: 'Super contributions exceed the included limit',
+    CONCESSIONAL_CAP_EXCEEDED: 'Projected concessional contributions exceed the cap',
     DIV293_APPLIES: 'Additional tax applies to concessional super contributions',
     DIV296_NOT_MODELLED: 'Tax on large super balances is not included',
     MLS_NOT_MODELLED: 'Medicare Levy Surcharge is not included',
@@ -265,9 +265,15 @@ function warningTitle(code: string): string {
   } as Record<string, string>)[code] ?? 'Calculation issue'
 }
 
-function warningDetail(code: string): string {
+function warningDetail(warning: ModelWarning, result?: FireResult): string {
+  const { code } = warning
+  if (code === 'CONCESSIONAL_CAP_EXCEEDED' && warning.concessionalCapBreach !== undefined) {
+    const breach = warning.concessionalCapBreach
+    const personIndex = result === undefined ? -1 : Object.keys(result.concessionalCapHeadroomRealByPerson).indexOf(breach.personId)
+    const label = personIndex === 0 ? 'You' : personIndex === 1 ? 'Partner' : 'This person'
+    return `${label}: contributions are projected to exceed the concessional cap from ${new Intl.DateTimeFormat('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${breach.firstBreachTransactionDate}T00:00:00Z`))}. The maximum shown above uses your current salary and bonus. Projected employer super and contributions increase over time.`
+  }
   return ({
-    CONCESSIONAL_CAP_EXCEEDED: 'Projected concessional contributions exceed the general cap for at least one person.',
     DIV293_APPLIES: 'Division 293 may apply based on the income included in the calculation.',
     DIV296_NOT_MODELLED: 'Reflect the expected tax drag in your super return assumption.',
     MLS_NOT_MODELLED: 'Your actual tax may be higher if the surcharge applies.',

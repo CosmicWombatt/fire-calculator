@@ -26,7 +26,6 @@ export interface PersonDraft {
   annualSalarySacrifice: string
   annualTaxDeductions: string
   employerSuperRate: string
-  bonusQualifiesForSuper: boolean
   realSalaryGrowth: string
 }
 
@@ -208,7 +207,6 @@ function personDraftFromInputs(person: PersonInputs): PersonDraft {
       person.employerSuperRate === undefined
         ? ''
         : editablePercent(person.employerSuperRate),
-    bonusQualifiesForSuper: person.bonusQualifiesForSuper,
     realSalaryGrowth:
       person.realSalaryGrowth === undefined
         ? ''
@@ -455,7 +453,7 @@ function preparePerson(
       : 0,
     annualTaxDeductions: additiveMoney('annualTaxDeductions'),
     employerSuperRate: optionalPercent('employerSuperRate'),
-    bonusQualifiesForSuper: draft.bonusQualifiesForSuper,
+    bonusQualifiesForSuper: true,
     division293PaymentSource,
     realSalaryGrowth: optionalPercent('realSalaryGrowth') ?? 0,
   }
@@ -499,7 +497,7 @@ export function maximumModelledExtraContributionForDraftPerson(
         annualBonus: bonus.value,
         annualSalarySacrifice: 0,
         ...(employerRate === null ? {} : { employerSuperRate: employerRate.value / 100 }),
-        bonusQualifiesForSuper: person.bonusQualifiesForSuper,
+        bonusQualifiesForSuper: true,
       },
     })
   } catch {

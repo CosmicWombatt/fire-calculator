@@ -363,7 +363,7 @@ Technical engine fields should not be exposed unless users need to edit them.
 
 Derived values should be displayed as context rather than editable inputs.
 
-A control should remain beside the field it modifies when it is contextual rather than a strategy. Examples include employer super on bonus and expense frequency.
+A control should remain beside the field it modifies when it is contextual rather than a strategy. Expense frequency is one example. Do not create controls for behaviour the calculator can derive or applies automatically.
 
 Do not centralise switches merely because they are switches.
 
@@ -408,7 +408,11 @@ Render once or twice based on relationship status, using **You** and **Partner**
 - **Salary before tax, excluding super**
   - Helper: **Gross annual salary before tax, excluding employer super.**
 - **Expected annual bonus before tax**
-  - Helper: **Enter 0 if you do not expect a regular bonus.**
+  - Helper: **Enter 0 if you do not expect a regular bonus. Employer super is included automatically, subject to the maximum contribution base.**
+
+The supported public calculator treats the entered annual bonus as qualifying earnings for employer super. Do not show a checkbox or other user choice for employer super on bonuses. The maximum contribution base automatically limits employer SG for high-income scenarios. Detailed exceptions for unusual non-qualifying bonus types belong in methodology rather than the normal form.
+
+`bonusQualifiesForSuper` must not remain a public draft or persisted user setting. Migrate older saved drafts by discarding the former checkbox value and applying the automatic bonus-SG assumption. If the engine retains an internal compatibility field, the public draft-to-domain adapter always supplies `true`.
 
 Extra voluntary concessional contributions are a strategy choice and belong in **Your plan**, not this section.
 
@@ -418,8 +422,6 @@ Extra voluntary concessional contributions are a strategy choice and belong in *
   - Helper: **Expected total deductions for the year. The statutory minimum is applied where eligible.**
 - **Employer super rate, if different**
   - Helper: **Leave blank to use the legislated super guarantee rate.**
-- **Does your employer pay super on bonuses?**
-  - This remains beside the bonus/employer-super context because it changes how the bonus is treated.
 - **Pay growth above inflation**
   - Helper: **Use 0% if you expect pay to broadly keep pace with inflation.**
 
@@ -811,11 +813,11 @@ Use the engine/rule-derived current-year full-financial-year headroom.
 
 Primary helper for the headroom:
 
-**Based on the general concessional cap and the employer super included in this calculation.**
+**Based on your current salary, bonus, employer super and the general concessional cap. This amount can change over time.**
 
 Accessible detail:
 
-**Calculated for a full financial year. Carry-forward concessional cap amounts and contributions already made this year are not included.**
+**Calculated for a full financial year using your current inputs. Carry-forward concessional cap amounts and contributions already made this year are not included.**
 
 Primary helper for the contribution input:
 
@@ -841,7 +843,16 @@ Do not silently clamp the user's draft.
 
 Do not calculate while the current entered voluntary contribution is above the current-year included general-cap headroom.
 
-Future projected cap breaches caused by changing salary/SG/cap relationships remain model warnings as defined by `MODEL.md`.
+Future projected cap breaches caused by changing salary, bonus, employer-super and cap relationships remain model warnings as defined by `MODEL.md`.
+
+When a future breach exists, show person/date context rather than making it look like the current entry already exceeds the displayed maximum. Preferred pattern:
+
+```text
+Projected concessional contributions exceed the cap
+You: contributions are projected to exceed the concessional cap from September 2026.
+```
+
+Optional expanded detail may show the projected total, cap and excess for the first breach month. The warning must only reflect working/contribution months relevant to the selected retirement plan; do not surface hypothetical post-retirement breaches from a reusable working path.
 
 ### Mortgage when you retire
 
@@ -938,7 +949,6 @@ Keep low-level engine support for person-specific attribution. The UI constraint
 
 Do not move these to Your plan:
 
-- employer super on bonus,
 - employer super rate override,
 - expense frequency,
 - expense inflation behaviour,
@@ -1336,6 +1346,7 @@ Show only items that require the user's attention or materially undermine the cu
 Examples:
 
 - extra super contribution above the included headroom,
+- projected concessional-cap breach during the selected working period,
 - mortgage negative amortisation,
 - insufficient accessible investments before super where surfaced as a failure state,
 - PV/simulation mismatch,
@@ -1345,6 +1356,15 @@ Examples:
 Use restrained but noticeable error/warning styling.
 
 Do not show raw warning codes as the title.
+
+For a projected concessional-cap warning, the public copy must identify the affected person and first projected breach month. Example:
+
+```text
+Projected concessional contributions exceed the cap
+You: contributions are projected to exceed the concessional cap from September 2026.
+```
+
+This is distinct from current-entry validation. The **Maximum extra contribution included** value is based on current full-year inputs, while salary, bonus, employer super and caps can change over the projection.
 
 ### Important assumptions
 
@@ -2353,7 +2373,7 @@ Implement this new-user UX revision in small, reviewable stages without changing
 - move mortgage-at-retirement strategy;
 - move extra-work strategy;
 - move Division 293 payment source when relevant;
-- keep contextual controls with their source inputs.
+- keep genuine contextual controls with their source inputs; remove the employer-super-on-bonus choice because bonus SG is automatic in the supported public calculator.
 
 ### Stage 4 — Results language and warning hierarchy
 

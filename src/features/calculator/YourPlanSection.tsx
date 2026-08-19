@@ -69,10 +69,10 @@ export function YourPlanSection({
                   <dd>{maximum === null ? 'Unavailable' : `${formatMoney(maximum)} / year`}</dd>
                 </div>
               </dl>
-              <p className="field-help">Based on the general concessional cap and the employer super included in this calculation.</p>
+              <p className="field-help">Based on your current salary, bonus, employer super and the general concessional cap. This amount can change over time.</p>
               <details className="inline-detail">
                 <summary>How this estimate works</summary>
-                <p>Calculated for a full financial year. Carry-forward concessional cap amounts and contributions already made this year are not included.</p>
+                <p>Calculated for a full financial year using your current inputs. Carry-forward concessional cap amounts and contributions already made this year are not included.</p>
               </details>
               <div className="field-row">
                 <label htmlFor={id}>Extra pre-tax super contribution</label>

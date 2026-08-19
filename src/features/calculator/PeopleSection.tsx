@@ -87,7 +87,7 @@ function PersonSection({
       <NumericField id={id('salary')} label="Salary before tax, excluding super" error={errorFor('annualSalaryExcludingSuper')} help="Gross annual salary before tax, excluding employer super.">
         <MoneyInput id={id('salary')} value={person.annualSalaryExcludingSuper} onChange={(value) => set('annualSalaryExcludingSuper', value)} {...errorProps(id('salary'), errorFor('annualSalaryExcludingSuper'))} />
       </NumericField>
-      <NumericField id={id('bonus')} label="Expected annual bonus before tax" error={errorFor('annualBonus')} help="Enter 0 if you do not expect a regular bonus.">
+      <NumericField id={id('bonus')} label="Expected annual bonus before tax" error={errorFor('annualBonus')} help="Enter 0 if you do not expect a regular bonus. Employer super is included automatically, subject to the maximum contribution base.">
         <MoneyInput id={id('bonus')} value={person.annualBonus} onChange={(value) => set('annualBonus', value)} {...errorProps(id('bonus'), errorFor('annualBonus'))} />
       </NumericField>
       <details className="advanced-disclosure">
@@ -102,14 +102,6 @@ function PersonSection({
           <NumericField id={id('salary-growth')} label="Pay growth above inflation" error={errorFor('realSalaryGrowth')} help={salaryGrowthContext(inflationDraft, person.realSalaryGrowth) ?? 'Use 0% if you expect pay to broadly keep pace with inflation.'}>
             <PercentInput id={id('salary-growth')} value={person.realSalaryGrowth} onChange={(value) => set('realSalaryGrowth', value)} {...errorProps(id('salary-growth'), errorFor('realSalaryGrowth'))} />
           </NumericField>
-          <div className="field-row field-row--checkbox">
-            <span className="field-label">Does your employer pay super on bonuses?</span>
-            <label className="checkbox-control">
-              <input type="checkbox" checked={person.bonusQualifiesForSuper} onChange={(event) => set('bonusQualifiesForSuper', event.target.checked)} />
-              <span>Apply employer super to annual bonus</span>
-            </label>
-            <p className="field-help">Check your employment terms if unsure.</p>
-          </div>
         </div>
       </details>
     </section>

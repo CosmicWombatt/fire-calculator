@@ -16,8 +16,9 @@ describe('calculator persistence', () => {
     expect(hydrated.people[0]!.employerSuperRate).toBe('')
     expect(hydrated.mortgage!.currentOffsetBalance).toBe('75000')
     const persisted = JSON.parse(serializeCalculatorDraft(draft))
-    expect(persisted).toMatchObject({ version: 4, draft: { division293PaymentSource: 'cash' } })
+    expect(persisted).toMatchObject({ version: 5, draft: { division293PaymentSource: 'cash' } })
     expect(persisted.draft.people.every((person: Record<string, unknown>) => !('division293PaymentSource' in person))).toBe(true)
+    expect(persisted.draft.people.every((person: Record<string, unknown>) => !('bonusQualifiesForSuper' in person))).toBe(true)
   })
 
   it('always uses the current session as-of date', () => {
@@ -94,5 +95,19 @@ describe('calculator persistence', () => {
     const hydrated = hydrateCalculatorDraft(serialized, defaults())
     expect(hydrated.division293PaymentSource).toBe(expected)
     expect(hydrated.people.every((person) => !('division293PaymentSource' in person))).toBe(true)
+  })
+
+  it('migrates v4 by discarding the former bonus-super choice', () => {
+    const draft = defaults()
+    const legacyPeople = draft.people.map((person, index) => ({
+      ...person,
+      bonusQualifiesForSuper: index !== 0,
+    }))
+    const serialized = JSON.stringify({ version: 4, draft: { ...draft, people: legacyPeople } })
+    const hydrated = hydrateCalculatorDraft(serialized, defaults())
+    expect(hydrated.people.every((person) => !('bonusQualifiesForSuper' in person))).toBe(true)
+    expect(JSON.parse(serializeCalculatorDraft(hydrated)).draft.people.every(
+      (person: Record<string, unknown>) => !('bonusQualifiesForSuper' in person),
+    )).toBe(true)
   })
 })

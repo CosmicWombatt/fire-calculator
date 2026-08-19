@@ -19,4 +19,14 @@ export type ModelWarningCode =
 export interface ModelWarning {
   code: ModelWarningCode
   message: string
+  concessionalCapBreach?: {
+    personId: string
+    firstBreachTransactionDate: string
+    financialYear: string
+    generalConcessionalCap: number
+    employerContribution: number
+    voluntaryConcessionalContribution: number
+    totalConcessionalContributions: number
+    capExcess: number
+  }
 }

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import {
   householdDraftFromInputs,
+  maximumModelledExtraContributionForDraftPerson,
   prepareFireInputs,
 } from '../../src/features/calculator/householdDraft'
 
@@ -105,6 +106,22 @@ describe('Household draft conversion', () => {
     expect(prepared.valid).toBe(true)
     if (!prepared.valid) return
     expect(prepared.inputs.people.map(({ division293PaymentSource }) => division293PaymentSource)).toEqual(['super', 'super'])
+  })
+
+  it('always maps annual bonuses as qualifying earnings and applies the MCB to headroom', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.people[0]!.annualSalaryExcludingSuper = '100000'
+    draft.people[0]!.annualBonus = '20000'
+    draft.people[0]!.annualSalarySacrifice = '0'
+    expect(maximumModelledExtraContributionForDraftPerson(draft, 0)).toBe(18_100)
+
+    const prepared = prepareFireInputs(exampleInputs, draft)
+    expect(prepared.valid).toBe(true)
+    if (!prepared.valid) return
+    expect(prepared.inputs.people[0]!.bonusQualifiesForSuper).toBe(true)
+
+    draft.people[0]!.annualSalaryExcludingSuper = '270830'
+    expect(maximumModelledExtraContributionForDraftPerson(draft, 0)).toBeCloseTo(0.4, 10)
   })
 
   it('rejects an enabled contribution above the maximum without clamping the draft', () => {

@@ -546,7 +546,11 @@ export interface PersonInputs {
 
   employerSuperRate?: number; // defaults to rule-set SG rate
 
-  // Whether bonus/other earnings are qualifying earnings for SG.
+  // Engine-level compatibility field. The supported public calculator always
+  // supplies true: annualBonus is treated as qualifying earnings for employer
+  // SG, subject to the maximum contribution base. This remains available
+  // internally only for lower-level contribution tests/extension points and is
+  // not a user-editable product input.
   bonusQualifiesForSuper: boolean;
 
   // Engine-level representation of the Division 293 payment source.
@@ -991,14 +995,24 @@ Household employment cash is the sum across working people.
 
 ### 9.1 Employer super
 
+For the supported public calculator, the entered annual bonus is treated as qualifying earnings for employer SG. The UI does not ask the user to decide whether employer super applies to the bonus.
+
 ```text
-qualifyingEarnings = salary + qualifyingBonus
+qualifyingEarnings = salary + bonus
 employerContribution = min(qualifyingEarnings, maximumContributionBase) * employerSuperRate
 ```
 
-The rule set provides the statutory SG rate and maximum contribution base.
+The rule set provides the statutory SG rate and maximum contribution base. The maximum contribution base therefore automatically limits employer SG for high-income scenarios: once salary alone reaches the applicable base, adding a bonus cannot increase compulsory employer SG.
 
-`bonusQualifiesForSuper` exists because entitlement depends on the nature of the payment/qualifying earnings; do not assume every bonus is or is not included.
+The public draft-to-domain adapter must always supply:
+
+```text
+bonusQualifiesForSuper = true
+```
+
+if the engine retains that compatibility field internally. The field must not be exposed or persisted as a user choice. Lower-level contribution tests may retain false-value coverage for calculation modularity, but mixed bonus-qualification behaviour is outside the supported public input surface.
+
+This annual-bonus input is intentionally simplified. Some unusual bonus payments may fall outside statutory qualifying earnings depending on what the payment relates to. The public calculator does not collect enough payroll detail to distinguish those cases; users enter their expected regular annual bonus under the calculator's qualifying-earnings assumption.
 
 ### 9.2 Concessional contributions
 
@@ -1044,11 +1058,11 @@ capExcess = max(0, projectedConcessionalContributions - generalCap)
 
 `additionalConcessionalContributionHeadroom` retains its existing meaning: unused general-cap headroom **after** the currently modelled voluntary contribution.
 
-`maximumModelledExtraConcessionalContribution` is the maximum voluntary concessional contribution the current full-financial-year v1 scenario can model for that person after expected employer contributions.
+`maximumModelledExtraConcessionalContribution` is the maximum voluntary concessional contribution included by the current full-financial-year scenario for that person after expected employer contributions.
 
 The engine/domain boundary must make `maximumModelledExtraConcessionalContribution` available to the UI without requiring a successful calculation using an over-limit salary-sacrifice draft. Reuse the same contribution/rule logic used by the engine; do not duplicate SG/cap formulas in React.
 
-The normal UI must expose this as **Maximum modelled extra contribution** or equivalent plain-language wording.
+The normal UI must expose this as **Maximum extra contribution included** or equivalent plain-language wording.
 
 It is:
 
@@ -1073,9 +1087,9 @@ salarySacrifice <= maximumModelledExtraConcessionalContribution
 
 The UI must:
 
-- show the applicable maximum modelled amount immediately,
+- show the applicable maximum included amount immediately,
 - explain that carry-forward cap amounts are not modelled,
-- offer a convenience action such as **Use maximum modelled amount** if useful,
+- offer a convenience action such as **Use maximum included amount** if useful,
 - never silently clamp or rewrite the user's draft.
 
 The UI may retain a dormant salary-sacrifice value while the **Extra super contributions** strategy is Off. In that state the adapter must pass:
@@ -1092,9 +1106,24 @@ For couples, values and headroom remain person-specific even when the UI uses on
 
 ### Future projected cap breaches
 
-A scenario that is valid at the current-year input boundary may still develop a cap excess in a future projection year because salary, employer contributions or indexed caps change differently.
+A scenario that is valid at the current-year input boundary may still develop a cap excess in a later projection month because salary, bonus, employer contributions, voluntary contributions and indexed caps can change at different rates. A breach can occur later in the same financial year as the as-of date.
 
-Such a future projected cap excess produces `CONCESSIONAL_CAP_EXCEEDED`.
+Such a projected cap excess produces `CONCESSIONAL_CAP_EXCEEDED`. The warning must preserve enough structured context for the UI to explain the apparent difference between the current displayed maximum and a later projected breach. At minimum preserve, per affected person:
+
+```text
+personId
+firstBreachTransactionDate
+financialYear
+generalConcessionalCap
+employerContribution
+voluntaryConcessionalContribution
+totalConcessionalContributions
+capExcess
+```
+
+For a selected valid FIRE result, surface the first breach only from months in which that person is actually modelled as working/contributing under the selected plan. If `fireDate` exists, do not surface hypothetical cap warnings generated from working-path months after `fireDate`. If no FIRE date exists, warnings may extend through the supported working projection horizon.
+
+The public warning should identify the affected person and the first projected breach month. Current-year input validation remains separate from this projected warning. A current contribution may therefore be valid against today's displayed maximum while still producing a later projected warning.
 
 v1 does not reproduce the full excess concessional contributions assessment process.
 
@@ -2407,6 +2436,8 @@ type ModelWarningCode =
   | 'MORTGAGE_NEGATIVE_AMORTISATION';
 ```
 
+`ModelWarning` may carry structured context needed for accurate public explanation. For `CONCESSIONAL_CAP_EXCEEDED`, the engine/result contract must preserve the affected `personId` and first relevant projected breach date, plus the cap/contribution values listed in §9.3. Do not force the UI to parse dates or amounts from a human-readable engine message.
+
 Hard validation errors include:
 
 - negative balances entered as assets,
@@ -2931,7 +2962,7 @@ Preferred user-facing concepts include:
 - **Mortgage costs before super is available**;
 - **Extra capital needed after super access** for a positive later-retirement funding gap;
 - **After super becomes available — Projected surplus** for a negative later-retirement funding gap;
-- **Maximum modelled extra contribution** for current-year full-financial-year concessional headroom;
+- **Maximum extra contribution included** for current-year full-financial-year concessional headroom;
 - **Cash currently in offset** and **Emergency cash kept aside** for the user-facing mortgage inputs.
 
 Avoid presenting internal identifiers, warning codes or rule-continuation enum values as normal user copy.
@@ -2989,11 +3020,11 @@ If `postSuperFundingGapAtFirstAccessReal` is negative, the UI may show its absol
 
 Where applicable the UI must expose each person's current-year:
 
-**Maximum modelled extra contribution**
+**Maximum extra contribution included**
 
 This is the full-financial-year maximum voluntary concessional contribution after expected employer super. It is not YTD-aware and does not include carry-forward cap amounts.
 
-A current entered voluntary contribution above this amount remains invalid for normal v1 calculation as defined in §9.3.
+A current entered voluntary contribution above this amount remains invalid for normal calculation as defined in §9.3.
 
 ### Results assumptions and limitations
 
@@ -3002,8 +3033,10 @@ The result experience must make material assumptions and limitations accessible 
 Use three user-facing levels:
 
 1. **Needs attention** — input or calculation states requiring action;
-2. **Important modelling notes** — applicable assumptions and exclusions;
-3. **How future government values are estimated** — provenance and continuation methodology.
+2. **Important assumptions** — applicable assumptions and exclusions;
+3. **Government values used** — provenance and continuation methodology.
+
+For a future `CONCESSIONAL_CAP_EXCEEDED` warning, public copy must identify the affected person and the first relevant projected breach month. It should make clear that the displayed maximum extra contribution is based on current full-year inputs while projected salary/bonus/employer-super growth can reduce later headroom. Do not present a later projected breach as though the current entered amount already exceeds today's displayed maximum.
 
 Raw model warning codes remain internal identifiers.
 

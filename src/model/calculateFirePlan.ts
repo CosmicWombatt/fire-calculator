@@ -54,7 +54,6 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     rules,
     ...(options.evaluateRetirementFeasibility === undefined ? {} : { evaluateRetirementFeasibility: options.evaluateRetirementFeasibility }),
   })
-  const accumulatedWarnings = collectWorkingWarnings(accumulationPath)
   const modelLimitationWarnings: ModelWarning[] = [
     {
       code: 'MLS_NOT_MODELLED',
@@ -66,7 +65,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     },
   ]
   const baseWarnings = mergeWarnings(
-    accumulatedWarnings,
+    collectWorkingWarnings(accumulationPath),
     modelLimitationWarnings,
   )
   const common = {
@@ -141,7 +140,10 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
   const endingYears = yearsFromAsOf(inputs.asOfDate, projectionEndDate)
   const endingAtThresholdReal = toAsOfReal(thresholdValidation.retirementSimulation!.endingInvestableAssetsNominal, endingYears, inputs.assumptions.inflation)
   const endingAtFireReal = toAsOfReal(validation.retirementSimulation!.endingInvestableAssetsNominal, endingYears, inputs.assumptions.inflation)
-  const warnings = mergeWarnings(baseWarnings, [
+  const warnings = mergeWarnings(mergeWarnings(
+    collectWorkingWarnings(accumulationPath, fireDate),
+    modelLimitationWarnings,
+  ), [
     ...thresholdValidation.warnings,
     ...validation.warnings,
     ...validation.retirementSimulation!.warnings,
@@ -386,13 +388,30 @@ function realAtMonth(inputs: FireInputs, month: ISODate) {
   return (amount: number) => toAsOfReal(amount, yearsFromAsOf(inputs.asOfDate, month), inputs.assumptions.inflation)
 }
 
-function collectWorkingWarnings(path: WorkingAccumulationPath): ModelWarning[] {
-  return mergeWarnings([], path.months.flatMap(({ warnings }) => warnings))
+function collectWorkingWarnings(path: WorkingAccumulationPath, retirementDate?: ISODate): ModelWarning[] {
+  const warnings = path.months
+    .filter(({ month }) => retirementDate === undefined || compareISODates(month, retirementDate) < 0)
+    .flatMap(({ warnings }) => warnings)
+  const firstCapBreachByPerson = new Map<string, ModelWarning>()
+  const otherWarnings: ModelWarning[] = []
+  for (const warning of warnings) {
+    const breach = warning.concessionalCapBreach
+    if (warning.code === 'CONCESSIONAL_CAP_EXCEEDED' && breach !== undefined) {
+      if (!firstCapBreachByPerson.has(breach.personId)) firstCapBreachByPerson.set(breach.personId, warning)
+    } else {
+      otherWarnings.push(warning)
+    }
+  }
+  return mergeWarnings([...firstCapBreachByPerson.values()], otherWarnings)
 }
 
 function mergeWarnings(initial: readonly ModelWarning[], additions: readonly ModelWarning[]): ModelWarning[] {
   const result = [...initial]
-  for (const warning of additions) if (!result.some(({ code, message }) => code === warning.code && message === warning.message)) result.push(warning)
+  for (const warning of additions) if (!result.some((existing) =>
+    existing.code === warning.code &&
+    existing.message === warning.message &&
+    existing.concessionalCapBreach?.personId === warning.concessionalCapBreach?.personId
+  )) result.push(warning)
   return result
 }
 
