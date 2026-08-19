@@ -13,9 +13,13 @@ export interface EmploymentCashflowAmounts {
   bonus: number
   salarySacrifice: number
   taxDeductions: number
+  effectiveAnnualTaxDeductions: number
   taxableEmploymentIncome: number
   grossCashIncome: number
   grossResidentIncomeTax: number
+  lowIncomeTaxOffset: number
+  workingAustraliansTaxOffset: number
+  incomeTaxAfterOffsets: number
   medicareLevy: number
   netEmploymentCash: number
 }
@@ -43,9 +47,13 @@ function divideAmountsByTwelve(
     bonus: amounts.bonus / 12,
     salarySacrifice: amounts.salarySacrifice / 12,
     taxDeductions: amounts.taxDeductions / 12,
+    effectiveAnnualTaxDeductions: amounts.effectiveAnnualTaxDeductions / 12,
     taxableEmploymentIncome: amounts.taxableEmploymentIncome / 12,
     grossCashIncome: amounts.grossCashIncome / 12,
     grossResidentIncomeTax: amounts.grossResidentIncomeTax / 12,
+    lowIncomeTaxOffset: amounts.lowIncomeTaxOffset / 12,
+    workingAustraliansTaxOffset: amounts.workingAustraliansTaxOffset / 12,
+    incomeTaxAfterOffsets: amounts.incomeTaxAfterOffsets / 12,
     medicareLevy: amounts.medicareLevy / 12,
     netEmploymentCash: amounts.netEmploymentCash / 12,
   }
@@ -78,27 +86,36 @@ export function calculateEmploymentCashflow(
     )
   }
 
+  const standardRule = taxRules.standardWorkExpenseDeduction.value
+  const effectiveAnnualTaxDeductions = standardRule.enabled
+    ? Math.max(inputs.annualTaxDeductions, Math.min(standardRule.maximum, grossCashIncome))
+    : inputs.annualTaxDeductions
   const taxableEmploymentIncome = Math.max(
     0,
-    grossCashIncome - inputs.annualTaxDeductions,
-  )
-  const incomeTax = calculateResidentIncomeTax(
-    taxableEmploymentIncome,
-    taxRules,
+    grossCashIncome - effectiveAnnualTaxDeductions,
   )
   const medicareLevy = calculateMedicareLevy(taxableEmploymentIncome)
   requireNonNegativeFinite(medicareLevy, 'medicareLevy')
+  const incomeTax = calculateResidentIncomeTax(taxableEmploymentIncome, taxRules, {
+    netLabourIncome: taxableEmploymentIncome,
+    effectiveAnnualTaxDeductions,
+    medicareLevy,
+  })
 
   const netEmploymentCash =
-    grossCashIncome - incomeTax.grossIncomeTax - medicareLevy
+    grossCashIncome - incomeTax.totalTax
   const annual = {
     salaryExcludingSuper: inputs.annualSalaryExcludingSuper,
     bonus: inputs.annualBonus,
     salarySacrifice: inputs.annualSalarySacrifice,
     taxDeductions: inputs.annualTaxDeductions,
+    effectiveAnnualTaxDeductions,
     taxableEmploymentIncome,
     grossCashIncome,
     grossResidentIncomeTax: incomeTax.grossIncomeTax,
+    lowIncomeTaxOffset: incomeTax.lowIncomeTaxOffset,
+    workingAustraliansTaxOffset: incomeTax.workingAustraliansTaxOffset,
+    incomeTaxAfterOffsets: incomeTax.incomeTaxAfterOffsets,
     medicareLevy,
     netEmploymentCash,
   }

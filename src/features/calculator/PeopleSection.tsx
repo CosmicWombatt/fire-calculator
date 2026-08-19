@@ -97,7 +97,7 @@ function PersonSection({
       <details className="advanced-disclosure">
         <summary>Advanced employment and super</summary>
         <div className="advanced-fields">
-          <NumericField id={id('tax-deductions')} label="Annual tax deductions" error={errorFor('annualTaxDeductions')}>
+          <NumericField id={id('tax-deductions')} label="Annual tax deductions" error={errorFor('annualTaxDeductions')} help="Expected total deductions for the year. From 2026–27 the model applies at least the statutory $1,000 standard work-expense deduction where eligible. If your expected total deduction is higher, enter that total.">
             <MoneyInput id={id('tax-deductions')} value={person.annualTaxDeductions} onChange={(value) => set('annualTaxDeductions', value)} {...errorProps(id('tax-deductions'), errorFor('annualTaxDeductions'))} />
           </NumericField>
           <NumericField id={id('employer-super-rate')} label="Employer super rate override" error={errorFor('employerSuperRate')} help="Leave blank to use the model SG rate.">

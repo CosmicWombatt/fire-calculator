@@ -73,6 +73,7 @@ function mortgage(): MortgageInput {
     annualInterestRate: 0.12,
     annualFees: 120,
     repaymentType: 'principalAndInterest',
+    currentOffsetBalance: 0,
     minimumRingfencedOffsetBalance: 0,
     mortgageAtRetirement: 'continue_repayments',
   }

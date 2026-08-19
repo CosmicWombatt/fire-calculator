@@ -47,6 +47,7 @@ function accumulationMonth(nonSuper: number): WorkingAccumulationMonth {
     month: '2026-08-01',
     transactionDate: '2026-08-31',
     openingNonSuperBalanceNominal: nonSuper,
+    openingMortgageExcessOffsetNominal: 0,
     nonSuperInvestmentReturnNominal: 0,
     people: [
       {
@@ -67,6 +68,7 @@ function accumulationMonth(nonSuper: number): WorkingAccumulationMonth {
     ],
     debts: [],
     ringfencedOffsetEmergencyCashNominal: 0,
+    closingMortgageExcessOffsetNominal: 0,
     householdNetEmploymentCashNominal: 0,
     cashPaidDivision293Nominal: 0,
     nonEmploymentIncomeNominal: 0,

@@ -7,7 +7,9 @@ import { australianRuleRepository } from '../rules/repository'
 import { calculateContributions } from '../super/calculateContributions'
 import { calculateDivision293 } from '../super/calculateDivision293'
 import { calculateEmploymentCashflow } from '../tax/calculateEmploymentCashflow'
+import { calculateMedicareLevy as calculateProductionMedicareLevy } from '../tax/calculateMedicareLevy'
 import type { FireInputs, ISODate, PersonInputs } from '../types/inputs'
+import type { MedicareRuleSet } from '../rules/repository'
 import type { ModelWarning, ModelWarningCode } from '../types/warnings'
 import {
   addCalendarMonths,
@@ -25,6 +27,7 @@ import { annualEffectiveRateToMonthly } from './returns'
 export interface AccumulationRuleResolver {
   resolveTax(date: ISODate): RuleResolution<ResidentIncomeTaxRuleSet>
   resolveSuper(date: ISODate): RuleResolution<SuperRuleSet>
+  resolveMedicare?: (date: ISODate) => RuleResolution<MedicareRuleSet>
 }
 
 export type AccumulationMedicareLevyCalculator = (
@@ -93,7 +96,7 @@ export interface BuildWorkingAccumulationPathOptions {
   inputs: FireInputs
   projectionStartDate: ISODate
   projectionEndDate: ISODate
-  calculateMedicareLevy: AccumulationMedicareLevyCalculator
+  calculateMedicareLevy?: AccumulationMedicareLevyCalculator
   rules?: AccumulationRuleResolver
 }
 
@@ -147,7 +150,7 @@ function addRuleResolutionWarnings<T>(
     addWarning(
       warnings,
       'RULES_PROJECTED_BEYOND_KNOWN_HORIZON',
-      `${resolution.ruleKind} rules are held nominally beyond ${resolution.explicitKnownHorizonEnd ?? 'their known horizon'}.`,
+      `${resolution.ruleKind} rules use ${resolution.appliedFuturePolicy === 'statutory_indexation' ? 'projected statutory indexation' : 'nominal holding'} beyond ${resolution.explicitKnownHorizonEnd ?? 'their known horizon'}.`,
     )
   }
 
@@ -286,10 +289,20 @@ export function buildWorkingAccumulationPath(
     const warnings: ModelWarning[] = []
     const taxResolution = rules.resolveTax(transactionDate)
     const superResolution = rules.resolveSuper(transactionDate)
+    const medicareResolution = rules.resolveMedicare?.(transactionDate)
     const taxRules = resolveRules(taxResolution, 'tax', transactionDate)
     const superRules = resolveRules(superResolution, 'super', transactionDate)
     addRuleResolutionWarnings(warnings, taxResolution)
     addRuleResolutionWarnings(warnings, superResolution)
+    if (medicareResolution !== undefined) addRuleResolutionWarnings(warnings, medicareResolution)
+
+    const peopleForMonth = new Map(inputs.people.map((person) => [person.id, nominalEmploymentInputs(person, inputs, month)]))
+    const householdTaxableIncome = [...peopleForMonth.values()].reduce((sum, person) => {
+      const gross = person.annualSalaryExcludingSuper + person.annualBonus - person.annualSalarySacrifice
+      const standard = taxRules.standardWorkExpenseDeduction.value
+      const deductions = standard.enabled ? Math.max(person.annualTaxDeductions, Math.min(standard.maximum, Math.max(0, gross))) : person.annualTaxDeductions
+      return sum + Math.max(0, gross - deductions)
+    }, 0)
 
     const openingNonSuperBalanceNominal = nonSuperBalanceNominal
     const nonSuperInvestmentReturnNominal = requireFiniteState(
@@ -305,12 +318,18 @@ export function buildWorkingAccumulationPath(
         throw new RangeError(`Missing super state for person ${person.id}`)
       }
 
-      const personForMonth = nominalEmploymentInputs(person, inputs, month)
+      const personForMonth = peopleForMonth.get(person.id)!
       const employmentCashflow = calculateEmploymentCashflow(
         personForMonth,
         taxRules,
-        (taxableIncome) =>
-          calculateMedicareLevy(taxableIncome, transactionDate, person.id),
+        (taxableIncome) => {
+          if (calculateMedicareLevy !== undefined) return calculateMedicareLevy(taxableIncome, transactionDate, person.id)
+          if (medicareResolution === undefined || medicareResolution.status === 'missing') throw new ProjectionRuleGapError('tax', transactionDate)
+          return calculateProductionMedicareLevy(taxableIncome, {
+            relationshipStatus: inputs.household.relationshipStatus,
+            householdTaxableIncome,
+          }, medicareResolution.value)
+        },
       )
       const contributions = calculateContributions(personForMonth, superRules)
       const division293 = calculateDivision293(
@@ -359,6 +378,13 @@ export function buildWorkingAccumulationPath(
           warnings,
           'DIV293_APPLIES',
           `Division 293 applies to ${person.id} under the v1 income approximation.`,
+        )
+      }
+      if (closingSuperBalanceNominal >= superRules.division296LargeBalanceThreshold.value) {
+        addWarning(
+          warnings,
+          'DIV296_NOT_MODELLED',
+          `Division 296 is not separately calculated for ${person.id}; reflect the expected tax drag in the after-tax super return assumption.`,
         )
       }
 

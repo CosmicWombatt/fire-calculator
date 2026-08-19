@@ -25,26 +25,30 @@ function announceResult(result: FireResult): string {
 export function useFireCalculation(
   baseInputs: FireInputs,
   draft: HouseholdDraft,
-): CalculationSnapshot<FireResult, InputValidationError> {
+): CalculationSnapshot<FireResult, InputValidationError> & { hasModelledDraftResult: boolean } {
   const initialResultRef = useRef<FireResult | null>(null)
+  const initialPreparationRef = useRef<ReturnType<typeof prepareFireInputs> | null>(null)
   if (initialResultRef.current === null) {
     const prepared = prepareFireInputs(baseInputs, draft)
+    initialPreparationRef.current = prepared
     initialResultRef.current = calculateFirePlan(
       prepared.valid ? prepared.inputs : baseInputs,
     )
   }
 
+  const initialPreparation = initialPreparationRef.current!
   const [snapshot, setSnapshot] = useState<
     CalculationSnapshot<FireResult, InputValidationError>
   >({
-    phase: 'current',
-    isStale: false,
+    phase: initialPreparation.valid ? 'current' : 'invalid',
+    isStale: !initialPreparation.valid,
     result: initialResultRef.current,
-    validationErrors: [],
+    validationErrors: initialPreparation.valid ? [] : initialPreparation.errors,
     calculationError: null,
     lastCalculationDurationMs: null,
-    announcement: 'Model current.',
+    announcement: initialPreparation.valid ? 'Model current.' : 'Inputs need attention. Results are unavailable for the restored draft.',
   })
+  const [hasModelledDraftResult, setHasModelledDraftResult] = useState(initialPreparation.valid)
   const controllerRef = useRef<
     CalculationController<FireInputs, FireResult, InputValidationError> | null
   >(null)
@@ -52,10 +56,13 @@ export function useFireCalculation(
   const hasChangedRef = useRef(false)
 
   useEffect(() => {
-    const controller = new CalculationController({
+    const controller = new CalculationController<FireInputs, FireResult, InputValidationError>({
       initialResult: initialResultRef.current!,
       calculate: calculateFirePlanInWorker,
-      onChange: setSnapshot,
+      onChange: (nextSnapshot) => {
+        setSnapshot(nextSnapshot)
+        if (nextSnapshot.phase === 'current') setHasModelledDraftResult(true)
+      },
       resultAnnouncement: announceResult,
     })
     controllerRef.current = controller
@@ -72,5 +79,5 @@ export function useFireCalculation(
     controllerRef.current?.submit(prepareFireInputs(baseInputs, draft))
   }, [baseInputs, draft])
 
-  return snapshot
+  return { ...snapshot, hasModelledDraftResult }
 }

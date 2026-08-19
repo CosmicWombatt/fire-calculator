@@ -171,11 +171,11 @@ describe('calculateAgePension eligibility and payment', () => {
 
   it('includes retirement-phase super in both asset assessment and deeming', () => {
     const modelInput = input()
-    modelInput.assets.people[0] = {
+    modelInput.assets = { ...modelInput.assets, people: [{
       ...modelInput.assets.people[0]!,
       exactAge: 66,
       retirementPhaseSuperBalanceNominal: 400_000,
-    }
+    }] }
 
     const result = calculateAgePension(modelInput, pensionRules2026_07)
 

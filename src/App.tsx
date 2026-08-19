@@ -182,9 +182,38 @@ function FireOutcome({ result, phase }: { result: FireResult; phase: Calculation
         <span>FIRE number today</span><strong>{result.fireNumberTodayReal === null ? 'Not available' : new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', maximumFractionDigits: 0 }).format(result.fireNumberTodayReal)}</strong>
         <span>Projection to age</span><strong>{result.targetAge}</strong>
       </div>
+      <ImportantAssumptions result={result} />
       <SecondaryFireResults result={result} />
     </section>
   )
+}
+
+function ImportantAssumptions({ result }: { result: FireResult }) {
+  const summary = result.ruleSetSummary as {
+    projectionEnd?: Record<string, { metadata?: { sourceName?: string; effectiveFrom?: string; effectiveTo?: string }; appliedFuturePolicy?: string | null; projectedBeyondKnownHorizon?: boolean }>
+    methodology?: { cpiProxy?: number; nationalNominalWageGrowthProxy?: number }
+  }
+  const materialWarnings = result.warnings.filter(({ code }) => !['NEGATIVE_INVESTABLE_SURPLUS'].includes(code))
+  return <details className="important-assumptions">
+    <summary>
+      <span>Important assumptions and limitations</span>
+      {materialWarnings.length > 0 && <strong>{materialWarnings.length} active</strong>}
+    </summary>
+    <div className="important-assumptions__body">
+      {materialWarnings.length > 0 && <ul className="model-warning-list">{materialWarnings.map((warning) => <li key={`${warning.code}-${warning.message}`}><strong>{warning.code.replaceAll('_', ' ')}</strong><span>{warning.message}</span></li>)}</ul>}
+      <ul className="assumption-list">
+        <li>Results are deterministic estimates in today’s dollars; actual market returns and outcomes will vary.</li>
+        <li>Legislated values are used where known. CPI-linked values use Inflation; AWOTE-linked caps use a separate national wage-growth proxy.</li>
+        <li>Super access assumes retirement and the modelled condition of release. Age Pension residence requirements are assumed.</li>
+        <li>The single deductions input is treated as expected total deductions and uses the statutory standard-deduction floor.</li>
+      </ul>
+      <details className="rule-provenance"><summary>Government-rule projection details</summary>
+        <dl>{Object.entries(summary.projectionEnd ?? {}).map(([family, value]) => <div key={family}><dt>{family}</dt><dd>{value.projectedBeyondKnownHorizon ? `Projected — ${value.appliedFuturePolicy?.replaceAll('_', ' ')}` : 'Explicit rule'}{value.metadata?.effectiveTo ? ` after ${value.metadata.effectiveTo}` : ''}<small>{value.metadata?.sourceName}</small></dd></div>)}</dl>
+        {summary.methodology && <p>CPI proxy {((summary.methodology.cpiProxy ?? 0) * 100).toFixed(1)}%; national wage proxy {((summary.methodology.nationalNominalWageGrowthProxy ?? 0) * 100).toFixed(1)}%.</p>}
+      </details>
+      <p className="reliance-note">This calculator does not recommend a financial product. Do not rely on it alone for a financial-product or tax decision; consider appropriately licensed professional advice.</p>
+    </div>
+  </details>
 }
 
 function App() {
@@ -241,7 +270,9 @@ function App() {
       <main className="workspace">
         <InputNavigation active={activeSection} onChange={setActiveSection} />
         {inputSection}
-        <FireOutcome result={calculation.result} phase={calculation.phase} />
+        {calculation.hasModelledDraftResult
+          ? <FireOutcome result={calculation.result} phase={calculation.phase} />
+          : <section className="results-panel results-panel--unavailable" aria-labelledby="result-heading"><p className="eyebrow">Retirement outcome</p><h2 id="result-heading">Results unavailable</h2><p className="results-panel__context">Correct the highlighted inputs to calculate this restored scenario.</p></section>}
       </main>
       <footer className="app-footer"><span>Saved on this device</span><button type="button" className="text-action" onClick={resetCalculator}>Reset calculator</button></footer>
     </div>

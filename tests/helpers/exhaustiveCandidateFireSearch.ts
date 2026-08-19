@@ -82,6 +82,7 @@ function toRetirementOpeningState(candidate: WorkingAccumulationMonth) {
     debts: candidate.debts.map((debt) => ({
       debtId: debt.id,
       principalBalanceNominal: debt.openingPrincipalBalanceNominal,
+      mortgageExcessOffsetNominal: debt.openingMortgageExcessOffsetNominal,
     })),
   }
 }

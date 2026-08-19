@@ -93,6 +93,28 @@ The calculation must respect distinct accessibility periods. Future super may fu
 
 The monthly forward retirement simulation remains mandatory as a validation and projection layer. It must not silently replace the PV calculation as the definition of FIRE.
 
+### 2.7 Regulatory posture
+
+The application may use ASIC's current superannuation-calculator guidance and
+relief framework as a **consumer-protection and presentation benchmark**, but v1
+must not claim ASIC approval, legal compliance, or formal reliance on a relief
+instrument unless that position is separately established.
+
+As at the model review date:
+
+- ASIC RG 276 applies to providers of superannuation calculators and is a useful
+  benchmark for reasonable assumptions, today's-dollar communication,
+  limitations, and avoidance of false precision;
+- ASIC Corporations (Superannuation Calculators and Retirement Estimates)
+  Instrument 2022/603 remains relevant to superannuation calculators but is
+  scheduled to repeal on 1 July 2027;
+- the integrated FIRE calculator should remain product-neutral and numerical,
+  and should avoid product-specific recommendations.
+
+The model and UI should therefore adopt useful transparency principles without
+removing FIRE-specific functionality merely to imitate a narrower example
+calculator.
+
 ## 3. Scope for v1
 
 ### Included
@@ -100,12 +122,15 @@ The monthly forward retirement simulation remains mandatory as a validation and 
 - one or two adults,
 - Australian resident individual income tax,
 - Low Income Tax Offset where applicable,
-- Medicare levy including low-income reduction logic where rule data is available,
+- Working Australians Tax Offset from its enacted commencement date,
+- the statutory standard work-expense deduction using the v1 single-deductions-input simplification,
+- Medicare levy including low-income reduction logic supported by available v1 household data,
 - employment income and bonuses,
 - salary sacrifice,
 - employer superannuation guarantee,
 - concessional contributions tax,
 - Division 293 tax,
+- Division 296 large-balance detection and warning only (no separate Division 296 tax calculation),
 - concessional-cap headroom and warnings,
 - non-super investment accumulation,
 - super accumulation,
@@ -119,7 +144,8 @@ The monthly forward retirement simulation remains mandatory as a validation and 
 - retirement drawdown,
 - Age Pension age, income test, assets test, and deeming,
 - a configurable target age and target ending balance,
-- current and legislated future rule changes that are known to the rule set.
+- current and legislated future rule changes known to the rule set,
+- explicit deterministic projection of approved statutory CPI/AWOTE-linked rule values using the §4.7 proxies and statutory timing/rounding.
 
 ### Explicitly excluded from v1
 
@@ -137,6 +163,7 @@ Unless later added as a dedicated module, v1 does **not** model:
 - non-concessional contribution strategies,
 - downsizer contributions,
 - carry-forward concessional contributions,
+- a separate Division 296 tax/earnings calculation (v1 warning-only treatment applies),
 - detailed CGT parcel accounting,
 - franking credits,
 - tax-loss harvesting,
@@ -236,18 +263,62 @@ All normal forecast outputs are converted to as-of-date real dollars before disp
 
 v1 deliberately does **not** collect financial-year-to-date figures.
 
-The following inputs represent assumed **full-financial-year totals/run rates** under the scenario:
+The following inputs represent assumed **full-financial-year totals/run rates**
+under the scenario:
 
 - annual salary excluding super,
 - annual bonus,
 - annual salary sacrifice,
 - annual tax deductions.
 
-Use those annual figures as annualised/end-of-year scenario assumptions. Derive monthly employment cash flows by dividing by 12 and apply them only in projected months in which the person is working. Current-year balances are not reconciled back to YTD salary, tax, or contributions.
+`annualTaxDeductions` remains one deliberately simple input. It means the
+person's **expected total annual deductible amount for the modelled income
+year**, rather than an itemised tax-return breakdown.
 
-Annual tax used for monthly employment cash flow is therefore an annualised withholding-style approximation: calculate tax from the assumed full-year income/deduction figures and divide it by 12. The engine does not perform a tax-return true-up when the projection begins part-way through a financial year or when retirement occurs part-way through a future financial year.
+From the 2026–27 income year, the engine applies the enacted standard
+work-expense deduction as a minimum where the person has sufficient modelled
+labour income:
 
-Concessional-cap headroom shown to the user is calculated from the supplied full-financial-year contribution assumptions, not from inferred YTD activity.
+```text
+statutoryStandardWorkDeduction =
+  min(1_000, max(0, assessableLabourIncome))
+
+effectiveAnnualTaxDeductions =
+  max(
+    annualTaxDeductions,
+    statutoryStandardWorkDeduction
+  )
+```
+
+This is an intentional v1 simplification.
+
+The statutory rules can produce a different total where a person has a mixture
+of covered work-related deductions and other deductions that do not reduce the
+standard-deduction top-up. v1 does **not** ask the user to classify deductions
+into multiple categories. A user with more complicated deductions should enter
+their expected **total** annual deduction after taking the standard deduction
+into account.
+
+For WATO purposes, v1 also treats `effectiveAnnualTaxDeductions` as reducing
+modelled labour income. This can differ from the statutory result where a
+material part of the person's deductions is unrelated to labour income. Because
+WATO is capped at a relatively small amount, v1 accepts this approximation in
+order to avoid tax-return-level input complexity. The assumption must be
+documented in the assumptions/methodology summary.
+
+Use annual figures as annualised/end-of-year scenario assumptions. Derive
+monthly employment cash flows by dividing by 12 and apply them only in projected
+months in which the person is working. Current-year balances are not reconciled
+back to YTD salary, tax, or contributions.
+
+Annual tax used for monthly employment cash flow is therefore an annualised
+withholding-style approximation: calculate tax from the assumed full-year
+income/deduction figures and divide it by 12. The engine does not perform a
+tax-return true-up when the projection begins part-way through a financial year
+or when retirement occurs part-way through a future financial year.
+
+Concessional-cap headroom shown to the user is calculated from the supplied
+full-financial-year contribution assumptions, not from inferred YTD activity.
 
 Conceptually:
 
@@ -259,9 +330,13 @@ monthlyTax = annualModelledTax / 12
 monthlyNetSuperContribution = annualNetSuperContribution / 12
 ```
 
-Future annual salary/expense values are escalated consistently with inflation and any explicit real growth assumptions before annualised tax/contribution calculations are performed.
+Future annual salary/expense values are escalated consistently with inflation
+and any explicit real growth assumptions before annualised tax/contribution
+calculations are performed.
 
-Because no YTD data is collected, concessional contribution headroom is a **projected full-financial-year headroom under the scenario assumptions**, not an estimate of how much the person can still contribute from the current date.
+Because no YTD data is collected, concessional contribution headroom is a
+**projected full-financial-year headroom under the scenario assumptions**, not
+an estimate of how much the person can still contribute from the current date.
 
 ### 4.6 Salary and spending growth
 
@@ -285,7 +360,9 @@ The two rates are not compounded.
 
 ### 4.7 Future government rule continuation
 
-The application must distinguish known legislation from modelling assumptions. Continuation policy is assigned **per rule value**, not through one global assumption.
+The application must distinguish known legislation from modelling assumptions.
+Continuation policy is assigned **per rule value**, not through one global
+assumption.
 
 ```ts
 type FutureRulePolicy =
@@ -296,15 +373,103 @@ type FutureRulePolicy =
 
 Priority:
 
-1. if an explicit future value/effective date is already legislated, use `legislated_schedule`,
-2. if the rule has a statutory indexation mechanism that the engine can model with the required forecast/index assumption, use `statutory_indexation`,
+1. if an explicit future value/effective date is already legislated, use
+   `legislated_schedule`,
+2. if the rule has a statutory indexation mechanism that v1 can project
+   reasonably, use `statutory_indexation`,
 3. otherwise hold the last known value nominally using `hold_nominal`.
 
-Do not invent future tax brackets, caps, thresholds, rates, or indexation formulas.
+Do not invent future tax brackets, statutory rates, or government policy.
 
-A rule marked `statutory_indexation` must identify the exact statutory indexation mechanism and the forecast input used to project it. CPI-linked indexation may use the model inflation assumption where appropriate. If the engine cannot support the required index basis or statutory rounding/indexation process accurately, fall back to `hold_nominal` and emit a policy-horizon warning.
+### CPI-linked statutory values
 
-The result must identify the explicit rule horizon and which continuation policies were used.
+Where a government parameter is statutorily CPI-indexed and future official CPI
+observations are unknowable, v1 may use the user's `inflation` assumption as an
+**explicit deterministic CPI projection proxy**.
+
+The rule module must still preserve the applicable:
+
+- statutory adjustment date/frequency,
+- increment or rounding rule,
+- non-decrease/freeze rule where applicable,
+- source/provenance.
+
+This CPI proxy is used for v1 government-rule projection where specified,
+including relevant:
+
+- Age Pension assets-test free areas,
+- Age Pension income-test free areas,
+- Age Pension deeming thresholds,
+- general transfer balance cap,
+- Division 296 thresholds used for warning detection.
+
+The UI/methodology must state that actual future published indexed values may
+differ.
+
+### Wage/AWOTE-linked statutory values
+
+Do **not** use an individual's personal salary-growth assumption as a proxy for
+national AWOTE/wage indexation.
+
+For v1, national nominal wage growth used only for statutory-rule projection is:
+
+```text
+national nominal wage growth =
+  user inflation
+  + 1.2% fixed real national wage-growth assumption
+```
+
+The 1.2% real component is an internal modelling assumption derived from the
+current ASIC long-term benchmark relationship of approximately 3.7% nominal
+wage inflation and 2.5% price inflation. It is **not** a user salary assumption
+and is not a routine editable UI field in v1.
+
+Use this national wage proxy only for rule families that require it, including:
+
+- general concessional contributions cap,
+- maximum contribution base.
+
+Preserve each rule's statutory timing, index basis, and rounding/increment
+mechanism.
+
+### Rules that are not automatically indexed
+
+Do not CPI-escalate or wage-escalate values merely because they are monetary
+thresholds.
+
+Examples that remain versioned/held unless legislation changes them include:
+
+- resident income-tax brackets after the final enacted schedule,
+- Medicare low-income thresholds after the final enacted income-year version,
+- LITO amounts/thresholds,
+- WATO maximum amount,
+- SG rate,
+- Division 293 threshold,
+- deeming rates.
+
+### Maximum Age Pension rate approximation
+
+The combined maximum Age Pension rate is a deliberate v1 approximation.
+
+Rather than reproducing every component's CPI/PBLCI/MTAWE benchmarking process,
+project the current combined maximum rate using the user's inflation assumption
+at the normal March/September pension adjustment points.
+
+This is materially preferable to freezing the pension rate nominally while
+avoiding a disproportionate Centrelink-indexation engine. The result must carry
+an `AGE_PENSION_RATE_INDEXATION_APPROXIMATED` warning whenever projected Age
+Pension materially contributes to the result.
+
+The result must identify:
+
+- the explicit rule horizon,
+- continuation policy used by each material rule family,
+- projected/indexed versus held values,
+- any approximation warning.
+
+If a statutory indexation mechanism cannot be supported adequately, fall back to
+`hold_nominal` and emit `UNSUPPORTED_RULE_INDEXATION` rather than silently
+inventing a value.
 
 ### 4.8 Numeric precision and rounding
 
@@ -372,6 +537,11 @@ export interface PersonInputs {
   annualSalaryExcludingSuper: number;
   annualBonus: number;
   annualSalarySacrifice: number;
+
+  // Expected total annual deductions for the modelled income year. From
+  // 2026–27 the engine applies at least the statutory standard work-expense
+  // deduction where eligible. v1 does not split work-related and other
+  // deductions into separate user inputs.
   annualTaxDeductions: number;
 
   employerSuperRate?: number; // defaults to rule-set SG rate
@@ -521,6 +691,25 @@ export interface ModelAssumptions {
 }
 ```
 
+Government-rule projection also uses non-user-facing methodology assumptions:
+
+```text
+CPI projection proxy =
+  ModelAssumptions.inflation
+
+National real wage-growth proxy =
+  1.2% p.a.
+
+National nominal wage-growth proxy =
+  inflation + 1.2%
+```
+
+These values exist to project statutory CPI/AWOTE-linked rules. The national
+wage proxy must never be derived from either person's `realSalaryGrowth`.
+
+They must be included in `assumptionsSummary` / rule methodology so the
+projection remains inspectable without cluttering the normal input UI.
+
 The three return assumptions are separate because tax/fee environments differ between non-super, super accumulation, and retirement phase.
 
 All three are **after-tax-and-fee effective return assumptions**. v1 does not separately model detailed CGT on non-super disposals or a generic tax gross-up on retirement withdrawals. The non-super return assumption should therefore include the user's expected effective investment-tax/fee drag, including expected realisation effects where material. The super accumulation and super retirement return assumptions should reflect their respective tax/fee environments, including the more favourable retirement-phase environment where applicable.
@@ -549,47 +738,103 @@ A future v2 may add a dedicated retirement cash reserve such as a multiple of no
 
 ## 7. Tax model
 
-### 7.1 Taxable employment income
+### 7.1 Labour income, standard deduction, and taxable employment income
 
-For each person and financial year:
+For the employee-only v1 model:
 
 ```text
-taxableEmploymentIncome =
+assessableLabourIncome =
     salary
   + bonus
   - salarySacrifice
-  - taxDeductions
 ```
 
-Clamp taxable income at zero.
+From 2026–27:
 
-Employer SG contributions are not included as ordinary taxable employment income.
+```text
+statutoryStandardWorkDeduction =
+  min(1_000, max(0, assessableLabourIncome))
 
-### 7.2 Individual income tax
+effectiveAnnualTaxDeductions =
+  max(
+    annualTaxDeductions,
+    statutoryStandardWorkDeduction
+  )
+```
 
-Use date-versioned Australian resident tax brackets.
+Then:
 
-The tax function must be pure:
+```text
+taxableEmploymentIncome =
+  max(
+    0,
+    assessableLabourIncome
+    - effectiveAnnualTaxDeductions
+  )
+```
+
+`annualTaxDeductions` is the user's expected **total** deduction assumption.
+This avoids asking the user to classify deductions into work-related versus
+other tax-return categories.
+
+The statutory standard deduction can interact differently with mixed deduction
+types. v1 accepts that approximation. Users with material non-work deductions
+should enter their expected total annual deduction after considering the
+standard deduction.
+
+Employer SG contributions are not included as ordinary taxable employment
+income.
+
+### 7.2 Individual income tax and offsets
+
+Use date-versioned Australian resident tax rules.
+
+The income-tax/offset calculation and Medicare calculation must both be pure,
+date-versioned calculations.
+
+Conceptually:
 
 ```ts
-calculateResidentIncomeTax(taxableIncome, taxRules): TaxBreakdown
+calculateResidentIncomeTax(
+  taxableIncome,
+  netLabourIncome,
+  taxRules
+): IncomeTaxComponents
+
+calculateMedicareLevy(
+  personTaxableIncome,
+  householdTaxContext,
+  medicareRules
+): number
 ```
+
+The employment-tax orchestration combines those components into `TaxBreakdown`.
 
 `TaxBreakdown` should expose at least:
 
 ```ts
 interface TaxBreakdown {
   taxableIncome: number;
+  effectiveAnnualTaxDeductions: number;
+
   grossIncomeTax: number;
+
   lowIncomeTaxOffset: number;
+  workingAustraliansTaxOffset: number;
+
+  incomeTaxAfterOffsets: number;
   medicareLevy: number;
   totalTax: number;
 }
 ```
 
-### 7.3 2026–27 resident rates
+Tax offsets are non-refundable unless the relevant legislation explicitly says
+otherwise. Do not allow the combination of LITO/WATO to reduce ordinary income
+tax below zero.
 
-For the 2026–27 financial year, the rule module must encode:
+### 7.3 Resident tax schedules
+
+#### 2026–27
 
 | Taxable income | Rate |
 |---|---:|
@@ -599,29 +844,130 @@ For the 2026–27 financial year, the rule module must encode:
 | $135,001–$190,000 | $31,020 + 37% over $135,000 |
 | Over $190,000 | $51,370 + 45% over $190,000 |
 
-The legislated 2027–28 rule set must also be separate rather than achieved by mutating the 2026–27 module.
+#### 2027–28
 
-### 7.4 Medicare levy
+Encode a separate legislated rule version.
 
-The normal Medicare levy rate is modelled separately from income tax.
+The first marginal rate applying from $18,201 to $45,000 is **14%** from
+2027–28. Other thresholds/rates must be taken from the enacted schedule
+applicable to that income year.
 
-Implement low-income reduction/exemption using the most recent applicable ATO thresholds available to the rule set.
+Do not achieve the change by mutating the 2026–27 module.
 
-Because Medicare low-income thresholds are updated by income year and may not be known far in advance, future years beyond the explicit rule horizon use the policy-continuation mechanism rather than invented statutory values.
+After the final enacted resident-tax schedule, hold thresholds/rates nominally
+until another legislative version exists and expose the continuation provenance
+in `ruleSetSummary`.
 
-### 7.5 Medicare Levy Surcharge
+Do **not** CPI-index tax brackets.
+
+### 7.4 Low Income Tax Offset (LITO)
+
+LITO is in scope for v1.
+
+The current statutory structure must be encoded as rule data and independently
+tested. At the current rule baseline:
+
+```text
+taxable income <= 37,500:
+  LITO = 700
+
+37,500 < taxable income <= 45,000:
+  LITO = 700 - 0.05 * (taxable income - 37,500)
+
+45,000 < taxable income <= 66,667:
+  LITO = 325 - 0.015 * (taxable income - 45,000)
+
+taxable income > 66,667:
+  LITO = 0
+```
+
+Clamp to the statutory valid range.
+
+LITO is a non-refundable offset.
+
+Its amounts/thresholds are not automatically escalated by the calculator's
+inflation assumption. Use enacted rule versions and then `hold_nominal` unless
+law changes.
+
+### 7.5 Working Australians Tax Offset (WATO)
+
+WATO applies from the **2027–28** income year under enacted law.
+
+For the employment-only v1 model:
+
+```text
+netLabourIncome =
+  max(
+    0,
+    assessableLabourIncome
+    - effectiveAnnualTaxDeductions
+  )
+```
+
+v1 intentionally treats the same `effectiveAnnualTaxDeductions` as labour
+deductions for WATO. This avoids adding work-related versus other deduction
+inputs. It may differ from the exact statutory outcome where a material part of
+the person's deductions is unrelated to labour income.
+
+The WATO amount is:
+
+- non-refundable,
+- capped at the statutory maximum (currently $250),
+- based on the statutory hypothetical basic income-tax liability on net labour
+  income.
+
+Encode the exact enacted formula in date-versioned tax rules and test it
+independently.
+
+Do not create a WATO user input.
+
+Do not project the WATO maximum with CPI unless legislation creates an
+indexation mechanism.
+
+### 7.6 Medicare levy
+
+The ordinary Medicare levy is part of the production tax model and must never
+default silently to zero.
+
+Implement:
+
+- the standard Medicare levy rate,
+- ordinary low-income reduction/exemption,
+- supported couple/family reduction using the household information actually
+  available to v1.
+
+The 2026–27 rule version must use the enacted/ATO values for that income year.
+
+v1 does not collect dependent-child counts or enough information to reproduce
+every dependant/SAPTO/special-exemption case. Those cases remain outside the
+ordinary supported path and must be identified in methodology/limitations where
+material.
+
+Medicare low-income thresholds are versioned by income year. After the final
+enacted version, hold the last known thresholds nominally and emit rule-horizon
+provenance/warnings rather than automatically escalating them with the user's
+inflation assumption.
+
+The public `calculateFirePlan` path must use the production Medicare
+implementation. Dependency-injected test calculators must not be able to mask a
+zero-production default.
+
+### 7.7 Medicare Levy Surcharge
 
 MLS is not modelled in v1.
 
-The result must produce a warning when household income suggests MLS could be relevant unless the feature is explicitly disabled in the UI because the user confirms appropriate hospital cover.
+The result must produce a warning when household income suggests MLS could be
+relevant unless the feature is explicitly disabled in the UI because the user
+confirms appropriate hospital cover.
 
-### 7.6 Other tax items
+### 7.8 Other tax items
 
-HELP/HECS, private-health adjustments, foreign income, business income, rental property tax, and most specialist offsets are outside v1.
+HELP/HECS, private-health adjustments, foreign income, business income, rental
+property tax, SAPTO/full retirement-income taxation, and most specialist
+offsets are outside v1.
 
-The engine must not describe `totalTax` as an exact tax-return estimate when excluded items could apply.
-
----
+The engine must not describe `totalTax` as an exact tax-return estimate when
+excluded items could apply.
 
 ## 8. Employment cash flow
 
@@ -629,7 +975,7 @@ For each person while working:
 
 ```text
 grossCashIncome = salary + bonus - salarySacrifice
-netEmploymentCash = grossCashIncome - incomeTax - medicareLevy
+netEmploymentCash = grossCashIncome - totalTax
 ```
 
 If Division 293 is paid from cash, deduct the modelled payment from household cash flow in the relevant year/month.
@@ -674,6 +1020,11 @@ netConcessional = grossConcessional - standardContributionsTax
 ### 9.3 Concessional cap and contribution headroom
 
 For 2026–27 the general concessional cap is $32,500.
+
+For future years, project the general cap using its statutory AWOTE-linked
+indexation mechanism, the v1 national wage-growth proxy in §4.7, and the
+statutory $2,500 increment/rounding rule. Once an official enacted/indexed value
+is available for a year, that explicit value takes precedence over the proxy.
 
 Carry-forward concessional contributions are **not modelled in v1**. The calculator uses only the general concessional cap applicable to the financial year.
 
@@ -722,7 +1073,7 @@ The liability is attributed according to `division293PaymentSource` (default `'c
 - `super`: the liability reduces that person's super balance directly,
 - `cash`: the liability reduces household surplus cash for the year it is incurred (funded like any other cash outflow, reducing the amount available to invest/save that year) — it does not reduce concessional-cap headroom or contribution capacity.
 
-### 9.5 2026–27 reference values
+### 9.5 2026–27 reference values and future continuation
 
 The 2026–27 rule module includes at least:
 
@@ -732,9 +1083,47 @@ The 2026–27 rule module includes at least:
 - Division 293 threshold: **$250,000**,
 - general transfer balance cap: **$2.1 million**.
 
-These values belong in rule files, not calculation functions.
+Future treatment:
 
----
+- SG remains **12%** until legislation changes it,
+- concessional cap uses statutory AWOTE indexation with its legislated increment,
+- maximum contribution base uses its statutory AWOTE-based indexation/rounding,
+- Division 293 threshold is held nominally until legislation changes it,
+- transfer balance cap uses statutory CPI indexation with its legislated
+  increment.
+
+These values and mechanisms belong in versioned rule files, not calculation
+functions.
+
+### 9.6 Division 296 — warning-only treatment in v1
+
+Division 296 applies from 2026–27 to individuals with sufficiently large total
+superannuation balances.
+
+v1 does **not** implement a separate Division 296 earnings/tax engine.
+
+Reason:
+
+- the calculation requires substantially more super-tax state than the rest of
+  the deterministic v1 model,
+- it affects a minority of scenarios,
+- super return assumptions are already supplied as after-tax-and-fee effective
+  returns.
+
+Instead, the engine must project the applicable Division 296 balance thresholds
+using their statutory CPI indexation/increment rules and emit
+`DIV296_NOT_MODELLED` when a person's modelled super balance reaches the
+applicable large-balance region.
+
+The warning must explain that Division 296 is not calculated separately and that
+affected users should reflect its expected drag in their super return
+assumption.
+
+Do not reject high-balance scenarios solely because Division 296 is not
+separately modelled.
+
+Do not silently imply that the normal super-return assumption already includes
+Division 296 unless the user has chosen an assumption that does so.
 
 ## 10. Super preservation and access
 
@@ -781,6 +1170,10 @@ Reasons:
 - different assumed returns,
 - future tax treatment,
 - transfer balance cap,
+- statutory CPI indexation timing/rounding for transfer balance cap and pension thresholds,
+- AWOTE/wage-proxy indexation timing/rounding for concessional cap and maximum contribution base,
+- combined Age Pension maximum-rate CPI approximation at March/September adjustment points,
+- Division 296 warning threshold detection and projected threshold indexation,
 - Centrelink assessment differences,
 - person-specific access dates,
 - future withdrawal-strategy features.
@@ -807,7 +1200,16 @@ retirementPhaseOpeningBalance = min(eligibleSuper, remainingPersonalTransferBala
 remainingAccumulationSuper = eligibleSuper - retirementPhaseOpeningBalance
 ```
 
-For a person who has never previously used their cap, the current general cap may be used. The 2026–27 general transfer balance cap is $2.1 million.
+For a person who has never previously used their cap, the projected general
+cap applicable at retirement may be used. The 2026–27 general transfer balance
+cap is $2.1 million.
+
+Future general transfer balance caps are projected using the statutory CPI
+indexation mechanism, the user's inflation assumption as the deterministic CPI
+proxy, and the statutory $100,000 increment. An explicit official future cap,
+when known, overrides the proxy.
+
+The engine must not use a future nominal $2.1 million cap indefinitely.
 
 v1 does not attempt to reconstruct historical personal-transfer-balance-cap usage. If a user indicates prior retirement-phase usage, the calculator must either accept a user-entered remaining personal cap or mark the scenario unsupported.
 
@@ -1689,6 +2091,58 @@ A future retirement-tax module should replace this approximation.
 
 ---
 
+### 16.10 Future Age Pension rule projection
+
+Current point-in-time Age Pension rules are versioned normally.
+
+For long-range deterministic projections:
+
+#### CPI-linked thresholds
+
+Use `statutory_indexation` with the user's inflation assumption as the CPI
+projection proxy for:
+
+- assets-test free areas,
+- income-test free areas,
+- deeming thresholds.
+
+Preserve the applicable statutory adjustment date and rounding/increment rule.
+
+Actual future published thresholds may differ.
+
+#### Deeming rates
+
+Deeming rates are government-set/versioned rates rather than a generic CPI
+forecast.
+
+Hold the latest known deeming rates until a new explicit rule version exists.
+Do not CPI-index them.
+
+#### Maximum pension rate
+
+v1 does not reproduce the full component-by-component CPI/PBLCI/MTAWE
+benchmarking process.
+
+Instead, project the current combined maximum normal pension rate using the
+user's inflation assumption at the normal March and September adjustment points.
+
+This is an explicit deterministic approximation.
+
+When projected Age Pension materially contributes to the result, emit
+`AGE_PENSION_RATE_INDEXATION_APPROXIMATED`.
+
+#### Age Pension age and tapers
+
+Age Pension age and the ordinary income/assets taper formulas remain explicit
+statutory rules. Do not inflate fixed rates/tapers.
+
+The rule summary must show which Age Pension values are:
+
+- explicit current rules,
+- CPI-projected,
+- held nominal,
+- approximated.
+
 ## 17. Projection state
 
 ```ts
@@ -1844,9 +2298,11 @@ Warnings are part of the model contract, not UI-only text.
 type ModelWarningCode =
   | 'CONCESSIONAL_CAP_EXCEEDED'
   | 'DIV293_APPLIES'
+  | 'DIV296_NOT_MODELLED'
   | 'MLS_NOT_MODELLED'
   | 'HELP_NOT_MODELLED'
   | 'AGE_PENSION_TAX_APPROXIMATED'
+  | 'AGE_PENSION_RATE_INDEXATION_APPROXIMATED'
   | 'AGE_PENSION_RESIDENCE_ASSUMED'
   | 'TRANSFER_BALANCE_HISTORY_REQUIRED'
   | 'RULES_PROJECTED_BEYOND_KNOWN_HORIZON'
@@ -1888,6 +2344,7 @@ src/
       2027-28.ts
     medicare/
       2025-26.ts
+      2026-27.ts
     super/
       2026-27.ts
     pension/
@@ -1895,6 +2352,7 @@ src/
     preservationAge.ts
     repository.ts
     continuation.ts
+    indexation.ts
 ```
 
 Each rule object includes source/effective-date metadata:
@@ -1909,12 +2367,14 @@ interface RuleMetadata {
 }
 ```
 
-Each value that may need to continue beyond the known rule horizon must also identify its continuation policy:
+Each value that may need to continue beyond the known rule horizon must identify
+its continuation policy:
 
 ```ts
 interface VersionedRuleValue<T> {
   value: T;
   metadata: RuleMetadata;
+
   futurePolicy:
     | 'legislated_schedule'
     | 'statutory_indexation'
@@ -1923,13 +2383,51 @@ interface VersionedRuleValue<T> {
   indexation?: {
     basis: 'cpi' | 'wage' | 'other';
     statutoryMethod: string;
+    effectiveTiming: string;
+    roundingMethod: string;
   };
 }
 ```
 
-`statutory_indexation` may only be used where the engine implements the required indexation basis and statutory rounding/process. Otherwise the repository holds the last known value nominally and emits a warning.
+The continuation engine must operate **per parameter**, not by freezing or
+escalating an entire tax/super/pension family as one block.
 
-A rule change should normally require editing rule data and tests, not projection code.
+For every projected material value, retain provenance sufficient for
+`ruleSetSummary` to explain:
+
+```text
+rule family
+source/effective date
+explicit versus projected value
+continuation policy
+projection proxy, if any
+statutory rounding/increment method
+```
+
+### v1 forecast proxies
+
+```text
+CPI proxy:
+  inputs.assumptions.inflation
+
+National real wage-growth proxy:
+  1.2%
+
+National nominal wage-growth proxy:
+  inflation + 1.2%
+```
+
+The national wage proxy is internal methodology, not a routine user input and
+not a person's salary-growth assumption.
+
+`statutory_indexation` may only be used where the engine implements the relevant
+statutory timing and rounding/increment process. Otherwise hold the last known
+value and emit `UNSUPPORTED_RULE_INDEXATION`.
+
+A rule change should normally require editing rule data/indexation policy and
+tests, not FIRE projection algorithms.
+
+Known enacted schedules always override forecast proxies.
 
 ## 21. Calculation architecture
 
@@ -2123,6 +2621,19 @@ Required dedicated tests:
 
 ### 23.2 Boundary tests
 
+Boundary coverage must include:
+
+- 30 June / 1 July transition into the 2027–28 resident tax schedule,
+- LITO boundaries at $37,500, $45,000 and $66,667,
+- WATO first applicable income year and $250 cap,
+- standard work-expense deduction at $0, below $1,000, $1,000 and above $1,000 user deduction assumptions,
+- Medicare low-income threshold, shade-in endpoint and ordinary full-rate cases,
+- statutory CPI-indexation effective dates and rounding increments,
+- statutory AWOTE-indexation effective dates and rounding increments,
+- Age Pension March/September combined-rate proxy updates,
+- Division 296 warning threshold before/after projected indexation.
+
+
 Every government threshold requires tests immediately below, exactly at, and immediately above the threshold.
 
 Examples:
@@ -2200,6 +2711,20 @@ At minimum:
 51. super already accessible at retirement opening: first-access state uses zero return periods and may fund an opening `pay_off`,
 52. production sequential-feasibility search returns the same FIRE date as exhaustive per-candidate signed-gap solving,
 53. a deliberately temporary early feasible window followed by later infeasibility confirms the sequential search returns the true earliest feasible month and guards against reintroducing coarse candidate skipping.
+
+Additional hardening scenarios must include:
+
+- a long-horizon government-indexation scenario where CPI-linked Age Pension
+  thresholds/TBC and AWOTE-linked super caps change over time,
+- a lower-income employment case materially affected by LITO and Medicare,
+- a 2027–28 employment case affected by WATO and the 14% first marginal rate,
+- a high-super case that crosses the projected Division 296 warning threshold,
+- production versus exhaustive/reference FIRE search with retained mortgage
+  excess offset under `pay_off`.
+
+The exhaustive/reference search must carry the same complete candidate opening
+state as production, including mortgage excess offset. It may differ in search
+strategy, not in the financial state supplied to the candidate calculation.
 
 ### 23.4 Independent expected values
 
@@ -2317,17 +2842,27 @@ Avoid language such as:
 - "Guaranteed",
 - "Safe" without explaining deterministic assumptions.
 
+The result screen must show or make readily accessible the assumptions and
+limitations that materially produced the result.
+
+Material engine warnings are part of the user-facing product contract. They
+must not exist only in diagnostic JSON or internal metadata.
+
 The result screen must show the assumptions that materially produced the result, particularly:
 
 - inflation,
 - investment returns,
 - target age and the youngest-person projection-end policy,
 - target ending balance,
-- tax-rule basis,
-- future-rule continuation policies,
+- tax-rule basis, including LITO, WATO and ordinary Medicare levy where applicable,
+- the single-deductions-input simplification and automatic statutory standard-deduction floor,
+- future-rule continuation policies and projection proxies,
+- the internal national wage-growth proxy used for AWOTE-linked rules,
 - Age Pension inclusion,
 - important exclusions/warnings,
-- deterministic-return limitation and absence of v1 sequence-of-returns modelling.
+- deterministic-return limitation and absence of v1 sequence-of-returns modelling,
+- Division 296 warning where the projected super balance enters the affected region,
+- Age Pension rate-indexation approximation where pension materially contributes.
 
 The UI must also expose, where applicable:
 
@@ -2370,19 +2905,61 @@ Ring-fenced mortgage offset / emergency cash $xx,xxx
 
 If `postSuperFundingGapAtFirstAccessReal` is negative, the UI may describe it as a projected post-super surplus, but it must not subtract that surplus from pre-super living or mortgage requirements.
 
-The application may reference ASIC RG 276 as a presentation/design benchmark for today's-dollar communication, reasonable/transparent assumptions, and avoidance of false precision. Do not state or imply legal compliance with RG 276 unless separately established.
+The application may reference ASIC RG 276 and the current superannuation-calculator
+framework as a presentation/consumer-protection benchmark for:
+
+- clear calculator purpose,
+- reasonable and explainable assumptions,
+- today's-dollar communication,
+- prominent material limitations,
+- product-neutral outputs,
+- avoidance of false precision.
+
+v1 does **not** claim ASIC approval or formal reliance on Instrument 2022/603.
+That instrument is scheduled to repeal on 1 July 2027, so regulatory posture must
+be reassessed before any public compliance claim.
+
+The UI should make clear that results are estimates based on assumptions and are
+not guarantees or product recommendations.
+
+Normal browser printing should remain usable. Dedicated export/compliance
+retention infrastructure is deferred until the intended regulatory pathway is
+confirmed; do not store user financial data server-side merely for regulatory
+version retention.
 
 ## 27. Current rule snapshot used to bootstrap implementation
 
-This section is a bootstrap reference only. The executable source of truth is the versioned rule files and their tests.
+This section is a bootstrap reference only. The executable source of truth is
+the versioned rule files and their tests. Official enacted/updated values always
+take precedence over this prose snapshot.
 
-### Australian resident income tax — 2026–27
+### Australian resident income tax
+
+#### 2026–27
 
 - tax-free threshold: $18,200,
 - 15% marginal rate from $18,201 to $45,000,
 - 30% from $45,001 to $135,000,
 - 37% from $135,001 to $190,000,
 - 45% over $190,000.
+
+#### 2027–28
+
+- separate enacted rule version,
+- first marginal rate from $18,201 to $45,000: **14%**,
+- other thresholds/rates from the enacted schedule.
+
+Do not CPI-index tax brackets after the final enacted schedule.
+
+### Employment-tax items
+
+- LITO: maximum **$700**, with statutory taper structure in §7.4,
+- standard work-expense deduction: up to **$1,000** from 2026–27,
+- WATO: up to **$250** from 2027–28,
+- ordinary Medicare levy: **2%** subject to the applicable low-income
+  reduction/exemption rules,
+- Medicare low-income thresholds use explicit dated income-year rules and are
+  then held/warned rather than automatically CPI-projected.
 
 ### Super — 2026–27
 
@@ -2392,6 +2969,25 @@ This section is a bootstrap reference only. The executable source of truth is th
 - Division 293 threshold: $250,000,
 - general transfer balance cap: $2.1 million,
 - preservation age: 60 for people born after 30 June 1964.
+
+Future treatment:
+
+- concessional cap: AWOTE-linked statutory indexation using the v1 national
+  wage-growth proxy and statutory increment,
+- maximum contribution base: AWOTE-linked statutory indexation/rounding,
+- transfer balance cap: CPI-linked statutory indexation using the user's
+  inflation assumption as proxy and statutory increment,
+- SG/Division 293: hold unless legislation changes them.
+
+### Division 296
+
+Division 296 applies from 2026–27 to sufficiently large total superannuation
+balances.
+
+v1 does not calculate Division 296 tax separately. It projects the applicable
+large-balance thresholds using their statutory CPI indexation/increments and
+warns affected users to reflect expected Division 296 drag in their after-tax
+super-return assumption.
 
 ### Age Pension — current on 18 August 2026
 
@@ -2404,7 +3000,15 @@ This section is a bootstrap reference only. The executable source of truth is th
 - full-pension assets threshold, homeowner: $333,000 single; $499,000 couple combined,
 - full-pension assets threshold, non-homeowner: $600,000 single; $766,000 couple combined.
 
----
+Future deterministic treatment:
+
+- assets/income free areas and deeming thresholds: CPI proxy with statutory
+  timing/rounding,
+- maximum combined pension rate: CPI approximation at March/September adjustment
+  points,
+- deeming rates: hold latest explicit rate until a new version exists,
+- pension age and taper formulas: explicit statutory rules, not inflation
+  assumptions.
 
 ## 28. Authoritative sources
 
@@ -2414,12 +3018,20 @@ Rule modules should cite the exact authoritative source used. Initial sources:
 
 - Resident tax rates:  
   https://www.ato.gov.au/tax-rates-and-codes/tax-rates-australian-residents
+- Working Australians Tax Offset:  
+  https://www.ato.gov.au/about-ato/new-legislation/in-detail/individuals/working-australians-tax-offset
+- Standard deduction for work-related expenses:  
+  https://www.ato.gov.au/individuals-and-families/income-deductions-offsets-and-records/deductions-you-can-claim/work-related-deductions/standard-deduction-for-work-related-expenses
+- LITO:  
+  https://www.ato.gov.au/individuals-and-families/income-deductions-offsets-and-records/tax-offsets/low-income-tax-offset
 - Medicare levy reduction:  
   https://www.ato.gov.au/individuals-and-families/medicare-and-private-health-insurance/medicare-levy/medicare-levy-reduction
 - Concessional contributions cap:  
   https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/super/growing-and-keeping-track-of-your-super/caps-limits-and-tax-on-super-contributions/concessional-contributions-cap
 - Division 293:  
   https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/super/growing-and-keeping-track-of-your-super/caps-limits-and-tax-on-super-contributions/division-293-tax-on-concessional-contributions-by-high-income-earners
+- Division 296 tax on large super balances:  
+  https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/super/growing-and-keeping-track-of-your-super/caps-limits-and-tax-on-super-contributions/division-296-tax/division-296-tax-on-large-super-balances
 - Super guarantee / maximum contribution base:  
   https://www.ato.gov.au/tax-rates-and-codes/key-superannuation-rates-and-thresholds/super-guarantee
 - Transfer balance cap:  
@@ -2431,6 +3043,9 @@ Rule modules should cite the exact authoritative source used. Initial sources:
 
 - RG 276 Superannuation forecasts: Calculators and retirement estimates (presentation/design benchmark; not a statement of application compliance):  
   https://www.asic.gov.au/regulatory-resources/find-a-document/regulatory-guides/rg-276-superannuation-forecasts-calculators-and-retirement-estimates/
+- ASIC Corporations (Superannuation Calculators and Retirement Estimates)
+  Instrument 2022/603 (current benchmark; scheduled repeal 1 July 2027):  
+  https://www.legislation.gov.au/F2022L00895/latest
 
 ### Department of Social Services
 
@@ -2461,7 +3076,7 @@ The calculation-engine milestone is complete when:
 1. a valid `FireInputs` object can be passed to `calculateFirePlan`,
 2. the engine begins on the defined projection start month and applies one deterministic month-end event order,
 3. all internal projection cash flows/balances use nominal dollars and user-facing forecast outputs are explicitly converted to as-of real dollars,
-4. annual salary, bonus, deductions, tax, super contributions, Division 293, and concessional-cap headroom use full-financial-year scenario values without YTD inputs,
+4. annual salary, bonus, deductions, tax, super contributions, Division 293, and concessional-cap headroom use full-financial-year scenario values without YTD inputs; tax includes the standard work-expense deduction floor, LITO, WATO when applicable, and ordinary Medicare levy,
 5. the engine runs and stores the working accumulation path once through the date the youngest household member reaches `targetAge`,
 6. mortgage projection starts from current principal/current offset/current scheduled repayment and preserves the Emergency-fund floor,
 7. `continue_repayments` reallocates current excess offset to non-super at model start, while `pay_off` retains/builds useful excess offset before investing later surplus; the Emergency fund remains unavailable to fund FIRE, spending, repayments, or payoff,
@@ -2495,3 +3110,25 @@ The calculation-engine milestone is complete when:
 35. v1 does not claim to model sequence-of-returns risk or a downturn-triggered retirement cash reserve.
 
 Only after this milestone should the project invest heavily in charts, styling, scenario management, stochastic return paths, sequence-of-returns cash-reserve logic, or deployment.
+
+Additional v1 hardening conditions:
+
+- government-rule continuation uses per-parameter enacted schedules,
+  statutory indexation or nominal holding rather than freezing entire rule
+  families,
+- CPI-linked pension/TBC thresholds use the explicit inflation proxy with
+  statutory timing/rounding,
+- AWOTE-linked super caps use the national wage proxy and statutory
+  timing/rounding,
+- maximum Age Pension rate uses the documented combined-rate CPI approximation,
+- Division 296 affected scenarios produce a warning rather than a fabricated tax
+  calculation,
+- `warnings`, rule provenance and material assumptions are actually surfaced by
+  the UI,
+- an invalid hydrated draft can never display an unrelated fallback calculation
+  as `Model current`,
+- production and exhaustive/reference FIRE search use equivalent complete
+  candidate state, including mortgage excess offset,
+- browser-level regression coverage protects hydration, warning visibility,
+  results hierarchy and both mortgage strategies.
+

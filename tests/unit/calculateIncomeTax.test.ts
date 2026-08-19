@@ -19,22 +19,26 @@ describe('calculateResidentIncomeTax', () => {
       calculateResidentIncomeTax(-10_000, residentIncomeTaxRules2026_27),
     ).toEqual({
       taxableIncome: 0,
+      effectiveAnnualTaxDeductions: 0,
       grossIncomeTax: 0,
-      lowIncomeTaxOffset: null,
-      medicareLevy: null,
-      totalTax: null,
+      lowIncomeTaxOffset: 0,
+      workingAustraliansTaxOffset: 0,
+      incomeTaxAfterOffsets: 0,
+      medicareLevy: 0,
+      totalTax: 0,
     })
   })
 
-  it('marks tax components with missing rule dependencies as unavailable', () => {
+  it('calculates the low-income offset from the supplied rules', () => {
     const result = calculateResidentIncomeTax(
       40_000,
       residentIncomeTaxRules2026_27,
     )
 
-    expect(result.lowIncomeTaxOffset).toBeNull()
-    expect(result.medicareLevy).toBeNull()
-    expect(result.totalTax).toBeNull()
+    expect(result.lowIncomeTaxOffset).toBe(575)
+    expect(result.incomeTaxAfterOffsets).toBe(2_695)
+    expect(result.medicareLevy).toBe(0)
+    expect(result.totalTax).toBe(2_695)
   })
 
   it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(

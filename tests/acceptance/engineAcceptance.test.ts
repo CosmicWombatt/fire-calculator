@@ -147,6 +147,7 @@ describe('calculation engine acceptance scenarios', () => {
       annualInterestRate: 0,
       annualFees: 0,
       repaymentType: 'principalAndInterest',
+      currentOffsetBalance: 0,
       minimumRingfencedOffsetBalance: 0,
       mortgageAtRetirement: 'continue_repayments',
     }]

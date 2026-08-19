@@ -1,4 +1,4 @@
-import { australianRuleRepository } from '../rules/repository'
+import { createProjectedAustralianRuleRepository } from '../rules/continuation'
 import type { PensionRuleSet, ResidentIncomeTaxRuleSet, RuleRepository, RuleResolution, SuperRuleSet } from '../rules/repository'
 import { calculateContributions } from '../super/calculateContributions'
 import { getEarliestModelledSuperAccess } from '../super/preservation'
@@ -36,7 +36,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
   const inputValidation = validateInputs(inputs)
   if (!inputValidation.valid) throw new FireInputValidationError(inputValidation.errors)
 
-  const rules = options.rules ?? australianRuleRepository
+  const rules = options.rules ?? createProjectedAustralianRuleRepository(inputs.assumptions.inflation)
   const projectionStartDate = getProjectionStartMonth(inputs.asOfDate)
   const youngestPerson = [...inputs.people].sort((a, b) => compareISODates(b.dateOfBirth, a.dateOfBirth))[0]!
   const projectionEndDate = getMonthTargetAgeReached(youngestPerson.dateOfBirth, inputs.assumptions.targetAge)
@@ -44,7 +44,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     inputs,
     projectionStartDate,
     projectionEndDate,
-    calculateMedicareLevy: options.calculateMedicareLevy ?? (() => 0),
+    ...(options.calculateMedicareLevy === undefined ? {} : { calculateMedicareLevy: options.calculateMedicareLevy }),
     rules,
   })
   const search = searchEarliestFireDate({
@@ -71,7 +71,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
   )
   const common = {
     concessionalCapHeadroomRealByPerson: calculateHeadroom(inputs, rules),
-    ruleSetSummary: buildRuleSetSummary(rules, inputs.asOfDate),
+    ruleSetSummary: buildRuleSetSummary(rules, inputs.asOfDate, projectionEndDate, inputs.assumptions.inflation),
   }
   const calculateImmediateRequirement = () => calculateFireCapitalRequirement({
     inputs, candidateRetirementMonth: projectionStartDate, projectionEndDate,
@@ -204,17 +204,40 @@ function calculateHeadroom(inputs: FireInputs, rules: FirePlanRuleRepository): R
   return Object.fromEntries(inputs.people.map((person) => [person.id, calculateContributions(person, resolution.value).additionalConcessionalContributionHeadroom]))
 }
 
-function buildRuleSetSummary(rules: FirePlanRuleRepository, date: ISODate) {
+function buildRuleSetSummary(rules: FirePlanRuleRepository, date: ISODate, projectionEndDate: ISODate, inflation: number) {
   return {
-    tax: summariseResolution(rules.resolveTax(date)),
-    super: summariseResolution(rules.resolveSuper(date)),
-    pension: summariseResolution(rules.resolvePension(date)),
+    asOf: {
+      tax: summariseResolution(rules.resolveTax(date)),
+      medicare: summariseResolution(rules.resolveMedicare(date)),
+      super: summariseResolution(rules.resolveSuper(date)),
+      pension: summariseResolution(rules.resolvePension(date)),
+    },
+    projectionEnd: {
+      tax: summariseResolution(rules.resolveTax(projectionEndDate)),
+      medicare: summariseResolution(rules.resolveMedicare(projectionEndDate)),
+      super: summariseResolution(rules.resolveSuper(projectionEndDate)),
+      pension: summariseResolution(rules.resolvePension(projectionEndDate)),
+    },
+    methodology: {
+      cpiProxy: inflation,
+      nationalRealWageGrowthProxy: 0.012,
+      nationalNominalWageGrowthProxy: inflation + 0.012,
+      deductions: 'single expected-total input with statutory standard-deduction floor',
+      agePensionRate: 'combined maximum rate projected at March and September using Inflation',
+    },
   }
 }
 
 function summariseResolution<T>(resolution: RuleResolution<T>) {
   if (resolution.status === 'missing') return resolution
-  return { status: resolution.status, requestedDate: resolution.requestedDate, metadata: resolution.metadata, configuredFuturePolicy: resolution.configuredFuturePolicy }
+  return {
+    status: resolution.status,
+    requestedDate: resolution.requestedDate,
+    metadata: resolution.metadata,
+    configuredFuturePolicy: resolution.configuredFuturePolicy,
+    appliedFuturePolicy: resolution.appliedFuturePolicy,
+    projectedBeyondKnownHorizon: resolution.projectedBeyondKnownHorizon,
+  }
 }
 
 function buildSuperAccessSummary(inputs: FireInputs, retirementDate: ISODate | null, simulation: RetirementSimulationResult | undefined) {

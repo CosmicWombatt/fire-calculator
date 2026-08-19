@@ -72,6 +72,28 @@ Prefer:
 
 ---
 
+### Regulatory and projection posture
+
+Use ASIC RG 276 and the current superannuation-calculator framework as a
+consumer-protection/design benchmark, not as a public compliance claim.
+
+The UI should:
+
+- stay numerical and product-neutral,
+- present outputs as estimates based on assumptions,
+- make material assumptions and limitations easy to find,
+- explain today's-dollar presentation,
+- surface model/rule warnings,
+- avoid implying certainty or product suitability.
+
+Do not remove useful FIRE features merely to imitate a narrower standard
+retirement calculator.
+
+Do not state or imply ASIC approval or formal reliance on Instrument 2022/603
+without separate legal/compliance confirmation. The current instrument is
+scheduled to repeal on 1 July 2027, so the product should remain adaptable to a
+replacement framework.
+
 ## 3. Application Structure
 
 The application is a single modelling workspace.
@@ -221,6 +243,26 @@ salary-growth figure based on that invalid draft.
 Employer super rate is an optional override. Blank means use the model SG rate;
 supporting text should show the applicable rate only when it is available from
 the engine/rule API rather than being duplicated in UI code.
+
+For **Annual tax deductions**, keep one field. Do not split work-related and
+other deductions in v1.
+
+Supporting text:
+
+**Expected total deductions for the year. From 2026–27 the model applies at
+least the statutory $1,000 standard work-expense deduction where eligible. If
+your expected total deduction is higher, enter that total.**
+
+The UI does not ask users to classify deductions for WATO. The engine uses the
+same effective deduction as a deliberate v1 approximation.
+
+Do not add:
+
+- a work-related deductions field,
+- an other-deductions field,
+- a standard-deduction toggle,
+- a WATO input,
+- a deduction-classification migration prompt.
 
 Advanced settings should be progressively disclosed.
 
@@ -450,6 +492,34 @@ Show one concise note with the return assumptions:
 
 Do not imply that the Retirement funding graph separately calculates a tax gross-up when moving from non-super to super.
 
+### Government-rule projection
+
+Do not add routine CPI-indexation or national-wage inputs.
+
+Use the existing **Inflation** assumption as the deterministic proxy for
+government parameters that are genuinely CPI-indexed, while preserving the
+engine's statutory timing/rounding rules.
+
+For AWOTE/wage-indexed super parameters, the engine uses an internal national
+wage-growth methodology:
+
+```text
+nominal national wage growth =
+  Inflation
+  + 1.2% real national wage growth
+```
+
+This is **not** the person's Salary growth above inflation.
+
+Normal UI should expose this only as concise methodology/assumption context, for
+example:
+
+**Government thresholds: legislated values are used where known; CPI-linked
+values are projected using your Inflation assumption; AWOTE-linked super caps
+use a separate national wage-growth assumption.**
+
+Do not add a national-wage-growth input in v1.
+
 Advanced or less commonly changed assumptions should be progressively disclosed where appropriate.
 
 ---
@@ -666,6 +736,31 @@ The application header or equivalent compact status area should communicate mean
 
 ### Recommended behaviour
 
+
+A result labelled **Model current** must always have been calculated from the
+currently visible valid domain inputs.
+
+Hard invariant:
+
+```text
+visible inputs != inputs used for displayed result
+→ result cannot be Model current
+```
+
+On hydration:
+
+- restore the saved draft,
+- migrate it if an explicit migration exists,
+- validate it through the normal draft-to-domain boundary,
+- if invalid, keep the restored draft visible and show the normal invalid/stale
+  state,
+- do **not** calculate fallback/example inputs while leaving the invalid saved
+  values visible.
+
+`Model current` means calculation freshness only. It does not mean that every
+future government rule is an officially published value.
+
+
 1. Preserve editable numeric values as UI draft strings.
 2. Convert them into engine input values only when parseable.
 3. Run `validateInputs`.
@@ -798,6 +893,83 @@ When no FIRE date is found before the target age, provide a clear dedicated stat
 The exact messaging remains a design decision until the relevant failure/shortfall information is reviewed in the implemented UI.
 
 ---
+
+## 14A. Important Assumptions and Limitations
+
+Material warnings and assumptions must be visible from the Results experience;
+they must not exist only in diagnostics.
+
+Immediately below the primary result area, provide one compact,
+progressively-disclosed block such as:
+
+**Important assumptions and limitations**
+
+Normal collapsed state should show only material active warnings/status, not a
+wall of legal text.
+
+Examples of information that may appear:
+
+- deterministic returns; actual market returns will vary,
+- results shown in today's dollars,
+- current-law and future-rule projection method,
+- rules projected beyond explicit published values,
+- Division 296 not separately modelled where relevant,
+- Age Pension rate indexation is approximated where relevant,
+- Age Pension residence requirements assumed,
+- MLS/HELP or other excluded tax items where relevant,
+- super-access condition-of-release assumption,
+- standard-deduction/WATO deduction-classification simplification.
+
+Always distinguish:
+
+```text
+calculation warning
+model limitation
+government-rule projection assumption
+```
+
+Do not use generic alarming styling for routine modelling limitations.
+
+### Purpose / reliance wording
+
+Use concise product-neutral wording in or adjacent to this disclosure area.
+
+The UI should convey that:
+
+- this is an estimate based on the user's assumptions and modelled rules,
+- results are not guaranteed,
+- it does not recommend a particular financial product,
+- users should not rely on the calculation alone for a financial-product or tax
+  decision where professional advice is appropriate.
+
+Do not rely on **Not financial advice** as the only disclosure.
+
+Do not state or imply ASIC approval or formal compliance with a relief
+instrument.
+
+### Rule provenance
+
+Provide an expandable assumptions/rules view capable of showing:
+
+- rule family,
+- effective/source date,
+- whether the value is explicit, projected/indexed or held,
+- CPI/wage proxy where used,
+- material engine warnings.
+
+Keep source URLs and detailed methodology out of the primary result hierarchy;
+they belong in this expandable view.
+
+### Printing
+
+The normal browser print flow must remain usable and produce an intelligible
+result/assumptions summary.
+
+Dedicated PDF/export and compliance-retention infrastructure are deferred in v1
+unless later required by the chosen regulatory pathway.
+
+Do not introduce server-side storage of user financial data to support
+printing/version retention.
 
 ## 15. Secondary Results
 
@@ -1279,7 +1451,7 @@ exceptional state.
 
 Detailed outputs should be progressively disclosed and must not compete visually with the primary outcome.
 
-Possible detailed views:
+Detailed views should include, where relevant:
 
 - monthly projection
 - person-specific super accumulation and retirement balances
@@ -1297,11 +1469,26 @@ Possible detailed views:
 - concessional-cap headroom
 - calculation consistency errors
 
+Warnings must be rendered, not merely returned by the engine.
+
 Warnings should be visually ranked:
 
 1. invalid input errors
-2. important model warnings
-3. detailed/diagnostic information
+2. material calculation/rule warnings visible from Results
+3. model limitations/assumptions
+4. detailed diagnostic information
+
+Examples of material warnings include:
+
+- rules projected beyond the explicit known horizon,
+- unsupported rule indexation,
+- Division 296 not separately modelled for an affected balance,
+- Age Pension maximum-rate indexation approximation when material,
+- MLS/HELP exclusions when relevant,
+- PV/simulation mismatch or solver errors.
+
+Use progressive disclosure for detail but never hide a material correctness
+warning solely inside developer diagnostics.
 
 ---
 
@@ -1563,7 +1750,6 @@ The following should remain explicit design decisions rather than being left for
 - exact realistic example values used for the initial state
 - exact no-FIRE messaging and which diagnostic should lead that state
 - exact explanation and visual treatment of negative post-super funding gaps
-- prominence and placement of warnings such as `MLS_NOT_MODELLED`
 - whether detailed projections ultimately use a table, chart, or both
 - final ordering and default visibility of advanced assumptions
 - exact mobile switching interaction between Inputs and Results
@@ -1606,7 +1792,14 @@ On load:
 2. migrate safely where an explicit migration exists;
 3. otherwise fall back safely rather than feeding incompatible stale data into
    the engine;
-4. hydrate/validate through the normal draft-to-domain boundary.
+4. hydrate/validate through the normal draft-to-domain boundary;
+5. if the hydrated draft is domain-invalid, keep that draft visible and enter
+   the normal invalid/stale result state;
+6. never calculate example/fallback inputs while leaving different invalid
+   hydrated values visible and labelling the fallback result **Model current**.
+
+A safe full fallback is allowed only when both the visible draft and calculation
+state fall back together.
 
 ### User communication and reset
 
@@ -1685,7 +1878,9 @@ The purpose of this stage is to establish and review the visual language before 
 - handle valid results
 - handle no-FIRE state
 - handle model errors
-- verify deterministic recalculation
+- render material model/rule warnings
+- ensure **Model current** always corresponds to the visible valid inputs
+- verify deterministic recalculation and hydration behaviour
 
 ### Stage 5 — Secondary results
 
@@ -1699,8 +1894,9 @@ The purpose of this stage is to establish and review the visual language before 
 
 - projections
 - assumptions and rule summaries
-- warnings
+- detailed warning/provenance expansion
 - validation diagnostics
+- browser-print review
 
 ### Stage 7 — Responsive refinement
 
@@ -1713,15 +1909,22 @@ The purpose of this stage is to establish and review the visual language before 
 - parsing and formatting tests
 - validation mapping tests
 - live recalculation interaction tests
+- invalid persisted-draft hydration regression
+- latest-result-wins rapid-edit regression
+- warning/provenance rendering
+- Results semantic ordering
+- retirement-chart tooltip semantics
+- both mortgage strategies with current offset/Emergency fund
+- browser-print smoke test
 - keyboard navigation
 - focus order
 - labels
 - error association
-- responsive checks
+- responsive checks at supported desktop/tablet widths
 
 ---
 
-## 24. Implementation Guardrails
+## 25. Implementation Guardrails
 
 When implementing the UI:
 
@@ -1729,6 +1932,10 @@ When implementing the UI:
 - read `MODEL.md` before mapping inputs or outputs
 - do not modify calculation logic as part of UI work
 - do not invent financial fields or outputs
+- do not split Annual tax deductions into multiple user inputs in v1
+- do not expose the national wage-growth proxy as a routine input
+- do not state or imply ASIC approval/compliance
+- render material engine warnings rather than leaving them only in diagnostics
 - keep engine terminology where it is meaningful to users
 - do not allow implementation convenience to override the results-first UX hierarchy
 - prefer simple explicit components over premature abstraction

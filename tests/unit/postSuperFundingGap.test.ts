@@ -77,6 +77,7 @@ function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
     minimumRingfencedOffsetBalance: 0,
     mortgageAtRetirement: 'continue_repayments',
     ...overrides,
+    currentOffsetBalance: overrides.currentOffsetBalance ?? 0,
   }
 }
 
@@ -187,12 +188,12 @@ describe('calculatePostSuperFundingGap', () => {
 
   it('splits negative removal across accessible accounts in policy order', () => {
     const model = input()
-    model.retirementStartingState.people[0] = {
+    model.retirementStartingState = { ...model.retirementStartingState, people: [{
       personId: 'older',
       accumulationSuperBalanceNominal: 40,
       retirementPhaseSuperBalanceNominal: 60,
       retirementPhaseCommenced: true,
-    }
+    }] }
 
     const result = calculatePostSuperFundingGap(model)
 

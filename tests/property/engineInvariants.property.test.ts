@@ -82,6 +82,7 @@ function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
     annualInterestRate: 0.12,
     annualFees: 120,
     repaymentType: 'principalAndInterest',
+    currentOffsetBalance: 0,
     minimumRingfencedOffsetBalance: 0,
     mortgageAtRetirement: 'continue_repayments',
     ...overrides,
@@ -178,7 +179,7 @@ describe('MODEL.md section 22 engine properties', () => {
   })
 
   it('never exposes or withdraws ring-fenced offset cash', () => {
-    const loan = mortgage({ minimumRingfencedOffsetBalance: 400 })
+    const loan = mortgage({ currentOffsetBalance: 400, minimumRingfencedOffsetBalance: 400 })
     const model = inputs({ debts: [loan], nonSuper: { balance: 2_000 } })
     const result = calculateFirePlan(model)
 
@@ -413,6 +414,7 @@ function generatedPath(balances: readonly number[]): WorkingAccumulationPath {
       month: dates[index]!,
       transactionDate: `${dates[index]!.slice(0, 8)}28`,
       openingNonSuperBalanceNominal: balance,
+      openingMortgageExcessOffsetNominal: 0,
       nonSuperInvestmentReturnNominal: 0,
       people: [
         {
@@ -433,6 +435,7 @@ function generatedPath(balances: readonly number[]): WorkingAccumulationPath {
       ],
       debts: [],
       ringfencedOffsetEmergencyCashNominal: 0,
+      closingMortgageExcessOffsetNominal: 0,
       householdNetEmploymentCashNominal: 0,
       cashPaidDivision293Nominal: 0,
       nonEmploymentIncomeNominal: 0,

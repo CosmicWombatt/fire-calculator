@@ -19,5 +19,44 @@ export const residentIncomeTaxRules2026_27 = {
     },
     futurePolicy: 'legislated_schedule',
   },
-  lowIncomeTaxOffset: null,
+  lowIncomeTaxOffset: {
+    value: {
+      maximum: 700,
+      fullOffsetThreshold: 37_500,
+      firstTaperEnd: 45_000,
+      firstTaperRate: 0.05,
+      secondTaperEnd: 66_667,
+      secondTaperRate: 0.015,
+    },
+    metadata: {
+      sourceName: 'Australian Taxation Office — Low income tax offset',
+      sourceUrl: 'https://www.ato.gov.au/individuals-and-families/income-deductions-offsets-and-records/tax-offsets/low-income-tax-offset',
+      effectiveFrom: '2026-07-01',
+      effectiveTo: '2027-06-30',
+      retrievedAt: '2026-08-18',
+    },
+    futurePolicy: 'hold_nominal',
+  },
+  workingAustraliansTaxOffset: {
+    value: { maximum: 250, enabled: false },
+    metadata: {
+      sourceName: 'Treasury Laws Amendment (Tax Reform No. 1) Act 2026 — Schedule 3',
+      sourceUrl: 'https://www.legislation.gov.au/C2026A00049/latest',
+      effectiveFrom: '2026-07-01',
+      effectiveTo: '2027-06-30',
+      retrievedAt: '2026-08-18',
+    },
+    futurePolicy: 'legislated_schedule',
+  },
+  standardWorkExpenseDeduction: {
+    value: { maximum: 1_000, enabled: true },
+    metadata: {
+      sourceName: 'Treasury Laws Amendment (Tax Reform No. 1) Act 2026 — Schedule 4',
+      sourceUrl: 'https://www.legislation.gov.au/C2026A00049/latest',
+      effectiveFrom: '2026-07-01',
+      effectiveTo: '2027-06-30',
+      retrievedAt: '2026-08-18',
+    },
+    futurePolicy: 'legislated_schedule',
+  },
 } as const satisfies ResidentIncomeTaxRuleSet

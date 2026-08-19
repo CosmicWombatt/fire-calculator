@@ -344,6 +344,16 @@ export function simulateRetirement(
         closingRetirementPhaseSuperBalanceNominal:
           person.retirementPhaseSuperBalanceNominal,
       })
+      if (
+        person.accumulationSuperBalanceNominal + person.retirementPhaseSuperBalanceNominal >=
+        superRules.division296LargeBalanceThreshold.value
+      ) {
+        addWarning(
+          warnings,
+          'DIV296_NOT_MODELLED',
+          `Division 296 is not separately calculated for ${person.personId}; reflect the expected tax drag in the after-tax super return assumption.`,
+        )
+      }
     }
 
     const debtMonthStates = inputs.debts.map(
@@ -431,6 +441,13 @@ export function simulateRetirement(
         'AGE_PENSION_TAX_APPROXIMATED',
         'Age Pension is treated as available cash without detailed retirement tax or SAPTO.',
       )
+      if (compareISODates(transactionDate, '2026-09-20') >= 0) {
+        addWarning(
+          warnings,
+          'AGE_PENSION_RATE_INDEXATION_APPROXIMATED',
+          'Future maximum Age Pension rates are approximated using the Inflation assumption at March and September adjustment points.',
+        )
+      }
       addWarning(
         warnings,
         'AGE_PENSION_RESIDENCE_ASSUMED',
@@ -648,7 +665,7 @@ function addRuleWarnings<T>(
     addWarning(
       warnings,
       'RULES_PROJECTED_BEYOND_KNOWN_HORIZON',
-      `${resolution.ruleKind} rules are held nominally beyond ${resolution.explicitKnownHorizonEnd ?? 'their known horizon'}.`,
+      `${resolution.ruleKind} rules use ${resolution.appliedFuturePolicy === 'statutory_indexation' ? 'projected statutory indexation' : 'nominal holding'} beyond ${resolution.explicitKnownHorizonEnd ?? 'their known horizon'}.`,
     )
   }
   if (resolution.unsupportedStatutoryIndexation) {

@@ -28,11 +28,11 @@ describe('calculateEmploymentCashflow', () => {
       noMedicareLevy,
     )
 
-    // 2026–27 gross resident tax on $100,000 is $20,520.
-    expect(result.annual.taxableEmploymentIncome).toBe(100_000)
+    // The $1,000 standard deduction reduces taxable income.
+    expect(result.annual.taxableEmploymentIncome).toBe(99_000)
     expect(result.annual.grossCashIncome).toBe(100_000)
-    expect(result.annual.grossResidentIncomeTax).toBe(20_520)
-    expect(result.annual.netEmploymentCash).toBe(79_480)
+    expect(result.annual.grossResidentIncomeTax).toBe(20_220)
+    expect(result.annual.netEmploymentCash).toBe(79_780)
   })
 
   it('adds bonus to taxable and gross cash income', () => {
@@ -43,10 +43,10 @@ describe('calculateEmploymentCashflow', () => {
     )
 
     // Tax is $4,020 + 30% of ($110,000 - $45,000) = $23,520.
-    expect(result.annual.taxableEmploymentIncome).toBe(110_000)
+    expect(result.annual.taxableEmploymentIncome).toBe(109_000)
     expect(result.annual.grossCashIncome).toBe(110_000)
-    expect(result.annual.grossResidentIncomeTax).toBe(23_520)
-    expect(result.annual.netEmploymentCash).toBe(86_480)
+    expect(result.annual.grossResidentIncomeTax).toBe(23_220)
+    expect(result.annual.netEmploymentCash).toBe(86_780)
   })
 
   it('subtracts salary sacrifice from taxable and gross cash income', () => {
@@ -57,10 +57,10 @@ describe('calculateEmploymentCashflow', () => {
     )
 
     // Tax is $4,020 + 30% of ($90,000 - $45,000) = $17,520.
-    expect(result.annual.taxableEmploymentIncome).toBe(90_000)
+    expect(result.annual.taxableEmploymentIncome).toBe(89_000)
     expect(result.annual.grossCashIncome).toBe(90_000)
-    expect(result.annual.grossResidentIncomeTax).toBe(17_520)
-    expect(result.annual.netEmploymentCash).toBe(72_480)
+    expect(result.annual.grossResidentIncomeTax).toBe(17_220)
+    expect(result.annual.netEmploymentCash).toBe(72_780)
   })
 
   it('subtracts deductions from taxable income but not gross cash income', () => {
@@ -101,9 +101,9 @@ describe('calculateEmploymentCashflow', () => {
       medicareLevy,
     )
 
-    expect(medicareLevy).toHaveBeenCalledWith(100_000)
+    expect(medicareLevy).toHaveBeenCalledWith(99_000)
     expect(result.annual.medicareLevy).toBe(2_000)
-    expect(result.annual.netEmploymentCash).toBe(77_480)
+    expect(result.annual.netEmploymentCash).toBe(77_780)
   })
 
   it('divides every annual modelled amount by twelve', () => {
@@ -125,9 +125,13 @@ describe('calculateEmploymentCashflow', () => {
       bonus: 1_000,
       salarySacrifice: 500,
       taxDeductions: 500,
+      effectiveAnnualTaxDeductions: 500,
       taxableEmploymentIncome: 10_000,
       grossCashIncome: 10_500,
       grossResidentIncomeTax: 2_210,
+      lowIncomeTaxOffset: 0,
+      workingAustraliansTaxOffset: 0,
+      incomeTaxAfterOffsets: 2_210,
       medicareLevy: 200,
       netEmploymentCash: 8_090,
     })

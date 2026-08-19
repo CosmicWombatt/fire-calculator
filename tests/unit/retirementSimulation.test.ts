@@ -38,6 +38,7 @@ function mortgage(
     minimumRingfencedOffsetBalance: 0,
     mortgageAtRetirement: 'continue_repayments',
     ...overrides,
+    currentOffsetBalance: overrides.currentOffsetBalance ?? 0,
   }
 }
 

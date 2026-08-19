@@ -89,4 +89,21 @@ export const superRules2026_27 = {
     },
     futurePolicy: 'hold_nominal',
   },
+  division296LargeBalanceThreshold: {
+    value: 3_000_000,
+    metadata: {
+      sourceName: 'Treasury Laws Amendment (Building a Stronger and Fairer Super System) Act 2026',
+      sourceUrl: 'https://www.legislation.gov.au/C2026A00008/latest',
+      effectiveFrom,
+      effectiveTo,
+      retrievedAt,
+    },
+    futurePolicy: 'statutory_indexation',
+    indexation: {
+      basis: 'cpi',
+      statutoryMethod: 'CPI from December 2025 base quarter',
+      effectiveTiming: '1 July annually',
+      roundingMethod: 'round down to $150,000 increments',
+    },
+  },
 } as const satisfies SuperRuleSet

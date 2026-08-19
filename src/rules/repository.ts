@@ -2,7 +2,9 @@ import type { FutureRulePolicy, ISODate } from '../types/inputs'
 import { compareISODates } from '../model/dates'
 import { superRules2026_27 } from './super/2026-27'
 import { residentIncomeTaxRules2026_27 } from './tax/2026-27'
+import { residentIncomeTaxRules2027_28 } from './tax/2027-28'
 import { pensionRules2026_07 } from './pension/2026-07'
+import { medicareRules2026_27 } from './medicare/2026-27'
 
 export interface RuleMetadata {
   sourceName: string
@@ -15,6 +17,8 @@ export interface RuleMetadata {
 export interface RuleIndexation {
   basis: 'cpi' | 'wage' | 'other'
   statutoryMethod: string
+  effectiveTiming?: string
+  roundingMethod?: string
 }
 
 export interface VersionedRuleValue<T> {
@@ -32,8 +36,29 @@ export interface ResidentIncomeTaxBracket {
 
 export interface ResidentIncomeTaxRuleSet {
   residentRates: VersionedRuleValue<readonly ResidentIncomeTaxBracket[]>
-  // MODEL.md does not yet specify the values needed to calculate LITO.
-  lowIncomeTaxOffset: null
+  lowIncomeTaxOffset: VersionedRuleValue<{
+    maximum: number
+    fullOffsetThreshold: number
+    firstTaperEnd: number
+    firstTaperRate: number
+    secondTaperEnd: number
+    secondTaperRate: number
+  }>
+  workingAustraliansTaxOffset: VersionedRuleValue<{
+    maximum: number
+    enabled: boolean
+  }>
+  standardWorkExpenseDeduction: VersionedRuleValue<{
+    maximum: number
+    enabled: boolean
+  }>
+}
+
+export interface MedicareRuleSet {
+  levyRate: VersionedRuleValue<number>
+  individualThreshold: VersionedRuleValue<number>
+  individualPhaseInLimit: VersionedRuleValue<number>
+  familyThreshold: VersionedRuleValue<number>
 }
 
 export interface SuperRuleSet {
@@ -44,6 +69,7 @@ export interface SuperRuleSet {
   division293Threshold: VersionedRuleValue<number>
   division293TaxRate: VersionedRuleValue<number>
   generalTransferBalanceCap: VersionedRuleValue<number>
+  division296LargeBalanceThreshold: VersionedRuleValue<number>
 }
 
 export interface PensionDeemingThresholds {
@@ -76,7 +102,7 @@ export interface PensionRuleSet {
   }>
 }
 
-export type RuleKind = 'tax' | 'super' | 'pension'
+export type RuleKind = 'tax' | 'medicare' | 'super' | 'pension'
 
 export type MissingRuleCoverageReason =
   | 'no_versions'
@@ -90,7 +116,7 @@ export interface ResolvedRuleValue<T> {
   value: T
   metadata: RuleMetadata
   configuredFuturePolicy: FutureRulePolicy
-  appliedFuturePolicy: 'hold_nominal' | null
+  appliedFuturePolicy: FutureRulePolicy | null
   explicitKnownHorizonEnd?: ISODate
   projectedBeyondKnownHorizon: boolean
   unsupportedStatutoryIndexation: boolean
@@ -208,12 +234,14 @@ export function resolveVersionedValue<T>(
 
 export interface RuleRepository<TTax, TSuper, TPension> {
   resolveTax(transactionDate: ISODate): RuleResolution<TTax>
+  resolveMedicare(transactionDate: ISODate): RuleResolution<MedicareRuleSet>
   resolveSuper(transactionDate: ISODate): RuleResolution<TSuper>
   resolvePension(transactionDate: ISODate): RuleResolution<TPension>
 }
 
 export interface RuleRepositoryVersions<TTax, TSuper, TPension> {
   tax: readonly VersionedRuleValue<TTax>[]
+  medicare?: readonly VersionedRuleValue<MedicareRuleSet>[]
   super: readonly VersionedRuleValue<TSuper>[]
   pension: readonly VersionedRuleValue<TPension>[]
 }
@@ -224,6 +252,8 @@ export function createRuleRepository<TTax, TSuper, TPension>(
   return {
     resolveTax: (transactionDate) =>
       resolveVersionedValue('tax', versions.tax, transactionDate),
+    resolveMedicare: (transactionDate) =>
+      resolveVersionedValue('medicare', versions.medicare ?? [], transactionDate),
     resolveSuper: (transactionDate) =>
       resolveVersionedValue('super', versions.super, transactionDate),
     resolvePension: (transactionDate) =>
@@ -235,14 +265,24 @@ export const australianRuleRepository: RuleRepository<
   ResidentIncomeTaxRuleSet,
   SuperRuleSet,
   PensionRuleSet
-> = createRuleRepository({
+> = createRuleRepository<ResidentIncomeTaxRuleSet, SuperRuleSet, PensionRuleSet>({
   tax: [
     {
       value: residentIncomeTaxRules2026_27,
       metadata: residentIncomeTaxRules2026_27.residentRates.metadata,
       futurePolicy: 'hold_nominal',
     },
+    {
+      value: residentIncomeTaxRules2027_28,
+      metadata: residentIncomeTaxRules2027_28.residentRates.metadata,
+      futurePolicy: 'hold_nominal',
+    },
   ],
+  medicare: [{
+    value: medicareRules2026_27,
+    metadata: medicareRules2026_27.levyRate.metadata,
+    futurePolicy: 'hold_nominal',
+  }],
   super: [
     {
       value: superRules2026_27,

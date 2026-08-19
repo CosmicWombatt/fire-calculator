@@ -55,11 +55,11 @@ describe('buildWorkingAccumulationPath', () => {
   it('builds a single-person working month with no debt', () => {
     const month = build(inputs()).months[0]!
 
-    // Tax on $120,000 is $26,520, so monthly net cash is $7,790.
+    // The standard deduction reduces taxable income to $119,000.
     expect(month.people).toHaveLength(1)
-    expect(month.householdNetEmploymentCashNominal).toBe(7_790)
+    expect(month.householdNetEmploymentCashNominal).toBe(7_815)
     expect(month.mortgageCashOutflowNominal).toBe(0)
-    expect(month.closingNonSuperBalanceNominal).toBe(19_790)
+    expect(month.closingNonSuperBalanceNominal).toBe(19_815)
   })
 
   it('sums independent employment cash flow for a couple', () => {
@@ -76,7 +76,7 @@ describe('buildWorkingAccumulationPath', () => {
     const month = build(modelInputs).months[0]!
 
     // Person 1: $7,790/month. Person 2 tax: $8,520/year => $4,290/month.
-    expect(month.householdNetEmploymentCashNominal).toBe(12_080)
+    expect(month.householdNetEmploymentCashNominal).toBeCloseTo(12_139.583333333332, 10)
     expect(month.people.map((state) => state.id)).toEqual([
       'person-1',
       'person-2',
@@ -92,8 +92,8 @@ describe('buildWorkingAccumulationPath', () => {
     const month = build(modelInputs).months[0]!
 
     expect(month.livingExpensesNominal).toBe(2_000)
-    expect(month.workingCashSurplusNominal).toBe(5_790)
-    expect(month.closingNonSuperBalanceNominal).toBe(17_790)
+    expect(month.workingCashSurplusNominal).toBe(5_815)
+    expect(month.closingNonSuperBalanceNominal).toBe(17_815)
   })
 
   it('accumulates super returns and net contributions', () => {
@@ -136,7 +136,7 @@ describe('buildWorkingAccumulationPath', () => {
     expect(monthAfterOneYear.people[0]!.monthlyGrossConcessionalContributionsNominal).toBeCloseTo(1_242, 10)
     // Tax: $4,020 + ($124,200 - $45,000) × 30% = $27,780;
     // monthly employment cash is ($124,200 - $27,780) / 12 = $8,035.
-    expect(monthAfterOneYear.householdNetEmploymentCashNominal).toBeCloseTo(8_035, 10)
+    expect(monthAfterOneYear.householdNetEmploymentCashNominal).toBeCloseTo(8_103.166666666665, 10)
 
     modelInputs.assumptions.inflation = 0.04
     const higherInflationMonth = build(modelInputs, '2027-08-01').months[12]!
@@ -380,11 +380,11 @@ describe('buildWorkingAccumulationPath', () => {
     const path = build(modelInputs, '2026-09-01')
     // Each month adds $7,790 after applying return to the opening balance.
     expect(path.months[0]!.closingNonSuperBalanceNominal).toBeCloseTo(
-      19_903.865515214995,
+      19_928.865515214995,
       10,
     )
     expect(path.months[1]!.closingNonSuperBalanceNominal).toBeCloseTo(
-      27_882.729173686657,
+      27_932.96639351002,
       10,
     )
     expect(path.months[0]!.nonSuperInvestmentReturnNominal).not.toBeCloseTo(

@@ -30,6 +30,7 @@ function month(date: string, nonSuper: number): WorkingAccumulationMonth {
     month: date,
     transactionDate: `${date.slice(0, 8)}28`,
     openingNonSuperBalanceNominal: nonSuper,
+    openingMortgageExcessOffsetNominal: 0,
     nonSuperInvestmentReturnNominal: 0,
     people: [
       {
@@ -50,6 +51,7 @@ function month(date: string, nonSuper: number): WorkingAccumulationMonth {
     ],
     debts: [],
     ringfencedOffsetEmergencyCashNominal: 0,
+    closingMortgageExcessOffsetNominal: 0,
     householdNetEmploymentCashNominal: 0,
     cashPaidDivision293Nominal: 0,
     nonEmploymentIncomeNominal: 0,

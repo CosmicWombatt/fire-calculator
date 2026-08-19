@@ -68,6 +68,7 @@ function mortgage(strategy: 'continue_repayments' | 'pay_off'): MortgageInput {
     annualInterestRate: 0.12,
     annualFees: 120,
     repaymentType: 'principalAndInterest',
+    currentOffsetBalance: 0,
     minimumRingfencedOffsetBalance: 0,
     mortgageAtRetirement: strategy,
   }
@@ -86,6 +87,7 @@ function workingMonth(
           {
             id: 'mortgage',
             openingPrincipalBalanceNominal: debtPrincipal,
+            openingMortgageExcessOffsetNominal: 0,
             interestBearingBalanceNominal: debtPrincipal,
             interestNominal: debtPrincipal * 0.01,
             repaymentExcludingFeesNominal: Math.min(
@@ -99,6 +101,7 @@ function workingMonth(
               0,
               debtPrincipal + debtPrincipal * 0.01 - 110,
             ),
+            closingMortgageExcessOffsetNominal: 0,
           },
         ]
 
@@ -106,6 +109,7 @@ function workingMonth(
     month: date,
     transactionDate: `${date.slice(0, 8)}28`,
     openingNonSuperBalanceNominal: nonSuper,
+    openingMortgageExcessOffsetNominal: 0,
     nonSuperInvestmentReturnNominal: 0,
     people: people.map(({ id, superBalance }) => ({
       id,
@@ -124,6 +128,7 @@ function workingMonth(
     })),
     debts: debt,
     ringfencedOffsetEmergencyCashNominal: 0,
+    closingMortgageExcessOffsetNominal: 0,
     householdNetEmploymentCashNominal: 0,
     cashPaidDivision293Nominal: 0,
     nonEmploymentIncomeNominal: 0,
