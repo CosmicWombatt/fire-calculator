@@ -172,7 +172,7 @@ describe('section 24 calculation-engine performance structure', () => {
           performanceDiagnostics.candidatesRejectedByPreSuperTest,
       )
       expect(performanceDiagnostics.signedGapSolverCalls).toBe(
-        result.fireDate === null ? 0 : 1,
+        result.fireDate === null ? 1 : result.financialIndependenceDate === result.projectionStartDate ? 1 : 2,
       )
       expect(performanceDiagnostics.signedGapSolverIterations).toBeLessThanOrEqual(
         100,

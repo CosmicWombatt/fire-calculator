@@ -12,6 +12,7 @@ describe('Mortgage calculator draft', () => {
       scheduledMonthlyRepaymentExcludingFees: '4,250',
       annualInterestRate: '6.125%',
       annualFees: '$ 240',
+      currentOffsetBalance: '125 000',
       minimumRingfencedOffsetBalance: '50 000',
       mortgageAtRetirement: 'pay_off',
     }
@@ -27,6 +28,7 @@ describe('Mortgage calculator draft', () => {
       annualInterestRate: 0.06125,
       annualFees: 240,
       repaymentType: 'principalAndInterest',
+      currentOffsetBalance: 125_000,
       minimumRingfencedOffsetBalance: 50_000,
       mortgageAtRetirement: 'pay_off',
     }])
@@ -71,6 +73,7 @@ describe('Mortgage calculator draft', () => {
     draft.mortgage = {
       ...draft.mortgage!,
       currentPrincipalBalance: '612345',
+      currentOffsetBalance: '75678',
       minimumRingfencedOffsetBalance: '45678',
     }
     draft.homeownership = 'nonHomeowner'
@@ -79,6 +82,7 @@ describe('Mortgage calculator draft', () => {
     if (!prepared.valid) return
     expect(prepared.inputs.household.homeownership).toBe('nonHomeowner')
     expect(prepared.inputs.debts[0]!.currentPrincipalBalance).toBe(612_345)
+    expect(prepared.inputs.debts[0]!.currentOffsetBalance).toBe(75_678)
     expect(prepared.inputs.debts[0]!.minimumRingfencedOffsetBalance).toBe(45_678)
 
     draft.homeownership = 'homeowner'

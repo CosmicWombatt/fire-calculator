@@ -10,6 +10,7 @@ export interface PersonPensionAssetState {
 export interface HouseholdPensionAssetState {
   nonSuperInvestmentsNominal: number
   ringfencedOffsetEmergencyCashNominal: number
+  mortgageExcessOffsetNominal?: number
   principalHomeValueNominal: number
   people: readonly PersonPensionAssetState[]
 }
@@ -26,6 +27,7 @@ export interface PersonAssessableSuper {
 export interface AssessableAssetsResult {
   nonSuperInvestmentsNominal: number
   ringfencedOffsetEmergencyCashNominal: number
+  mortgageExcessOffsetNominal: number
   principalHomeExcludedNominal: number
   superByPerson: readonly PersonAssessableSuper[]
   totalAssessableSuperNominal: number
@@ -40,6 +42,8 @@ export function calculateAssessableAssets(
     state.nonSuperInvestmentsNominal,
     'nonSuperInvestmentsNominal',
   )
+  const mortgageExcessOffsetNominal = state.mortgageExcessOffsetNominal ?? 0
+  assertNonNegativeFinite(mortgageExcessOffsetNominal, 'mortgageExcessOffsetNominal')
   assertNonNegativeFinite(
     state.ringfencedOffsetEmergencyCashNominal,
     'ringfencedOffsetEmergencyCashNominal',
@@ -98,6 +102,7 @@ export function calculateAssessableAssets(
   const totalAssessableAssetsNominal =
     state.nonSuperInvestmentsNominal +
     state.ringfencedOffsetEmergencyCashNominal +
+    mortgageExcessOffsetNominal +
     totalAssessableSuperNominal
 
   assertNonNegativeFinite(
@@ -109,6 +114,7 @@ export function calculateAssessableAssets(
     nonSuperInvestmentsNominal: state.nonSuperInvestmentsNominal,
     ringfencedOffsetEmergencyCashNominal:
       state.ringfencedOffsetEmergencyCashNominal,
+    mortgageExcessOffsetNominal,
     principalHomeExcludedNominal: state.principalHomeValueNominal,
     superByPerson,
     totalAssessableSuperNominal,

@@ -64,6 +64,7 @@ export function calculateFireCapitalRequirement(
       ({ debtId, principalBalanceNominal }) => ({
         debtId,
         openingPrincipalBalanceNominal: principalBalanceNominal,
+        mortgageExcessOffsetNominal: input.retirementStartingState.debts.find((debt) => debt.debtId === debtId)?.mortgageExcessOffsetNominal ?? 0,
       }),
     ),
     annualInflationRate: input.inputs.assumptions.inflation,

@@ -56,6 +56,7 @@ export const exampleInputs: FireInputs = {
       annualInterestRate: 0.058,
       annualFees: 0,
       repaymentType: 'principalAndInterest',
+      currentOffsetBalance: 30_000,
       minimumRingfencedOffsetBalance: 30_000,
       mortgageAtRetirement: 'continue_repayments',
     },

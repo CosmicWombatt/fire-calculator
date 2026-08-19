@@ -55,14 +55,15 @@ export function allocateRetirementWithdrawal(
   const updatedBalances = cloneState(state)
   const withdrawals: AccountWithdrawal[] = []
   let remaining = requiredCash
-
-  remaining = withdrawFromAccount(
-    updatedBalances,
-    'nonSuperInvestmentsBalance',
+  const nonSuperWithdrawal = Math.min(
+    updatedBalances.nonSuperInvestmentsBalance,
     remaining,
-    withdrawals,
-    { accountType: 'non_super' },
   )
+  if (nonSuperWithdrawal > 0) {
+    updatedBalances.nonSuperInvestmentsBalance -= nonSuperWithdrawal
+    withdrawals.push({ accountType: 'non_super', amount: nonSuperWithdrawal })
+    remaining -= nonSuperWithdrawal
+  }
 
   for (const person of updatedBalances.people) {
     if (!person.isSuperAccessible) continue

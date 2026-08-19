@@ -60,7 +60,8 @@ export function MortgageSection({ draft, onChange, validationErrors }: {
           <summary>Advanced mortgage assumptions</summary>
           <div className="advanced-fields">
             <MortgageNumericField id="mortgage-annual-fees" label="Annual fees" value={draft.mortgage.annualFees} error={errorFor('annualFees')} onChange={(value) => update('annualFees', value)} kind="money" />
-            <MortgageNumericField id="mortgage-ringfenced-offset" label="Emergency fund" value={draft.mortgage.minimumRingfencedOffsetBalance} error={errorFor('minimumRingfencedOffsetBalance')} onChange={(value) => update('minimumRingfencedOffsetBalance', value)} kind="money" help="Cash reserve kept ring-fenced from FIRE spending and held in the mortgage offset while the loan remains open." />
+            <MortgageNumericField id="mortgage-current-offset" label="Current offset balance" value={draft.mortgage.currentOffsetBalance} error={errorFor('currentOffsetBalance')} onChange={(value) => update('currentOffsetBalance', value)} kind="money" help="Actual cash currently held in the offset. Keep this separate from non-super investments." />
+            <MortgageNumericField id="mortgage-ringfenced-offset" label="Emergency fund" value={draft.mortgage.minimumRingfencedOffsetBalance} error={errorFor('minimumRingfencedOffsetBalance')} onChange={(value) => update('minimumRingfencedOffsetBalance', value)} kind="money" help="Minimum cash reserve kept ring-fenced from FIRE spending and from a mortgage payoff." />
           </div>
         </details>
       </form>

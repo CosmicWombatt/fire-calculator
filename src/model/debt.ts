@@ -116,6 +116,7 @@ export function calculateMonthlyMortgageInterest(
 export function calculateMortgageMonth(
   mortgage: MortgageInput,
   openingPrincipalBalance = mortgage.currentPrincipalBalance,
+  additionalOffsetBalance = 0,
 ): MortgageMonthResult {
   validateMortgage(mortgage, openingPrincipalBalance)
 
@@ -124,7 +125,7 @@ export function calculateMortgageMonth(
       openingPrincipalBalance,
       annualInterestRate: mortgage.annualInterestRate,
       minimumRingfencedOffsetBalance:
-        mortgage.minimumRingfencedOffsetBalance,
+        mortgage.minimumRingfencedOffsetBalance + additionalOffsetBalance,
     })
 
   if (openingPrincipalBalance === 0) {

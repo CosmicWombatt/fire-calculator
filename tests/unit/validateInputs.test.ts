@@ -44,6 +44,7 @@ function validInputs(): FireInputs {
         annualInterestRate: 0.06,
         annualFees: 120,
         repaymentType: 'principalAndInterest',
+        currentOffsetBalance: 50_000,
         minimumRingfencedOffsetBalance: 50_000,
         mortgageAtRetirement: 'continue_repayments',
       },
@@ -56,6 +57,14 @@ function errorCodes(inputs: FireInputs): string[] {
 }
 
 describe('validateInputs', () => {
+  it('rejects a current offset below the Emergency fund', () => {
+    const model = validInputs()
+    model.debts[0]!.currentOffsetBalance = 49_999
+    expect(validateInputs(model)).toMatchObject({
+      valid: false,
+      errors: [expect.objectContaining({ code: 'CURRENT_OFFSET_BELOW_EMERGENCY_FUND' })],
+    })
+  })
   it('accepts valid FIRE inputs', () => {
     expect(validateInputs(validInputs())).toEqual({ valid: true, errors: [] })
   })

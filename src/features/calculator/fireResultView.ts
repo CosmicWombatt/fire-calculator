@@ -5,8 +5,8 @@ export interface CapitalRequirementRow {
   value: number
 }
 export interface ResultEvent { date: string; label: string; kind: 'fire' | 'super' | 'mortgage' | 'pension' }
-export interface AssetChartPoint { date: string; accessible: number; nonSuper: number }
-export interface FundingChartPoint { date: string; householdSpending: number; portfolioFunding: number }
+export interface AssetChartPoint { date: string; accessible: number; nonSuper: number; cashReserves: number; emergencyFund: number; excessOffset: number }
+export interface FundingChartPoint { date: string; householdSpending: number; livingExpenses: number; mortgage: number; portfolioFunding: number }
 
 export interface SecondaryFireResultView {
   rows: CapitalRequirementRow[]
@@ -21,8 +21,8 @@ export interface SecondaryFireResultView {
   agePensionStart: { date: string; alreadyReceiving: boolean } | null
   endingBalance: number | null
   targetEndingBalance: number
-  mortgages: Array<{ id: string; treatment: string; projectedBalance: number }>
-  retirementTiming: { fireDate: string; plannedRetirementDate: string; additionalWorkMonths: number } | null
+  mortgages: Array<{ id: string; treatment: string; projectedBalance: number; projectedOffset: number; emergencyFund: number; offsetAvailableForPayoff: number; remainingPayoffFromAssets: number }>
+  financialIndependenceDate: string | null
 }
 
 const nearlyEqual = (left: number, right: number) => Math.abs(left - right) <= Math.max(1, Math.abs(right) * 1e-9)
@@ -54,15 +54,15 @@ export function buildSecondaryFireResultView(result: FireResult): SecondaryFireR
     capitalRowsReconcile: nearlyEqual(rows.reduce((sum, row) => sum + row.value, 0), requirement.totalRequiredAccessibleCapitalAtFireReal),
     emergencyFund: result.ringfencedOffsetEmergencyCashAtFireReal > 0 ? result.ringfencedOffsetEmergencyCashAtFireReal : null,
     superFundingSurplus: requirement.postSuperFundingGapAtFirstAccessReal < 0 ? Math.abs(requirement.postSuperFundingGapAtFirstAccessReal) : null,
-    assets: result.projection.map((month) => ({ date: month.date, accessible: month.accessibleInvestableAssetsReal, nonSuper: month.nonSuperBalanceReal })),
-    funding: result.projection.map((month) => ({ date: month.date, householdSpending: (month.expensesReal + month.debtRepaymentsReal) * 12, portfolioFunding: (month.portfolioFundingRequiredReal ?? 0) * 12 })),
+    assets: result.projection.map((month) => ({ date: month.date, accessible: month.accessibleInvestableAssetsReal, nonSuper: month.nonSuperBalanceReal, cashReserves: month.cashReservesReal, emergencyFund: month.ringfencedOffsetEmergencyCashReal, excessOffset: month.mortgageExcessOffsetReal })),
+    funding: result.projection.filter((month) => month.date >= result.fireDate!).map((month) => ({ date: month.date, householdSpending: month.householdSpendingReal * 12, livingExpenses: month.expensesReal * 12, mortgage: month.debtRepaymentsReal * 12, portfolioFunding: month.retirementPortfolioWithdrawalsReal * 12 })),
     events: events.sort((a, b) => a.date.localeCompare(b.date)),
     superAccess,
     agePensionStart,
-    endingBalance: result.projectedEndingBalanceAtPlannedRetirementReal,
+    endingBalance: result.projectedEndingBalanceAtFireReal,
     targetEndingBalance: result.targetEndingBalanceReal,
-    mortgages: (result.mortgagesAtFire ?? []).filter(({ projectedBalanceReal }) => projectedBalanceReal > 0).map((mortgage) => ({ id: mortgage.id, treatment: mortgage.treatment === 'pay_off' ? 'Pay off at retirement' : 'Continue repayments', projectedBalance: mortgage.projectedBalanceReal })),
-    retirementTiming: result.additionalWorkAfterFireMonths > 0 && result.plannedRetirementDate !== null ? { fireDate: result.fireDate, plannedRetirementDate: result.plannedRetirementDate, additionalWorkMonths: result.additionalWorkAfterFireMonths } : null,
+    mortgages: (result.mortgagesAtFire ?? []).filter(({ projectedBalanceReal }) => projectedBalanceReal > 0).map((mortgage) => ({ id: mortgage.id, treatment: mortgage.treatment === 'pay_off' ? 'Pay off at retirement' : 'Continue repayments', projectedBalance: mortgage.projectedBalanceReal, projectedOffset: mortgage.mortgageOffsetBalanceReal, emergencyFund: mortgage.ringfencedOffsetEmergencyCashReal, offsetAvailableForPayoff: mortgage.offsetAvailableForPayoffReal, remainingPayoffFromAssets: mortgage.remainingPayoffFromAccessibleAssetsReal })),
+    financialIndependenceDate: result.financialIndependenceDate !== result.fireDate ? result.financialIndependenceDate : null,
   }
 }
 

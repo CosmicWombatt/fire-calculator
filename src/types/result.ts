@@ -23,25 +23,23 @@ export interface FireResult {
   projectionStartDate: ISODate
   projectionEndDate: ISODate
 
+  financialIndependenceDate: ISODate | null
   fireDate: ISODate | null
   fireAgeByPerson: Record<string, number> | null
   yearsToFire: number | null
 
+  fireNumberTodayReal: number | null
   capitalRequirementAtFire: FireCapitalRequirement | null
   accessibleNonSuperAtFireReal: number | null
   ringfencedOffsetEmergencyCashAtFireReal: number
+  mortgageExcessOffsetAtFireReal: number
+  mortgageOffsetBalanceAtFireReal: number
   capitalSurplusAtFireReal: number | null
 
   additionalWorkAfterFireMonths: number
-  plannedRetirementDate: ISODate | null
-  plannedRetirementAgeByPerson: Record<string, number> | null
-  capitalRequirementAtPlannedRetirement?: FireCapitalRequirement | null
-  capitalSurplusAtPlannedRetirementReal?: number | null
-
   targetAge: number
   targetEndingBalanceReal: number
-  projectedEndingBalanceIfRetireAtFireReal: number | null
-  projectedEndingBalanceAtPlannedRetirementReal: number | null
+  projectedEndingBalanceAtFireReal: number | null
   additionalProjectedLegacyFromAdditionalWorkReal: number | null
 
   concessionalCapHeadroomRealByPerson: Record<string, number>
@@ -57,6 +55,8 @@ export interface FireResult {
   balancesAtFire?: {
     nonSuperReal: number
     ringfencedOffsetEmergencyCashReal: number
+    mortgageExcessOffsetReal: number
+    mortgageOffsetBalanceReal: number
     superRealByPerson: Record<string, number>
     debtReal: number
   }
@@ -65,6 +65,10 @@ export interface FireResult {
     id: string
     treatment: 'continue_repayments' | 'pay_off'
     projectedBalanceReal: number
+    mortgageOffsetBalanceReal: number
+    ringfencedOffsetEmergencyCashReal: number
+    offsetAvailableForPayoffReal: number
+    remainingPayoffFromAccessibleAssetsReal: number
   }>
 
   validation: {

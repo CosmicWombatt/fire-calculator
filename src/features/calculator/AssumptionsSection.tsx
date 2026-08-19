@@ -31,6 +31,7 @@ export function AssumptionsSection({ draft, onChange, validationErrors }: {
           {returnFields.map(([field, label]) => (
             <AssumptionField key={field} field={field} label={label} value={draft.assumptions[field]} error={errorFor(field)} onChange={(value) => update(field, value)} kind="percent" />
           ))}
+          <p className="field-help returns-note">Returns are after tax and fees. v1 does not separately calculate CGT when non-super investments are sold or gross up withdrawals for tax. Set the non-super return to reflect your expected effective tax and fee drag, including expected realisation effects where material. Use the super retirement return to reflect the different retirement-phase tax environment.</p>
         </fieldset>
         <fieldset className="input-group">
           <legend>Retirement target</legend>

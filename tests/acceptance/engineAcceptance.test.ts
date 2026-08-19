@@ -90,7 +90,7 @@ describe('calculation engine acceptance scenarios', () => {
       total: 1_300,
     })
     expect(result.accessibleNonSuperAtFireReal).toBe(1_300)
-    expect(result.projectedEndingBalanceIfRetireAtFireReal).toBe(0)
+    expect(result.projectedEndingBalanceAtFireReal).toBe(0)
     expect(result.superAccessByPerson.single!.accessDate).toBe('2026-08-01')
   })
 
@@ -111,7 +111,7 @@ describe('calculation engine acceptance scenarios', () => {
       total: 300,
     })
     expect(result.accessibleNonSuperAtFireReal).toBe(300)
-    expect(result.projectedEndingBalanceIfRetireAtFireReal).toBe(0)
+    expect(result.projectedEndingBalanceAtFireReal).toBe(0)
   })
 
   it('bridges exactly one expense month before super access', () => {
@@ -132,7 +132,7 @@ describe('calculation engine acceptance scenarios', () => {
       total: 100,
     })
     expect(result.accessibleNonSuperAtFireReal).toBe(100)
-    expect(result.projectedEndingBalanceIfRetireAtFireReal).toBe(0)
+    expect(result.projectedEndingBalanceAtFireReal).toBe(0)
     expect(result.superAccessByPerson.single!.accessDate).toBe('2026-09-15')
   })
 
@@ -164,7 +164,7 @@ describe('calculation engine acceptance scenarios', () => {
       total: 200,
     })
     expect(result.accessibleNonSuperAtFireReal).toBe(200)
-    expect(result.projectedEndingBalanceIfRetireAtFireReal).toBe(0)
+    expect(result.projectedEndingBalanceAtFireReal).toBe(0)
     expect(result.projection.slice(0, 2).map(({ debtRepaymentsReal }) => debtRepaymentsReal)).toEqual([100, 100])
     expect(result.projection.slice(2).every(({ debtRepaymentsReal }) => debtRepaymentsReal === 0)).toBe(true)
   })
@@ -187,7 +187,7 @@ describe('calculation engine acceptance scenarios', () => {
     })
     expect(result.accessibleNonSuperAtFireReal).toBe(10_000)
     expect(result.capitalSurplusAtFireReal).toBeCloseTo(6_000, 0)
-    expect(result.projectedEndingBalanceIfRetireAtFireReal).toBe(10_000)
+    expect(result.projectedEndingBalanceAtFireReal).toBe(10_000)
   })
 
   it('returns no FIRE for plainly insufficient non-super capital', () => {
@@ -201,7 +201,7 @@ describe('calculation engine acceptance scenarios', () => {
     expect(result.fireDate).toBeNull()
     expect(result.capitalRequirementAtFire).toBeNull()
     expect(result.accessibleNonSuperAtFireReal).toBeNull()
-    expect(result.projectedEndingBalanceIfRetireAtFireReal).toBeNull()
+    expect(result.projectedEndingBalanceAtFireReal).toBeNull()
   })
 
   it('keeps staggered spouse access dates independent', () => {
@@ -228,7 +228,7 @@ describe('calculation engine acceptance scenarios', () => {
       total: 0,
     })
     expect(result.accessibleNonSuperAtFireReal).toBe(1_000)
-    expect(result.projectedEndingBalanceIfRetireAtFireReal).toBe(1_000)
+    expect(result.projectedEndingBalanceAtFireReal).toBe(1_000)
     expect(result.superAccessByPerson).toMatchObject({
       older: { accessDate: '2026-08-01' },
       younger: { accessDate: '2027-10-20' },

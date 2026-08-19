@@ -47,6 +47,7 @@ export interface MortgageDraft {
   scheduledMonthlyRepaymentExcludingFees: string
   annualInterestRate: string
   annualFees: string
+  currentOffsetBalance: string
   minimumRingfencedOffsetBalance: string
   mortgageAtRetirement: MortgageInput['mortgageAtRetirement']
 }
@@ -168,6 +169,7 @@ function mortgageDraftFromInput(mortgage: MortgageInput): MortgageDraft {
     scheduledMonthlyRepaymentExcludingFees: editableMoney(mortgage.scheduledMonthlyRepaymentExcludingFees),
     annualInterestRate: editablePercent(mortgage.annualInterestRate),
     annualFees: editableMoney(mortgage.annualFees),
+    currentOffsetBalance: editableMoney(mortgage.currentOffsetBalance ?? mortgage.minimumRingfencedOffsetBalance),
     minimumRingfencedOffsetBalance: editableMoney(mortgage.minimumRingfencedOffsetBalance),
     mortgageAtRetirement: mortgage.mortgageAtRetirement,
   }
@@ -330,7 +332,7 @@ function prepareMortgage(
   draft: MortgageDraft,
   requiredValue: (draftValue: string, path: string, kind: 'money' | 'percent' | 'number') => number,
 ): MortgageInput {
-  const money = (field: keyof Pick<MortgageDraft, 'currentPrincipalBalance' | 'scheduledMonthlyRepaymentExcludingFees' | 'annualFees' | 'minimumRingfencedOffsetBalance'>, blankIsZero: boolean) => {
+  const money = (field: keyof Pick<MortgageDraft, 'currentPrincipalBalance' | 'scheduledMonthlyRepaymentExcludingFees' | 'annualFees' | 'currentOffsetBalance' | 'minimumRingfencedOffsetBalance'>, blankIsZero: boolean) => {
     const value = draft[field]
     if (blankIsZero && value.trim() === '') return 0
     return requiredValue(value, `debts[0].${field}`, 'money')
@@ -349,6 +351,7 @@ function prepareMortgage(
     annualInterestRate,
     annualFees: money('annualFees', true),
     repaymentType: 'principalAndInterest',
+    currentOffsetBalance: money('currentOffsetBalance', true),
     minimumRingfencedOffsetBalance: money('minimumRingfencedOffsetBalance', true),
     mortgageAtRetirement: draft.mortgageAtRetirement,
   }

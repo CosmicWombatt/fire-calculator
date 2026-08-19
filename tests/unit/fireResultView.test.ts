@@ -10,7 +10,8 @@ function month(overrides: Partial<ProjectionMonth> = {}): ProjectionMonth {
     nonSuperBalanceReal: 400_000, ringfencedOffsetEmergencyCashReal: 80_000,
     debtBalanceReal: 180_000, householdEmploymentIncomeReal: 0,
     householdTaxReal: 0, expensesReal: 5_000, debtRepaymentsReal: 2_000,
-    agePensionReal: 0, portfolioFundingRequiredReal: 7_000,
+    agePensionReal: 0, householdSpendingReal: 7_000, retirementPortfolioWithdrawalsReal: 7_000,
+    mortgageExcessOffsetReal: 0, cashReservesReal: 80_000,
     accessibleInvestableAssetsReal: 400_000, totalInvestableAssetsReal: 900_000,
     hasRetired: true, warnings: [], ...overrides,
   }
@@ -19,7 +20,7 @@ function month(overrides: Partial<ProjectionMonth> = {}): ProjectionMonth {
 function resultWithGap(signedGap: number, positiveAtFire: number): FireResult {
   return {
     asOfDate: '2026-01-01', projectionStartDate: '2026-01-01', projectionEndDate: '2060-01-01',
-    fireDate: '2030-01-01', fireAgeByPerson: { you: 50 }, yearsToFire: 4,
+    financialIndependenceDate: '2030-01-01', fireDate: '2030-01-01', fireAgeByPerson: { you: 50 }, yearsToFire: 4, fireNumberTodayReal: 900_000,
     capitalRequirementAtFire: {
       preSuperLivingCapitalAtFireReal: 620_000,
       preSuperMortgageCapitalAtFireReal: 180_000,
@@ -29,11 +30,11 @@ function resultWithGap(signedGap: number, positiveAtFire: number): FireResult {
     },
     accessibleNonSuperAtFireReal: 1_000_000,
     ringfencedOffsetEmergencyCashAtFireReal: 80_000,
+    mortgageExcessOffsetAtFireReal: 0, mortgageOffsetBalanceAtFireReal: 80_000,
     capitalSurplusAtFireReal: 1,
-    additionalWorkAfterFireMonths: 0, plannedRetirementDate: '2030-01-01', plannedRetirementAgeByPerson: { you: 50 },
+    additionalWorkAfterFireMonths: 0,
     targetAge: 95, targetEndingBalanceReal: 100_000,
-    projectedEndingBalanceIfRetireAtFireReal: 100_000,
-    projectedEndingBalanceAtPlannedRetirementReal: 100_000,
+    projectedEndingBalanceAtFireReal: 100_000,
     additionalProjectedLegacyFromAdditionalWorkReal: 0,
     concessionalCapHeadroomRealByPerson: { you: 0 },
     superAccessByPerson: { you: { accessDate: '2040-01-01', projectedBalanceAtAccessReal: 500_000 } },
@@ -84,8 +85,8 @@ describe('secondary FIRE result mapping', () => {
     ]
     const view = buildSecondaryFireResultView(result)!
     expect(view.assets).toEqual([
-      { date: '2030-01-01', accessible: 400_000, nonSuper: 400_000 },
-      { date: '2040-01-01', accessible: 800_000, nonSuper: 300_000 },
+      { date: '2030-01-01', accessible: 400_000, nonSuper: 400_000, cashReserves: 80_000, emergencyFund: 80_000, excessOffset: 0 },
+      { date: '2040-01-01', accessible: 800_000, nonSuper: 300_000, cashReserves: 80_000, emergencyFund: 80_000, excessOffset: 0 },
     ])
     expect(view.events).toContainEqual({ date: '2040-01-01', label: 'You — super accessible', kind: 'super' })
   })
@@ -94,7 +95,7 @@ describe('secondary FIRE result mapping', () => {
     const result = resultWithGap(0, 0)
     result.projection = [month()]
     const view = buildSecondaryFireResultView(result)!
-    expect(view.funding[0]).toEqual({ date: '2030-01-01', householdSpending: 84_000, portfolioFunding: 84_000 })
+    expect(view.funding[0]).toEqual({ date: '2030-01-01', householdSpending: 84_000, livingExpenses: 60_000, mortgage: 24_000, portfolioFunding: 84_000 })
   })
 
   it('finds household Age Pension from the first positive modelled month', () => {

@@ -63,8 +63,10 @@ export interface MortgageInput {
   annualInterestRate: number
   annualFees: number
   repaymentType: 'principalAndInterest'
-  // Minimum offset cash maintained for the mortgage's entire remaining life;
-  // it is ring-fenced emergency cash, not the observed current offset balance.
+  // Actual cash held in the mortgage offset at the as-of date. This entire
+  // amount is separate from nonSuper.balance.
+  currentOffsetBalance: number
+  // Minimum offset cash maintained as a ring-fenced Emergency fund.
   minimumRingfencedOffsetBalance: number
   mortgageAtRetirement: 'continue_repayments' | 'pay_off'
 }
@@ -77,6 +79,6 @@ export interface ModelAssumptions {
   targetAge: number
   // Applies to investable assets only and excludes ring-fenced emergency cash.
   targetEndingBalanceReal: number
-  // Changes the planned retirement date, not the underlying FIRE date.
+  // Optional work after financial independence; shifts the public FIRE date.
   additionalWorkAfterFireMonths: number
 }

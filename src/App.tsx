@@ -1,6 +1,6 @@
 import './App.css'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import type { FireInputs, FireResult } from './engine'
 import type { CalculationPhase } from './features/calculator/calculationLifecycle'
@@ -17,6 +17,7 @@ import { MortgageSection } from './features/calculator/MortgageSection'
 import { ExpensesSection } from './features/calculator/ExpensesSection'
 import { localTodayISODate } from './features/calculator/sessionDate'
 import { SecondaryFireResults } from './features/calculator/SecondaryFireResults'
+import { clearCalculatorDraft, loadCalculatorDraft, saveCalculatorDraft } from './features/calculator/calculatorPersistence'
 const sections = ['Household', 'People', 'Investments', 'Expenses', 'Mortgage', 'Assumptions'] as const
 type ActiveSection = 'Household' | 'People' | 'Investments' | 'Expenses' | 'Mortgage' | 'Assumptions'
 
@@ -25,6 +26,16 @@ function formatDate(value: string): string {
   return new Intl.DateTimeFormat('en-AU', {
     day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
   }).format(new Date(Date.UTC(year!, month! - 1, day!)))
+}
+
+function formatTimeToFire(asOfDate: string, fireDate: string): string {
+  const [asYear, asMonth] = asOfDate.split('-').map(Number)
+  const [fireYear, fireMonth] = fireDate.split('-').map(Number)
+  const totalMonths = Math.max(0, (fireYear! - asYear!) * 12 + fireMonth! - asMonth!)
+  const years = Math.floor(totalMonths / 12)
+  const months = totalMonths % 12
+  const parts = [years > 0 ? `${years} ${years === 1 ? 'year' : 'years'}` : '', months > 0 ? `${months} ${months === 1 ? 'month' : 'months'}` : ''].filter(Boolean)
+  return `Retire in ${parts.length > 0 ? parts.join(' ') : 'this month'}`
 }
 
 function InputNavigation({ active, onChange }: { active: ActiveSection; onChange: (section: ActiveSection) => void }) {
@@ -152,13 +163,10 @@ function FireOutcome({ result, phase }: { result: FireResult; phase: Calculation
       </header>
 
       <div className="fire-result">
-        <p className="fire-result__label">Earliest FIRE date</p>
+        <p className="fire-result__label">FIRE date</p>
         <p className="fire-result__date">{formatDate(result.fireDate)}</p>
-        {result.yearsToFire !== null && (
-          <p className="fire-result__years">
-            {result.yearsToFire.toLocaleString('en-AU', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} years from the as-of date
-          </p>
-        )}
+        <p className="fire-result__years">{formatTimeToFire(result.asOfDate, result.fireDate)}</p>
+        {result.financialIndependenceDate !== null && result.financialIndependenceDate !== result.fireDate && <p className="fire-result__threshold">Financial independence reached — {formatDate(result.financialIndependenceDate)}</p>}
       </div>
 
       <dl className="age-results">
@@ -171,6 +179,7 @@ function FireOutcome({ result, phase }: { result: FireResult; phase: Calculation
       </dl>
 
       <div className="result-basis">
+        <span>FIRE number today</span><strong>{result.fireNumberTodayReal === null ? 'Not available' : new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', maximumFractionDigits: 0 }).format(result.fireNumberTodayReal)}</strong>
         <span>Projection to age</span><strong>{result.targetAge}</strong>
       </div>
       <SecondaryFireResults result={result} />
@@ -187,9 +196,16 @@ function App() {
       assumeAgePensionResidenceEligible: true,
     },
   }))
-  const [draft, setDraft] = useState(() => householdDraftFromInputs(initialInputs))
+  const [draft, setDraft] = useState(() => loadCalculatorDraft(householdDraftFromInputs(initialInputs)))
   const [activeSection, setActiveSection] = useState<ActiveSection>('Household')
   const calculation = useFireCalculation(initialInputs, draft)
+  useEffect(() => { saveCalculatorDraft(draft) }, [draft])
+  const resetCalculator = () => {
+    if (!window.confirm('Reset all calculator inputs to the example scenario?')) return
+    clearCalculatorDraft()
+    setDraft(householdDraftFromInputs(initialInputs))
+    setActiveSection('Household')
+  }
   const statusLabel = {
     current: 'Model current',
     debouncing: 'Update pending',
@@ -227,6 +243,7 @@ function App() {
         {inputSection}
         <FireOutcome result={calculation.result} phase={calculation.phase} />
       </main>
+      <footer className="app-footer"><span>Saved on this device</span><button type="button" className="text-action" onClick={resetCalculator}>Reset calculator</button></footer>
     </div>
   )
 }

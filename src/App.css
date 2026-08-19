@@ -26,6 +26,7 @@
 }
 .app-header__date { white-space: nowrap; }
 .app-header__meta strong { color: var(--color-text); font-weight: 600; }
+.app-footer { padding: 12px 24px; display: flex; justify-content: flex-end; gap: 18px; color: var(--color-text-muted); border-top: 1px solid var(--color-border); font-size: 12px; }
 .calculation-status {
   min-width: 124px; padding-left: 20px; border-left: 1px solid var(--color-border);
   display: flex; align-items: center; gap: 8px; color: var(--color-text); font-weight: 600;
@@ -237,6 +238,7 @@
   font-weight: 660; line-height: 1.1; letter-spacing: -.035em;
 }
 .fire-result__years { margin-top: 9px; color: var(--color-accent); font-size: 15px; font-weight: 650; }
+.fire-result__threshold { margin-top: 7px; color: var(--color-text-muted); font-size: 13px; }
 .age-results {
   max-width: 680px; margin: 0; padding: 24px 0; display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--color-border);
@@ -289,6 +291,7 @@
 .chart-legend li { display: flex; align-items: center; gap: 6px; }
 .chart-key { width: 18px; border-top: 3px solid var(--color-accent); }
 .chart-key--secondary { border-top: 2px dashed #75867e; }
+.chart-key--cash { border-top: 2px dotted #9a754a; }
 .chart-frame { position: relative; margin-top: 14px; }
 .chart-frame svg { width: 100%; height: auto; display: block; overflow: visible; }
 .chart-grid { stroke: var(--color-border); stroke-width: 1; }
@@ -297,6 +300,7 @@
 .chart-line { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .chart-line--primary { stroke: var(--color-accent); stroke-width: 2.5; }
 .chart-line--secondary { stroke: #75867e; stroke-width: 1.75; stroke-dasharray: 5 4; }
+.chart-line--cash { stroke: #9a754a; stroke-width: 1.5; stroke-dasharray: 2 4; }
 .chart-event { stroke: #8a7460; stroke-width: 1; stroke-dasharray: 2 4; opacity: .72; vector-effect: non-scaling-stroke; }
 .chart-event--super { stroke: #6e7892; }
 .chart-event--pension { stroke: #7b6e8e; }
@@ -307,6 +311,7 @@
 .chart-tooltip { margin: 4px 0 0 54px; min-height: 40px; display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--color-text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .chart-tooltip strong { width: 100%; color: var(--color-text); font-size: 12px; }
 .chart-tooltip b { color: var(--color-text); }
+.chart-tooltip .chart-tooltip__detail { padding-left: 10px; color: var(--color-text-subtle); }
 .chart-tooltip em { width: 100%; color: var(--color-accent); font-style: normal; font-weight: 650; }
 .chart-inspector { margin-top: 8px; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; color: var(--color-text-muted); font-size: 11px; }
 .chart-inspector input { width: 100%; accent-color: var(--color-accent); }

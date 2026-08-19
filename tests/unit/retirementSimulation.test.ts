@@ -116,6 +116,20 @@ describe('simulateRetirement cash flow and access', () => {
     expect(result.endingInvestableAssetsNominal).toBe(200)
   })
 
+  it('uses excess offset before accessible assets and preserves emergency cash', () => {
+    const modelOptions = options()
+    modelOptions.inputs.debts = [mortgage({ mortgageAtRetirement: 'pay_off', minimumRingfencedOffsetBalance: 100 })]
+    modelOptions.startingState.debts = [{ debtId: 'mortgage', principalBalanceNominal: 1_000, mortgageExcessOffsetNominal: 600 }]
+    modelOptions.startingState.nonSuperInvestmentsBalanceNominal = 400
+    const month = simulateRetirement(modelOptions).months[0]!
+    expect(month.openingMortgagePayoffRequiredNominal).toBe(400)
+    expect(month.openingMortgagePayoffFundedNominal).toBe(400)
+    expect(month.closingNonSuperBalanceNominal).toBe(0)
+    expect(month.ringfencedOffsetEmergencyCashNominal).toBe(100)
+    expect(month.mortgageExcessOffsetNominal).toBe(0)
+    expect(month.debts[0]!.closingPrincipalBalanceNominal).toBe(0)
+  })
+
   it('keeps super inaccessible before its person-specific access date', () => {
     const modelOptions = options()
     modelOptions.inputs.expenses = [

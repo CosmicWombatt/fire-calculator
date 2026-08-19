@@ -171,6 +171,7 @@ describe('buildWorkingAccumulationPath', () => {
         annualInterestRate: 0.12,
         annualFees: 120,
         repaymentType: 'principalAndInterest',
+        currentOffsetBalance: 0,
         minimumRingfencedOffsetBalance: 0,
         mortgageAtRetirement: 'continue_repayments',
       },
@@ -200,6 +201,7 @@ describe('buildWorkingAccumulationPath', () => {
         annualInterestRate: 0.12,
         annualFees: 0,
         repaymentType: 'principalAndInterest',
+        currentOffsetBalance: 400,
         minimumRingfencedOffsetBalance: 400,
         mortgageAtRetirement: 'continue_repayments',
       },
@@ -210,6 +212,71 @@ describe('buildWorkingAccumulationPath', () => {
     expect(month.openingNonSuperBalanceNominal).toBe(12_000)
     expect(month.ringfencedOffsetEmergencyCashNominal).toBe(400)
     expect(month.debts[0]!.interestBearingBalanceNominal).toBe(600)
+  })
+
+  it('fills a pay-off reserve before non-super and uses it as offset', () => {
+    const modelInputs = inputs()
+    modelInputs.nonSuper.balance = 0
+    modelInputs.debts = [{
+      id: 'mortgage', name: 'Mortgage', type: 'mortgage',
+      currentPrincipalBalance: 1_000, scheduledMonthlyRepaymentExcludingFees: 110,
+      annualInterestRate: 0.12, annualFees: 0, repaymentType: 'principalAndInterest',
+      currentOffsetBalance: 100,
+      minimumRingfencedOffsetBalance: 100, mortgageAtRetirement: 'pay_off',
+    }]
+    const path = build(modelInputs, '2026-09-01')
+    expect(path.months[0]!.closingMortgageExcessOffsetNominal).toBe(799)
+    expect(path.months[0]!.closingNonSuperBalanceNominal).toBeGreaterThan(0)
+    expect(path.months[1]!.debts[0]!.interestNominal).toBe(0)
+  })
+
+  it('never builds a pay-off reserve for continue repayments', () => {
+    const modelInputs = inputs()
+    modelInputs.debts = [{
+      id: 'mortgage', name: 'Mortgage', type: 'mortgage',
+      currentPrincipalBalance: 1_000, scheduledMonthlyRepaymentExcludingFees: 110,
+      annualInterestRate: 0.12, annualFees: 0, repaymentType: 'principalAndInterest',
+      currentOffsetBalance: 100,
+      minimumRingfencedOffsetBalance: 100, mortgageAtRetirement: 'continue_repayments',
+    }]
+    expect(build(modelInputs).months[0]!.closingMortgageExcessOffsetNominal).toBe(0)
+  })
+
+  it('moves current excess offset to non-super under continue repayments without double counting', () => {
+    const modelInputs = inputs()
+    modelInputs.people[0]!.annualSalaryExcludingSuper = 0
+    modelInputs.nonSuper.balance = 1_000
+    modelInputs.debts = [{
+      id: 'mortgage', name: 'Mortgage', type: 'mortgage',
+      currentPrincipalBalance: 10_000, scheduledMonthlyRepaymentExcludingFees: 100,
+      annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
+      currentOffsetBalance: 4_000, minimumRingfencedOffsetBalance: 1_000,
+      mortgageAtRetirement: 'continue_repayments',
+    }]
+    const month = build(modelInputs).months[0]!
+    expect(month.openingNonSuperBalanceNominal).toBe(4_000)
+    expect(month.openingMortgageExcessOffsetNominal).toBe(0)
+    expect(month.ringfencedOffsetEmergencyCashNominal).toBe(1_000)
+    expect(month.debts[0]!.interestBearingBalanceNominal).toBe(9_000)
+  })
+
+  it('retains useful current excess offset under pay off and releases cash above principal', () => {
+    const modelInputs = inputs()
+    modelInputs.people[0]!.annualSalaryExcludingSuper = 0
+    modelInputs.nonSuper.balance = 1_000
+    modelInputs.debts = [{
+      id: 'mortgage', name: 'Mortgage', type: 'mortgage',
+      currentPrincipalBalance: 5_000, scheduledMonthlyRepaymentExcludingFees: 100,
+      annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
+      currentOffsetBalance: 7_000, minimumRingfencedOffsetBalance: 1_000,
+      mortgageAtRetirement: 'pay_off',
+    }]
+    const month = build(modelInputs).months[0]!
+    expect(month.openingNonSuperBalanceNominal).toBe(3_000)
+    expect(month.openingMortgageExcessOffsetNominal).toBe(4_000)
+    expect(month.debts[0]!.interestNominal).toBe(0)
+    expect(month.closingMortgageExcessOffsetNominal).toBe(3_900)
+    expect(month.closingNonSuperBalanceNominal).toBe(3_000)
   })
 
   it('attributes Division 293 paid from cash separately', () => {

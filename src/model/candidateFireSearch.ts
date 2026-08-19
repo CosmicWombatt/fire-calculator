@@ -97,9 +97,10 @@ export function searchEarliestFireDate(
       expenses: input.inputs.expenses,
       debts: input.inputs.debts,
       debtStates: retirementStartingState.debts.map(
-        ({ debtId, principalBalanceNominal }) => ({
+        ({ debtId, principalBalanceNominal, mortgageExcessOffsetNominal }) => ({
           debtId,
           openingPrincipalBalanceNominal: principalBalanceNominal,
+          mortgageExcessOffsetNominal,
         }),
       ),
       annualInflationRate: input.inputs.assumptions.inflation,
@@ -191,6 +192,7 @@ function toRetirementOpeningState(
     debts: candidate.debts.map((debt) => ({
       debtId: debt.id,
       principalBalanceNominal: debt.openingPrincipalBalanceNominal,
+      mortgageExcessOffsetNominal: debt.openingMortgageExcessOffsetNominal,
     })),
   }
 }

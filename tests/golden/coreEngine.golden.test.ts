@@ -53,6 +53,7 @@ function mortgage(
     annualInterestRate: 0.12,
     annualFees: 120,
     repaymentType: 'principalAndInterest',
+    currentOffsetBalance: offset,
     minimumRingfencedOffsetBalance: offset,
     mortgageAtRetirement: strategy,
   }
@@ -117,6 +118,7 @@ describe('privacy-safe complete-engine golden scenarios', () => {
     withoutOffset.debts = [mortgage('continue_repayments')]
     const withOffset = structuredClone(withoutOffset)
     withOffset.debts[0]!.minimumRingfencedOffsetBalance = 400
+    withOffset.debts[0]!.currentOffsetBalance = 400
 
     const noOffsetResult = calculateFirePlan(withoutOffset)
     const offsetResult = calculateFirePlan(withOffset)
@@ -159,6 +161,6 @@ describe('privacy-safe complete-engine golden scenarios', () => {
 
     expect(result.fireDate).toBe('2026-08-01')
     expect(result.capitalRequirementAtFire!.totalRequiredAccessibleCapitalAtFireReal).toBe(500)
-    expect(result.projectedEndingBalanceIfRetireAtFireReal).toBe(500)
+    expect(result.projectedEndingBalanceAtFireReal).toBe(500)
   })
 })

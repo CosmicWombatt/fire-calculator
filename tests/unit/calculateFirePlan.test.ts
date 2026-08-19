@@ -50,8 +50,8 @@ describe('calculateFirePlan', () => {
       asOfDate: '2026-08-01',
       projectionStartDate: '2026-08-01',
       projectionEndDate: '2028-01-01',
+      financialIndependenceDate: '2026-08-01',
       fireDate: '2026-08-01',
-      plannedRetirementDate: '2026-08-01',
       validation: { pvDefinedFireDateValidated: true },
       targetAge: 68,
     })
@@ -76,8 +76,8 @@ describe('calculateFirePlan', () => {
     const result = calculateFirePlan(modelInputs)
 
     expect(result.fireDate).toBeNull()
+    expect(result.financialIndependenceDate).toBeNull()
     expect(result.capitalRequirementAtFire).toBeNull()
-    expect(result.plannedRetirementDate).toBeNull()
     expect(result.validation.pvDefinedFireDateValidated).toBeNull()
     expect(result.assumptionsSummary).toMatchObject({
       searchDiagnostics: {
@@ -86,30 +86,37 @@ describe('calculateFirePlan', () => {
     })
   })
 
-  it('keeps planned retirement equal to FIRE for zero additional work', () => {
+  it('keeps FIRE equal to financial independence for zero additional work', () => {
     const result = calculateFirePlan(inputs())
 
     expect(result.additionalWorkAfterFireMonths).toBe(0)
-    expect(result.plannedRetirementDate).toBe(result.fireDate)
-    expect(result.capitalRequirementAtPlannedRetirement).toEqual(
-      result.capitalRequirementAtFire,
-    )
+    expect(result.financialIndependenceDate).toBe(result.fireDate)
     expect(result.additionalProjectedLegacyFromAdditionalWorkReal).toBe(0)
   })
 
-  it('models 12 additional working months without changing fireDate', () => {
+  it('reports FIRE number today as a total requirement rather than a current-asset gap', () => {
+    const lowAssets = inputs()
+    lowAssets.expenses = [{ id: 'living', name: 'Living', annualAmount: 1_200 }]
+    lowAssets.nonSuper.balance = 0
+    const highAssets = structuredClone(lowAssets)
+    highAssets.nonSuper.balance = 50
+    const lowResult = calculateFirePlan(lowAssets)
+    const highResult = calculateFirePlan(highAssets)
+    expect(lowResult.fireNumberTodayReal).toBeGreaterThan(0)
+    expect(highResult.fireNumberTodayReal).toBe(lowResult.fireNumberTodayReal)
+  })
+
+  it('models 12 additional working months after financial independence', () => {
     const modelInputs = inputs()
     modelInputs.assumptions.additionalWorkAfterFireMonths = 12
     modelInputs.people[0]!.annualSalaryExcludingSuper = 120_000
 
     const result = calculateFirePlan(modelInputs)
 
-    expect(result.fireDate).toBe('2026-08-01')
-    expect(result.plannedRetirementDate).toBe('2027-08-01')
+    expect(result.financialIndependenceDate).toBe('2026-08-01')
+    expect(result.fireDate).toBe('2027-08-01')
     expect(result.additionalWorkAfterFireMonths).toBe(12)
-    expect(result.capitalSurplusAtPlannedRetirementReal).toBeGreaterThan(
-      result.capitalSurplusAtFireReal!,
-    )
+    expect(result.capitalSurplusAtFireReal).toBeGreaterThan(0)
     expect(result.projection.slice(0, 12).every(({ hasRetired }) => !hasRetired)).toBe(true)
     expect(result.projection[12]!.hasRetired).toBe(true)
   })
@@ -121,9 +128,9 @@ describe('calculateFirePlan', () => {
 
     const result = calculateFirePlan(modelInputs)
 
-    expect(result.accessibleNonSuperAtFireReal).toBe(100)
+    expect(result.accessibleNonSuperAtFireReal).toBeCloseTo(90.9090909090909, 10)
     // The unchanged nominal $100 balance one year later is $90.909... as-of real.
-    expect(result.capitalSurplusAtPlannedRetirementReal).toBeCloseTo(
+    expect(result.capitalSurplusAtFireReal).toBeCloseTo(
       90.9090909090909,
       10,
     )

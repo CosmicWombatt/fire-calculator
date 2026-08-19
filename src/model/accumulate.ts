@@ -58,6 +58,8 @@ export interface WorkingDebtMonthState {
   feesNominal: number
   totalCashOutflowNominal: number
   closingPrincipalBalanceNominal: number
+  openingMortgageExcessOffsetNominal: number
+  closingMortgageExcessOffsetNominal: number
 }
 
 export interface WorkingAccumulationMonth {
@@ -68,6 +70,8 @@ export interface WorkingAccumulationMonth {
   people: WorkingPersonMonthState[]
   debts: WorkingDebtMonthState[]
   ringfencedOffsetEmergencyCashNominal: number
+  openingMortgageExcessOffsetNominal: number
+  closingMortgageExcessOffsetNominal: number
   householdNetEmploymentCashNominal: number
   cashPaidDivision293Nominal: number
   nonEmploymentIncomeNominal: number
@@ -234,13 +238,43 @@ export function buildWorkingAccumulationPath(
     (total, debt) => total + debt.minimumRingfencedOffsetBalance,
     0,
   )
-  let nonSuperBalanceNominal = inputs.nonSuper.balance
+  let nonSuperBalanceNominal = inputs.nonSuper.balance + inputs.debts.reduce(
+    (total, debt) => {
+      const emergencyFund = debt.minimumRingfencedOffsetBalance
+      if (debt.mortgageAtRetirement === 'continue_repayments') {
+        return total + ((debt.currentOffsetBalance ?? emergencyFund) - emergencyFund)
+      }
+      const targetOffsetBalance = Math.max(
+        emergencyFund,
+        debt.currentPrincipalBalance,
+      )
+      return total + Math.max(0, (debt.currentOffsetBalance ?? emergencyFund) - targetOffsetBalance)
+    },
+    0,
+  )
   const superBalances = new Map(
     inputs.people.map((person) => [person.id, person.superBalance]),
   )
   const debtBalances = new Map(
     inputs.debts.map((debt) => [debt.id, debt.currentPrincipalBalance]),
   )
+  const excessOffsets = new Map(inputs.debts.map((debt) => {
+    if (debt.mortgageAtRetirement === 'continue_repayments') {
+      return [debt.id, 0] as const
+    }
+    const targetOffsetBalance = Math.max(
+      debt.minimumRingfencedOffsetBalance,
+      debt.currentPrincipalBalance,
+    )
+    const openingOffsetBalance = Math.min(
+      debt.currentOffsetBalance ?? debt.minimumRingfencedOffsetBalance,
+      targetOffsetBalance,
+    )
+    return [
+      debt.id,
+      Math.max(0, openingOffsetBalance - debt.minimumRingfencedOffsetBalance),
+    ] as const
+  }))
   const months: WorkingAccumulationMonth[] = []
 
   for (
@@ -356,11 +390,19 @@ export function buildWorkingAccumulationPath(
         throw new RangeError(`Missing debt state for ${debt.id}`)
       }
 
+      const openingMortgageExcessOffsetNominal = excessOffsets.get(debt.id) ?? 0
       const mortgageMonth = calculateMortgageMonth(
         debt,
         openingPrincipalBalanceNominal,
+        debt.mortgageAtRetirement === 'pay_off' ? openingMortgageExcessOffsetNominal : 0,
       )
       debtBalances.set(debt.id, mortgageMonth.closingPrincipalBalance)
+      const emergencyApplied = Math.min(debt.minimumRingfencedOffsetBalance, mortgageMonth.closingPrincipalBalance)
+      const maximumUsefulReserve = debt.mortgageAtRetirement === 'pay_off'
+        ? Math.max(0, mortgageMonth.closingPrincipalBalance - emergencyApplied)
+        : 0
+      const closingMortgageExcessOffsetNominal = Math.min(openingMortgageExcessOffsetNominal, maximumUsefulReserve)
+      excessOffsets.set(debt.id, closingMortgageExcessOffsetNominal)
 
       return {
         id: debt.id,
@@ -374,6 +416,8 @@ export function buildWorkingAccumulationPath(
         totalCashOutflowNominal: mortgageMonth.totalCashOutflow,
         closingPrincipalBalanceNominal:
           mortgageMonth.closingPrincipalBalance,
+        openingMortgageExcessOffsetNominal,
+        closingMortgageExcessOffsetNominal,
       }
     })
     const livingExpensesNominal = calculateHouseholdExpensesForMonth(
@@ -396,10 +440,22 @@ export function buildWorkingAccumulationPath(
         mortgageCashOutflowNominal,
       'workingCashSurplusNominal',
     )
+    const releasedReserveNominal = debts.reduce((sum, debt) => sum + debt.openingMortgageExcessOffsetNominal - debt.closingMortgageExcessOffsetNominal, 0)
+    let surplusRemainingNominal = Math.max(0, workingCashSurplusNominal)
+    for (const debt of debts) {
+      const inputDebt = inputs.debts.find(({ id }) => id === debt.id)!
+      if (inputDebt.mortgageAtRetirement !== 'pay_off') continue
+      const emergencyApplied = Math.min(inputDebt.minimumRingfencedOffsetBalance, debt.closingPrincipalBalanceNominal)
+      const capacity = Math.max(0, debt.closingPrincipalBalanceNominal - emergencyApplied - debt.closingMortgageExcessOffsetNominal)
+      const allocation = Math.min(surplusRemainingNominal, capacity)
+      debt.closingMortgageExcessOffsetNominal += allocation
+      excessOffsets.set(debt.id, debt.closingMortgageExcessOffsetNominal)
+      surplusRemainingNominal -= allocation
+    }
     const availableNonSuperNominal =
       openingNonSuperBalanceNominal + nonSuperInvestmentReturnNominal
     const rawClosingNonSuperBalanceNominal =
-      availableNonSuperNominal + workingCashSurplusNominal
+      availableNonSuperNominal + Math.min(0, workingCashSurplusNominal) + surplusRemainingNominal + releasedReserveNominal
     const unfundedWorkingCashFlowNominal = Math.max(
       0,
       -rawClosingNonSuperBalanceNominal,
@@ -428,6 +484,8 @@ export function buildWorkingAccumulationPath(
       people,
       debts,
       ringfencedOffsetEmergencyCashNominal,
+      openingMortgageExcessOffsetNominal: debts.reduce((sum, debt) => sum + debt.openingMortgageExcessOffsetNominal, 0),
+      closingMortgageExcessOffsetNominal: debts.reduce((sum, debt) => sum + debt.closingMortgageExcessOffsetNominal, 0),
       householdNetEmploymentCashNominal,
       cashPaidDivision293Nominal,
       nonEmploymentIncomeNominal,

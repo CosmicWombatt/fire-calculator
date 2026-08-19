@@ -286,7 +286,7 @@ describe('MODEL.md section 22 engine properties', () => {
     }
   })
 
-  it('does not change fireDate when additional working months increase', () => {
+  it('keeps financial independence fixed and shifts FIRE for additional work', () => {
     const random = rng(22_034)
     for (let index = 0; index < 6; index += 1) {
       const model = inputs()
@@ -298,7 +298,8 @@ describe('MODEL.md section 22 engine properties', () => {
       additional.assumptions.additionalWorkAfterFireMonths = 12
       const workedLonger = calculateFirePlan(additional)
 
-      expect(workedLonger.fireDate).toBe(base.fireDate)
+      expect(workedLonger.financialIndependenceDate).toBe(base.financialIndependenceDate)
+      expect(workedLonger.fireDate).not.toBe(base.fireDate)
     }
   })
 

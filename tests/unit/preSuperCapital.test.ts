@@ -16,6 +16,7 @@ function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
     annualInterestRate: 0.12,
     annualFees: 120,
     repaymentType: 'principalAndInterest',
+    currentOffsetBalance: 0,
     minimumRingfencedOffsetBalance: 0,
     mortgageAtRetirement: 'continue_repayments',
     ...overrides,
@@ -171,5 +172,23 @@ describe('calculatePreSuperCapital mortgage requirements', () => {
 
     expect(result.openingMortgagePayoffNominal).toBe(1_000)
     expect(result.preSuperMortgageCapitalAtFire).toBe(1_000)
+  })
+
+  it('subtracts only excess offset from the opening payoff requirement', () => {
+    const loan = mortgage({
+      mortgageAtRetirement: 'pay_off',
+      currentOffsetBalance: 500,
+      minimumRingfencedOffsetBalance: 100,
+    })
+    const result = calculatePreSuperCapital(input({
+      debts: [loan],
+      debtStates: [{
+        debtId: 'mortgage',
+        openingPrincipalBalanceNominal: 1_000,
+        mortgageExcessOffsetNominal: 400,
+      }],
+    }))
+    expect(result.openingMortgagePayoffNominal).toBe(600)
+    expect(result.preSuperMortgageCapitalAtFire).toBe(600)
   })
 })

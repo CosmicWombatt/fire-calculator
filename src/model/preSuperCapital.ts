@@ -15,6 +15,7 @@ import {
 export interface PreSuperDebtState {
   debtId: string
   openingPrincipalBalanceNominal: number
+  mortgageExcessOffsetNominal?: number
 }
 
 export interface PreSuperCapitalInput {
@@ -68,7 +69,7 @@ export function calculatePreSuperCapital(
     : input.debts.reduce(
         (total, debt) =>
           debt.mortgageAtRetirement === 'pay_off'
-            ? total + debtStateById.get(debt.id)!
+            ? total + Math.max(0, debtStateById.get(debt.id)! - (input.debtStates.find((state) => state.debtId === debt.id)?.mortgageExcessOffsetNominal ?? 0))
             : total,
         0,
       )

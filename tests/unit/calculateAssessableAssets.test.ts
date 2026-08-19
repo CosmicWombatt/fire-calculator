@@ -4,6 +4,17 @@ import { calculateAssessableAssets } from '../../src/pension/calculateAssessable
 import { pensionRules2026_07 } from '../../src/rules/pension/2026-07'
 
 describe('calculateAssessableAssets', () => {
+  it('includes Emergency fund and retained excess offset as financial assets', () => {
+    const result = calculateAssessableAssets({
+      nonSuperInvestmentsNominal: 100_000,
+      ringfencedOffsetEmergencyCashNominal: 25_000,
+      mortgageExcessOffsetNominal: 75_000,
+      principalHomeValueNominal: 0,
+      people: [],
+    }, pensionRules2026_07)
+    expect(result.totalAssessableAssetsNominal).toBe(200_000)
+  })
+
   it('includes non-super investments and ring-fenced offset but excludes the principal home', () => {
     const result = calculateAssessableAssets(
       {
@@ -18,6 +29,7 @@ describe('calculateAssessableAssets', () => {
     expect(result).toEqual({
       nonSuperInvestmentsNominal: 125_000,
       ringfencedOffsetEmergencyCashNominal: 35_000,
+      mortgageExcessOffsetNominal: 0,
       principalHomeExcludedNominal: 900_000,
       superByPerson: [],
       totalAssessableSuperNominal: 0,

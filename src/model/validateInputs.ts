@@ -12,6 +12,7 @@ export type InputValidationErrorCode =
   | 'DEBT_PRINCIPAL_NOT_POSITIVE'
   | 'DEBT_REPAYMENT_NOT_POSITIVE'
   | 'NEGATIVE_RINGFENCED_OFFSET'
+  | 'CURRENT_OFFSET_BELOW_EMERGENCY_FUND'
   | 'NEGATIVE_MORTGAGE_FEES'
   | 'DEBT_INTEREST_RATE_AT_OR_BELOW_NEGATIVE_100_PERCENT'
   | 'MORTGAGE_NEGATIVE_AMORTISATION'
@@ -135,6 +136,7 @@ function validateFiniteNumbers(
       ],
       ['annualInterestRate', debt.annualInterestRate],
       ['annualFees', debt.annualFees],
+      ['currentOffsetBalance', debt.currentOffsetBalance ?? debt.minimumRingfencedOffsetBalance],
       [
         'minimumRingfencedOffsetBalance',
         debt.minimumRingfencedOffsetBalance,
@@ -148,7 +150,6 @@ function validateFiniteNumbers(
 export function validateInputs(inputs: FireInputs): InputValidationResult {
   const errors: InputValidationError[] = []
   validateFiniteNumbers(inputs, errors)
-
   const expectedPeople =
     inputs.household.relationshipStatus === 'single' ? 1 : 2
   if (inputs.people.length !== expectedPeople) {
@@ -311,6 +312,18 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
         'NEGATIVE_RINGFENCED_OFFSET',
         `${prefix}.minimumRingfencedOffsetBalance`,
         'Ring-fenced offset balance must not be negative.',
+      )
+    }
+    if (
+      offsetValid &&
+      Number.isFinite(debt.currentOffsetBalance ?? debt.minimumRingfencedOffsetBalance) &&
+      (debt.currentOffsetBalance ?? debt.minimumRingfencedOffsetBalance) < debt.minimumRingfencedOffsetBalance
+    ) {
+      addError(
+        errors,
+        'CURRENT_OFFSET_BELOW_EMERGENCY_FUND',
+        `${prefix}.currentOffsetBalance`,
+        'Current offset balance must be at least the Emergency fund.',
       )
     }
     if (feesValid && debt.annualFees < 0) {

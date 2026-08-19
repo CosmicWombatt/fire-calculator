@@ -28,7 +28,10 @@ export function useFireCalculation(
 ): CalculationSnapshot<FireResult, InputValidationError> {
   const initialResultRef = useRef<FireResult | null>(null)
   if (initialResultRef.current === null) {
-    initialResultRef.current = calculateFirePlan(baseInputs)
+    const prepared = prepareFireInputs(baseInputs, draft)
+    initialResultRef.current = calculateFirePlan(
+      prepared.valid ? prepared.inputs : baseInputs,
+    )
   }
 
   const [snapshot, setSnapshot] = useState<

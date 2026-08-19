@@ -330,6 +330,7 @@ Do not use a generic SaaS-style “Add mortgage” interaction for the primary m
 ### Frequently used
 
 - Current principal
+- Current offset balance
 - Scheduled monthly repayment excluding fees
 - Annual interest rate
 - Retirement treatment:
@@ -341,22 +342,87 @@ Do not use a generic SaaS-style “Add mortgage” interaction for the primary m
 - Annual fees
 - Emergency fund
 
+Use the user-facing labels:
 
-Use the user-facing label **Emergency fund** rather than `Minimum ring-fenced offset` or `Offset balance`.
+- **Current offset balance**
+- **Emergency fund**
 
-Concise supporting text:
+**Current offset balance** means the actual cash held in the mortgage offset today.
 
-**Cash reserve kept ring-fenced from FIRE spending and held in the mortgage offset while the loan remains open.**
+Supporting text:
 
-The UI label may differ from the underlying engine/domain field name; do not rename the domain field solely for presentation.
+**Actual cash currently held in the offset. Keep this separate from non-super investments.**
 
-The **Emergency fund** represents the minimum cash reserve expected to remain ring-fenced from FIRE spending while the mortgage remains outstanding.
+**Emergency fund** means the minimum part of that offset balance that must remain ring-fenced.
 
-Where the household has a mortgage, this reserve is held in the mortgage offset while the loan remains open.
+Supporting text:
 
-It is **not** the user's current offset balance.
+**Minimum cash reserve kept ring-fenced from FIRE spending and from a mortgage payoff.**
 
-It must remain ring-fenced under both mortgage-at-retirement scenarios.
+Require:
+
+```text
+Current offset balance >= Emergency fund
+```
+
+The non-super investment input must exclude the entire Current offset balance.
+
+### Strategy treatment of current offset
+
+For **Continue repayments**:
+
+- assume all Current offset balance above the Emergency fund is invested in
+  non-super at the start of the model;
+- retain only the Emergency fund in the mortgage offset;
+- invest future positive working cash surplus in non-super.
+
+For **Pay off at retirement**:
+
+- retain current offset above the Emergency fund because it contributes to the
+  future payoff;
+- direct future positive working cash surplus into the offset until total useful
+  offset reaches the current remaining principal;
+- then invest further surplus in non-super;
+- release only offset above the useful target if scheduled principal reduction
+  later makes the offset excessive;
+- never release or consume the Emergency fund.
+
+Do not add another allocation control.
+
+### Mortgage payoff presentation
+
+Do not imply that the Emergency fund is used to pay the mortgage.
+
+Where useful, show:
+
+```text
+Projected mortgage balance       $500,000
+Projected offset balance         $500,000
+Emergency fund                   $100,000
+Offset available for payoff      $400,000
+Remaining payoff from assets     $100,000
+```
+
+Use:
+
+```text
+Projected offset balance =
+  Emergency fund
+  + Offset available for payoff
+```
+
+and:
+
+```text
+Remaining payoff from assets =
+  Projected mortgage balance
+  - Offset available for payoff
+```
+
+The Emergency fund remains after payoff.
+
+Prefer **Offset available for payoff** in user-facing results over an
+engine-oriented label such as `Mortgage payoff reserve`.
 
 ### Derived / hidden engine values
 
@@ -377,6 +443,12 @@ Where v1 fixes values such as mortgage type or repayment type, derive them in th
 - Additional work after FIRE
 
 Return fields must explicitly use the word **nominal** because that distinction is part of the model.
+
+Show one concise note with the return assumptions:
+
+**Returns are after tax and fees. v1 does not separately calculate CGT when non-super investments are sold or gross up withdrawals for tax. Set the non-super return to reflect your expected effective tax and fee drag, including expected realisation effects where material. Use the super retirement return to reflect the different retirement-phase tax environment.**
+
+Do not imply that the Retirement funding graph separately calculates a tax gross-up when moving from non-super to super.
 
 Advanced or less commonly changed assumptions should be progressively disclosed where appropriate.
 
@@ -639,10 +711,85 @@ Show prominently:
 
 - FIRE age for each household member
 - FIRE date
-- Years to FIRE
-- Planned retirement date where additional work after FIRE is non-zero
+- time to FIRE in years/months
+- FIRE number today
 
 For couples, do not collapse two different ages into one household FIRE age.
+
+### Effective FIRE date and additional work
+
+The main user-facing **FIRE date** is the date the household actually plans to
+retire after applying **Additional work after FIRE**.
+
+If the engine first reaches financial independence at an earlier date and the
+user elects to continue working for additional months:
+
+- the headline **FIRE date** is the later planned-retirement date;
+- FIRE ages, years/months to FIRE, capital values, mortgage values, super values,
+  charts, and other headline/secondary statistics must be evaluated consistently
+  at that same later date;
+- do not show a headline FIRE date from one point in time while showing capital
+  or balance statistics from another.
+
+Where additional work is non-zero, the earlier threshold may be shown quietly as:
+
+**Financial independence reached — [date]**
+
+Use natural time-to-retirement wording beneath the headline, for example:
+
+**Retire in 13 years 10 months**
+
+Do not use technical phrasing such as:
+
+`13.8 years from the as-of date`
+
+### FIRE number today
+
+Show a compact result answering:
+
+> How much accessible investable capital would be required today to retire
+> immediately under the current scenario?
+
+Use the user-facing label:
+
+**FIRE number today**
+
+Place it compactly within the primary/upper-secondary result area near the FIRE
+date rather than burying it in detailed diagnostics. It should be easy to find
+without competing visually with the FIRE date itself.
+
+This is the **total accessible investable capital requirement**, not the
+additional gap between that requirement and the household's current non-super
+investments.
+
+It is also not the future FIRE requirement deflated back to today's dollars.
+
+Conceptually, it answers the "lottery today" question: what total investable
+capital target would need to exist at the as-of date for employment to stop
+immediately while the rest of the model continues under the same assumptions?
+
+The calculation should retain the scenario's current:
+
+- super balances;
+- mortgage state and retirement treatment;
+- living expenses;
+- Emergency fund;
+- investment-return assumptions;
+- super-return assumptions;
+- tax and Age Pension rules;
+- target ending balance;
+- other retirement assumptions.
+
+Current non-super investments may be shown separately for comparison, but they
+must **not** be subtracted from the displayed FIRE number today.
+
+Future employment income and future employment-driven contributions must not be
+assumed after immediate retirement, except where the model explicitly defines a
+same-period treatment.
+
+Do not approximate this value by deflating the future Total required at FIRE.
+Use an engine/result calculation that evaluates the immediate-retirement capital
+requirement consistently with the model.
 
 ### No-FIRE state
 
@@ -725,69 +872,46 @@ the FIRE capital requirement according to the existing model semantics.
 
 ### Super funding position
 
-The signed post-super funding result has asymmetric presentation because a
-positive shortfall increases the FIRE capital requirement, while a negative
-surplus does not reduce the accessible capital needed before super.
+Only the **household-level super funding position** moves above the Retirement
+assets graph.
+
+Do **not** move the person-specific Super access/balance detail with it.
+
+This block is never nested beneath **You** or **Partner**.
 
 #### Positive result
 
-When the model reports a positive post-super funding gap, show:
+Keep **Super top-up required** inside **Required at FIRE**, included in **Total required at FIRE**.
 
-**Super top-up required**
+Immediately before the first graph, show a compact household-level result such as:
 
-This amount must appear inside the **Required at FIRE** decomposition and is
-included in **Total required at FIRE**.
+```text
+Super position
 
-Add concise supporting text where useful:
+Top-up required                 $6,079
+Included in Total required at FIRE.
+```
 
-**Included in the FIRE capital requirement to cover the modelled super-phase shortfall.**
-
-Do not present the positive super shortfall as merely informational or separate
-from the FIRE number.
+It is acceptable to omit the repeated dollar value and show **Top-up required —
+included above** if visually cleaner.
 
 #### Zero result
 
-When no super top-up is required, either:
-
-- show **Super top-up required — $0**, if retaining the row improves clarity; or
-- omit the row where the surrounding context already makes the zero position
-  obvious.
-
-Be consistent within the Results design.
+The separate Super position block may be omitted where it adds no information.
 
 #### Negative result
 
-A negative signed post-super funding gap is meaningful and must not be hidden.
-
-Do **not** show:
+Show before the first graph:
 
 ```text
-Super top-up required     -$65,000
+Super position
+
+Super funding surplus           $65,000
+May indicate scope to reduce future super contributions.
+This surplus does not reduce the capital required at FIRE.
 ```
 
-Instead show a separate **Super position** result:
-
-```text
-Super funding surplus      $65,000
-```
-
-Use the absolute value for the user-facing surplus amount while retaining the
-signed engine value internally.
-
-Add concise supporting text:
-
-**May indicate scope to reduce future super contributions.**
-
-Do not claim that contributions can be reduced dollar-for-dollar by the displayed
-surplus unless the model explicitly calculates that contribution reduction.
-
-The super funding surplus must **not** be subtracted from **Total required at
-FIRE** and must not visually appear as a negative component of the Required at
-FIRE decomposition.
-
-Where useful, state explicitly:
-
-**This surplus does not reduce the capital required at FIRE.**
+Use the absolute value for presentation.
 
 ### Capital surplus / shortfall at the FIRE date
 
@@ -805,11 +929,28 @@ metric.
 Any raw candidate surplus or signed diagnostic value may remain available in
 detailed calculation diagnostics if genuinely useful.
 
+### Secondary-results order
+
+Use this order:
+
+```text
+Primary FIRE outcome
+Required at FIRE
+Super position — household top-up/surplus only
+Retirement assets
+Retirement funding
+Super — person-specific access dates and balances
+Later retirement / Age Pension
+Mortgage at FIRE
+```
+
+The household-level Super position must never be nested beneath You or Partner.
+
 ### Retirement graphs
 
 Secondary Results include two restrained time-series graphs placed after
-**Required at FIRE** and before the lower-priority Super / later-retirement
-detail.
+**Required at FIRE** and the household-level **Super position**, and before the
+person-specific **Super** / later-retirement detail.
 
 The two graphs have distinct jobs:
 
@@ -826,6 +967,8 @@ Show:
 
 - **Accessible retirement assets** as the primary series.
 - **Non-super assets** as a visually subordinate secondary series.
+- **Cash reserves** as an additional restrained series where the model exposes
+  ring-fenced cash.
 
 Before super access, inaccessible super must not be included in Accessible
 retirement assets merely because it exists.
@@ -837,6 +980,33 @@ show separate step changes as each person's super becomes accessible.
 The non-super series should remain continuous according to the modelled
 projection and should show the bridge drawdown rather than stepping upward when
 super becomes accessible.
+
+**Cash reserves** shows the modelled mortgage-offset/cash-reserve state separately from ordinary investments.
+
+For **Continue repayments**:
+
+- current offset above the Emergency fund is assumed invested at model start;
+- Cash reserves therefore shows the Emergency fund only.
+
+For **Pay off at retirement**:
+
+- Cash reserves includes the Emergency fund plus retained/built excess offset;
+- current excess offset is visible from the start of the projection;
+- future working surplus may increase Cash reserves until the useful offset target is full;
+- principal reduction may release excess offset to non-super;
+- at FIRE, **Offset available for payoff** is applied to the mortgage and Cash reserves falls accordingly;
+- the Emergency fund remains.
+
+Use the series label **Cash reserves**.
+
+Tooltips may decompose it into:
+
+- **Emergency fund**
+- **Excess offset / Offset available for payoff**
+
+Do not label the whole series **Emergency fund** and do not imply it is ordinary spendable non-super wealth.
+
+A future explicitly modelled sequence-of-returns cash reserve may join this series when that feature exists. Do not invent it in v1.
 
 If the selected mortgage treatment pays the mortgage off at retirement, the
 capital impact should be visible through the modelled asset balances. Do not add
@@ -862,10 +1032,17 @@ Title: **Retirement funding**
 
 Context: **Annual amounts in today's dollars**
 
+Begin this graph at the effective user-facing **FIRE date**, not the as-of date.
+Before retirement, salary is funding the household and a zero
+portfolio-withdrawal line adds little useful information.
+
+If Additional work after FIRE is non-zero, begin this graph at the later planned
+FIRE date used by the rest of the headline results.
+
 Show two series:
 
 1. **Household spending**
-2. **Portfolio funding required**
+2. **Portfolio withdrawals**
 
 ##### Household spending
 
@@ -889,47 +1066,76 @@ the separately modelled Expenses and Mortgage cash flows for presentation.
 This should create an intuitive drop in Household spending when a continuing
 mortgage is fully repaid.
 
-##### Portfolio funding required
+##### Portfolio withdrawals
 
-Portfolio funding required is the amount that must actually be supplied from the
-household's invested retirement assets to support the modelled cash flows.
+Show:
 
-It should reflect the engine's existing modelling of:
+**Portfolio withdrawals**
 
-- tax consequences of the funding source;
-- beneficial super-phase tax treatment;
-- Age Pension or other modelled non-portfolio funding;
-- mortgage cash flows where applicable.
+This is the regular amount actually withdrawn from investable retirement assets
+to fund the household cash shortfall after modelled non-portfolio income such as
+Age Pension.
 
-This series should make model transitions visible even where Household spending
-itself is unchanged. For example:
+Use the engine's actual retirement-withdrawal output.
 
-- when super becomes accessible, Portfolio funding required may fall because the
-  same spending can be funded more tax-efficiently;
-- when Age Pension begins, Portfolio funding required may fall because part of
-  the cash requirement is met outside the portfolio;
-- when a continuing mortgage ends, both Household spending and Portfolio funding
-  required may fall.
+v1 does **not** separately gross-up non-super withdrawals for CGT or another
+generic investment tax. The non-super and super return assumptions are already
+defined as after-tax-and-fee effective returns.
 
-Use an existing engine/projection value representing portfolio withdrawals or
-portfolio-funded cash requirement if one exists.
+Therefore Household spending and Portfolio withdrawals may legitimately be the
+same while there is no Age Pension or other modelled non-portfolio cash income.
 
-Do not recreate tax, Age Pension, super, or withdrawal-order calculations in
-frontend chart code merely to manufacture this series.
+Do not manufacture a difference merely because super becomes accessible.
 
-If the engine does not expose enough projection data to derive Portfolio funding
-required safely from already-modelled cash flows, report the result-model/API
-gap rather than inventing a parallel frontend financial model.
+The tax/fee benefit of the super environment is represented through the
+different after-tax-and-fee return assumption and should appear in the
+**Retirement assets** trajectory, not through a fake funding gross-up.
+
+Portfolio withdrawals should fall below Household spending when actual modelled
+non-portfolio income, such as Age Pension, supplies part of the household cash
+requirement.
+
+Exclude the start-of-retirement lump-sum mortgage payoff from this regular
+funding line. That is a capital transition shown through the FIRE capital
+decomposition and Retirement assets graph.
 
 ##### Real-dollar presentation
 
 The Retirement funding graph should be presented in today's dollars so ordinary
 inflation does not obscure meaningful changes.
 
+For expense items that simply track inflation with no real multiplier change,
+their real/today-dollar contribution should remain broadly flat.
+
+A fixed **nominal** mortgage repayment is different: its real burden should
+gradually decline over time before dropping away when the mortgage ends. Do not
+"correct" this economically valid decline into a flat real line.
+
+To make that shape understandable, decompose Household spending in the tooltip
+where practical:
+
+```text
+Household spending        $164,959
+  Living expenses         $121,000
+  Mortgage                 $43,959
+
+Portfolio withdrawals     $164,959
+```
+
+The living-expense component should remain broadly flat in real terms where the
+underlying expense simply tracks inflation; the mortgage component may decline
+because the repayment is fixed nominally.
+
+Audit the graph by decomposing the source data enough to distinguish correctly
+flat real living expenses, correctly declining fixed-nominal mortgage payments,
+and genuine expense start/end/multiplier changes.
+
 Use existing real/today-dollar projection values or an existing engine/model
-conversion where available. Do not introduce a second inflation model in chart
-code. If only nominal series are exposed and no established safe conversion
-exists at the result boundary, report the gap.
+conversion where available. Do not double-deflate nominal values and do not
+introduce a second inflation model in chart code.
+
+If only nominal series are exposed and no established safe conversion exists at
+the result boundary, report the gap.
 
 ##### Event markers
 
@@ -980,11 +1186,33 @@ Use enough projection granularity to preserve meaningful step changes and
 turning points. Do not arbitrarily sample away super-access, mortgage-payoff, or
 Age-Pension-start events.
 
+### Person-specific Super detail
+
+Keep the person-specific **Super** section below the two retirement graphs:
+
+```text
+Super
+
+You
+Super accessible                Mar 2049
+Balance at access               $1,087,729
+
+Partner
+Super accessible                Jan 2052
+Balance at access                 $700,874
+```
+
+Do not display the predictable access age alongside the date.
+
+Do not place the household-level top-up/surplus result under You or Partner.
+
+
 ### Other secondary context
 
 Show additional context only where it materially helps explain the FIRE result,
 such as:
 
+- the person-specific **Super** section below the graphs
 - each person's super access date
 - each person's projected super balance at access
 - estimated Age Pension start
@@ -1006,11 +1234,11 @@ per person alongside their other later-retirement timing:
 
 ```text
 You
-Super accessible                 Age 60
+Super accessible                 Mar 2049
 Estimated Age Pension start      Age 71
 
 Partner
-Super accessible                 Age 60
+Super accessible                 Jan 2052
 Estimated Age Pension start      Not projected
 ```
 
@@ -1345,7 +1573,76 @@ These decisions should be resolved as the relevant screen is designed.
 
 ---
 
-## 23. Implementation Sequence
+## 23. Local Persistence and Data Privacy
+
+Persist calculator input drafts automatically and locally so users do not lose
+their work when they refresh or return to the application on the same browser
+profile.
+
+For v1, use browser-local `localStorage` and clearly disclose that the scenario
+is saved on the device.
+
+Do not send calculator input data to a server merely to implement persistence.
+
+### Persist
+
+Persist user-editable calculator draft state required to restore the scenario,
+including UI-only state that materially changes interpretation, such as expense
+frequency.
+
+Do not persist transient calculation status, worker state, stale flags, or
+derived chart data where it can be recalculated.
+
+The as-of date remains session-derived from the user's current local calendar
+date rather than being restored as an old saved date.
+
+### Versioning and hydration
+
+Persist a schema/version identifier with the saved draft.
+
+On load:
+
+1. read the saved schema version;
+2. migrate safely where an explicit migration exists;
+3. otherwise fall back safely rather than feeding incompatible stale data into
+   the engine;
+4. hydrate/validate through the normal draft-to-domain boundary.
+
+### User communication and reset
+
+Communicate succinctly that the scenario is:
+
+**Saved on this device**
+
+Provide an explicit **Reset / Clear saved data** action.
+
+A destructive reset should require clear user intent and restore the current
+default/example state.
+
+### Security posture
+
+Local persistence preserves the no-server-storage architecture but is not a
+secure vault.
+
+Browser-local data may be accessible to JavaScript running on the same origin
+and to another person using the same browser profile.
+
+Therefore:
+
+- do not add third-party analytics/scripts that can access calculator state;
+- maintain a restrictive Content Security Policy where practical;
+- minimise runtime dependencies;
+- do not log calculator input values unnecessarily;
+- do not transmit persisted financial inputs to telemetry;
+- avoid claiming local data is encrypted or inaccessible to other users of the
+  device.
+
+Do not add client-side encryption without a meaningful user-held secret merely
+to create the appearance of stronger security.
+
+---
+
+## 24. Implementation Sequence
 
 Implementation should proceed in small, visually reviewable stages.
 

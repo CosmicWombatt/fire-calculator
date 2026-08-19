@@ -42,6 +42,7 @@ export interface RetirementStartingPersonState {
 export interface RetirementStartingDebtState {
   debtId: string
   principalBalanceNominal: number
+  mortgageExcessOffsetNominal?: number
 }
 
 export interface RetirementStartingState {
@@ -104,6 +105,7 @@ export interface RetirementSimulationMonth {
   people: readonly RetirementPersonMonthState[]
   debts: readonly RetirementDebtMonthState[]
   ringfencedOffsetEmergencyCashNominal: number
+  mortgageExcessOffsetNominal: number
   openingMortgagePayoffRequiredNominal: number
   openingMortgagePayoffFundedNominal: number
   openingMortgagePayoffUnfundedNominal: number
@@ -113,6 +115,7 @@ export interface RetirementSimulationMonth {
   endOfMonthCashSurplusBeforeWithdrawalsNominal: number
   withdrawals: readonly AccountWithdrawal[]
   amountFundedByWithdrawalsNominal: number
+  grossPortfolioWithdrawalsNominal: number
   unfundedCashFlowNominal: number
   closingNonSuperBalanceNominal: number
   closingInvestableAssetsNominal: number
@@ -175,6 +178,7 @@ export function simulateRetirement(
       principalBalanceNominal,
     ]),
   )
+  const excessOffsets = new Map(options.startingState.debts.map((debt) => [debt.debtId, debt.mortgageExcessOffsetNominal ?? 0]))
   let nonSuperBalanceNominal =
     options.startingState.nonSuperInvestmentsBalanceNominal
   const monthlyNonSuperReturn = annualEffectiveRateToMonthly(
@@ -242,13 +246,14 @@ export function simulateRetirement(
     }
 
     if (month === retirementStartDate && !resumesBeforeEndOfMonthCashFlows) {
-      openingMortgagePayoffRequiredNominal = inputs.debts.reduce(
-        (total, debt) =>
-          debt.mortgageAtRetirement === 'pay_off'
-            ? total + (debtBalances.get(debt.id) ?? 0)
-            : total,
-        0,
-      )
+      openingMortgagePayoffRequiredNominal = inputs.debts.reduce((total, debt) => {
+        if (debt.mortgageAtRetirement !== 'pay_off') return total
+        const principal = debtBalances.get(debt.id) ?? 0
+        const reserveUsed = Math.min(excessOffsets.get(debt.id) ?? 0, principal)
+        excessOffsets.set(debt.id, 0)
+        debtBalances.set(debt.id, principal - reserveUsed)
+        return total + principal - reserveUsed
+      }, 0)
 
       if (openingMortgagePayoffRequiredNominal > 0) {
         const payoff = allocateRetirementWithdrawal(
@@ -398,6 +403,8 @@ export function simulateRetirement(
         assets: {
           nonSuperInvestmentsNominal: nonSuperBalanceNominal,
           ringfencedOffsetEmergencyCashNominal,
+          // Earmarked payoff cash remains assessable while it exists.
+          mortgageExcessOffsetNominal: [...excessOffsets.values()].reduce((sum, value) => sum + value, 0),
           principalHomeValueNominal: 0,
           people: people.map((person) => ({
             personId: person.personId,
@@ -448,6 +455,7 @@ export function simulateRetirement(
       mortgageCashOutflowNominal
     let withdrawals: readonly AccountWithdrawal[] = []
     let amountFundedByWithdrawalsNominal = 0
+    let grossPortfolioWithdrawalsNominal = 0
     let unfundedCashFlowNominal = openingMortgagePayoffUnfundedNominal
 
     if (endOfMonthCashSurplusBeforeWithdrawalsNominal >= 0) {
@@ -468,6 +476,10 @@ export function simulateRetirement(
       withdrawals = withdrawal.withdrawals
       amountFundedByWithdrawalsNominal =
         withdrawal.amountSuccessfullyFunded
+      grossPortfolioWithdrawalsNominal = withdrawal.withdrawals.reduce(
+        (sum, item) => sum + item.amount,
+        0,
+      )
       unfundedCashFlowNominal += withdrawal.unfundedAmount
     }
 
@@ -495,6 +507,7 @@ export function simulateRetirement(
       }),
       debts: debtMonthStates,
       ringfencedOffsetEmergencyCashNominal,
+      mortgageExcessOffsetNominal: [...excessOffsets.values()].reduce((sum, value) => sum + value, 0),
       openingMortgagePayoffRequiredNominal,
       openingMortgagePayoffFundedNominal,
       openingMortgagePayoffUnfundedNominal,
@@ -504,6 +517,7 @@ export function simulateRetirement(
       endOfMonthCashSurplusBeforeWithdrawalsNominal,
       withdrawals,
       amountFundedByWithdrawalsNominal,
+      grossPortfolioWithdrawalsNominal,
       unfundedCashFlowNominal,
       closingNonSuperBalanceNominal: nonSuperBalanceNominal,
       closingInvestableAssetsNominal,

@@ -11,7 +11,7 @@ import { searchEarliestFireDate, type CandidateRetirementFeasibilityEvaluator } 
 import { addCalendarMonths, calculateExactAge, calendarMonthsBetween, compareISODates, firstDayOfMonth, getMonthTargetAgeReached, getProjectionStartMonth } from './dates'
 import { calculateFireCapitalRequirement, type FireCapitalRequirementCalculation } from './fireCapitalRequirement'
 import { toAsOfReal } from './money'
-import { simulateRetirement, type RetirementSimulationResult, type RetirementStartingState } from './retirementSimulation'
+import { type RetirementSimulationResult, type RetirementStartingState } from './retirementSimulation'
 import { validateFireDate } from './validateFireDate'
 import { validateInputs, type InputValidationError } from './validateInputs'
 
@@ -73,26 +73,32 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     concessionalCapHeadroomRealByPerson: calculateHeadroom(inputs, rules),
     ruleSetSummary: buildRuleSetSummary(rules, inputs.asOfDate),
   }
+  const calculateImmediateRequirement = () => calculateFireCapitalRequirement({
+    inputs, candidateRetirementMonth: projectionStartDate, projectionEndDate,
+    retirementStartingState: toRetirementOpeningState(findOpeningMonth(accumulationPath, projectionStartDate)), rules,
+  })
 
   if (search.fireDate === null) {
+    const immediateRequirement = calculateImmediateRequirement()
     return {
       asOfDate: inputs.asOfDate,
       projectionStartDate,
       projectionEndDate,
+      financialIndependenceDate: null,
       fireDate: null,
       fireAgeByPerson: null,
       yearsToFire: null,
+      fireNumberTodayReal: immediateRequirement.totalRequiredAccessibleCapitalAtFireReal,
       capitalRequirementAtFire: null,
       accessibleNonSuperAtFireReal: null,
       ringfencedOffsetEmergencyCashAtFireReal: inputs.debts.reduce((sum, debt) => sum + debt.minimumRingfencedOffsetBalance, 0),
+      mortgageExcessOffsetAtFireReal: 0,
+      mortgageOffsetBalanceAtFireReal: inputs.debts.reduce((sum, debt) => sum + debt.minimumRingfencedOffsetBalance, 0),
       capitalSurplusAtFireReal: null,
       additionalWorkAfterFireMonths: inputs.assumptions.additionalWorkAfterFireMonths,
-      plannedRetirementDate: null,
-      plannedRetirementAgeByPerson: null,
       targetAge: inputs.assumptions.targetAge,
       targetEndingBalanceReal: inputs.assumptions.targetEndingBalanceReal,
-      projectedEndingBalanceIfRetireAtFireReal: null,
-      projectedEndingBalanceAtPlannedRetirementReal: null,
+      projectedEndingBalanceAtFireReal: null,
       additionalProjectedLegacyFromAdditionalWorkReal: null,
       ...common,
       assumptionsSummary: {
@@ -106,8 +112,8 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
             search.diagnostics.candidatesRejectedByPreSuperTest,
           postAccessFeasibilitySimulationsExecuted:
             search.diagnostics.postAccessFeasibilitySimulationsExecuted,
-          signedGapSolverCalls: 0,
-          signedGapSolverIterations: 0,
+          signedGapSolverCalls: 1,
+          signedGapSolverIterations: immediateRequirement.postSuperFundingGapCalculation.solver.iterations,
         },
       },
       superAccessByPerson: buildSuperAccessSummary(inputs, null, undefined),
@@ -117,67 +123,56 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     }
   }
 
-  const fireDate = search.fireDate
-  const validation = validateFireDate({ inputs, accumulationPath, fireDate, projectionEndDate, rules })
+  const financialIndependenceDate = search.fireDate
+  const thresholdValidation = validateFireDate({ inputs, accumulationPath, fireDate: financialIndependenceDate, projectionEndDate, rules })
+  const immediateRequirement = financialIndependenceDate === projectionStartDate
+    ? thresholdValidation.capitalRequirement!
+    : calculateImmediateRequirement()
+  const fireNumberTodayReal = immediateRequirement.totalRequiredAccessibleCapitalAtFireReal
+  const fireDate = addCalendarMonths(financialIndependenceDate, inputs.assumptions.additionalWorkAfterFireMonths)
+  if (compareISODates(fireDate, projectionEndDate) > 0) throw new RangeError('fireDate exceeds projectionEndDate')
+  const validation = fireDate === financialIndependenceDate
+    ? thresholdValidation
+    : validateFireDate({ inputs, accumulationPath, fireDate, projectionEndDate, rules })
   const fireCandidate = findOpeningMonth(accumulationPath, fireDate)
   const fireYears = yearsFromAsOf(inputs.asOfDate, fireDate)
   const accessibleNonSuperAtFireReal = toAsOfReal(fireCandidate.openingNonSuperBalanceNominal, fireYears, inputs.assumptions.inflation)
   const capitalSurplusAtFireReal = toAsOfReal(validation.capitalSurplusAtFireNominal!, fireYears, inputs.assumptions.inflation)
-  const plannedRetirementDate = addCalendarMonths(fireDate, inputs.assumptions.additionalWorkAfterFireMonths)
-  let plannedRequirement = validation.capitalRequirement!
-  let plannedSimulation = validation.retirementSimulation!
-  let plannedSurplusReal = capitalSurplusAtFireReal
-
-  if (plannedRetirementDate !== fireDate) {
-    if (compareISODates(plannedRetirementDate, projectionEndDate) > 0) throw new RangeError('plannedRetirementDate exceeds projectionEndDate')
-    const candidate = findOpeningMonth(accumulationPath, plannedRetirementDate)
-    const state = toRetirementOpeningState(candidate)
-    plannedRequirement = calculateFireCapitalRequirement({ inputs, candidateRetirementMonth: plannedRetirementDate, projectionEndDate, retirementStartingState: state, rules })
-    plannedSimulation = simulateRetirement({ inputs, retirementStartDate: plannedRetirementDate, projectionEndDate, startingState: state, rules })
-    plannedSurplusReal = toAsOfReal(
-      candidate.openingNonSuperBalanceNominal - plannedRequirement.totalRequiredAccessibleCapitalAtFireNominal,
-      yearsFromAsOf(inputs.asOfDate, plannedRetirementDate),
-      inputs.assumptions.inflation,
-    )
-  }
-
   const endingYears = yearsFromAsOf(inputs.asOfDate, projectionEndDate)
+  const endingAtThresholdReal = toAsOfReal(thresholdValidation.retirementSimulation!.endingInvestableAssetsNominal, endingYears, inputs.assumptions.inflation)
   const endingAtFireReal = toAsOfReal(validation.retirementSimulation!.endingInvestableAssetsNominal, endingYears, inputs.assumptions.inflation)
-  const endingAtPlannedReal = toAsOfReal(plannedSimulation.endingInvestableAssetsNominal, endingYears, inputs.assumptions.inflation)
   const warnings = mergeWarnings(baseWarnings, [
+    ...thresholdValidation.warnings,
     ...validation.warnings,
     ...validation.retirementSimulation!.warnings,
-    ...(plannedRetirementDate === fireDate ? [] : plannedSimulation.warnings),
   ])
-  const signedGapSolverCalls = plannedRetirementDate === fireDate ? 1 : 2
+  const immediateSolveWasReused = financialIndependenceDate === projectionStartDate
+  const signedGapSolverCalls = (immediateSolveWasReused ? 1 : 2) + (fireDate === financialIndependenceDate ? 0 : 1)
   const signedGapSolverIterations =
-    validation.capitalRequirement!.postSuperFundingGapCalculation.solver
-      .iterations +
-    (plannedRetirementDate === fireDate
-      ? 0
-      : plannedRequirement.postSuperFundingGapCalculation.solver.iterations)
+    (immediateSolveWasReused ? 0 : immediateRequirement.postSuperFundingGapCalculation.solver.iterations) +
+    thresholdValidation.capitalRequirement!.postSuperFundingGapCalculation.solver.iterations +
+    (fireDate === financialIndependenceDate ? 0 : validation.capitalRequirement!.postSuperFundingGapCalculation.solver.iterations)
 
   return {
     asOfDate: inputs.asOfDate,
     projectionStartDate,
     projectionEndDate,
+    financialIndependenceDate,
     fireDate,
     fireAgeByPerson: agesByPerson(inputs, fireDate),
     yearsToFire: calendarMonthsBetween(firstDayOfMonth(inputs.asOfDate), fireDate) / 12,
+    fireNumberTodayReal,
     capitalRequirementAtFire: toPublicCapitalRequirement(validation.capitalRequirement!),
     accessibleNonSuperAtFireReal,
     ringfencedOffsetEmergencyCashAtFireReal: toAsOfReal(fireCandidate.ringfencedOffsetEmergencyCashNominal, fireYears, inputs.assumptions.inflation),
+    mortgageExcessOffsetAtFireReal: toAsOfReal(fireCandidate.openingMortgageExcessOffsetNominal, fireYears, inputs.assumptions.inflation),
+    mortgageOffsetBalanceAtFireReal: toAsOfReal(fireCandidate.ringfencedOffsetEmergencyCashNominal + fireCandidate.openingMortgageExcessOffsetNominal, fireYears, inputs.assumptions.inflation),
     capitalSurplusAtFireReal,
     additionalWorkAfterFireMonths: inputs.assumptions.additionalWorkAfterFireMonths,
-    plannedRetirementDate,
-    plannedRetirementAgeByPerson: agesByPerson(inputs, plannedRetirementDate),
-    capitalRequirementAtPlannedRetirement: toPublicCapitalRequirement(plannedRequirement),
-    capitalSurplusAtPlannedRetirementReal: plannedSurplusReal,
     targetAge: inputs.assumptions.targetAge,
     targetEndingBalanceReal: inputs.assumptions.targetEndingBalanceReal,
-    projectedEndingBalanceIfRetireAtFireReal: endingAtFireReal,
-    projectedEndingBalanceAtPlannedRetirementReal: endingAtPlannedReal,
-    additionalProjectedLegacyFromAdditionalWorkReal: endingAtPlannedReal - endingAtFireReal,
+    projectedEndingBalanceAtFireReal: endingAtFireReal,
+    additionalProjectedLegacyFromAdditionalWorkReal: endingAtFireReal - endingAtThresholdReal,
     ...common,
     assumptionsSummary: {
       ...inputs.assumptions,
@@ -194,12 +189,12 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
         signedGapSolverIterations,
       },
     },
-    superAccessByPerson: buildSuperAccessSummary(inputs, plannedRetirementDate, plannedSimulation),
+    superAccessByPerson: buildSuperAccessSummary(inputs, fireDate, validation.retirementSimulation!),
     balancesAtFire: buildBalancesAtFire(inputs, fireCandidate, fireYears),
     mortgagesAtFire: buildMortgagesAtFire(inputs, fireCandidate, fireYears),
     validation: validation.validation,
     warnings,
-    projection: buildCombinedProjection(inputs, accumulationPath, plannedRetirementDate, plannedSimulation),
+    projection: buildCombinedProjection(inputs, accumulationPath, fireDate, validation.retirementSimulation!),
   }
 }
 
@@ -237,6 +232,8 @@ function buildBalancesAtFire(inputs: FireInputs, candidate: WorkingAccumulationM
   return {
     nonSuperReal: real(candidate.openingNonSuperBalanceNominal),
     ringfencedOffsetEmergencyCashReal: real(candidate.ringfencedOffsetEmergencyCashNominal),
+    mortgageExcessOffsetReal: real(candidate.openingMortgageExcessOffsetNominal),
+    mortgageOffsetBalanceReal: real(candidate.ringfencedOffsetEmergencyCashNominal + candidate.openingMortgageExcessOffsetNominal),
     superRealByPerson: Object.fromEntries(candidate.people.map((person) => [person.id, real(person.openingSuperBalanceNominal)])),
     debtReal: real(candidate.debts.reduce((sum, debt) => sum + debt.openingPrincipalBalanceNominal, 0)),
   }
@@ -272,9 +269,10 @@ function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPa
       expensesReal: real(month.livingExpensesNominal),
       debtRepaymentsReal: real(month.mortgageCashOutflowNominal),
       agePensionReal: real(month.agePensionIncomeNominal),
-      portfolioFundingRequiredReal: real(
-        month.amountFundedByWithdrawalsNominal,
-      ),
+      householdSpendingReal: real(month.livingExpensesNominal + month.mortgageCashOutflowNominal),
+      retirementPortfolioWithdrawalsReal: real(month.grossPortfolioWithdrawalsNominal),
+      mortgageExcessOffsetReal: real(month.mortgageExcessOffsetNominal),
+      cashReservesReal: real(month.ringfencedOffsetEmergencyCashNominal + month.mortgageExcessOffsetNominal),
       accessibleInvestableAssetsReal: real(month.closingNonSuperBalanceNominal + accessibleSuper),
       totalInvestableAssetsReal: real(month.closingInvestableAssetsNominal),
       hasRetired: true,
@@ -309,7 +307,10 @@ function workingProjectionMonth(inputs: FireInputs, month: WorkingAccumulationMo
     expensesReal: real(month.livingExpensesNominal),
     debtRepaymentsReal: real(month.mortgageCashOutflowNominal),
     agePensionReal: 0,
-    portfolioFundingRequiredReal: 0,
+    householdSpendingReal: real(month.livingExpensesNominal + month.mortgageCashOutflowNominal),
+    retirementPortfolioWithdrawalsReal: 0,
+    mortgageExcessOffsetReal: real(month.closingMortgageExcessOffsetNominal),
+    cashReservesReal: real(month.ringfencedOffsetEmergencyCashNominal + month.closingMortgageExcessOffsetNominal),
     accessibleInvestableAssetsReal: real(month.closingNonSuperBalanceNominal),
     totalInvestableAssetsReal: real(month.closingNonSuperBalanceNominal + totalSuper),
     hasRetired: false,
@@ -330,6 +331,28 @@ function buildMortgagesAtFire(
     treatment: debt.mortgageAtRetirement,
     projectedBalanceReal: toAsOfReal(
       balances.get(debt.id) ?? 0,
+      years,
+      inputs.assumptions.inflation,
+    ),
+    mortgageOffsetBalanceReal: toAsOfReal(
+      debt.minimumRingfencedOffsetBalance + (candidate.debts.find(({ id }) => id === debt.id)?.openingMortgageExcessOffsetNominal ?? 0),
+      years,
+      inputs.assumptions.inflation,
+    ),
+    ringfencedOffsetEmergencyCashReal: toAsOfReal(
+      debt.minimumRingfencedOffsetBalance,
+      years,
+      inputs.assumptions.inflation,
+    ),
+    offsetAvailableForPayoffReal: toAsOfReal(
+      candidate.debts.find(({ id }) => id === debt.id)?.openingMortgageExcessOffsetNominal ?? 0,
+      years,
+      inputs.assumptions.inflation,
+    ),
+    remainingPayoffFromAccessibleAssetsReal: toAsOfReal(
+      debt.mortgageAtRetirement === 'pay_off'
+        ? Math.max(0, (candidate.debts.find(({ id }) => id === debt.id)?.openingPrincipalBalanceNominal ?? 0) - (candidate.debts.find(({ id }) => id === debt.id)?.openingMortgageExcessOffsetNominal ?? 0))
+        : 0,
       years,
       inputs.assumptions.inflation,
     ),
@@ -360,7 +383,7 @@ function toRetirementOpeningState(candidate: WorkingAccumulationMonth): Retireme
   return {
     nonSuperInvestmentsBalanceNominal: candidate.openingNonSuperBalanceNominal,
     people: candidate.people.map((person) => ({ personId: person.id, accumulationSuperBalanceNominal: person.openingSuperBalanceNominal, retirementPhaseSuperBalanceNominal: 0, retirementPhaseCommenced: false })),
-    debts: candidate.debts.map((debt) => ({ debtId: debt.id, principalBalanceNominal: debt.openingPrincipalBalanceNominal })),
+    debts: candidate.debts.map((debt) => ({ debtId: debt.id, principalBalanceNominal: debt.openingPrincipalBalanceNominal, mortgageExcessOffsetNominal: debt.openingMortgageExcessOffsetNominal })),
   }
 }
 

@@ -52,7 +52,7 @@ No calculator state is to be placed in:
 - server logs,
 - or AI/API requests.
 
-Persistence, if enabled, is explicit and local to the device.
+Calculator draft persistence may be automatic and must remain local to the device.
 
 ### 2.3 Legislation is data, not algorithm
 
@@ -132,7 +132,7 @@ Unless later added as a dedicated module, v1 does **not** model:
 - Family Tax Benefit or childcare subsidy,
 - defined-benefit super,
 - transition-to-retirement strategies,
-- one partner retiring, or reducing work, before the other — the household is modelled as stopping employment together on a single `fireDate`/`plannedRetirementDate` (§13.2); only *super access* and *Age Pension* timing are person-specific, not the retirement date itself,
+- one partner retiring, or reducing work, before the other — the household is modelled as stopping employment together on a single `fireDate` (§13.2); only *super access* and *Age Pension* timing are person-specific, not the retirement date itself,
 - early release of super,
 - non-concessional contribution strategies,
 - downsizer contributions,
@@ -164,7 +164,7 @@ The projection runs monthly.
 
 A projection month is identified by the first day of the month. The model intentionally uses a simplified month-end cash-flow convention rather than daily or partial-month modelling.
 
-`fireDate` is the first day of the first calendar month in which the household is modelled as retired. The previous calendar month is the final working month.
+`financialIndependenceDate` is the first day of the earliest calendar month in which the household satisfies the FIRE requirement. `fireDate` is the first day of the month in which the household actually retires after `additionalWorkAfterFireMonths`; the previous month is the final working month.
 
 If `asOfDate` is not the first day of a month, the engine begins projection activity on the first day of the following month. The partial month between `asOfDate` and that date is ignored in v1.
 
@@ -397,9 +397,9 @@ export interface NonSuperInputs {
 
 v1 treats investable non-super wealth as a single liquid investment pool.
 
-`nonSuper.balance` must **exclude** any amount entered as `minimumRingfencedOffsetBalance`; the two are separate asset states and must never be double-counted.
+`nonSuper.balance` must **exclude the entire `currentOffsetBalance`**. Offset cash and investable non-super wealth are separate asset states and must never be double-counted.
 
-The return assumption must therefore be an **after-fees, after-investment-tax effective portfolio return assumption**. The engine does not perform detailed CGT parcel accounting in v1.
+The return assumption must therefore be an **after-fees, after-investment-tax effective portfolio return assumption**. The engine does not perform detailed CGT parcel accounting or separately gross-up retirement withdrawals for tax in v1. Users should therefore choose the non-super return assumption to reflect their expected effective tax and fee drag, including expected realisation effects where material.
 
 ### 5.4 Expenses
 
@@ -454,9 +454,12 @@ export interface MortgageInput {
 
   repaymentType: 'principalAndInterest';
 
-  // Minimum cash balance assumed to remain in the mortgage offset for the
-  // entire remaining life of the mortgage. This is normally an emergency-fund
-  // floor, not the observed current offset account balance.
+  // Actual cash currently held in the mortgage offset at the as-of date.
+  // This amount must be excluded from nonSuper.balance.
+  currentOffsetBalance: number;
+
+  // Minimum portion of offset cash that must remain ring-fenced as the
+  // household Emergency fund while the mortgage exists.
   minimumRingfencedOffsetBalance: number;
 
   mortgageAtRetirement:
@@ -465,13 +468,36 @@ export interface MortgageInput {
 }
 ```
 
-`minimumRingfencedOffsetBalance` is **not the current offset balance**. It is the minimum offset amount the user expects to maintain for as long as the mortgage exists, typically because that amount represents an emergency fund.
+`currentOffsetBalance` is the household's actual offset-account cash at the `asOfDate`.
 
-The engine assumes this minimum amount is already available at the as-of date and remains in the offset. It is ring-fenced and cannot be counted as non-super investments, FIRE bridge capital, retirement spending capital, or mortgage payoff capital under either retirement strategy.
+`minimumRingfencedOffsetBalance` is the **Emergency fund floor**: the minimum amount that must remain ring-fenced from ordinary FIRE spending and from the retirement-date mortgage payoff while the mortgage exists.
 
-If the user's actual offset balance is temporarily higher than this minimum, that additional transient amount is deliberately ignored by the mortgage model. Do not add it to `nonSuper.balance` unless the user genuinely expects that excess amount to be available as investable non-super capital rather than remain in the offset.
+Validation requires:
 
-Historical interest rates, historical offset balances, redraws, refinancing history, and past extra repayments are deliberately ignored. v1 projects the mortgage forward from the current principal using the supplied current/modelled rate, repayment, fees, and minimum ring-fenced offset.
+```text
+currentOffsetBalance >= minimumRingfencedOffsetBalance >= 0
+```
+
+The entire `currentOffsetBalance` must be excluded from `nonSuper.balance`.
+
+At the as-of date:
+
+```text
+Emergency fund =
+  minimumRingfencedOffsetBalance
+
+current excess offset =
+  currentOffsetBalance - minimumRingfencedOffsetBalance
+```
+
+How the current excess offset is treated depends on `mortgageAtRetirement`:
+
+- `continue_repayments` — assume all current excess offset is immediately moved to the non-super investment pool at the model start; only the Emergency fund remains in the offset,
+- `pay_off` — retain current excess offset in the mortgage offset, subject to the useful-offset cap in §12, because it contributes to the planned retirement payoff strategy.
+
+Cash above useful offset capacity is released to non-super investments while preserving the Emergency fund.
+
+Historical interest rates, redraws, refinancing history, and past extra repayments remain outside v1. The current principal and current offset are the opening forward-looking mortgage state.
 
 Multiple mortgage debts/splits are supported. Non-mortgage debt types are outside v1 and should be added later as additional discriminated-union members rather than overloading mortgage fields.
 
@@ -489,12 +515,15 @@ export interface ModelAssumptions {
   targetEndingBalanceReal: number; // default 0
 
   // Optional employment period after financial independence is first reached.
-  // This changes the planned retirement date, not the underlying FIRE date.
+  // Optional employment after financial independence; shifts fireDate.
+  // Optional employment after financial independence; shifts fireDate.
   additionalWorkAfterFireMonths: number; // default 0
 }
 ```
 
 The three return assumptions are separate because tax/fee environments differ between non-super, super accumulation, and retirement phase.
+
+All three are **after-tax-and-fee effective return assumptions**. v1 does not separately model detailed CGT on non-super disposals or a generic tax gross-up on retirement withdrawals. The non-super return assumption should therefore include the user's expected effective investment-tax/fee drag, including expected realisation effects where material. The super accumulation and super retirement return assumptions should reflect their respective tax/fee environments, including the more favourable retirement-phase environment where applicable.
 
 The application UI may offer a simple mode that links them, but the engine must keep them distinct.
 
@@ -802,11 +831,14 @@ monthlyLoanRate = annualInterestRate / 12
 
 This division by 12 is intentional for the modelled mortgage convention. Do not convert the mortgage rate using `(1 + annualRate)^(1/12) - 1`.
 
-The minimum ring-fenced offset reduces the balance on which mortgage interest accrues:
+The modelled mortgage offset reduces the balance on which interest accrues.
 
 ```text
+usefulOpeningOffset =
+  min(openingPrincipalBalance, openingOffsetBalance)
+
 interestBearingBalance =
-  max(0, openingPrincipalBalance - minimumRingfencedOffsetBalance)
+  max(0, openingPrincipalBalance - usefulOpeningOffset)
 
 interest = interestBearingBalance * monthlyLoanRate
 
@@ -820,6 +852,13 @@ principalPaid = cashRepaymentExcludingFees - interest
 closingPrincipalBalance = openingPrincipalBalance - principalPaid
 ```
 
+`openingOffsetBalance` is strategy-specific:
+
+- under `continue_repayments`, it is the Emergency fund after the model-start reallocation of current excess offset,
+- under `pay_off`, it is the Emergency fund plus retained/built excess offset.
+
+Offset cash above principal produces no additional interest benefit.
+
 Fees are cash expenses but do not reduce principal unless explicitly specified by a future feature.
 
 If the scheduled repayment is insufficient to cover modelled interest, v1 treats the input as an unsupported/invalid amortisation scenario rather than silently modelling negative amortisation. The final repayment is reduced to the amount required to clear remaining principal plus that month's interest; do not overpay the loan.
@@ -828,26 +867,98 @@ The mortgage ends when principal reaches zero. Because the ring-fenced offset lo
 
 The model uses monthly rather than daily interest in v1.
 
-### 12.2 Minimum ring-fenced offset
+### 12.2 Current offset, Emergency fund, and excess offset
 
-`minimumRingfencedOffsetBalance` is an emergency-fund floor assumed to be maintained for the **entire remaining life of the mortgage**. In v1 it is treated as a fixed nominal-dollar floor rather than being automatically indexed with inflation.
+The mortgage offset has two economically distinct components:
 
-It must be treated as a dedicated asset state, not as ordinary non-super investments.
+```text
+modelledOffsetBalance =
+  Emergency fund
+  + excess offset
+```
 
-While the mortgage exists:
+The **Emergency fund** is:
 
-- it reduces the mortgage's interest-bearing balance,
-- it earns no separate investment return,
-- it cannot fund living expenses,
-- it cannot satisfy the FIRE bridge requirement,
-- it cannot satisfy a positive post-super funding gap,
-- it cannot be used to make scheduled mortgage repayments,
-- it cannot be consumed in a retirement-date mortgage payoff,
-- it cannot be counted simultaneously as an offset and as an accessible investment asset.
+```text
+Emergency fund =
+  minimumRingfencedOffsetBalance
+```
 
-This ring-fencing applies under **both** `continue_repayments` and `pay_off`.
+It is fixed in nominal dollars in v1 and remains ring-fenced while the mortgage exists.
 
-When the mortgage is fully repaid, the offset account no longer exists as a mortgage offset. v1 continues to treat the same amount as ring-fenced emergency cash and does not automatically release it into investable assets or retirement spending. A future cash-reserve module may provide explicit rules for that asset.
+The Emergency fund:
+
+- reduces mortgage interest,
+- earns no separate investment return while held in the offset,
+- cannot fund living expenses,
+- cannot fund scheduled mortgage repayments,
+- cannot satisfy accessible FIRE capital requirements,
+- cannot satisfy a positive post-super funding gap,
+- cannot be consumed by the retirement-date mortgage payoff,
+- cannot be simultaneously counted as offset cash and as an accessible investment asset.
+
+The **excess offset** is offset cash above the Emergency fund.
+
+#### Initial strategy treatment
+
+At the model start:
+
+```text
+currentExcessOffset =
+  currentOffsetBalance - minimumRingfencedOffsetBalance
+```
+
+For `continue_repayments`:
+
+```text
+openingOffsetBalance =
+  Emergency fund
+
+openingNonSuper =
+  nonSuper.balance + currentExcessOffset
+```
+
+All current excess offset is assumed invested immediately in non-super.
+
+For `pay_off`:
+
+```text
+targetOffsetBalance =
+  max(Emergency fund, currentPrincipalBalance)
+
+openingOffsetBalance =
+  min(currentOffsetBalance, targetOffsetBalance)
+
+openingNonSuper =
+  nonSuper.balance
+  + max(0, currentOffsetBalance - targetOffsetBalance)
+```
+
+The retained amount above the Emergency fund is the model's **offset available for payoff**.
+
+#### Useful offset capacity
+
+At any month-end under `pay_off`:
+
+```text
+targetOffsetBalance =
+  max(Emergency fund, closingPrincipalBalance)
+```
+
+If modelled offset exceeds this target because principal has fallen:
+
+```text
+releasedExcessOffset =
+  modelledOffsetBalance - targetOffsetBalance
+```
+
+Move `releasedExcessOffset` to non-super investments.
+
+Never release the Emergency fund.
+
+When principal is above the Emergency fund, total useful offset is capped at principal. When principal falls below the Emergency fund, the Emergency fund remains even though part of it no longer provides mortgage-interest benefit.
+
+When the mortgage is fully repaid, the Emergency fund remains ring-fenced cash and excess offset is zero.
 
 ### 12.3 Mortgage strategy at retirement
 
@@ -861,35 +972,56 @@ mortgageAtRetirement:
 
 #### `continue_repayments`
 
-The household retains the mortgage after retirement. Scheduled repayments and fees continue until principal is zero.
+At model start, all `currentOffsetBalance` above the Emergency fund is assumed invested in non-super assets.
 
-The minimum ring-fenced offset remains in place and reduces interest throughout the remaining mortgage life.
+After that:
 
-Mortgage cash flows are not automatically assigned a separate reserve outside the super-access calculation. Instead, they occur on their actual months and are funded according to which assets are accessible at that time.
+- only the Emergency fund remains in the mortgage offset,
+- scheduled repayments and fees continue until principal reaches zero,
+- positive working-period household cash surplus is invested in non-super assets,
+- no additional payoff-directed excess offset is accumulated.
 
-Mortgage payments that occur before any super is accessible must be funded by non-super capital. Payments occurring after super becomes accessible may be funded from any asset accessible under the withdrawal policy.
+The Emergency fund continues reducing interest while the mortgage exists.
 
 #### `pay_off`
 
-The household repays the mortgage principal in full as a **start-of-month transition at the opening of the first retired month**, before that month's mortgage interest, scheduled repayment, or mortgage fee is applied.
+At model start, current excess offset remains in the mortgage offset up to the useful target in §12.2.
 
-The payoff requirement is:
+During the working period:
+
+1. preserve the Emergency fund,
+2. retain/build excess offset using positive household cash surplus,
+3. continue until total modelled offset reaches the current useful target,
+4. invest further positive working surplus in non-super assets,
+5. release excess-offset cash to non-super if scheduled principal reduction later causes the useful target to fall.
+
+The mortgage is repaid as a **start-of-month transition at the opening of the first retired month**.
+
+At that instant:
 
 ```text
-mortgagePayoffAtRetirement = openingPrincipalBalanceOfFirstRetiredMonth
+offsetAvailableForPayoff =
+  max(0, openingOffsetBalance - Emergency fund)
+
+payoffFromOffset =
+  min(offsetAvailableForPayoff, openingPrincipalBalance)
+
+remainingMortgagePayoff =
+  openingPrincipalBalance - payoffFromOffset
 ```
 
-The ring-fenced offset is **not** applied to reduce this payoff amount. It remains ring-fenced emergency cash.
+The Emergency fund is **never consumed**.
 
-Only assets legally accessible at the opening of the retirement month may fund this immediate payoff. Super that becomes accessible later during that same month may fund end-of-month retirement cash flows but cannot retrospectively fund the opening payoff.
+Only assets legally accessible at the opening of the retirement month may fund `remainingMortgagePayoff`.
 
 After payoff:
 
 - mortgage principal becomes zero,
-- no mortgage interest is accrued for that retirement month or later months,
-- no scheduled mortgage repayment is generated for that retirement month or later months,
+- excess offset becomes zero,
+- no mortgage interest is accrued for that retirement month or later,
+- no scheduled mortgage repayment is generated for that month or later,
 - no later mortgage fees are generated,
-- the ring-fenced emergency cash remains excluded from investable/retirement assets in v1.
+- the Emergency fund remains ring-fenced cash.
 
 No early-repayment, discharge, or break fee is modelled in v1.
 
@@ -907,7 +1039,12 @@ postSuperMortgageCashFlows =
   mortgage payments occurring from first accessible super onward
 ```
 
-Under `pay_off`, the entire payoff occurs at the opening of the first retired month. If no super is legally accessible at that opening instant, it is a pre-super accessible-capital requirement. If super is already accessible at that opening instant, the payoff is part of the post-access retirement funding problem and accessible super may contribute to funding it.
+Under `pay_off`, first apply only the offset cash **above the Emergency fund** to opening principal. The Emergency fund remains untouched.
+
+Only the remaining mortgage payoff is classified by accessibility:
+
+- if no super is legally accessible at that opening instant, the remaining payoff is a pre-super accessible-capital requirement,
+- if super is already accessible, the remaining payoff belongs to the post-access retirement funding problem and accessible super may contribute.
 
 Under `continue_repayments`, each scheduled mortgage cash flow falls into the accessibility period in which it occurs.
 
@@ -917,16 +1054,19 @@ This is the key rule:
 
 ### 12.5 No double counting
 
-The ring-fenced offset, mortgage cash flows, and accessible investment assets must each appear exactly once in funding logic.
+Current offset cash, the Emergency fund, excess offset, mortgage cash flows, and accessible investments must each appear exactly once.
 
 Do not:
 
-- count the ring-fenced offset as non-super FIRE capital,
-- subtract the offset from a `pay_off` payoff amount,
-- calculate a separate lifetime mortgage reserve and also include the same post-access mortgage payments in the retirement solver,
+- include any `currentOffsetBalance` in user-entered `nonSuper.balance`,
+- count the Emergency fund as accessible non-super FIRE capital,
+- count retained excess offset under `pay_off` as accessible non-super FIRE capital,
+- consume the Emergency fund in the retirement-date payoff,
+- require accessible investments to fund principal already covered by excess offset,
+- count the same excess-offset dollar both as an accessible investment asset and as a reduction in the mortgage payoff,
 - include post-payoff repayments under `pay_off`.
 
-Historical mortgage behaviour remains outside v1.
+For `continue_repayments`, the model-start transfer of current excess offset into non-super is a single asset reallocation; the same cash must not remain in offset state.
 
 ## 13. Monthly accumulation simulation
 
@@ -943,7 +1083,7 @@ For each month:
 7. apply Age Pension/non-employment income where applicable,
 8. pay living expenses,
 9. pay scheduled debt repayments/fees where the debt still exists,
-10. apply retirement withdrawals or invest working-period cash surplus,
+10. apply retirement withdrawals or allocate working-period cash surplus according to the selected mortgage strategy,
 11. update debt principal and account balances,
 12. record warnings and closing state.
 
@@ -954,11 +1094,16 @@ Conceptually:
 ```text
 closingNonSuper = openingNonSuper
                 + investmentReturn
-                + netHouseholdCashSurplus
+                + workingSurplusAllocatedToNonSuper
+                + releasedExcessOffset
                 - retirementWithdrawalsFromNonSuper
 ```
 
-`minimumRingfencedOffsetBalance` is not part of `openingNonSuper` or `closingNonSuper`.
+Neither the Emergency fund nor retained excess offset under `pay_off` is part of `openingNonSuper` or `closingNonSuper`.
+
+For `continue_repayments`, current excess offset is transferred to non-super at model start and all later positive working surplus is invested in non-super.
+
+For `pay_off`, §13.4 determines how much positive working surplus remains in the offset before any remainder is invested in non-super.
 
 ### 13.2 Super update
 
@@ -979,6 +1124,38 @@ Do not add employment super contributions after that person retires.
 Annual employment/tax/super figures are calculated as full-financial-year scenario values and allocated monthly as described in Section 4.5.
 
 Do not infer or request YTD tax, YTD salary, YTD employer super, or YTD salary-sacrifice amounts.
+
+
+### 13.4 Working-period surplus allocation under `pay_off`
+
+After the month's scheduled principal movement:
+
+```text
+targetOffsetBalance =
+  max(Emergency fund, closingPrincipalBalance)
+```
+
+If current/modelled offset exceeds that target, transfer only the excess offset
+to non-super investments.
+
+Then allocate positive remaining working cash surplus:
+
+```text
+remainingOffsetCapacity =
+  targetOffsetBalance - currentModelledOffsetBalance
+
+allocationToOffset =
+  min(positiveWorkingCashSurplus, remainingOffsetCapacity)
+
+allocationToNonSuper =
+  positiveWorkingCashSurplus - allocationToOffset
+```
+
+Once the useful offset target is full, all further positive working surplus is invested in non-super.
+
+Under `continue_repayments`, all positive working surplus goes to non-super.
+
+The Emergency fund is never released.
 
 ## 14. FIRE capital requirement and FIRE date
 
@@ -1077,10 +1254,13 @@ For `continue_repayments`, this is the PV of scheduled repayments/fees occurring
 
 For `pay_off`:
 
-- if no super is accessible at the **opening** of the first retired month, the full opening principal payoff is a pre-super requirement,
-- if super is already accessible at that opening instant, the payoff belongs to the post-access funding problem and this pre-super component is zero.
+1. preserve the Emergency fund,
+2. apply `max(0, openingOffsetBalance - Emergency fund)` to opening principal,
+3. classify only the **remaining** payoff by accessibility.
 
-The ring-fenced offset is never applied as funding and is not included in this component.
+If no super is accessible at the opening of the first retired month, the remaining payoff is the pre-super requirement. If super is already accessible, the remaining payoff belongs to the post-access funding problem and this pre-super component is zero.
+
+The Emergency fund is never applied as payoff funding.
 
 ### 14.4 Signed post-super-access funding gap
 
@@ -1090,7 +1270,7 @@ It answers:
 
 > Once the first super is accessible, how much additional accessible capital is required, or how much surplus could theoretically be removed, while still funding all subsequent retirement obligations through the projection end and meeting the target ending balance?
 
-The solver uses a **normalised first-access state** at the exact transaction instant defined in §14.1. The pre-super reserve is assumed to have funded all required pre-access living and mortgage cash flows and to leave no residual investable non-super capital at first access. The state still includes the correctly projected debt balance, ring-fenced emergency cash, accessible/inaccessible super balances, and all other non-investable state. Signed additional capital `x` is then added to that zero investable non-super baseline.
+The solver uses a **normalised first-access state** at the exact transaction instant defined in §14.1. The pre-super reserve is assumed to have funded all required pre-access living and mortgage cash flows and to leave no residual investable non-super capital at first access. The state still includes the correctly projected debt balance, ring-fenced Emergency fund, retained excess offset where applicable, accessible/inaccessible super balances, and all other non-investable state. Signed additional capital `x` is then added to that zero investable non-super baseline.
 
 If the first-access point is `end_of_month`, the normalised state is after that month's returns but before that month's end-of-month retirement cash flows. If it is `start_of_month`, it is the opening retirement state before start-of-month transitions. The solver must use the same timing convention as the production candidate-feasibility search.
 
@@ -1204,7 +1384,7 @@ accessibleNonSuperInvestmentsAtCandidate
   >= requiredAccessibleCapitalAtFire
 ```
 
-`accessibleNonSuperInvestmentsAtCandidate` excludes all ring-fenced mortgage offset/emergency cash.
+`accessibleNonSuperInvestmentsAtCandidate` excludes all modelled offset cash: both the Emergency fund and retained excess offset under `pay_off`.
 
 This formulation deliberately permits accessible super to fund mortgage obligations **after** super access while preventing future inaccessible super from reducing the bridge required before access.
 
@@ -1222,13 +1402,20 @@ Total accessible investments required       A+B+C
 
 Also return the signed post-super funding gap separately, including when it is negative.
 
-The ring-fenced offset/emergency cash should be displayed separately as a non-spendable scenario constraint; it is not added to or subtracted from the accessible FIRE capital requirement because the model assumes it already exists and remains ring-fenced.
+Offset cash is reported separately from accessible investments.
+
+The Emergency fund remains a non-spendable scenario constraint and is never subtracted from the mortgage payoff.
+
+Under `pay_off`, excess offset above the Emergency fund is earmarked for the mortgage payoff. It reduces the remaining mortgage payoff requirement exactly once and is not also counted as accessible FIRE capital.
 
 ### 14.9 Finding the FIRE date
 
 The production FIRE-date search is **sequential by month**. Candidate months must not be skipped or sampled on a coarse grid. This preserves the exact earliest-feasible-month guarantee without requiring a second event-detection model.
 
 The working accumulation path is built once from `projectionStartDate` through `projectionEndDate`. Candidate evaluation reads the already-computed working state for each month rather than re-simulating employment from the as-of date.
+
+
+The working accumulation path is strategy-specific. Under `pay_off`, it includes retained current excess offset, working-surplus allocation into offset, offset-cap rebalancing, and the resulting mortgage interest. Under `continue_repayments`, current excess offset is invested into non-super at model start and no later excess offset is accumulated.
 
 The engine must **not** run the signed post-super funding-gap bisection at every candidate month merely to answer the yes/no question of whether that candidate can retire.
 
@@ -1241,7 +1428,7 @@ For each candidate retirement month in chronological order:
 5. project that residual to `firstAccessibleSuperPointAtCandidate` using the same non-super return and transaction timing used by the PV calculation,
 6. construct the normalised first-access state from §14.4 and add the projected residual as non-negative accessible capital `x`,
 7. call `isRetirementFeasible(x)` **once**,
-8. the first candidate for which the pre-super requirement is affordable and `isRetirementFeasible(x)` is true is the underlying `fireDate`.
+8. the first candidate for which the pre-super requirement is affordable and `isRetirementFeasible(x)` is true is `financialIndependenceDate`.
 
 Conceptually:
 
@@ -1271,7 +1458,7 @@ for (const candidate of candidateMonthsInChronologicalOrder) {
   );
 
   if (isRetirementFeasible(firstAccessState, residualAtFirstAccess)) {
-    fireDate = candidate;
+    financialIndependenceDate = candidate;
     break;
   }
 }
@@ -1281,7 +1468,7 @@ for (const candidate of candidateMonthsInChronologicalOrder) {
 
 This candidate test is algebraically equivalent to comparing available capital with the positive post-super funding gap, provided the feasibility predicate is monotonic in added accessible capital — the same monotonicity required by the bisection solver in §14.5. In practical terms, the search asks directly whether the capital actually available at first access is sufficient rather than first solving for the minimum sufficient capital.
 
-After the earliest feasible `fireDate` has been identified:
+After the earliest feasible `financialIndependenceDate` has been identified:
 
 1. run the signed funding-gap bisection for that winning candidate to calculate the exact `postSuperFundingGapAtFirstAccessReal`, including any negative surplus used for reporting,
 2. calculate the complete `FireCapitalRequirement` decomposition for that candidate,
@@ -1302,7 +1489,7 @@ The validation simulation must include:
 
 - living expenses,
 - the selected mortgage strategy,
-- ring-fenced offset treatment,
+- current offset, Emergency-fund, and strategy-specific excess-offset treatment,
 - investment returns,
 - each person's independent super access,
 - retirement-phase commencement,
@@ -1326,22 +1513,35 @@ The candidate search is an optimisation of how the PV/accessibility definition i
 
 The full validation simulation must not silently choose a different FIRE date. A mismatch between the candidate search, exact capital requirement, or full validation produces an explicit model-consistency warning/error.
 
-### 14.11 Additional work after FIRE
+### 14.11 Financial independence and FIRE date
 
 The model distinguishes financial independence from the chosen date employment stops:
 
 ```text
-fireDate = earliest month accessible non-super investments meet the FIRE requirement
-plannedRetirementDate = fireDate + additionalWorkAfterFireMonths
+financialIndependenceDate = earliest qualifying candidate month
+fireDate = financialIndependenceDate + additionalWorkAfterFireMonths
 ```
 
 `additionalWorkAfterFireMonths` defaults to zero.
 
 During the additional-work period, the normal working simulation continues, including employment income, annualised tax, employer SG, salary sacrifice, living expenses, debt repayments, and investment accumulation.
 
-The underlying `fireDate` must not change solely because the user chooses to work longer.
+The underlying `financialIndependenceDate` must not change solely because the user chooses to work longer.
 
-At `plannedRetirementDate`, recalculate the accessibility-based FIRE requirement and show the resulting investable capital surplus and ending/legacy balance.
+At `fireDate`, take the projected working state, recalculate the accessibility-based FIRE requirement, apply the selected mortgage transition, and rerun the full retirement validation and projection. Every public result described as "at FIRE" uses this date.
+
+### 14.12 FIRE number today
+
+`fireNumberTodayReal` is the total accessible investable capital requirement for
+immediate retirement at the first retirement month permitted by the month-boundary
+convention. It is calculated by running the existing accessibility-aware capital
+requirement against the current super, mortgage, expense, return, Age Pension and
+ending-balance scenario, with no future employment-driven income or contributions.
+
+It is not the gap after subtracting current non-super assets and is not the future
+FIRE requirement deflated to today. Ring-fenced offset/emergency cash remains a
+separate non-investable state. The result is in as-of-date real dollars; return
+`null` with an existing solver diagnostic if the calculation cannot be completed.
 
 ## 15. Retirement spending and withdrawal order
 
@@ -1374,6 +1574,13 @@ allocateRetirementWithdrawal(state, requiredCash, policy)
 Only accounts accessible under the current accessibility period may be considered.
 
 Alternative strategies may be added later without changing the projection engine.
+
+
+v1 does not separately gross-up non-super retirement withdrawals for CGT or other investment tax. Expenses are after-tax household spending and the non-super investment return is already an after-tax-and-fee effective return assumption.
+
+Therefore `retirementPortfolioWithdrawalsReal` may legitimately equal the household cash shortfall in periods where there is no other modelled non-portfolio income. Differences should arise from actual modelled cash-flow mechanics such as Age Pension, not from a fabricated withdrawal-tax adjustment.
+
+The different tax/fee environments of non-super, super accumulation, and super retirement are represented through their distinct after-tax-and-fee return assumptions.
 
 ### 15.3 Minimum pension withdrawals
 
@@ -1411,7 +1618,7 @@ The principal home is excluded from assessable assets under ordinary homeowner r
 
 v1 assumes the non-super portfolio is assessable.
 
-The ring-fenced mortgage offset/emergency cash is also an assessable financial asset for Age Pension purposes even though the FIRE withdrawal engine treats it as unavailable for retirement spending. Mortgage offset accounts are financial assets under the social-security assessment framework; ring-fencing is a household modelling constraint, not an Age Pension exemption.
+All mortgage-offset cash that remains in the model — the Emergency fund and retained excess offset under `pay_off` — is an assessable financial asset for Age Pension purposes even though it is unavailable for ordinary retirement spending. Mortgage offset accounts are financial assets under the social-security assessment framework; ring-fencing is a household modelling constraint, not an Age Pension exemption.
 
 Superannuation assessability is determined by **account phase and Age Pension age**, not by preservation/accessibility status:
 
@@ -1431,7 +1638,7 @@ isSuperAssessable(person) =
 calculateDeemedIncome(financialAssets, relationshipStatus, pensionRules)
 ```
 
-`financialAssets` must include the ring-fenced mortgage offset/emergency cash where applicable. It remains subject to deeming even though the retirement withdrawal policy cannot spend it.
+`financialAssets` must include all modelled mortgage-offset cash where applicable. It remains subject to deeming even though the retirement withdrawal policy cannot spend the Emergency fund or retained excess offset for ordinary living expenses.
 
 `financialAssets` must also include each person's assessable superannuation as determined in §16.4 (retirement-phase super always; accumulation-phase super only once that person reaches Age Pension age).
 
@@ -1493,7 +1700,17 @@ export interface ProjectionMonth {
   // Internal implementation may store nominal state separately; these returned
   // projection values are normal display/reporting values in as-of real dollars.
   nonSuperBalanceReal: number;
+
+  // Permanent ring-fenced Emergency fund.
   ringfencedOffsetEmergencyCashReal: number;
+
+  // Offset cash above the Emergency fund retained under `pay_off`.
+  // Zero after model-start reallocation under `continue_repayments`.
+  mortgageExcessOffsetReal: number;
+
+  // v1 total cash-reserve/offset position for Results charting.
+  cashReservesReal: number;
+
   debtBalanceReal: number;
 
   householdEmploymentIncomeReal: number;
@@ -1501,6 +1718,17 @@ export interface ProjectionMonth {
   expensesReal: number;
   debtRepaymentsReal: number;
   agePensionReal: number;
+
+  // Living expenses plus scheduled mortgage repayments and fees. Excludes tax,
+  // investment transfers, and a lump-sum pay-off transition.
+  householdSpendingReal: number;
+
+  // Regular retirement withdrawals used to fund the household cash shortfall
+  // after non-portfolio income. Excludes inaccessible super, Emergency fund,
+  // retained excess offset, and the start-of-month lump-sum mortgage payoff.
+  //
+  // v1 does not separately gross-up this value for CGT/investment tax.
+  retirementPortfolioWithdrawalsReal: number;
 
   accessibleInvestableAssetsReal: number;
   totalInvestableAssetsReal: number;
@@ -1553,25 +1781,25 @@ export interface FireResult {
   projectionStartDate: ISODate;
   projectionEndDate: ISODate;
 
+  financialIndependenceDate: ISODate | null;
   fireDate: ISODate | null;
   fireAgeByPerson: Record<string, number> | null;
   yearsToFire: number | null;
 
+  // Immediate-retirement total capital requirement, not a gap and not a
+  // deflated future FIRE requirement.
+  fireNumberTodayReal: number | null;
   capitalRequirementAtFire: FireCapitalRequirement | null;
   accessibleNonSuperAtFireReal: number | null;
   ringfencedOffsetEmergencyCashAtFireReal: number;
+  mortgageExcessOffsetAtFireReal: number;
+  mortgageOffsetBalanceAtFireReal: number;
   capitalSurplusAtFireReal: number | null;
 
   additionalWorkAfterFireMonths: number;
-  plannedRetirementDate: ISODate | null;
-  plannedRetirementAgeByPerson: Record<string, number> | null;
-  capitalRequirementAtPlannedRetirement?: FireCapitalRequirement | null;
-  capitalSurplusAtPlannedRetirementReal?: number | null;
-
   targetAge: number;
   targetEndingBalanceReal: number;
-  projectedEndingBalanceIfRetireAtFireReal: number | null;
-  projectedEndingBalanceAtPlannedRetirementReal: number | null;
+  projectedEndingBalanceAtFireReal: number | null;
   additionalProjectedLegacyFromAdditionalWorkReal: number | null;
 
   concessionalCapHeadroomRealByPerson: Record<string, number>;
@@ -1584,6 +1812,8 @@ export interface FireResult {
   balancesAtFire?: {
     nonSuperReal: number;
     ringfencedOffsetEmergencyCashReal: number;
+    mortgageExcessOffsetReal: number;
+    mortgageOffsetBalanceReal: number;
     superRealByPerson: Record<string, number>;
     debtReal: number;
   };
@@ -1637,7 +1867,9 @@ Hard validation errors include:
 - salary sacrifice above gross salary/bonus cash income,
 - current debt principal <= 0,
 - scheduled monthly debt repayment <= 0,
-- ring-fenced offset balance < 0,
+- current offset balance < 0,
+- ring-fenced Emergency fund < 0,
+- current offset balance below the ring-fenced Emergency fund,
 - debt interest rate <= -100%,
 - scheduled mortgage repayment is insufficient to cover modelled monthly interest,
 - household/person-count mismatch,
@@ -1779,40 +2011,44 @@ The following must hold for every valid projection:
 2. internal projection cash flows/balances have an explicit nominal basis; returned forecast values have an explicit real/nominal basis,
 3. debt principal never falls below zero,
 4. a fully repaid debt never generates another repayment or mortgage fee,
-5. mortgage interest is calculated on `max(0, principal - minimumRingfencedOffsetBalance)`,
-6. the minimum ring-fenced offset is never counted as accessible non-super investments,
-7. the ring-fenced offset is never used to fund spending, scheduled repayments, or a retirement-date payoff under either mortgage strategy,
-8. super contributions stop when that person stops employment,
-9. each person's super access is determined independently,
-10. super cannot be spent before that person's modelled condition of release,
-11. retirement phase commences automatically at the specified v1 commencement date,
-12. contributions tax is applied once,
-13. annual employment/tax/contribution inputs are treated as full-financial-year scenario values; no YTD amounts are inferred,
-14. FIRE is defined by accessible non-super capital meeting the PV/accessibility-based FIRE requirement,
-15. pre-super living capital contains only living cash flows occurring before the exact first-super-access transaction instant,
-16. pre-super mortgage capital contains only mortgage obligations occurring before the exact first-super-access transaction instant,
-17. all mortgage obligations from the first-super-access transaction instant onward are included in the post-access funding solver,
-18. a negative post-super funding gap never reduces a pre-super living or mortgage requirement,
-19. only `max(0, postSuperFundingGapAtFirstAccess)` is discounted back and added to the FIRE requirement,
-20. if super is already accessible at retirement there is no pre-super bridge and mortgage obligations may be funded by accessible super through the post-access solver,
-21. v1 debt inputs are mortgages only and each mortgage uses exactly one explicit `mortgageAtRetirement` strategy,
-22. under `continue_repayments`, repayments continue using the ring-fenced-offset-adjusted amortisation until principal reaches zero,
-23. under `pay_off`, full principal is paid at retirement without consuming the ring-fenced offset and no later mortgage payments occur,
-24. the post-access solver requires no unfunded month as well as the target ending balance,
-25. the feasibility predicate is monotonic in added accessible capital over the supported v1 rule/model domain; bisection and the candidate-search shortcut both rely on this invariant and tests must detect violations,
-26. first-super-access timing distinguishes start-of-month access from end-of-month access and uses the exact corresponding number of non-super return periods,
-27. the production FIRE search evaluates candidate months sequentially without coarse/event-based skipping,
-28. candidates that cannot meet the pre-super requirement are rejected without running a post-access simulation,
-29. candidates that pass the pre-super test require at most one post-access feasibility simulation for the search; the signed funding-gap solver is not run merely to reject/accept each candidate,
-30. the exact signed funding gap and full capital decomposition are solved for the winning FIRE date and must agree with the production feasibility result within tolerance,
-31. solver calculations use unrounded values and deterministic convergence rules,
-32. the forward retirement simulation validates the defined FIRE date but does not silently redefine it,
-33. a candidate-search/capital-requirement/simulation mismatch produces an explicit warning/error,
-34. `fireDate` is independent of `additionalWorkAfterFireMonths`,
-35. projection ends when the youngest household member reaches `targetAge`,
-36. government rules are selected by effective date and future continuation is explicit per rule,
-37. display rounding never feeds back into calculations,
-38. the projection makes no network request.
+5. mortgage interest is calculated on `max(0, principal - min(principal, modelledOffsetBalance))`,
+6. the entire user-entered current offset is excluded from `nonSuper.balance`,
+7. the Emergency fund is never counted as accessible non-super investments and is never used for spending, scheduled repayments, or retirement-date payoff,
+8. under `continue_repayments`, current excess offset is transferred once to non-super at model start and no later excess offset is accumulated,
+9. under `pay_off`, retained excess offset is not accessible FIRE capital, is applied to mortgage payoff before other assets, and the Emergency fund remains untouched,
+10. under `pay_off`, positive working surplus fills useful offset capacity before further surplus is invested in non-super,
+11. excess offset above the strategy target may be released to non-super but the Emergency fund is never released,
+12. super contributions stop when that person stops employment,
+13. each person's super access is determined independently,
+14. super cannot be spent before that person's modelled condition of release,
+15. retirement phase commences automatically at the specified v1 commencement date,
+16. contributions tax is applied once,
+17. annual employment/tax/contribution inputs are treated as full-financial-year scenario values; no YTD amounts are inferred,
+18. FIRE is defined by accessible non-super capital meeting the PV/accessibility-based FIRE requirement,
+19. pre-super living capital contains only living cash flows occurring before the exact first-super-access transaction instant,
+20. pre-super mortgage capital contains only mortgage obligations occurring before the exact first-super-access transaction instant,
+21. all mortgage obligations from the first-super-access transaction instant onward are included in the post-access funding solver,
+22. a negative post-super funding gap never reduces a pre-super living or mortgage requirement,
+23. only `max(0, postSuperFundingGapAtFirstAccess)` is discounted back and added to the FIRE requirement,
+24. if super is already accessible at retirement there is no pre-super bridge and mortgage obligations may be funded by accessible super through the post-access solver,
+25. v1 debt inputs are mortgages only and each mortgage uses exactly one explicit `mortgageAtRetirement` strategy,
+26. under `continue_repayments`, repayments continue using the ring-fenced-offset-adjusted amortisation until principal reaches zero,
+27. under `pay_off`, excess offset above the Emergency fund is applied first, the remaining principal is paid from opening-accessible assets, the Emergency fund remains untouched, and no later mortgage payments occur,
+28. the post-access solver requires no unfunded month as well as the target ending balance,
+29. the feasibility predicate is monotonic in added accessible capital over the supported v1 rule/model domain; bisection and the candidate-search shortcut both rely on this invariant and tests must detect violations,
+30. first-super-access timing distinguishes start-of-month access from end-of-month access and uses the exact corresponding number of non-super return periods,
+31. the production FIRE search evaluates candidate months sequentially without coarse/event-based skipping,
+32. candidates that cannot meet the pre-super requirement are rejected without running a post-access simulation,
+33. candidates that pass the pre-super test require at most one post-access feasibility simulation for the search; the signed funding-gap solver is not run merely to reject/accept each candidate,
+34. the exact signed funding gap and full capital decomposition are solved for the winning FIRE date and must agree with the production feasibility result within tolerance,
+35. solver calculations use unrounded values and deterministic convergence rules,
+36. the forward retirement simulation validates the defined FIRE date but does not silently redefine it,
+37. a candidate-search/capital-requirement/simulation mismatch produces an explicit warning/error,
+38. `financialIndependenceDate` is independent of `additionalWorkAfterFireMonths`, while `fireDate` shifts by that duration,
+39. projection ends when the youngest household member reaches `targetAge`,
+40. government rules are selected by effective date and future continuation is explicit per rule,
+41. display rounding never feeds back into calculations,
+42. the projection makes no network request.
 
 ## 23. Testing requirements
 
@@ -1840,10 +2076,22 @@ Required dedicated tests:
 - annuity PV and terminal-value PV helpers using end-of-month cash-flow timing,
 - current-principal mortgage amortisation with fixed nominal rate/repayment/fees,
 - mortgage interest with a ring-fenced offset,
+- current offset balance versus Emergency-fund decomposition,
+- `currentOffsetBalance >= minimumRingfencedOffsetBalance` validation,
+- `continue_repayments` model-start investment of all current excess offset,
+- `pay_off` retention of current excess offset up to useful capacity,
+- `pay_off` model-start release of offset cash above useful capacity,
+- `pay_off` working surplus fills offset before non-super,
+- scheduled principal reduction releases only excess offset and never Emergency fund,
+- fully offset `pay_off` sends later working surplus to non-super,
+- excess offset and Emergency fund both reduce interest while useful,
+- excess offset used before accessible investments at retirement,
+- Emergency fund preserved through retirement-date payoff,
+- excess offset excluded from accessible FIRE assets and not double-counted,
 - mortgage early repayment caused by the offset,
 - `continue_repayments` strategy,
 - `pay_off` strategy,
-- ring-fenced offset excluded from payoff funding,
+- Emergency fund excluded from payoff funding while excess offset above the Emergency fund is applied first,
 - ring-fenced offset excluded from accessible FIRE assets under both strategies,
 - ring-fenced offset included in Age Pension assessable financial assets and deeming,
 - pre-super living PV,
@@ -1908,46 +2156,50 @@ At minimum:
 7. mortgage continues beyond FIRE with no offset,
 8. mortgage continues beyond FIRE with a material ring-fenced offset,
 9. ring-fenced offset causes mortgage to finish earlier than without the offset,
-10. minimum offset differs from an implied/current actual offset and only the minimum is modelled,
+10. current offset exceeds the Emergency fund and the excess is modelled according to the selected mortgage-at-retirement strategy,
 11. ring-fenced offset is excluded from accessible FIRE assets but remains assessable/deemed for Age Pension,
 12. `continue_repayments` with mortgage payments spanning pre- and post-super periods,
 13. pre-super mortgage payments increase required non-super FIRE capital,
 14. post-super mortgage payments are funded through the post-access solver rather than a duplicate mortgage reserve,
 15. `pay_off` before super access requires full principal from accessible non-super assets,
 16. `pay_off` when super is already accessible can be funded through post-access resources,
-17. `pay_off` does not consume the ring-fenced offset,
+17. `pay_off` consumes only excess offset above the Emergency fund and preserves the Emergency fund,
 18. `pay_off` produces no mortgage repayments after retirement,
-19. high-income Division 293 case,
-20. concessional-cap breach,
-21. positive projected full-year concessional contribution headroom,
-22. FIRE one month before preservation age,
-23. FIRE one month after preservation age,
-24. birthday during month uses month-end eligibility convention,
-25. positive post-super funding gap,
-26. zero post-super funding gap,
-27. negative post-super funding gap that does not reduce pre-super requirements,
-28. intermediate accessible assets run out before younger spouse super access: scenario is infeasible even if terminal balance could recover later,
-29. positive gap correctly discounted from first super access back to FIRE,
-30. Age Pension becomes payable late in retirement,
-31. homeowner vs non-homeowner pension comparison,
-32. insufficient bridge assets despite high inaccessible super,
-33. FIRE requirement exceeds accessible assets by $1 and FIRE is not reached,
-34. accessible assets equal the FIRE requirement and FIRE is reached,
-35. defined FIRE date passes the forward retirement validation,
-36. deliberately inconsistent fixture produces `PV_SIMULATION_MISMATCH`,
-37. zero additional work after FIRE,
-38. 12 months additional work after FIRE with unchanged `fireDate`,
-39. negative current savings rate,
-40. target ending legacy > 0,
-41. youngest-person target-age projection end,
-42. known legislated future rule change,
-43. supported statutory indexation case,
-44. unsupported statutory indexation falls back to nominal hold with warning,
-45. no FIRE before projection end,
-46. retire at start of a month and first gain super access during that same month: first-access state uses one return period and super may fund that month's end-of-month cash flows,
-47. super already accessible at retirement opening: first-access state uses zero return periods and may fund an opening `pay_off`,
-48. production sequential-feasibility search returns the same FIRE date as exhaustive per-candidate signed-gap solving,
-49. a deliberately temporary early feasible window followed by later infeasibility confirms the sequential search returns the true earliest feasible month and guards against reintroducing coarse candidate skipping.
+19. `continue_repayments` starts with current offset above Emergency fund and immediately reallocates that excess to non-super,
+20. `pay_off` retains current excess offset, fills remaining useful offset from working surplus, then invests later surplus in non-super,
+21. `pay_off` applies only offset above Emergency fund to the retirement payoff and preserves Emergency fund,
+22. scheduled principal reduction under `pay_off` releases only offset above the new useful target,
+23. high-income Division 293 case,
+24. concessional-cap breach,
+25. positive projected full-year concessional contribution headroom,
+26. FIRE one month before preservation age,
+27. FIRE one month after preservation age,
+28. birthday during month uses month-end eligibility convention,
+29. positive post-super funding gap,
+30. zero post-super funding gap,
+31. negative post-super funding gap that does not reduce pre-super requirements,
+32. intermediate accessible assets run out before younger spouse super access: scenario is infeasible even if terminal balance could recover later,
+33. positive gap correctly discounted from first super access back to FIRE,
+34. Age Pension becomes payable late in retirement,
+35. homeowner vs non-homeowner pension comparison,
+36. insufficient bridge assets despite high inaccessible super,
+37. FIRE requirement exceeds accessible assets by $1 and FIRE is not reached,
+38. accessible assets equal the FIRE requirement and FIRE is reached,
+39. defined FIRE date passes the forward retirement validation,
+40. deliberately inconsistent fixture produces `PV_SIMULATION_MISMATCH`,
+41. zero additional work after FIRE,
+42. 12 months additional work with unchanged `financialIndependenceDate` and `fireDate` shifted exactly 12 months,
+43. negative current savings rate,
+44. target ending legacy > 0,
+45. youngest-person target-age projection end,
+46. known legislated future rule change,
+47. supported statutory indexation case,
+48. unsupported statutory indexation falls back to nominal hold with warning,
+49. no FIRE before projection end,
+50. retire at start of a month and first gain super access during that same month: first-access state uses one return period and super may fund that month's end-of-month cash flows,
+51. super already accessible at retirement opening: first-access state uses zero return periods and may fund an opening `pay_off`,
+52. production sequential-feasibility search returns the same FIRE date as exhaustive per-candidate signed-gap solving,
+53. a deliberately temporary early feasible window followed by later infeasibility confirms the sequential search returns the true earliest feasible month and guards against reintroducing coarse candidate skipping.
 
 ### 23.4 Independent expected values
 
@@ -2035,8 +2287,9 @@ The production app must satisfy all of the following:
 - no session-replay software on calculator pages,
 - analytics events contain no financial values,
 - error reporting excludes calculator inputs/state,
-- local save is opt-in,
-- local save can be deleted from the UI,
+- calculator drafts may be saved automatically in versioned, validated browser-local storage,
+- the UI states that the scenario is saved on the device and provides reset/clear,
+- the session as-of date is derived locally and is not restored from saved state,
 - exported scenarios are generated locally,
 - imported scenarios are parsed locally,
 - sensitive state never appears in URLs.
@@ -2049,7 +2302,9 @@ Automated tests should intercept browser network requests during a calculation a
 
 The UI should prefer language such as:
 
-- "Estimated FIRE date under these assumptions",
+- "FIRE date" for actual retirement after additional work,
+- "Financial independence reached" for the earlier economic threshold,
+- "FIRE number today" for the total immediate-retirement accessible capital requirement (not a current gap or deflated future target),
 - "Projected balance",
 - "Current rule set",
 - "Scenario",
@@ -2081,12 +2336,14 @@ The UI must also expose, where applicable:
 - **Living-cost bridge before super access**,
 - **Mortgage funding before super access**,
 - **Mortgage strategy at retirement** for each mortgage,
-- **Minimum ring-fenced offset / emergency cash**, clearly described as the minimum assumed to remain unavailable for the mortgage's life and not necessarily the current offset balance,
+- **Current offset balance**, clearly described as actual cash currently held in the offset and excluded from non-super investments,
+- **Emergency fund**, clearly described as the minimum portion of offset cash that remains ring-fenced from ordinary FIRE spending/payoff,
+- **Excess offset / offset available for payoff** where `pay_off` applies, clearly distinguished from the Emergency fund,
 - the signed **Post-super funding gap at first access**,
 - **Capital at FIRE required to fund a positive post-super gap**,
 - **Total accessible investments required to FIRE**,
 - current/projected accessible non-super investments and gap/surplus,
-- underlying FIRE date,
+- financial-independence threshold and effective FIRE date,
 - **Work beyond FIRE** in months,
 - planned retirement date and investable capital surplus at that date,
 - projected ending/legacy balance with and without additional work.
@@ -2206,8 +2463,8 @@ The calculation-engine milestone is complete when:
 3. all internal projection cash flows/balances use nominal dollars and user-facing forecast outputs are explicitly converted to as-of real dollars,
 4. annual salary, bonus, deductions, tax, super contributions, Division 293, and concessional-cap headroom use full-financial-year scenario values without YTD inputs,
 5. the engine runs and stores the working accumulation path once through the date the youngest household member reaches `targetAge`,
-6. mortgage projection starts from current principal/current scheduled repayment and models the minimum ring-fenced offset for the entire mortgage life,
-7. the ring-fenced offset reduces mortgage interest but is unavailable to fund FIRE, spending, repayments, or payoff under both retirement strategies,
+6. mortgage projection starts from current principal/current offset/current scheduled repayment and preserves the Emergency-fund floor,
+7. `continue_repayments` reallocates current excess offset to non-super at model start, while `pay_off` retains/builds useful excess offset before investing later surplus; the Emergency fund remains unavailable to fund FIRE, spending, repayments, or payoff,
 8. at every candidate retirement month the engine constructs the relevant asset-accessibility periods and exact first-super-access transaction instant,
 9. it calculates pre-super living and pre-super mortgage capital only for obligations occurring before that first-access instant,
 10. it scans candidate retirement months sequentially without coarse, annual-grid, event-boundary, or binary-search skipping,
@@ -2220,7 +2477,7 @@ The calculation-engine milestone is complete when:
 17. only a positive post-super funding gap is discounted back and added to required accessible FIRE capital using the exact number of return periods to the first-access state,
 18. the production sequential-feasibility search and exact capital requirement agree within tolerance and the earliest feasible month is returned, or `null` if none exists,
 19. if super is already accessible at retirement, post-retirement mortgage obligations may be funded through accessible super and are not forced into a separate non-super mortgage reserve,
-20. `continue_repayments` and `pay_off` both preserve the ring-fenced offset; `pay_off` pays full principal and generates no later payments,
+20. `continue_repayments` preserves only the Emergency fund in offset after model-start reallocation; `pay_off` applies excess offset first, pays remaining principal from opening-accessible assets, preserves the Emergency fund, and generates no later mortgage payments,
 21. it independently runs the full monthly retirement simulation from `fireDate` to validate the defined result and produce detailed projection output,
 22. a candidate-search/capital-requirement/validation inconsistency is surfaced rather than silently changing the FIRE date,
 23. it derives the planned retirement date from `additionalWorkAfterFireMonths` and recalculates requirement/surplus at that date,
