@@ -7,10 +7,38 @@ afterEach(() => {
 })
 
 describe('CalculationController', () => {
+  it('starts without a result and calculates the first valid submission', async () => {
+    vi.useFakeTimers()
+    const calculate = vi.fn((input: number) => `result-${input}`)
+    const controller = new CalculationController<number, string, string>({
+      initialResult: null,
+      calculate,
+      onChange: () => undefined,
+      resultAnnouncement: String,
+      debounceMs: 10,
+    })
+
+    expect(controller.getSnapshot().result).toBeNull()
+    controller.submit({ valid: false, errors: ['invalid'] })
+    expect(calculate).not.toHaveBeenCalled()
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'invalid',
+      result: null,
+    })
+
+    controller.submit({ valid: true, inputs: 7 })
+    await vi.runAllTimersAsync()
+    expect(calculate).toHaveBeenCalledOnce()
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'current',
+      result: 'result-7',
+    })
+  })
+
   it('retains the prior result through debouncing and calculating', async () => {
     vi.useFakeTimers()
     let now = 10
-    const changes: Array<{ phase: string; result: string }> = []
+    const changes: Array<{ phase: string; result: string | null }> = []
     const controller = new CalculationController<number, string, string>({
       initialResult: 'previous',
       calculate: (input) => {

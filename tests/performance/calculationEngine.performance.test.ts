@@ -79,7 +79,14 @@ function mortgage(): MortgageInput {
   }
 }
 
-function scenarios(): Array<{ name: string; inputs: FireInputs }> {
+interface PerformanceScenario {
+  name: string
+  inputs: FireInputs
+  expectedAgePension?: boolean
+  expectedWarning?: string
+}
+
+function scenarios(): PerformanceScenario[] {
   const single = inputs([person('single', '1966-11-15', 20_000)], 61)
   single.people[0]!.annualSalaryExcludingSuper = 60_000
   single.expenses = [
@@ -123,11 +130,37 @@ function scenarios(): Array<{ name: string; inputs: FireInputs }> {
   )
   longHorizon.nonSuper.balance = 500_000
 
+  const payoffMortgage = inputs([person('single', '1960-01-15', 80_000)], 70)
+  payoffMortgage.nonSuper.balance = 350_000
+  payoffMortgage.expenses = [
+    { id: 'living', name: 'Living', annualAmount: 24_000 },
+  ]
+  const payoffDebt = mortgage()
+  payoffDebt.mortgageAtRetirement = 'pay_off'
+  payoffDebt.currentOffsetBalance = 40_000
+  payoffDebt.minimumRingfencedOffsetBalance = 15_000
+  payoffMortgage.debts = [payoffDebt]
+
+  const pensionRelevant = inputs([person('single', '1950-01-15')], 90)
+  pensionRelevant.household.assumeAgePensionResidenceEligible = true
+  pensionRelevant.nonSuper.balance = 100_000
+  pensionRelevant.expenses = [
+    { id: 'living', name: 'Living', annualAmount: 30_000 },
+  ]
+
+  const division296 = inputs([person('single', '1960-01-15', 3_200_000)], 80)
+  division296.expenses = [
+    { id: 'living', name: 'Living', annualAmount: 60_000 },
+  ]
+
   return [
     { name: 'representative single', inputs: single },
     { name: 'representative couple', inputs: couple },
     { name: 'staggered couple access', inputs: staggered },
     { name: 'mortgage into retirement', inputs: mortgaged },
+    { name: 'pay-off mortgage with excess offset', inputs: payoffMortgage },
+    { name: 'Age Pension relevant', inputs: pensionRelevant, expectedAgePension: true },
+    { name: 'Division 296 warning', inputs: division296, expectedWarning: 'DIV296_NOT_MODELLED' },
     { name: 'long horizon to age 100', inputs: longHorizon },
   ]
 }
@@ -163,6 +196,12 @@ describe('section 24 calculation-engine performance structure', () => {
       expect(Number.isFinite(runtimeMs)).toBe(true)
       expect(runtimeMs).toBeGreaterThanOrEqual(0)
       expect(performanceDiagnostics.workingAccumulationPathBuilds).toBe(1)
+      if (scenario.expectedAgePension) {
+        expect(result.projection.some(({ agePensionReal }) => agePensionReal > 0)).toBe(true)
+      }
+      if (scenario.expectedWarning !== undefined) {
+        expect(result.warnings.some(({ code }) => code === scenario.expectedWarning)).toBe(true)
+      }
       expect(performanceDiagnostics.totalCandidateMonthsExamined).toBe(
         searchDiagnostics.candidateMonthsExamined.length,
       )

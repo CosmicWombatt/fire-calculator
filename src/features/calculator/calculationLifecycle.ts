@@ -8,7 +8,7 @@ export type CalculationPhase =
 export interface CalculationSnapshot<Result, ValidationError> {
   phase: CalculationPhase
   isStale: boolean
-  result: Result
+  result: Result | null
   validationErrors: readonly ValidationError[]
   calculationError: string | null
   lastCalculationDurationMs: number | null
@@ -20,7 +20,7 @@ export type CalculationSubmission<Input, ValidationError> =
   | { valid: false; errors: readonly ValidationError[] }
 
 export interface CalculationControllerOptions<Input, Result, ValidationError> {
-  initialResult: Result
+  initialResult: Result | null
   calculate: (inputs: Input) => Result | Promise<Result>
   onChange: (snapshot: CalculationSnapshot<Result, ValidationError>) => void
   resultAnnouncement: (result: Result) => string

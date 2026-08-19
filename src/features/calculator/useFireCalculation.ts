@@ -22,18 +22,28 @@ function announceResult(result: FireResult): string {
     : `Results updated. FIRE date is ${result.fireDate}.`
 }
 
+export function initialiseFireCalculation(
+  baseInputs: FireInputs,
+  draft: HouseholdDraft,
+  calculate: (inputs: FireInputs) => FireResult = calculateFirePlan,
+) {
+  const preparation = prepareFireInputs(baseInputs, draft)
+  return {
+    preparation,
+    result: preparation.valid ? calculate(preparation.inputs) : null,
+  }
+}
+
 export function useFireCalculation(
   baseInputs: FireInputs,
   draft: HouseholdDraft,
 ): CalculationSnapshot<FireResult, InputValidationError> & { hasModelledDraftResult: boolean } {
   const initialResultRef = useRef<FireResult | null>(null)
   const initialPreparationRef = useRef<ReturnType<typeof prepareFireInputs> | null>(null)
-  if (initialResultRef.current === null) {
-    const prepared = prepareFireInputs(baseInputs, draft)
-    initialPreparationRef.current = prepared
-    initialResultRef.current = calculateFirePlan(
-      prepared.valid ? prepared.inputs : baseInputs,
-    )
+  if (initialPreparationRef.current === null) {
+    const initial = initialiseFireCalculation(baseInputs, draft)
+    initialPreparationRef.current = initial.preparation
+    initialResultRef.current = initial.result
   }
 
   const initialPreparation = initialPreparationRef.current!
@@ -57,7 +67,7 @@ export function useFireCalculation(
 
   useEffect(() => {
     const controller = new CalculationController<FireInputs, FireResult, InputValidationError>({
-      initialResult: initialResultRef.current!,
+      initialResult: initialResultRef.current,
       calculate: calculateFirePlanInWorker,
       onChange: (nextSnapshot) => {
         setSnapshot(nextSnapshot)

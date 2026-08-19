@@ -19,6 +19,7 @@ interface Scenario {
   path: WorkingAccumulationPath
   projectionEndDate: string
   expectedFireDate: string
+  expectedOpeningMortgageExcessOffsetNominal?: number
 }
 
 function person(id: string, dateOfBirth: string): PersonInputs {
@@ -79,6 +80,8 @@ function workingMonth(
   nonSuper: number,
   people: readonly { id: string; superBalance: number }[],
   debtPrincipal?: number,
+  mortgageExcessOffsetNominal = 0,
+  ringfencedOffsetEmergencyCashNominal = 0,
 ): WorkingAccumulationMonth {
   const debt: WorkingDebtMonthState[] =
     debtPrincipal === undefined
@@ -87,7 +90,7 @@ function workingMonth(
           {
             id: 'mortgage',
             openingPrincipalBalanceNominal: debtPrincipal,
-            openingMortgageExcessOffsetNominal: 0,
+            openingMortgageExcessOffsetNominal: mortgageExcessOffsetNominal,
             interestBearingBalanceNominal: debtPrincipal,
             interestNominal: debtPrincipal * 0.01,
             repaymentExcludingFeesNominal: Math.min(
@@ -101,7 +104,7 @@ function workingMonth(
               0,
               debtPrincipal + debtPrincipal * 0.01 - 110,
             ),
-            closingMortgageExcessOffsetNominal: 0,
+            closingMortgageExcessOffsetNominal: mortgageExcessOffsetNominal,
           },
         ]
 
@@ -109,7 +112,7 @@ function workingMonth(
     month: date,
     transactionDate: `${date.slice(0, 8)}28`,
     openingNonSuperBalanceNominal: nonSuper,
-    openingMortgageExcessOffsetNominal: 0,
+    openingMortgageExcessOffsetNominal: mortgageExcessOffsetNominal,
     nonSuperInvestmentReturnNominal: 0,
     people: people.map(({ id, superBalance }) => ({
       id,
@@ -127,8 +130,8 @@ function workingMonth(
       closingSuperBalanceNominal: superBalance,
     })),
     debts: debt,
-    ringfencedOffsetEmergencyCashNominal: 0,
-    closingMortgageExcessOffsetNominal: 0,
+    ringfencedOffsetEmergencyCashNominal,
+    closingMortgageExcessOffsetNominal: mortgageExcessOffsetNominal,
     householdNetEmploymentCashNominal: 0,
     cashPaidDivision293Nominal: 0,
     nonEmploymentIncomeNominal: 0,
@@ -159,6 +162,8 @@ function scenarios(): Scenario[] {
   const payoffPerson = person('person-a', '1966-10-15')
   const payoff = baseInputs([payoffPerson])
   payoff.debts = [mortgage('pay_off')]
+  payoff.debts[0]!.currentOffsetBalance = 500
+  payoff.debts[0]!.minimumRingfencedOffsetBalance = 200
 
   const older = person('older', '1960-01-01')
   const younger = person('younger', '1967-09-15')
@@ -210,7 +215,7 @@ function scenarios(): Scenario[] {
       expectedFireDate: '2026-09-01',
     },
     {
-      name: 'opening payoff',
+      name: 'opening payoff with retained excess offset',
       inputs: payoff,
       path: path([
         workingMonth(
@@ -218,16 +223,21 @@ function scenarios(): Scenario[] {
           0,
           [{ id: 'person-a', superBalance: 0 }],
           1_000,
+          300,
+          200,
         ),
         workingMonth(
           '2026-09-01',
           5_000,
           [{ id: 'person-a', superBalance: 0 }],
           900,
+          300,
+          200,
         ),
       ]),
       projectionEndDate: '2026-10-01',
       expectedFireDate: '2026-09-01',
+      expectedOpeningMortgageExcessOffsetNominal: 300,
     },
     {
       name: 'staggered spouse super access',
@@ -301,6 +311,12 @@ function scenarios(): Scenario[] {
 describe('production candidate search against exhaustive signed-gap reference', () => {
   for (const scenario of scenarios()) {
     it(`returns the same earliest FIRE date for ${scenario.name}`, () => {
+      if (scenario.expectedOpeningMortgageExcessOffsetNominal !== undefined) {
+        expect(scenario.inputs.debts[0]!.minimumRingfencedOffsetBalance).toBeGreaterThan(0)
+        expect(scenario.path.months[0]!.debts[0]!.openingMortgageExcessOffsetNominal).toBe(
+          scenario.expectedOpeningMortgageExcessOffsetNominal,
+        )
+      }
       const production = searchEarliestFireDate({
         inputs: scenario.inputs,
         accumulationPath: scenario.path,

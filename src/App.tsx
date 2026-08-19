@@ -270,7 +270,7 @@ function App() {
       <main className="workspace">
         <InputNavigation active={activeSection} onChange={setActiveSection} />
         {inputSection}
-        {calculation.hasModelledDraftResult
+        {calculation.hasModelledDraftResult && calculation.result !== null
           ? <FireOutcome result={calculation.result} phase={calculation.phase} />
           : <section className="results-panel results-panel--unavailable" aria-labelledby="result-heading"><p className="eyebrow">Retirement outcome</p><h2 id="result-heading">Results unavailable</h2><p className="results-panel__context">Correct the highlighted inputs to calculate this restored scenario.</p></section>}
       </main>
