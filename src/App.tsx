@@ -2,6 +2,7 @@ import './App.css'
 
 import { useEffect, useState } from 'react'
 
+import ockerCalcsLogo from './assets/brand/ocker-calcs-logo.png'
 import type { FireInputs, FireResult, ModelWarning } from './engine'
 import type { CalculationPhase } from './features/calculator/calculationLifecycle'
 import { exampleInputs } from './features/calculator/exampleInputs'
@@ -310,7 +311,9 @@ function ProductHeader({ view, onNavigate }: { view: ProductView; onNavigate: (v
     <button key={destination} type="button" aria-current={view === destination ? 'page' : undefined} onClick={() => onNavigate(destination)}>{label}</button>
   ))
   return <header className="product-header">
-    <button type="button" className="product-identity" onClick={() => onNavigate('home')}>Australian retirement modelling</button>
+    <button type="button" className="product-identity" aria-label="Ocker Calcs home" onClick={() => onNavigate('home')}>
+      <img src={ockerCalcsLogo} alt="Ocker Calcs" />
+    </button>
     <nav className="product-nav product-nav--desktop" aria-label="Product navigation">{links}</nav>
     <details className="product-menu">
       <summary>Menu</summary>
