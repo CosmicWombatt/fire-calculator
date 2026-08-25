@@ -63,13 +63,17 @@ export function calculateContributions(
   validateInputs(inputs)
   validateRules(rules)
 
+  const qualifyingBonus = inputs.bonusQualifiesForSuper
+    ? inputs.annualBonus
+    : 0
   const qualifyingEarnings =
-    inputs.annualSalaryExcludingSuper +
-    (inputs.bonusQualifiesForSuper ? inputs.annualBonus : 0)
+    inputs.annualSalaryExcludingSuper + qualifyingBonus
+  const sgEarnings = Math.min(
+    qualifyingEarnings,
+    rules.maximumContributionBase.value,
+  )
   const employerSuperRate = inputs.employerSuperRate ?? rules.sgRate.value
-  const employerContribution =
-    Math.min(qualifyingEarnings, rules.maximumContributionBase.value) *
-    employerSuperRate
+  const employerContribution = sgEarnings * employerSuperRate
   const grossConcessional =
     employerContribution + inputs.annualSalarySacrifice
   const standardContributionsTax =

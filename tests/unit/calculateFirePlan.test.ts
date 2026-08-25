@@ -173,7 +173,7 @@ describe('calculateFirePlan', () => {
     const breach = result.warnings.find(({ code }) => code === 'CONCESSIONAL_CAP_EXCEEDED')?.concessionalCapBreach
     expect(breach).toMatchObject({
       personId: modelInputs.people[0]!.id,
-      firstBreachTransactionDate: '2026-08-31',
+      firstBreachTransactionDate: '2026-08-01',
       financialYear: '2026-27',
       generalConcessionalCap: 32_500,
     })
@@ -181,17 +181,35 @@ describe('calculateFirePlan', () => {
     expect(breach!.totalConcessionalContributions - breach!.generalConcessionalCap).toBeCloseTo(breach!.capExcess)
   })
 
-  it('does not surface working-path cap breaches after the selected retirement date', () => {
+  it('does not surface a future projected cap breach as a current warning', () => {
     const modelInputs = inputs()
-    modelInputs.people[0]!.annualSalaryExcludingSuper = 300_000
-    modelInputs.people[0]!.annualSalarySacrifice = 1
-    modelInputs.nonSuper.balance = 10_000_000
-    modelInputs.expenses = []
+    modelInputs.people[0]!.annualSalaryExcludingSuper = 200_000
+    modelInputs.people[0]!.annualSalarySacrifice = 7_000
+    modelInputs.people[0]!.realSalaryGrowth = 0.1
+    modelInputs.nonSuper.balance = 0
+    modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 1_000_000 }]
 
     const result = calculateFirePlan(modelInputs)
 
-    expect(result.fireDate).toBe(result.projectionStartDate)
+    expect(result.projection.some((month) =>
+      month.warnings.some(({ code }) => code === 'CONCESSIONAL_CAP_EXCEEDED')
+    )).toBe(true)
     expect(result.warnings.some(({ code }) => code === 'CONCESSIONAL_CAP_EXCEEDED')).toBe(false)
+  })
+
+  it.each([
+    ['below', 5_000, false],
+    ['above', 6_000, true],
+  ] as const)('uses current-year contributions %s the cap for the UI warning', (_label, extra, expectedWarning) => {
+    const modelInputs = inputs()
+    modelInputs.people[0]!.annualSalaryExcludingSuper = 221_000
+    modelInputs.people[0]!.annualBonus = 39_865
+    modelInputs.people[0]!.bonusQualifiesForSuper = false
+    modelInputs.people[0]!.annualSalarySacrifice = extra
+
+    const result = calculateFirePlan(modelInputs)
+
+    expect(result.warnings.some(({ code }) => code === 'CONCESSIONAL_CAP_EXCEEDED')).toBe(expectedWarning)
   })
 
   it('rejects invalid inputs before projection', () => {

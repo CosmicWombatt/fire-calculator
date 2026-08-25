@@ -120,6 +120,88 @@ describe('calculateContributions', () => {
     )).toBeCloseTo(0.4, 10)
   })
 
+  it.each([
+    {
+      label: 'includes a qualifying bonus below the maximum contribution base',
+      salary: 200_000,
+      bonus: 50_000,
+      bonusQualifiesForSuper: true,
+      employerContribution: 30_000,
+      maximumExtraContribution: 2_500,
+    },
+    {
+      label: 'caps a qualifying bonus that crosses the maximum contribution base',
+      salary: 250_000,
+      bonus: 50_000,
+      bonusQualifiesForSuper: true,
+      employerContribution: 32_499.6,
+      maximumExtraContribution: 0.4,
+    },
+    {
+      label: 'does not add a qualifying bonus when salary is exactly at the maximum contribution base',
+      salary: 270_830,
+      bonus: 50_000,
+      bonusQualifiesForSuper: true,
+      employerContribution: 32_499.6,
+      maximumExtraContribution: 0.4,
+    },
+    {
+      label: 'does not add a qualifying bonus when salary is above the maximum contribution base',
+      salary: 300_000,
+      bonus: 50_000,
+      bonusQualifiesForSuper: true,
+      employerContribution: 32_499.6,
+      maximumExtraContribution: 0.4,
+    },
+    {
+      label: 'excludes a non-qualifying bonus while still capping salary',
+      salary: 250_000,
+      bonus: 50_000,
+      bonusQualifiesForSuper: false,
+      employerContribution: 30_000,
+      maximumExtraContribution: 2_500,
+    },
+  ])('$label', ({
+    salary,
+    bonus,
+    bonusQualifiesForSuper,
+    employerContribution,
+    maximumExtraContribution,
+  }) => {
+    const contributionInputs = inputs({
+      annualSalaryExcludingSuper: salary,
+      annualBonus: bonus,
+      bonusQualifiesForSuper,
+    })
+
+    expect(
+      calculateContributions(contributionInputs, superRules2026_27)
+        .employerContribution,
+    ).toBeCloseTo(employerContribution, 10)
+    expect(
+      calculateMaximumModelledExtraContribution(
+        contributionInputs,
+        superRules2026_27,
+      ),
+    ).toBeCloseTo(maximumExtraContribution, 10)
+  })
+
+  it('ignores the bonus qualification setting once salary reaches the maximum contribution base', () => {
+    const maximums = [false, true].map((bonusQualifiesForSuper) =>
+      calculateMaximumModelledExtraContribution(
+        inputs({
+          annualSalaryExcludingSuper: 270_830,
+          annualBonus: 50_000,
+          bonusQualifiesForSuper,
+        }),
+        superRules2026_27,
+      ),
+    )
+
+    expect(maximums[0]).toBeCloseTo(0.4, 10)
+    expect(maximums[1]).toBeCloseTo(0.4, 10)
+  })
+
   it('is independent of the currently entered voluntary contribution', () => {
     const without = calculateMaximumModelledExtraContribution(inputs(), superRules2026_27)
     const withContribution = calculateMaximumModelledExtraContribution(

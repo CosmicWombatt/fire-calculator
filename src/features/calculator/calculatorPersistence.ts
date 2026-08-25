@@ -1,7 +1,7 @@
 import type { HouseholdDraft } from './householdDraft'
 
 export const CALCULATOR_STORAGE_KEY = 'fire-calculator:scenario'
-interface PersistedCalculatorStateV5 { version: 5; draft: Omit<HouseholdDraft, 'asOfDate'> }
+interface PersistedCalculatorStateV6 { version: 6; draft: Omit<HouseholdDraft, 'asOfDate'> }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isStringRecord = (value: unknown, keys: readonly string[]) => isRecord(value) && keys.every((key) => typeof value[key] === 'string')
@@ -19,22 +19,26 @@ function isPersistedDraftShape(value: unknown, requireStrategyState: boolean, re
 }
 
 export function isPersistedDraft(value: unknown): value is Omit<HouseholdDraft, 'asOfDate'> {
-  return isPersistedDraftShape(value, true, false, false) && isRecord(value) &&
+  return isPersistedDraftShape(value, true, false, true) && isRecord(value) &&
     ['cash', 'super'].includes(String(value.division293PaymentSource)) &&
     (value.people as Array<Record<string, unknown>>).every(
       (person) => !('division293PaymentSource' in person),
     )
 }
 
-function migrateV4Draft(value: unknown): Omit<HouseholdDraft, 'asOfDate'> | null {
-  if (!isPersistedDraftShape(value, true, false, true) || !isRecord(value)) return null
-  return discardLegacyBonusChoice(value)
-}
-
-function discardLegacyBonusChoice(value: Record<string, unknown>): Omit<HouseholdDraft, 'asOfDate'> | null {
-  const people = (value.people as Array<Record<string, unknown>>).map(({ bonusQualifiesForSuper: _bonusChoice, ...person }) => person)
+function migrateV5Draft(value: unknown): Omit<HouseholdDraft, 'asOfDate'> | null {
+  if (!isPersistedDraftShape(value, true, false, false) || !isRecord(value)) return null
+  const people = (value.people as Array<Record<string, unknown>>).map((person) => ({
+    ...person,
+    bonusQualifiesForSuper: true,
+  }))
   const migrated = { ...value, people }
   return isPersistedDraft(migrated) ? migrated : null
+}
+
+function migrateV4Draft(value: unknown): Omit<HouseholdDraft, 'asOfDate'> | null {
+  if (!isPersistedDraftShape(value, true, false, true) || !isRecord(value)) return null
+  return isPersistedDraft(value) ? value : null
 }
 
 function migrateV3Draft(value: unknown): Omit<HouseholdDraft, 'asOfDate'> | null {
@@ -46,7 +50,7 @@ function migrateV3Draft(value: unknown): Omit<HouseholdDraft, 'asOfDate'> | null
   ) ? 'super' : 'cash'
   const people = legacyPeople.map(({ division293PaymentSource: _source, ...person }) => person)
   const migrated = { ...value, people, division293PaymentSource }
-  return discardLegacyBonusChoice(migrated)
+  return migrateV5Draft(migrated)
 }
 
 function migrateV2Draft(value: unknown): Omit<HouseholdDraft, 'asOfDate'> | null {
@@ -104,7 +108,7 @@ function migrateV1Draft(value: unknown): Omit<HouseholdDraft, 'asOfDate'> | null
 
 export function serializeCalculatorDraft(draft: HouseholdDraft): string {
   const { asOfDate: _sessionDate, ...persistedDraft } = draft
-  return JSON.stringify({ version: 5, draft: persistedDraft } satisfies PersistedCalculatorStateV5)
+  return JSON.stringify({ version: 6, draft: persistedDraft } satisfies PersistedCalculatorStateV6)
 }
 
 export function hydrateCalculatorDraft(serialized: string | null, defaults: HouseholdDraft): HouseholdDraft {
@@ -112,8 +116,10 @@ export function hydrateCalculatorDraft(serialized: string | null, defaults: Hous
   try {
     const parsed: unknown = JSON.parse(serialized)
     if (!isRecord(parsed)) return defaults
-    const draft = parsed.version === 5 && isPersistedDraft(parsed.draft)
+    const draft = parsed.version === 6 && isPersistedDraft(parsed.draft)
       ? parsed.draft
+      : parsed.version === 5
+        ? migrateV5Draft(parsed.draft)
       : parsed.version === 4
         ? migrateV4Draft(parsed.draft)
       : parsed.version === 3

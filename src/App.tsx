@@ -247,7 +247,7 @@ function ImportantAssumptions({ result }: { result: FireResult }) {
 
 function warningTitle(code: string): string {
   return ({
-    CONCESSIONAL_CAP_EXCEEDED: 'Projected concessional contributions exceed the cap',
+    CONCESSIONAL_CAP_EXCEEDED: 'Current-year concessional contributions exceed the cap',
     DIV293_APPLIES: 'Additional tax applies to concessional super contributions',
     DIV296_NOT_MODELLED: 'Tax on large super balances is not included',
     MLS_NOT_MODELLED: 'Medicare Levy Surcharge is not included',
@@ -272,7 +272,7 @@ function warningDetail(warning: ModelWarning, result?: FireResult): string {
     const breach = warning.concessionalCapBreach
     const personIndex = result === undefined ? -1 : Object.keys(result.concessionalCapHeadroomRealByPerson).indexOf(breach.personId)
     const label = personIndex === 0 ? 'You' : personIndex === 1 ? 'Partner' : 'This person'
-    return `${label}: contributions are projected to exceed the concessional cap from ${new Intl.DateTimeFormat('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${breach.firstBreachTransactionDate}T00:00:00Z`))}. The maximum shown above uses your current salary and bonus. Projected employer super and contributions increase over time.`
+    return `${label}: employer super and extra concessional contributions exceed the current-year concessional cap by ${new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', maximumFractionDigits: 0 }).format(breach.capExcess)}.`
   }
   return ({
     DIV293_APPLIES: 'Division 293 may apply based on the income included in the calculation.',

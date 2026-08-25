@@ -64,10 +64,10 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
       message: 'HELP/HECS repayments are outside the v1 model.',
     },
   ]
-  const baseWarnings = mergeWarnings(
+  const baseWarnings = mergeWarnings(mergeWarnings(
     collectWorkingWarnings(accumulationPath),
-    modelLimitationWarnings,
-  )
+    currentConcessionalCapWarnings(inputs, rules),
+  ), modelLimitationWarnings)
   const common = {
     concessionalCapHeadroomRealByPerson: calculateHeadroom(inputs, rules),
     ruleSetSummary: buildRuleSetSummary(rules, inputs.asOfDate, projectionEndDate, inputs.assumptions.inflation),
@@ -141,7 +141,10 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
   const endingAtThresholdReal = toAsOfReal(thresholdValidation.retirementSimulation!.endingInvestableAssetsNominal, endingYears, inputs.assumptions.inflation)
   const endingAtFireReal = toAsOfReal(validation.retirementSimulation!.endingInvestableAssetsNominal, endingYears, inputs.assumptions.inflation)
   const warnings = mergeWarnings(mergeWarnings(
-    collectWorkingWarnings(accumulationPath, fireDate),
+    mergeWarnings(
+      collectWorkingWarnings(accumulationPath, fireDate),
+      currentConcessionalCapWarnings(inputs, rules),
+    ),
     modelLimitationWarnings,
   ), [
     ...thresholdValidation.warnings,
@@ -392,17 +395,43 @@ function collectWorkingWarnings(path: WorkingAccumulationPath, retirementDate?: 
   const warnings = path.months
     .filter(({ month }) => retirementDate === undefined || compareISODates(month, retirementDate) < 0)
     .flatMap(({ warnings }) => warnings)
-  const firstCapBreachByPerson = new Map<string, ModelWarning>()
   const otherWarnings: ModelWarning[] = []
   for (const warning of warnings) {
-    const breach = warning.concessionalCapBreach
-    if (warning.code === 'CONCESSIONAL_CAP_EXCEEDED' && breach !== undefined) {
-      if (!firstCapBreachByPerson.has(breach.personId)) firstCapBreachByPerson.set(breach.personId, warning)
-    } else {
+    if (warning.code !== 'CONCESSIONAL_CAP_EXCEEDED') {
       otherWarnings.push(warning)
     }
   }
-  return mergeWarnings([...firstCapBreachByPerson.values()], otherWarnings)
+  return mergeWarnings([], otherWarnings)
+}
+
+function currentConcessionalCapWarnings(
+  inputs: FireInputs,
+  rules: FirePlanRuleRepository,
+): ModelWarning[] {
+  const resolution = rules.resolveSuper(inputs.asOfDate)
+  if (resolution.status === 'missing') return []
+
+  return inputs.people.flatMap((person) => {
+    const contributions = calculateContributions(person, resolution.value)
+    if (contributions.capExcess === 0) return []
+
+    const [year, month] = inputs.asOfDate.split('-').map(Number)
+    const financialYearStart = month! >= 7 ? year! : year! - 1
+    return [{
+      code: 'CONCESSIONAL_CAP_EXCEEDED' as const,
+      message: `Current-year concessional contributions exceed the cap for ${person.id}.`,
+      concessionalCapBreach: {
+        personId: person.id,
+        firstBreachTransactionDate: inputs.asOfDate,
+        financialYear: `${financialYearStart}-${String((financialYearStart + 1) % 100).padStart(2, '0')}`,
+        generalConcessionalCap: resolution.value.generalConcessionalCap.value,
+        employerContribution: contributions.employerContribution,
+        voluntaryConcessionalContribution: person.annualSalarySacrifice,
+        totalConcessionalContributions: contributions.grossConcessional,
+        capExcess: contributions.capExcess,
+      },
+    }]
+  })
 }
 
 function mergeWarnings(initial: readonly ModelWarning[], additions: readonly ModelWarning[]): ModelWarning[] {

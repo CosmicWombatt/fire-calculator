@@ -10,15 +10,17 @@ describe('calculator persistence', () => {
     const draft = defaults()
     draft.expenses[0]!.frequency = 'fortnightly'
     draft.people[0]!.employerSuperRate = ''
+    draft.people[0]!.bonusQualifiesForSuper = true
     draft.mortgage!.currentOffsetBalance = '75000'
     const hydrated = hydrateCalculatorDraft(serializeCalculatorDraft(draft), defaults())
     expect(hydrated.expenses[0]!.frequency).toBe('fortnightly')
     expect(hydrated.people[0]!.employerSuperRate).toBe('')
+    expect(hydrated.people[0]!.bonusQualifiesForSuper).toBe(true)
     expect(hydrated.mortgage!.currentOffsetBalance).toBe('75000')
     const persisted = JSON.parse(serializeCalculatorDraft(draft))
-    expect(persisted).toMatchObject({ version: 5, draft: { division293PaymentSource: 'cash' } })
+    expect(persisted).toMatchObject({ version: 6, draft: { division293PaymentSource: 'cash' } })
     expect(persisted.draft.people.every((person: Record<string, unknown>) => !('division293PaymentSource' in person))).toBe(true)
-    expect(persisted.draft.people.every((person: Record<string, unknown>) => !('bonusQualifiesForSuper' in person))).toBe(true)
+    expect(persisted.draft.people[0].bonusQualifiesForSuper).toBe(true)
   })
 
   it('always uses the current session as-of date', () => {
@@ -97,7 +99,7 @@ describe('calculator persistence', () => {
     expect(hydrated.people.every((person) => !('division293PaymentSource' in person))).toBe(true)
   })
 
-  it('migrates v4 by discarding the former bonus-super choice', () => {
+  it('migrates v4 while preserving the former bonus-super choice', () => {
     const draft = defaults()
     const legacyPeople = draft.people.map((person, index) => ({
       ...person,
@@ -105,9 +107,19 @@ describe('calculator persistence', () => {
     }))
     const serialized = JSON.stringify({ version: 4, draft: { ...draft, people: legacyPeople } })
     const hydrated = hydrateCalculatorDraft(serialized, defaults())
-    expect(hydrated.people.every((person) => !('bonusQualifiesForSuper' in person))).toBe(true)
-    expect(JSON.parse(serializeCalculatorDraft(hydrated)).draft.people.every(
-      (person: Record<string, unknown>) => !('bonusQualifiesForSuper' in person),
-    )).toBe(true)
+    expect(hydrated.people.map((person) => person.bonusQualifiesForSuper)).toEqual([false, true])
+    expect(JSON.parse(serializeCalculatorDraft(hydrated)).draft.people.map(
+      (person: Record<string, unknown>) => person.bonusQualifiesForSuper,
+    )).toEqual([false, true])
+  })
+
+  it('migrates v5 with the previous always-qualifying bonus behaviour', () => {
+    const draft = defaults()
+    const people = draft.people.map(({ bonusQualifiesForSuper: _choice, ...person }) => person)
+    const serialized = JSON.stringify({ version: 5, draft: { ...draft, people } })
+
+    expect(hydrateCalculatorDraft(serialized, defaults()).people.map(
+      (person) => person.bonusQualifiesForSuper,
+    )).toEqual([true, true])
   })
 })

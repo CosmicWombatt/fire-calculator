@@ -157,28 +157,29 @@ test('uses one household Division 293 source and public contribution wording', a
   await expect(page.getByText("This choice applies to both people. If super is selected, each affected person's Division 293 tax is deducted from their own super balance.")).toBeVisible()
 })
 
-test('automatically includes bonus super and explains a future cap warning', async ({ page }) => {
+test('uses the bonus super choice for current-year contribution headroom', async ({ page }) => {
   await openFirePlanner(page)
   await page.getByRole('button', { name: /Income & super/ }).click()
-  await expect(page.getByText('Does your employer pay super on bonuses?')).toHaveCount(0)
-  await expect(page.getByText('Apply employer super to annual bonus')).toHaveCount(0)
   const bonus = page.getByLabel('Expected annual bonus before tax').first()
+  const bonusSuper = page.getByLabel('Super is paid on bonus').first()
   await expect(bonus).toBeVisible()
-  await expect(page.getByText('Enter 0 if you do not expect a regular bonus. Employer super is included automatically, subject to the maximum contribution base.').first()).toBeVisible()
+  await expect(bonusSuper).not.toBeChecked()
   await bonus.fill('20000')
   await waitForRecalculation(page)
 
+  await page.getByRole('button', { name: /Your plan/ }).click()
+  await expect(page.getByText('$15,100 / year')).toBeVisible()
+
+  await page.getByRole('button', { name: /Income & super/ }).click()
+  await bonusSuper.check()
+  await waitForRecalculation(page)
   await page.getByRole('button', { name: /Your plan/ }).click()
   await expect(page.getByText('$12,700 / year')).toBeVisible()
   await expect(page.getByText('Based on your current salary, bonus, employer super and the general concessional cap. This amount can change over time.').first()).toBeVisible()
   await page.getByLabel('Extra pre-tax super contribution').first().fill('12700')
   await waitForRecalculation(page)
 
-  const attention = page.locator('.attention-disclosure')
-  await attention.locator('summary').click()
-  await expect(attention).toContainText('Projected concessional contributions exceed the cap')
-  await expect(attention).toContainText(/You: contributions are projected to exceed the concessional cap from \w+ 2026\./)
-  await expect(attention).toContainText('The maximum shown above uses your current salary and bonus.')
+  await expect(page.getByText('Current-year concessional contributions exceed the cap')).toHaveCount(0)
   await expect(page.locator('body')).not.toContainText('CONCESSIONAL_CAP_EXCEEDED')
 })
 

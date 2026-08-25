@@ -87,9 +87,18 @@ function PersonSection({
       <NumericField id={id('salary')} label="Salary before tax, excluding super" error={errorFor('annualSalaryExcludingSuper')} help="Gross annual salary before tax, excluding employer super.">
         <MoneyInput id={id('salary')} value={person.annualSalaryExcludingSuper} onChange={(value) => set('annualSalaryExcludingSuper', value)} {...errorProps(id('salary'), errorFor('annualSalaryExcludingSuper'))} />
       </NumericField>
-      <NumericField id={id('bonus')} label="Expected annual bonus before tax" error={errorFor('annualBonus')} help="Enter 0 if you do not expect a regular bonus. Employer super is included automatically, subject to the maximum contribution base.">
+      <NumericField id={id('bonus')} label="Expected annual bonus before tax" error={errorFor('annualBonus')} help="Enter 0 if you do not expect a regular bonus.">
         <MoneyInput id={id('bonus')} value={person.annualBonus} onChange={(value) => set('annualBonus', value)} {...errorProps(id('bonus'), errorFor('annualBonus'))} />
       </NumericField>
+      <label className="checkbox-field" htmlFor={id('bonus-super')}>
+        <input
+          id={id('bonus-super')}
+          type="checkbox"
+          checked={person.bonusQualifiesForSuper}
+          onChange={(event) => set('bonusQualifiesForSuper', event.target.checked)}
+        />
+        <span>Super is paid on bonus</span>
+      </label>
       <details className="advanced-disclosure">
         <summary>Advanced employment and super</summary>
         <div className="advanced-fields">
