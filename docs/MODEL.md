@@ -1,6 +1,6 @@
 # Australian FIRE Calculator — Model Specification
 
-**Status:** Authoritative calculation contract for the web application — UX boundary clarified 19 August 2026
+**Status:** Authoritative calculation contract for the web application — super contribution input/validation boundary clarified 25 August 2026
 **Rule reference date:** 18 August 2026
 **Base jurisdiction:** Australia
 **Primary implementation:** Pure TypeScript calculation engine running entirely in the browser
@@ -62,7 +62,9 @@ Do not scatter government constants through projection code.
 
 ### 2.4 No silent corrections or caps
 
-If a user's assumptions create a contribution-cap breach, invalid mortgage structure, impossible date, or unsupported situation, the engine must expose a warning or validation error. It must not silently alter the user's inputs to make them fit.
+If a user's **current-year input** exceeds the supported concessional-contribution boundary, or if inputs create an invalid mortgage structure, impossible date, or unsupported situation, the engine must expose a validation error or applicable warning. It must not silently alter the user's inputs to make them fit.
+
+A hypothetical future concessional-cap excess arising only from deterministic projections is treated separately under §9.3: it does not create a public warning or invalidate a currently valid input.
 
 ### 2.5 Nominal engine, real-dollar reporting
 
@@ -131,7 +133,7 @@ calculator.
 - concessional contributions tax,
 - Division 293 tax,
 - Division 296 large-balance detection and warning only (no separate Division 296 tax calculation),
-- concessional-cap headroom and warnings,
+- concessional-cap headroom and current-year contribution validation,
 - non-super investment accumulation,
 - super accumulation,
 - one or more principal-and-interest mortgages/splits including a ring-fenced minimum offset balance,
@@ -546,11 +548,10 @@ export interface PersonInputs {
 
   employerSuperRate?: number; // defaults to rule-set SG rate
 
-  // Engine-level compatibility field. The supported public calculator always
-  // supplies true: annualBonus is treated as qualifying earnings for employer
-  // SG, subject to the maximum contribution base. This remains available
-  // internally only for lower-level contribution tests/extension points and is
-  // not a user-editable product input.
+  // Whether this person's employer pays super on the entered annual bonus.
+  // This is a supported per-person public input because employment arrangements
+  // differ. When false, annualBonus is excluded from employer-SG qualifying
+  // earnings. When true, it is included subject to the maximum contribution base.
   bonusQualifiesForSuper: boolean;
 
   // Engine-level representation of the Division 293 payment source.
@@ -995,24 +996,26 @@ Household employment cash is the sum across working people.
 
 ### 9.1 Employer super
 
-For the supported public calculator, the entered annual bonus is treated as qualifying earnings for employer SG. The UI does not ask the user to decide whether employer super applies to the bonus.
+Whether employer super is paid on the entered annual bonus is a supported **per-person public input** because employment arrangements differ.
 
 ```text
-qualifyingEarnings = salary + bonus
-employerContribution = min(qualifyingEarnings, maximumContributionBase) * employerSuperRate
+qualifyingBonus =
+  bonusQualifiesForSuper
+    ? bonus
+    : 0
+
+qualifyingEarnings = salary + qualifyingBonus
+
+employerContribution =
+  min(qualifyingEarnings, maximumContributionBase)
+  * employerSuperRate
 ```
 
-The rule set provides the statutory SG rate and maximum contribution base. The maximum contribution base therefore automatically limits employer SG for high-income scenarios: once salary alone reaches the applicable base, adding a bonus cannot increase compulsory employer SG.
+The rule set provides the statutory SG rate and maximum contribution base. The maximum contribution base limits employer SG for high-income scenarios regardless of bonus treatment. Once salary alone reaches the applicable base, adding a bonus cannot increase employer SG even when `bonusQualifiesForSuper = true`.
 
-The public draft-to-domain adapter must always supply:
+The public UI must expose `bonusQualifiesForSuper` separately for each person and persist that choice as part of the local calculator draft. The draft-to-domain adapter must pass the selected value through unchanged.
 
-```text
-bonusQualifiesForSuper = true
-```
-
-if the engine retains that compatibility field internally. The field must not be exposed or persisted as a user choice. Lower-level contribution tests may retain false-value coverage for calculation modularity, but mixed bonus-qualification behaviour is outside the supported public input surface.
-
-This annual-bonus input is intentionally simplified. Some unusual bonus payments may fall outside statutory qualifying earnings depending on what the payment relates to. The public calculator does not collect enough payroll detail to distinguish those cases; users enter their expected regular annual bonus under the calculator's qualifying-earnings assumption.
+The calculator does not attempt to infer bonus SG treatment from payroll law or bonus type. The user supplies whether their employer pays super on the modelled bonus. This input affects employer contributions, concessional-cap headroom, Division 293 low-tax contributions, super accumulation and employment cash-flow results wherever employer SG is relevant.
 
 ### 9.2 Concessional contributions
 
@@ -1058,7 +1061,7 @@ capExcess = max(0, projectedConcessionalContributions - generalCap)
 
 `additionalConcessionalContributionHeadroom` retains its existing meaning: unused general-cap headroom **after** the currently modelled voluntary contribution.
 
-`maximumModelledExtraConcessionalContribution` is the maximum voluntary concessional contribution included by the current full-financial-year scenario for that person after expected employer contributions.
+`maximumModelledExtraConcessionalContribution` is the maximum voluntary concessional contribution included by the current full-financial-year scenario for that person after expected employer contributions. The employer contribution used here must use §9.1, including the person's `bonusQualifiesForSuper` choice and the maximum contribution base.
 
 The engine/domain boundary must make `maximumModelledExtraConcessionalContribution` available to the UI without requiring a successful calculation using an over-limit salary-sacrifice draft. Reuse the same contribution/rule logic used by the engine; do not duplicate SG/cap formulas in React.
 
@@ -1104,30 +1107,17 @@ This On/Off state is presentation/draft state and does not require a new financi
 
 For couples, values and headroom remain person-specific even when the UI uses one household-level Extra super contributions toggle.
 
-### Future projected cap breaches
+### Future projected concessional-cap treatment
 
-A scenario that is valid at the current-year input boundary may still develop a cap excess in a later projection month because salary, bonus, employer contributions, voluntary contributions and indexed caps can change at different rates. A breach can occur later in the same financial year as the as-of date.
+Current-year input validation and future projection are deliberately separated.
 
-Such a projected cap excess produces `CONCESSIONAL_CAP_EXCEEDED`. The warning must preserve enough structured context for the UI to explain the apparent difference between the current displayed maximum and a later projected breach. At minimum preserve, per affected person:
+A voluntary concessional contribution that is valid against the current-year full-financial-year `maximumModelledExtraConcessionalContribution` remains a valid public input. The UI must **not** later show a concessional-cap warning merely because deterministic projections of salary, bonus, employer SG, inflation, AWOTE-linked maximum contribution bases or indexed concessional caps produce a hypothetical future-year excess.
 
-```text
-personId
-firstBreachTransactionDate
-financialYear
-generalConcessionalCap
-employerContribution
-voluntaryConcessionalContribution
-totalConcessionalContributions
-capExcess
-```
+Future rule values and employer contributions must still be projected using the normal rule/indexation logic. However, v1 does not use those forecast values to create a future concessional-cap warning or to invalidate an otherwise valid current scenario.
 
-For a selected valid FIRE result, surface the first breach only from months in which that person is actually modelled as working/contributing under the selected plan. If `fireDate` exists, do not surface hypothetical cap warnings generated from working-path months after `fireDate`. If no FIRE date exists, warnings may extend through the supported working projection horizon.
+The engine must not silently rewrite the user's current contribution input. Future projected contribution amounts also remain scenario cash-flow assumptions; v1 does not attempt to forecast future user decisions to resize salary sacrifice in response to changing cap headroom.
 
-The public warning should identify the affected person and the first projected breach month. Current-year input validation remains separate from this projected warning. A current contribution may therefore be valid against today's displayed maximum while still producing a later projected warning.
-
-v1 does not reproduce the full excess concessional contributions assessment process.
-
-Do not silently cap future projected contributions.
+This is an explicit v1 simplification. The model does not reproduce the future excess concessional contributions assessment process, and projected future cap headroom should not be presented as a statement of what the person will legally be able to contribute in that future year.
 
 ### 9.4 Division 293
 
@@ -2418,7 +2408,6 @@ Warnings are part of the model contract, not UI-only text.
 
 ```ts
 type ModelWarningCode =
-  | 'CONCESSIONAL_CAP_EXCEEDED'
   | 'DIV293_APPLIES'
   | 'DIV296_NOT_MODELLED'
   | 'MLS_NOT_MODELLED'
@@ -2436,7 +2425,7 @@ type ModelWarningCode =
   | 'MORTGAGE_NEGATIVE_AMORTISATION';
 ```
 
-`ModelWarning` may carry structured context needed for accurate public explanation. For `CONCESSIONAL_CAP_EXCEEDED`, the engine/result contract must preserve the affected `personId` and first relevant projected breach date, plus the cap/contribution values listed in §9.3. Do not force the UI to parse dates or amounts from a human-readable engine message.
+`ModelWarning` may carry structured context needed for accurate public explanation. Current-year concessional-cap overages are handled as validation errors rather than projection warnings.
 
 Hard validation errors include:
 
@@ -2686,6 +2675,10 @@ Required dedicated tests:
 - Medicare levy,
 - full-financial-year annualisation and `/12` monthly allocation,
 - SG calculation,
+- bonus excluded from SG when `bonusQualifiesForSuper = false`,
+- bonus included in SG when `bonusQualifiesForSuper = true`,
+- bonus inclusion crossing the maximum contribution base without employer SG exceeding that base,
+- salary already at/above the maximum contribution base making bonus SG treatment irrelevant to employer SG,
 - maximum contribution base,
 - contributions tax,
 - concessional cap headroom as a projected full-year value,
@@ -2756,7 +2749,9 @@ Boundary coverage must include:
 - statutory CPI-indexation effective dates and rounding increments,
 - statutory AWOTE-indexation effective dates and rounding increments,
 - Age Pension March/September combined-rate proxy updates,
-- Division 296 warning threshold before/after projected indexation.
+- Division 296 warning threshold before/after projected indexation,
+- current-year voluntary concessional contribution at/below/above `maximumModelledExtraConcessionalContribution`,
+- a currently valid contribution remaining free of concessional-cap warnings when a later projected year would exceed a forecast cap.
 
 
 Every government threshold requires tests immediately below, exactly at, and immediately above the threshold.
@@ -2806,7 +2801,7 @@ At minimum:
 21. `pay_off` applies only offset above Emergency fund to the retirement payoff and preserves Emergency fund,
 22. scheduled principal reduction under `pay_off` releases only offset above the new useful target,
 23. high-income Division 293 case,
-24. concessional-cap breach,
+24. current-year voluntary concessional contribution above the modelled maximum is rejected by validation,
 25. positive projected full-year concessional contribution headroom,
 26. FIRE one month before preservation age,
 27. FIRE one month after preservation age,
@@ -3036,7 +3031,7 @@ Use three user-facing levels:
 2. **Important assumptions** — applicable assumptions and exclusions;
 3. **Government values used** — provenance and continuation methodology.
 
-For a future `CONCESSIONAL_CAP_EXCEEDED` warning, public copy must identify the affected person and the first relevant projected breach month. It should make clear that the displayed maximum extra contribution is based on current full-year inputs while projected salary/bonus/employer-super growth can reduce later headroom. Do not present a later projected breach as though the current entered amount already exceeds today's displayed maximum.
+The concessional-contribution UI should validate the person's entered current-year voluntary contribution against the current full-financial-year maximum included amount. It must not surface a future cap-breach warning solely because projected salary, bonus, employer-super or indexed rule values change in later years.
 
 Raw model warning codes remain internal identifiers.
 
@@ -3213,7 +3208,7 @@ The calculation-engine milestone is complete when:
 1. a valid `FireInputs` object can be passed to `calculateFirePlan`,
 2. the engine begins on the defined projection start month and applies one deterministic month-end event order,
 3. all internal projection cash flows/balances use nominal dollars and user-facing forecast outputs are explicitly converted to as-of real dollars,
-4. annual salary, bonus, deductions, tax, super contributions, Division 293, and concessional-cap headroom use full-financial-year scenario values without YTD inputs; tax includes the standard work-expense deduction floor, LITO, WATO when applicable, and ordinary Medicare levy,
+4. annual salary, bonus, deductions, tax, super contributions, Division 293, and concessional-cap headroom use full-financial-year scenario values without YTD inputs; employer SG respects each person's `bonusQualifiesForSuper` choice and the maximum contribution base; current-year contribution validation does not become a future projected cap warning; tax includes the standard work-expense deduction floor, LITO, WATO when applicable, and ordinary Medicare levy,
 5. the engine runs and stores the working accumulation path once through the date the youngest household member reaches `targetAge`,
 6. mortgage projection starts from current principal/current offset/current scheduled repayment and preserves the Emergency-fund floor,
 7. `continue_repayments` reallocates current excess offset to non-super at model start, while `pay_off` retains/builds useful excess offset before investing later surplus; the Emergency fund remains unavailable to fund FIRE, spending, repayments, or payoff,
