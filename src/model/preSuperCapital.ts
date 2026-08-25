@@ -8,8 +8,7 @@ import { addCalendarMonths, calendarMonthsBetween, isFirstDayOfMonth } from './d
 import { calculateMortgageMonth } from './debt'
 import { calculateHouseholdExpensesForMonth } from './expenses'
 import {
-  presentValueOfEndOfMonthCashFlows,
-  presentValueOfTerminalAmount,
+  presentValueOfEndOfMonthCashFlowsThroughSchedule,
 } from './presentValue'
 
 export interface PreSuperDebtState {
@@ -26,7 +25,7 @@ export interface PreSuperCapitalInput {
   debts: readonly MortgageInput[]
   debtStates: readonly PreSuperDebtState[]
   annualInflationRate: number
-  nominalMonthlyNonSuperReturn: number
+  nominalMonthlyNonSuperReturns: readonly number[]
 }
 
 export interface PreSuperCapitalResult {
@@ -118,20 +117,16 @@ export function calculatePreSuperCapital(
   }
 
   const preSuperLivingCapitalAtFire =
-    presentValueOfEndOfMonthCashFlows(
+    presentValueOfEndOfMonthCashFlowsThroughSchedule(
       preSuperLivingCashFlowsNominal,
-      input.nominalMonthlyNonSuperReturn,
+      input.nominalMonthlyNonSuperReturns.slice(0, preSuperLivingCashFlowsNominal.length),
     )
   const continuedMortgageCapitalAtFire =
-    presentValueOfEndOfMonthCashFlows(
+    presentValueOfEndOfMonthCashFlowsThroughSchedule(
       preSuperContinuedMortgageCashFlowsNominal,
-      input.nominalMonthlyNonSuperReturn,
+      input.nominalMonthlyNonSuperReturns.slice(0, preSuperContinuedMortgageCashFlowsNominal.length),
     )
-  const openingPayoffCapitalAtFire = presentValueOfTerminalAmount(
-    openingMortgagePayoffNominal,
-    0,
-    input.nominalMonthlyNonSuperReturn,
-  )
+  const openingPayoffCapitalAtFire = openingMortgagePayoffNominal
   const preSuperMortgageCapitalAtFire =
     openingPayoffCapitalAtFire + continuedMortgageCapitalAtFire
   const totalPreSuperCapitalAtFire =

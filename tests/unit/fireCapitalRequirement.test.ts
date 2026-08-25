@@ -31,15 +31,16 @@ function input(dateOfBirth = '1960-01-01'): FireCapitalRequirementInput {
     },
     assumptions: {
       inflation: 0,
-      nonSuperNominalReturnAfterTaxFees: 0,
-      superAccumulationNominalReturnAfterTaxFees: 0,
-      superRetirementNominalReturnAfterTaxFees: 0,
+      nonSuperNominalReturnAfterFeesBeforeTax: 0,
+      superNominalReturnAfterFeesBeforeTax: 0,
+      incomeReturnShare: 0,
+      frankingCreditRate: 0,
       targetAge: 100,
       targetEndingBalanceReal: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people: [modelPerson],
-    nonSuper: { balance: 0 },
+    nonSuper: { balance: 0, ownershipShareByPerson: { "person-a": 1 } },
     expenses: [],
     debts: [],
   }
@@ -119,7 +120,8 @@ describe('calculateFireCapitalRequirement', () => {
     model.inputs.expenses = [
       { id: 'living', name: 'Living', annualAmount: 1_200 },
     ]
-    model.inputs.assumptions.nonSuperNominalReturnAfterTaxFees = 1.1 ** 12 - 1
+    model.inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 1.1 ** 12 - 1
+    model.inputs.assumptions.incomeReturnShare = 1
 
     const result = calculateFireCapitalRequirement(model)
 
@@ -135,7 +137,8 @@ describe('calculateFireCapitalRequirement', () => {
     model.inputs.expenses = [
       { id: 'living', name: 'Living', annualAmount: 1_200 },
     ]
-    model.inputs.assumptions.nonSuperNominalReturnAfterTaxFees = 1.1 ** 12 - 1
+    model.inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 1.1 ** 12 - 1
+    model.inputs.assumptions.incomeReturnShare = 1
 
     const result = calculateFireCapitalRequirement(model)
 
@@ -158,7 +161,8 @@ describe('calculateFireCapitalRequirement', () => {
         startDate: '2026-11-01',
       },
     ]
-    model.inputs.assumptions.nonSuperNominalReturnAfterTaxFees = 1.1 ** 12 - 1
+    model.inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 1.1 ** 12 - 1
+    model.inputs.assumptions.incomeReturnShare = 1
 
     const result = calculateFireCapitalRequirement(model)
 

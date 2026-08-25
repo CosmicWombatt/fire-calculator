@@ -6,12 +6,14 @@ import type {
   WorkingDebtMonthState,
 } from '../../src/model/accumulate'
 import { searchEarliestFireDate } from '../../src/model/candidateFireSearch'
+import { calculateFireCapitalRequirement } from '../../src/model/fireCapitalRequirement'
 import type {
   FireInputs,
   MortgageInput,
   PersonInputs,
 } from '../../src/types/inputs'
 import { exhaustiveCandidateFireSearch } from '../helpers/exhaustiveCandidateFireSearch'
+import { australianRuleRepository } from '../../src/rules/repository'
 
 interface Scenario {
   name: string
@@ -45,15 +47,16 @@ function baseInputs(people: PersonInputs[]): FireInputs {
     },
     assumptions: {
       inflation: 0,
-      nonSuperNominalReturnAfterTaxFees: 0,
-      superAccumulationNominalReturnAfterTaxFees: 0,
-      superRetirementNominalReturnAfterTaxFees: 0,
+      nonSuperNominalReturnAfterFeesBeforeTax: 0,
+      superNominalReturnAfterFeesBeforeTax: 0,
+      incomeReturnShare: 0,
+      frankingCreditRate: 0,
       targetAge: 100,
       targetEndingBalanceReal: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people,
-    nonSuper: { balance: 0 },
+    nonSuper: { balance: 0, ownershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])) },
     expenses: [{ id: 'living', name: 'Living', annualAmount: 1_200 }],
     debts: [],
   }
@@ -336,4 +339,88 @@ describe('production candidate search against exhaustive signed-gap reference', 
       )
     })
   }
+
+  it('agrees under changing dated returns while the reference executes real signed-gap solves', () => {
+    const modelInputs = baseInputs([person('person-a', '1966-11-15')])
+    const grossAnnualReturn = 1.1 ** 12 - 1
+    const marginalRateByMonth: Record<string, number> = {
+      '08': 0,
+      '09': 0.2,
+      '10': 0.4,
+      '11': 0.1,
+    }
+    modelInputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = grossAnnualReturn
+    modelInputs.assumptions.incomeReturnShare = 1
+    modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 1_200 }]
+    const monthlyRates = ['08', '09', '10', '11'].map((month) =>
+      (1 + grossAnnualReturn * (1 - marginalRateByMonth[month]!)) ** (1 / 12) - 1,
+    )
+    const pv = (rates: readonly number[]) => {
+      let factor = 1
+      return rates.reduce((total, rate) => {
+        factor *= 1 + rate
+        return total + 100 / factor
+      }, 0)
+    }
+    const augustRequirement = pv(monthlyRates)
+    const septemberRequirement = pv(monthlyRates.slice(1))
+    const augustCandidate = workingMonth('2026-08-01', augustRequirement - 1, [{ id: 'person-a', superBalance: 0 }])
+    const septemberCandidate = workingMonth('2026-09-01', septemberRequirement + 1, [{ id: 'person-a', superBalance: 0 }])
+    const accumulationPath = path([augustCandidate, septemberCandidate])
+    const rules = {
+      ...australianRuleRepository,
+      resolveTax(date: string) {
+        const resolved = australianRuleRepository.resolveTax(date)
+        if (resolved.status === 'missing') return resolved
+        const marginalRate = marginalRateByMonth[date.slice(5, 7)]!
+        return {
+          ...resolved,
+          value: {
+            ...resolved.value,
+            residentRates: {
+              ...resolved.value.residentRates,
+              value: resolved.value.residentRates.value.map((bracket, index) =>
+                index === 0 ? { ...bracket, marginalRate } : bracket,
+              ),
+            },
+          },
+        }
+      },
+    }
+    const shared = {
+      inputs: modelInputs,
+      accumulationPath,
+      projectionEndDate: '2026-11-01',
+      rules,
+    }
+
+    const production = searchEarliestFireDate(shared)
+    const exhaustive = exhaustiveCandidateFireSearch(shared)
+    const winningRequirement = calculateFireCapitalRequirement({
+      inputs: modelInputs,
+      candidateRetirementMonth: septemberCandidate.month,
+      projectionEndDate: '2026-11-01',
+      retirementStartingState: {
+        nonSuperInvestmentsBalanceNominal: septemberCandidate.openingNonSuperBalanceNominal,
+        people: septemberCandidate.people.map((candidate) => ({
+          personId: candidate.id,
+          accumulationSuperBalanceNominal: candidate.openingSuperBalanceNominal,
+          retirementPhaseSuperBalanceNominal: 0,
+          retirementPhaseCommenced: false,
+        })),
+        debts: [],
+      },
+      rules,
+    })
+
+    expect(new Set(monthlyRates).size).toBe(4)
+    expect(production.fireDate).toBe('2026-09-01')
+    expect(exhaustive.fireDate).toBe('2026-09-01')
+    expect(production.fireDate).toBe(exhaustive.fireDate)
+    expect(production.diagnostics.postAccessFeasibilitySimulationsExecuted).toBeGreaterThan(0)
+    expect(exhaustive.signedGapSolvesExecuted).toBe(exhaustive.candidateMonthsExamined.length)
+    expect(exhaustive.signedGapSolvesExecuted).toBe(2)
+    expect(winningRequirement.postSuperFundingGapCalculation.solver.iterations).toBeGreaterThan(0)
+    expect(Math.abs(winningRequirement.totalRequiredAccessibleCapitalAtFireNominal - septemberRequirement)).toBeLessThanOrEqual(1)
+  })
 })

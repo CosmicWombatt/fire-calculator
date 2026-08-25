@@ -23,6 +23,8 @@ import { calculateMortgageMonth } from './debt'
 import { calculateHouseholdExpensesForMonth } from './expenses'
 import { toNominalAtDate } from './money'
 import { annualEffectiveRateToMonthly } from './returns'
+import { calculateSuperEffectiveReturns, decomposeInvestmentReturn } from './investmentTax'
+import { annualRateComponentToMonthly, calculateNonSuperMonthlyReturn } from './nonSuperReturnSchedule'
 
 export interface AccumulationRuleResolver {
   resolveTax(date: ISODate): RuleResolution<ResidentIncomeTaxRuleSet>
@@ -40,6 +42,7 @@ export interface WorkingPersonMonthState {
   id: string
   openingSuperBalanceNominal: number
   superInvestmentReturnNominal: number
+  superInvestmentTaxDragNominal: number
   monthlyGrossEmploymentCashNominal: number
   monthlyEmploymentTaxNominal: number
   monthlyMedicareLevyNominal: number
@@ -70,6 +73,8 @@ export interface WorkingAccumulationMonth {
   transactionDate: ISODate
   openingNonSuperBalanceNominal: number
   nonSuperInvestmentReturnNominal: number
+  nonSuperInvestmentTaxDragNominal: number
+  estimatedFutureCgtDragNominal: number
   people: WorkingPersonMonthState[]
   debts: WorkingDebtMonthState[]
   ringfencedOffsetEmergencyCashNominal: number
@@ -231,12 +236,13 @@ export function buildWorkingAccumulationPath(
     throw new RangeError('projectionEndDate must not precede projectionStartDate')
   }
 
-  const monthlyNonSuperReturn = annualEffectiveRateToMonthly(
-    inputs.assumptions.nonSuperNominalReturnAfterTaxFees,
-  )
-  const monthlySuperReturn = annualEffectiveRateToMonthly(
-    inputs.assumptions.superAccumulationNominalReturnAfterTaxFees,
-  )
+  const superEffectiveReturns = calculateSuperEffectiveReturns(decomposeInvestmentReturn(
+    inputs.assumptions.superNominalReturnAfterFeesBeforeTax,
+    inputs.assumptions.incomeReturnShare,
+    inputs.assumptions.frankingCreditRate,
+  ))
+  const monthlySuperReturn = annualEffectiveRateToMonthly(superEffectiveReturns.accumulation)
+  const monthlySuperTaxDragRate = annualRateComponentToMonthly(superEffectiveReturns.incomeTaxDragRate + superEffectiveReturns.cgtDragRate, superEffectiveReturns.accumulation, monthlySuperReturn)
   const ringfencedOffsetEmergencyCashNominal = inputs.debts.reduce(
     (total, debt) => total + debt.minimumRingfencedOffsetBalance,
     0,
@@ -304,11 +310,26 @@ export function buildWorkingAccumulationPath(
       return sum + Math.max(0, gross - deductions)
     }, 0)
 
+    const effectiveMedicareResolution = medicareResolution ?? australianRuleRepository.resolveMedicare(transactionDate)
+    if (effectiveMedicareResolution.status === 'missing') throw new ProjectionRuleGapError('tax', transactionDate)
+    const taxableIncomeByPerson = Object.fromEntries([...peopleForMonth.values()].map((person) => {
+      const gross = person.annualSalaryExcludingSuper + person.annualBonus - person.annualSalarySacrifice
+      const standard = taxRules.standardWorkExpenseDeduction.value
+      const deductions = standard.enabled ? Math.max(person.annualTaxDeductions, Math.min(standard.maximum, Math.max(0, gross))) : person.annualTaxDeductions
+      return [person.id, Math.max(0, gross - deductions)]
+    }))
+    const nonSuperReturn = calculateNonSuperMonthlyReturn(inputs, month, taxRules, effectiveMedicareResolution.value, taxableIncomeByPerson, householdTaxableIncome)
+    const monthlyNonSuperReturn = nonSuperReturn.monthlyEffectiveReturn
+    const monthlyNonSuperTaxDragRate = nonSuperReturn.monthlyIncomeTaxDragRate
+    const monthlyEstimatedCgtDragRate = nonSuperReturn.monthlyEstimatedCgtDragRate
+
     const openingNonSuperBalanceNominal = nonSuperBalanceNominal
     const nonSuperInvestmentReturnNominal = requireFiniteState(
       openingNonSuperBalanceNominal * monthlyNonSuperReturn,
       'nonSuperInvestmentReturnNominal',
     )
+    const nonSuperInvestmentTaxDragNominal = openingNonSuperBalanceNominal * monthlyNonSuperTaxDragRate
+    const estimatedFutureCgtDragNominal = openingNonSuperBalanceNominal * monthlyEstimatedCgtDragRate
 
     let householdNetEmploymentCashNominal = 0
     let cashPaidDivision293Nominal = 0
@@ -349,6 +370,7 @@ export function buildWorkingAccumulationPath(
         openingSuperBalanceNominal * monthlySuperReturn,
         'superInvestmentReturnNominal',
       )
+      const superInvestmentTaxDragNominal = openingSuperBalanceNominal * monthlySuperTaxDragRate
       const closingSuperBalanceNominal = requireFiniteState(
         openingSuperBalanceNominal +
           superInvestmentReturnNominal +
@@ -395,7 +417,7 @@ export function buildWorkingAccumulationPath(
         addWarning(
           warnings,
           'DIV296_NOT_MODELLED',
-          `Division 296 is not separately calculated for ${person.id}; reflect the expected tax drag in the after-tax super return assumption.`,
+          `Division 296 is not separately calculated for ${person.id}; its additional tax effect is excluded from the derived super investment return.`,
         )
       }
 
@@ -403,6 +425,7 @@ export function buildWorkingAccumulationPath(
         id: person.id,
         openingSuperBalanceNominal,
         superInvestmentReturnNominal,
+        superInvestmentTaxDragNominal,
         monthlyGrossEmploymentCashNominal:
           employmentCashflow.monthly.grossCashIncome,
         monthlyEmploymentTaxNominal:
@@ -518,6 +541,8 @@ export function buildWorkingAccumulationPath(
       transactionDate,
       openingNonSuperBalanceNominal,
       nonSuperInvestmentReturnNominal,
+      nonSuperInvestmentTaxDragNominal,
+      estimatedFutureCgtDragNominal,
       people,
       debts,
       ringfencedOffsetEmergencyCashNominal,

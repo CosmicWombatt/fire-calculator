@@ -11,6 +11,9 @@ export interface ProjectionMonth {
   debtBalanceReal: number
   householdEmploymentIncomeReal: number
   householdTaxReal: number
+  nonSuperInvestmentTaxDragReal: number
+  superInvestmentTaxDragReal: number
+  estimatedFutureCgtDragReal: number
   expensesReal: number
   debtRepaymentsReal: number
   agePensionReal: number

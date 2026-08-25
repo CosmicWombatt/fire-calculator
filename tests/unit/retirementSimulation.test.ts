@@ -6,6 +6,7 @@ import {
   type RetirementStartingPersonState,
 } from '../../src/model/retirementSimulation'
 import type { FireInputs, MortgageInput, PersonInputs } from '../../src/types/inputs'
+import { australianRuleRepository } from '../../src/rules/repository'
 
 function person(
   id = 'person-a',
@@ -69,15 +70,16 @@ function options(
     },
     assumptions: {
       inflation: 0,
-      nonSuperNominalReturnAfterTaxFees: 0,
-      superAccumulationNominalReturnAfterTaxFees: 0,
-      superRetirementNominalReturnAfterTaxFees: 0,
+      nonSuperNominalReturnAfterFeesBeforeTax: 0,
+      superNominalReturnAfterFeesBeforeTax: 0,
+      incomeReturnShare: 0,
+      frankingCreditRate: 0,
       targetAge: 100,
       targetEndingBalanceReal: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people: [modelPerson],
-    nonSuper: { balance: 0 },
+    nonSuper: { balance: 0, ownershipShareByPerson: { [modelPerson.id]: 1 } },
     expenses: [],
     debts: [],
   }
@@ -96,6 +98,38 @@ function options(
 }
 
 describe('simulateRetirement cash flow and access', () => {
+  it('resolves the dated non-super tax context in each production retirement month', () => {
+    const modelOptions = options()
+    modelOptions.projectionEndDate = '2026-09-01'
+    modelOptions.inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.08
+    modelOptions.inputs.assumptions.incomeReturnShare = 1
+    modelOptions.startingState.nonSuperInvestmentsBalanceNominal = 1_000
+    modelOptions.rules = {
+      ...australianRuleRepository,
+      resolveTax(date) {
+        const resolved = australianRuleRepository.resolveTax(date)
+        if (resolved.status === 'missing') return resolved
+        return {
+          ...resolved,
+          value: {
+            ...resolved.value,
+            residentRates: {
+              ...resolved.value.residentRates,
+              value: resolved.value.residentRates.value.map((bracket, index) =>
+                index === 0 ? { ...bracket, marginalRate: date < '2026-09-01' ? 0 : 0.5 } : bracket,
+              ),
+            },
+          },
+        }
+      },
+    }
+    const result = simulateRetirement(modelOptions)
+    const firstRate = 1.08 ** (1 / 12) - 1
+    const secondRate = 1.04 ** (1 / 12) - 1
+    expect(result.months[0]!.closingNonSuperBalanceNominal).toBeCloseTo(1_000 * (1 + firstRate), 12)
+    expect(result.months[1]!.closingNonSuperBalanceNominal).toBeCloseTo(1_000 * (1 + firstRate) * (1 + secondRate), 12)
+  })
+
   it('matches a hand-calculated three-month non-super-funded scenario', () => {
     const modelOptions = options()
     modelOptions.projectionEndDate = '2026-10-01'
@@ -177,6 +211,7 @@ describe('simulateRetirement cash flow and access', () => {
       person('older', '1965-01-01'),
       person('younger', '1966-11-15'),
     ]
+    modelOptions.inputs.nonSuper.ownershipShareByPerson = { older: 0.5, younger: 0.5 }
     modelOptions.inputs.expenses = [
       { id: 'living', name: 'Living', annualAmount: 1_200 },
     ]
@@ -217,7 +252,8 @@ describe('simulateRetirement cash flow and access', () => {
 
   it('applies investment return before an end-of-month withdrawal', () => {
     const modelOptions = options()
-    modelOptions.inputs.assumptions.nonSuperNominalReturnAfterTaxFees = 0.12
+    modelOptions.inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.12
+    modelOptions.inputs.assumptions.incomeReturnShare = 1
     modelOptions.inputs.expenses = [
       { id: 'living', name: 'Living', annualAmount: 1_200 },
     ]
@@ -239,10 +275,9 @@ describe('simulateRetirement cash flow and access', () => {
 
   it('does not give a mid-month newly accessible balance a retrospective retirement-phase return', () => {
     const modelOptions = options()
-    modelOptions.inputs.assumptions.superAccumulationNominalReturnAfterTaxFees =
-      0.12
-    modelOptions.inputs.assumptions.superRetirementNominalReturnAfterTaxFees =
+    modelOptions.inputs.assumptions.superNominalReturnAfterFeesBeforeTax =
       0.24
+    modelOptions.inputs.assumptions.incomeReturnShare = 1
     modelOptions.inputs.people = [person('person-a', '1966-08-17')]
     modelOptions.startingState.people = [startingPerson('person-a', 1_200)]
 
@@ -255,11 +290,11 @@ describe('simulateRetirement cash flow and access', () => {
       retirementPhaseReturnNominal: 0,
       closingAccumulationSuperBalanceNominal: 0,
     })
-    // The full month uses the 12% accumulation return: $1,200 becomes
-    // $1,211.3865515215 before moving into retirement phase.
+    // The full month uses the 20.4% effective accumulation return after the
+    // fund's 15% tax on the 24% all-income return.
     expect(
       month.people[0]!.closingRetirementPhaseSuperBalanceNominal,
-    ).toBeCloseTo(1_211.3865515215, 10)
+    ).toBeCloseTo(1_200 * 1.204 ** (1 / 12), 10)
   })
 })
 
@@ -309,7 +344,8 @@ describe('simulateRetirement mortgages', () => {
 
   it('applies an opening payoff before that month investment return', () => {
     const modelOptions = options()
-    modelOptions.inputs.assumptions.nonSuperNominalReturnAfterTaxFees = 0.12
+    modelOptions.inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.12
+    modelOptions.inputs.assumptions.incomeReturnShare = 1
     modelOptions.inputs.debts = [mortgage({ mortgageAtRetirement: 'pay_off' })]
     modelOptions.startingState.debts = [
       { debtId: 'mortgage', principalBalanceNominal: 1_000 },
@@ -326,6 +362,45 @@ describe('simulateRetirement mortgages', () => {
     )
     expect(month.closingNonSuperBalanceNominal).toBeCloseTo(
       100.9488792934583,
+      12,
+    )
+  })
+
+  it('reports non-super tax drag on the post-payoff return-bearing balance', () => {
+    const modelOptions = options()
+    modelOptions.inputs.assumptions.inflation = 0.025
+    modelOptions.inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.08
+    modelOptions.inputs.assumptions.incomeReturnShare = 0.25
+    modelOptions.inputs.assumptions.frankingCreditRate = 0.2
+    modelOptions.inputs.debts = [mortgage({
+      currentPrincipalBalance: 500,
+      mortgageAtRetirement: 'pay_off',
+    })]
+    modelOptions.startingState.debts = [
+      { debtId: 'mortgage', principalBalanceNominal: 500 },
+    ]
+    modelOptions.startingState.nonSuperInvestmentsBalanceNominal = 1_000
+
+    const month = simulateRetirement(modelOptions).months[0]!
+    const returnBearingBalance = 500
+    const annualIncomeTaxDragRate = -0.004
+    const annualCgtDragRate = (0.06 - 0.025) * 0.3
+    const annualEffectiveReturn = 0.08 - annualIncomeTaxDragRate - annualCgtDragRate
+    const monthlyEffectiveReturn = (1 + annualEffectiveReturn) ** (1 / 12) - 1
+    const monthlyComponentScale = monthlyEffectiveReturn / annualEffectiveReturn
+
+    expect(month.openingNonSuperBalanceNominal).toBe(1_000)
+    expect(month.openingMortgagePayoffFundedNominal).toBe(500)
+    expect(month.nonSuperInvestmentReturnNominal).toBeCloseTo(
+      returnBearingBalance * monthlyEffectiveReturn,
+      12,
+    )
+    expect(month.nonSuperInvestmentTaxDragNominal).toBeCloseTo(
+      returnBearingBalance * annualIncomeTaxDragRate * monthlyComponentScale,
+      12,
+    )
+    expect(month.estimatedFutureCgtDragNominal).toBeCloseTo(
+      returnBearingBalance * annualCgtDragRate * monthlyComponentScale,
       12,
     )
   })
@@ -459,6 +534,20 @@ describe('simulateRetirement pension and feasibility', () => {
     expect(result.warnings.map(({ code }) => code)).toContain(
       'AGE_PENSION_TAX_APPROXIMATED',
     )
+  })
+
+  it('warns about the unmodelled minimum-CGT-rate pension exemption without changing the return', () => {
+    const modelOptions = options()
+    modelOptions.inputs.people = [person('person-a', '1950-01-01')]
+    modelOptions.inputs.household.assumeAgePensionResidenceEligible = true
+    modelOptions.inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.08
+    modelOptions.inputs.assumptions.incomeReturnShare = 0
+    modelOptions.inputs.assumptions.inflation = 0.02
+    modelOptions.startingState.nonSuperInvestmentsBalanceNominal = 100
+    const result = simulateRetirement(modelOptions)
+    expect(result.months[0]!.agePensionIncomeNominal).toBeGreaterThan(0)
+    expect(result.warnings.map(({ code }) => code)).toContain('CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED')
+    expect(result.months[0]!.nonSuperInvestmentReturnNominal).toBeGreaterThan(0)
   })
 
   it('is infeasible when an intermediate month is unfunded despite inaccessible assets', () => {

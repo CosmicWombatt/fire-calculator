@@ -11,6 +11,7 @@ import {
   type CandidateFeasibilityContext,
 } from '../../src/model/candidateFireSearch'
 import type { FireInputs, PersonInputs } from '../../src/types/inputs'
+import { australianRuleRepository } from '../../src/rules/repository'
 
 function person(dateOfBirth = '1960-01-01'): PersonInputs {
   return {
@@ -78,15 +79,16 @@ function input(
     },
     assumptions: {
       inflation: 0,
-      nonSuperNominalReturnAfterTaxFees: 0,
-      superAccumulationNominalReturnAfterTaxFees: 0,
-      superRetirementNominalReturnAfterTaxFees: 0,
+      nonSuperNominalReturnAfterFeesBeforeTax: 0,
+      superNominalReturnAfterFeesBeforeTax: 0,
+      incomeReturnShare: 0,
+      frankingCreditRate: 0,
       targetAge: 100,
       targetEndingBalanceReal: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people: [modelPerson],
-    nonSuper: { balance: 0 },
+    nonSuper: { balance: 0, ownershipShareByPerson: { "person-a": 1 } },
     expenses: [],
     debts: [],
   }
@@ -261,7 +263,8 @@ describe('searchEarliestFireDate', () => {
 
   it('projects residual one period for access later in the candidate month', () => {
     const model = input([month('2026-08-01', 100)], '1966-08-15')
-    model.inputs.assumptions.nonSuperNominalReturnAfterTaxFees = 1.1 ** 12 - 1
+    model.inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 1.1 ** 12 - 1
+    model.inputs.assumptions.incomeReturnShare = 1
     let captured: CandidateFeasibilityContext | undefined
     model.evaluateRetirementFeasibility = (context) => {
       captured = context
@@ -277,47 +280,31 @@ describe('searchEarliestFireDate', () => {
     expect(captured!.nonNegativeCapitalAtFirstAccess).toBeCloseTo(110, 12)
   })
 
-  it('matches an explicit month-by-month residual bridge', () => {
-    const monthlyReturn = 0.1
-    const model = input(
-      [month('2026-08-01', 348.6851990984222)],
-      '1966-11-15',
-    )
+  it('matches an explicit residual bridge with changing dated returns', () => {
+    const grossAnnualReturn = 1.1 ** 12 - 1
+    const marginalRates = [0, 0.2, 0.4, 0.1]
+    const monthlyReturns = marginalRates.map((taxRate) => (1 + grossAnnualReturn * (1 - taxRate)) ** (1 / 12) - 1)
+    const factors = monthlyReturns.map((_, index) => monthlyReturns.slice(0, index + 1).reduce((factor, rate) => factor * (1 + rate), 1))
+    const expensePv = 100 / factors[0]! + 100 / factors[1]! + 100 / factors[2]!
+    const model = input([month('2026-08-01', expensePv + 100)], '1966-11-15')
     model.projectionEndDate = '2026-11-01'
-    model.inputs.assumptions.nonSuperNominalReturnAfterTaxFees = 1.1 ** 12 - 1
-    model.inputs.expenses = [
-      { id: 'living', name: 'Living', annualAmount: 1_200 },
-    ]
+    model.inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = grossAnnualReturn
+    model.inputs.assumptions.incomeReturnShare = 1
+    model.inputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 1_200 }]
+    model.rules = {
+      ...australianRuleRepository,
+      resolveTax(date) {
+        const resolved = australianRuleRepository.resolveTax(date)
+        if (resolved.status === 'missing') return resolved
+        const monthIndex = Number(date.slice(5, 7)) - 8
+        return { ...resolved, value: { ...resolved.value, residentRates: { ...resolved.value.residentRates, value: resolved.value.residentRates.value.map((bracket, index) => index === 0 ? { ...bracket, marginalRate: marginalRates[monthIndex]! } : bracket) } } }
+      },
+    }
     let captured: CandidateFeasibilityContext | undefined
-    model.evaluateRetirementFeasibility = (context) => {
-      captured = context
-      return true
-    }
-
+    model.evaluateRetirementFeasibility = (context) => { captured = context; return true }
     searchEarliestFireDate(model)
-
-    // The supplied $348.6851990984222 comprises an independently calculated
-    // $248.6851990984222 PV for three $100 pre-access expenses plus $100
-    // residual capital at FIRE.
-    let explicitBridgeBalance = 100
-    for (let monthIndex = 0; monthIndex < 4; monthIndex += 1) {
-      explicitBridgeBalance += explicitBridgeBalance * monthlyReturn
-    }
-
-    expect(explicitBridgeBalance).toBeCloseTo(146.41, 12)
-    expect(captured!.nonNegativeCapitalAtFirstAccess).toBeCloseTo(146.41, 12)
-    expect(captured!.nonNegativeCapitalAtFirstAccess).toBeCloseTo(
-      explicitBridgeBalance,
-      12,
-    )
-
-    // The public identity helper gives the same result independently of search.
-    expect(
-      projectResidualToFirstAccess(
-        100,
-        captured!.firstAccessibleSuperPointAtCandidate,
-        monthlyReturn,
-      ),
-    ).toBeCloseTo(explicitBridgeBalance, 12)
+    const explicitBridgeBalance = 100 * factors[3]!
+    expect(captured!.nonNegativeCapitalAtFirstAccess).toBeCloseTo(explicitBridgeBalance, 12)
+    expect(projectResidualToFirstAccess(100, captured!.firstAccessibleSuperPointAtCandidate, monthlyReturns)).toBeCloseTo(explicitBridgeBalance, 12)
   })
 })

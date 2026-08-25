@@ -48,7 +48,7 @@ function person(
 }
 
 function inputs(overrides: Partial<FireInputs> = {}): FireInputs {
-  return {
+  const result: FireInputs = {
     asOfDate: '2026-08-01',
     household: {
       relationshipStatus: 'single',
@@ -57,19 +57,26 @@ function inputs(overrides: Partial<FireInputs> = {}): FireInputs {
     },
     assumptions: {
       inflation: 0.025,
-      nonSuperNominalReturnAfterTaxFees: 0.05,
-      superAccumulationNominalReturnAfterTaxFees: 0.06,
-      superRetirementNominalReturnAfterTaxFees: 0.05,
+      nonSuperNominalReturnAfterFeesBeforeTax: 0.05,
+      superNominalReturnAfterFeesBeforeTax: 0.06,
+      incomeReturnShare: 0,
+      frankingCreditRate: 0,
       targetAge: 70,
       targetEndingBalanceReal: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people: [person('person-a', '1960-01-15')],
-    nonSuper: { balance: 50_000 },
+    nonSuper: { balance: 50_000, ownershipShareByPerson: { 'person-a': 1 } },
     expenses: [],
     debts: [],
     ...overrides,
   }
+  if (overrides.people !== undefined && overrides.nonSuper === undefined) {
+    result.nonSuper.ownershipShareByPerson = Object.fromEntries(
+      result.people.map((person) => [person.id, 1 / result.people.length]),
+    )
+  }
+  return result
 }
 
 function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
@@ -123,8 +130,8 @@ describe('MODEL.md section 22 engine properties', () => {
         },
       ]
       model.assumptions.inflation = random() * 0.05
-      model.assumptions.nonSuperNominalReturnAfterTaxFees = random() * 0.08
-      model.assumptions.superAccumulationNominalReturnAfterTaxFees =
+      model.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = random() * 0.08
+      model.assumptions.superNominalReturnAfterFeesBeforeTax =
         random() * 0.09
       model.people[0]!.superBalance = Math.floor(random() * 200_000)
 
@@ -136,7 +143,7 @@ describe('MODEL.md section 22 engine properties', () => {
     const loan = mortgage()
     const modelInputs = inputs({
       debts: [loan],
-      nonSuper: { balance: 10_000 },
+      nonSuper: { balance: 10_000, ownershipShareByPerson: { 'person-a': 1 } },
     })
     const options: RetirementSimulationOptions = {
       inputs: modelInputs,
@@ -180,7 +187,7 @@ describe('MODEL.md section 22 engine properties', () => {
 
   it('never exposes or withdraws ring-fenced offset cash', () => {
     const loan = mortgage({ currentOffsetBalance: 400, minimumRingfencedOffsetBalance: 400 })
-    const model = inputs({ debts: [loan], nonSuper: { balance: 2_000 } })
+    const model = inputs({ debts: [loan], nonSuper: { balance: 2_000, ownershipShareByPerson: { 'person-a': 1 } } })
     const result = calculateFirePlan(model)
 
     expect(result.accessibleNonSuperAtFireReal).toBe(2_000)
@@ -199,6 +206,7 @@ describe('MODEL.md section 22 engine properties', () => {
       person('older', '1966-08-15', 500),
       person('younger', '1969-08-15', 10_000),
     ]
+    modelInputs.nonSuper.ownershipShareByPerson = { older: 0.5, younger: 0.5 }
     modelInputs.assumptions.targetAge = 61
     modelInputs.nonSuper.balance = 0
     modelInputs.expenses = [
@@ -311,6 +319,7 @@ describe('MODEL.md section 22 engine properties', () => {
       person('older', '1958-03-20'),
       person('youngest', '1960-11-25'),
     ]
+    model.nonSuper.ownershipShareByPerson = { older: 0.5, youngest: 0.5 }
     model.assumptions.targetAge = 70
 
     const first = calculateFirePlan(model)
@@ -341,7 +350,7 @@ describe('MODEL.md section 22 engine properties', () => {
       const monthlyExpense = 50 + Math.floor(random() * 151)
       const modelInputs = inputs()
       modelInputs.assumptions.inflation = 0
-      modelInputs.assumptions.nonSuperNominalReturnAfterTaxFees = 0
+      modelInputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0
       modelInputs.expenses = [
         {
           id: 'living',

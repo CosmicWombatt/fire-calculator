@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hydrateCalculatorDraft, serializeCalculatorDraft } from '../../src/features/calculator/calculatorPersistence'
+import { hydrateCalculatorDraft, hydrateCalculatorDraftState, serializeCalculatorDraft } from '../../src/features/calculator/calculatorPersistence'
 import { householdDraftFromInputs } from '../../src/features/calculator/householdDraft'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 
@@ -18,7 +18,7 @@ describe('calculator persistence', () => {
     expect(hydrated.people[0]!.bonusQualifiesForSuper).toBe(true)
     expect(hydrated.mortgage!.currentOffsetBalance).toBe('75000')
     const persisted = JSON.parse(serializeCalculatorDraft(draft))
-    expect(persisted).toMatchObject({ version: 6, draft: { division293PaymentSource: 'cash' } })
+    expect(persisted).toMatchObject({ version: 7, draft: { division293PaymentSource: 'cash' } })
     expect(persisted.draft.people.every((person: Record<string, unknown>) => !('division293PaymentSource' in person))).toBe(true)
     expect(persisted.draft.people[0].bonusQualifiesForSuper).toBe(true)
   })
@@ -121,5 +121,35 @@ describe('calculator persistence', () => {
     expect(hydrateCalculatorDraft(serialized, defaults()).people.map(
       (person) => person.bonusQualifiesForSuper,
     )).toEqual([true, true])
+  })
+
+  it('migrates legacy after-tax returns to current defaults while preserving unrelated fields', () => {
+    const draft = defaults()
+    draft.nonSuperBalance = '987654'
+    draft.people[0]!.annualSalaryExcludingSuper = '123456'
+    const legacy = {
+      ...draft,
+      assumptions: {
+        inflation: draft.assumptions.inflation,
+        nonSuperNominalReturnAfterTaxFees: '99',
+        superAccumulationNominalReturnAfterTaxFees: '88',
+        superRetirementNominalReturnAfterTaxFees: '77',
+        targetAge: draft.assumptions.targetAge,
+        targetEndingBalanceReal: draft.assumptions.targetEndingBalanceReal,
+        additionalWorkAfterFireMonths: draft.assumptions.additionalWorkAfterFireMonths,
+      },
+    }
+    const hydrated = hydrateCalculatorDraftState(JSON.stringify({ version: 6, draft: legacy }), defaults())
+    expect(hydrated.investmentReturnsMigrated).toBe(true)
+    expect(hydrated.draft.nonSuperBalance).toBe('987654')
+    expect(hydrated.draft.people[0]!.annualSalaryExcludingSuper).toBe('123456')
+    expect(hydrated.draft.assumptions).toEqual(defaults().assumptions)
+    expect(hydrated.draft.nonSuperOwnershipShareForPrimaryPerson).toBe('50')
+    expect(hydrated.draft.assumptions).not.toHaveProperty('nonSuperNominalReturnAfterTaxFees')
+
+    const autosaved = serializeCalculatorDraft(hydrated.draft, hydrated.investmentReturnsMigrated)
+    expect(hydrateCalculatorDraftState(autosaved, defaults()).investmentReturnsMigrated).toBe(true)
+    const acknowledged = serializeCalculatorDraft(hydrated.draft, false)
+    expect(hydrateCalculatorDraftState(acknowledged, defaults()).investmentReturnsMigrated).toBe(false)
   })
 })

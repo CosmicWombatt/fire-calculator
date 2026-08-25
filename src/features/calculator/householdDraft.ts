@@ -32,9 +32,10 @@ export interface PersonDraft {
 
 export interface AssumptionsDraft {
   inflation: string
-  nonSuperNominalReturnAfterTaxFees: string
-  superAccumulationNominalReturnAfterTaxFees: string
-  superRetirementNominalReturnAfterTaxFees: string
+  nonSuperNominalReturnAfterFeesBeforeTax: string
+  superNominalReturnAfterFeesBeforeTax: string
+  incomeReturnShare: string
+  frankingCreditRate: string
   targetAge: string
   targetEndingBalanceReal: string
   additionalWorkAfterFireMonths: string
@@ -93,6 +94,7 @@ export interface HouseholdDraft {
   homeownership: HouseholdInputs['homeownership']
   people: PersonDraft[]
   nonSuperBalance: string
+  nonSuperOwnershipShareForPrimaryPerson: string
   expenses: ExpenseDraft[]
   assumptions: AssumptionsDraft
   mortgage: MortgageDraft | null
@@ -112,12 +114,16 @@ export function householdDraftFromInputs(inputs: FireInputs): HouseholdDraft {
     homeownership: inputs.household.homeownership,
     people: inputs.people.map(personDraftFromInputs),
     nonSuperBalance: editableMoney(inputs.nonSuper.balance),
+    nonSuperOwnershipShareForPrimaryPerson: editablePercent(
+      inputs.nonSuper.ownershipShareByPerson[inputs.people[0]!.id] ?? 1,
+    ),
     expenses: inputs.expenses.map(expenseDraftFromInput),
     assumptions: {
       inflation: editablePercent(inputs.assumptions.inflation),
-      nonSuperNominalReturnAfterTaxFees: editablePercent(inputs.assumptions.nonSuperNominalReturnAfterTaxFees),
-      superAccumulationNominalReturnAfterTaxFees: editablePercent(inputs.assumptions.superAccumulationNominalReturnAfterTaxFees),
-      superRetirementNominalReturnAfterTaxFees: editablePercent(inputs.assumptions.superRetirementNominalReturnAfterTaxFees),
+      nonSuperNominalReturnAfterFeesBeforeTax: editablePercent(inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax),
+      superNominalReturnAfterFeesBeforeTax: editablePercent(inputs.assumptions.superNominalReturnAfterFeesBeforeTax),
+      incomeReturnShare: editablePercent(inputs.assumptions.incomeReturnShare),
+      frankingCreditRate: editablePercent(inputs.assumptions.frankingCreditRate),
       targetAge: editableNumber(inputs.assumptions.targetAge),
       targetEndingBalanceReal: editableMoney(inputs.assumptions.targetEndingBalanceReal),
       additionalWorkAfterFireMonths: editableNumber(inputs.assumptions.additionalWorkAfterFireMonths),
@@ -255,11 +261,30 @@ export function prepareFireInputs(
   const nonSuperBalance = draft.nonSuperBalance.trim() === ''
     ? 0
     : requiredValue(draft.nonSuperBalance, 'nonSuper.balance', 'money')
+  const primaryOwnershipShare = draft.relationshipStatus === 'single'
+    ? 1
+    : requiredValue(
+        draft.nonSuperOwnershipShareForPrimaryPerson,
+        'nonSuperOwnershipShareForPrimaryPerson',
+        'percent',
+      )
+  if (
+    draft.relationshipStatus === 'couple' &&
+    Number.isFinite(primaryOwnershipShare) &&
+    (primaryOwnershipShare < 0 || primaryOwnershipShare > 1)
+  ) {
+    draftErrors.push({
+      code: 'INVALID_NON_SUPER_OWNERSHIP',
+      path: 'nonSuperOwnershipShareForPrimaryPerson',
+      message: 'Enter a percentage from 0% to 100%.',
+    })
+  }
   const assumptions = {
     inflation: requiredValue(draft.assumptions.inflation, 'assumptions.inflation', 'percent'),
-    nonSuperNominalReturnAfterTaxFees: requiredValue(draft.assumptions.nonSuperNominalReturnAfterTaxFees, 'assumptions.nonSuperNominalReturnAfterTaxFees', 'percent'),
-    superAccumulationNominalReturnAfterTaxFees: requiredValue(draft.assumptions.superAccumulationNominalReturnAfterTaxFees, 'assumptions.superAccumulationNominalReturnAfterTaxFees', 'percent'),
-    superRetirementNominalReturnAfterTaxFees: requiredValue(draft.assumptions.superRetirementNominalReturnAfterTaxFees, 'assumptions.superRetirementNominalReturnAfterTaxFees', 'percent'),
+    nonSuperNominalReturnAfterFeesBeforeTax: requiredValue(draft.assumptions.nonSuperNominalReturnAfterFeesBeforeTax, 'assumptions.nonSuperNominalReturnAfterFeesBeforeTax', 'percent'),
+    superNominalReturnAfterFeesBeforeTax: requiredValue(draft.assumptions.superNominalReturnAfterFeesBeforeTax, 'assumptions.superNominalReturnAfterFeesBeforeTax', 'percent'),
+    incomeReturnShare: requiredValue(draft.assumptions.incomeReturnShare, 'assumptions.incomeReturnShare', 'percent'),
+    frankingCreditRate: requiredValue(draft.assumptions.frankingCreditRate, 'assumptions.frankingCreditRate', 'percent'),
     targetAge: requiredValue(draft.assumptions.targetAge, 'assumptions.targetAge', 'number'),
     targetEndingBalanceReal: requiredValue(draft.assumptions.targetEndingBalanceReal, 'assumptions.targetEndingBalanceReal', 'money'),
     additionalWorkAfterFireMonths: draft.additionalWorkEnabled
@@ -321,7 +346,19 @@ export function prepareFireInputs(
     },
     people,
     assumptions,
-    nonSuper: { balance: nonSuperBalance },
+    nonSuper: {
+      balance: nonSuperBalance,
+      ownershipShareByPerson: Object.fromEntries(
+        people.map((person) => [
+          person.id,
+          people.length === 1
+            ? 1
+            : person.id === people[0]!.id
+              ? primaryOwnershipShare
+              : 1 - primaryOwnershipShare,
+        ]),
+      ),
+    },
     expenses,
     debts: mortgage === null ? [] : [mortgage],
   }

@@ -16,9 +16,10 @@ function inputs(): FireInputs {
     },
     assumptions: {
       inflation: 0,
-      nonSuperNominalReturnAfterTaxFees: 0,
-      superAccumulationNominalReturnAfterTaxFees: 0,
-      superRetirementNominalReturnAfterTaxFees: 0,
+      nonSuperNominalReturnAfterFeesBeforeTax: 0,
+      superNominalReturnAfterFeesBeforeTax: 0,
+      incomeReturnShare: 0,
+      frankingCreditRate: 0,
       targetAge: 68,
       targetEndingBalanceReal: 0,
       additionalWorkAfterFireMonths: 0,
@@ -35,7 +36,7 @@ function inputs(): FireInputs {
         bonusQualifiesForSuper: false,
       },
     ],
-    nonSuper: { balance: 100 },
+    nonSuper: { balance: 100, ownershipShareByPerson: { "person-a": 1 } },
     expenses: [],
     debts: [],
   }
@@ -64,6 +65,50 @@ describe('calculateFirePlan', () => {
 
     const repeated = calculateFirePlan(modelInputs)
     expect(repeated).toEqual(result)
+  })
+
+  it('reports monthly investment-tax drag in real dollars without double-counting it', () => {
+    const modelInputs = inputs()
+    modelInputs.assumptions.inflation = 0.025
+    modelInputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.08
+    modelInputs.assumptions.incomeReturnShare = 0.25
+    modelInputs.assumptions.frankingCreditRate = 0.2
+    const month = calculateFirePlan(modelInputs).projection[0]!
+    const annualEffective = 0.08 + 0.004 - (0.06 - 0.025) * 0.3
+    const monthlyEffective = (1 + annualEffective) ** (1 / 12) - 1
+    const scale = monthlyEffective / annualEffective
+    const nominalIncomeTaxDrag = 100 * -0.004 * scale
+    const nominalCgtDrag = 100 * 0.0105 * scale
+    expect(month.nonSuperInvestmentTaxDragReal).toBeCloseTo(nominalIncomeTaxDrag, 12)
+    expect(month.estimatedFutureCgtDragReal).toBeCloseTo(nominalCgtDrag, 12)
+    expect(month.nonSuperBalanceReal).toBeCloseTo(100 + 100 * monthlyEffective, 12)
+    expect(month.householdTaxReal).toBe(0)
+    expect(month.superInvestmentTaxDragReal).toBe(0)
+    const nextMonth = calculateFirePlan(modelInputs).projection[1]!
+    const nextOpeningNominal = 100 * (1 + monthlyEffective)
+    expect(nextMonth.estimatedFutureCgtDragReal).toBeCloseTo(
+      nextOpeningNominal * 0.0105 * scale / (1.025 ** (1 / 12)),
+      12,
+    )
+  })
+
+  it('reports accumulation-super tax drag already embedded in the applied return', () => {
+    const modelInputs = inputs()
+    modelInputs.people[0]!.dateOfBirth = '1990-01-15'
+    modelInputs.people[0]!.superBalance = 100
+    modelInputs.assumptions.targetAge = 61
+    modelInputs.assumptions.superNominalReturnAfterFeesBeforeTax = 0.08
+    modelInputs.assumptions.incomeReturnShare = 0.25
+    modelInputs.assumptions.frankingCreditRate = 0.2
+    modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 1_200_000 }]
+    const month = calculateFirePlan(modelInputs).projection[0]!
+    const annualIncomeTaxDrag = 0.15 * 0.024 - 0.004
+    const annualCgtDrag = 0.1 * 0.06
+    const annualEffective = 0.08 - annualIncomeTaxDrag - annualCgtDrag
+    const monthlyEffective = (1 + annualEffective) ** (1 / 12) - 1
+    const expectedDrag = 100 * (annualIncomeTaxDrag + annualCgtDrag) * monthlyEffective / annualEffective
+    expect(month.superInvestmentTaxDragReal).toBeCloseTo(expectedDrag, 12)
+    expect(month.people[0]!.superAccumulationBalanceReal).toBeCloseTo(100 * (1 + monthlyEffective), 12)
   })
 
   it('returns null rather than inventing FIRE before projection end', () => {

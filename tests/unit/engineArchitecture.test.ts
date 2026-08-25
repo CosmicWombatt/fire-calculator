@@ -37,9 +37,10 @@ function validInputs(): FireInputs {
     },
     assumptions: {
       inflation: 0,
-      nonSuperNominalReturnAfterTaxFees: 0,
-      superAccumulationNominalReturnAfterTaxFees: 0,
-      superRetirementNominalReturnAfterTaxFees: 0,
+      nonSuperNominalReturnAfterFeesBeforeTax: 0,
+      superNominalReturnAfterFeesBeforeTax: 0,
+      incomeReturnShare: 0,
+      frankingCreditRate: 0,
       targetAge: 68,
       targetEndingBalanceReal: 0,
       additionalWorkAfterFireMonths: 0,
@@ -56,7 +57,7 @@ function validInputs(): FireInputs {
         bonusQualifiesForSuper: false,
       },
     ],
-    nonSuper: { balance: 100 },
+    nonSuper: { balance: 100, ownershipShareByPerson: { "person-a": 1 } },
     expenses: [],
     debts: [],
   }

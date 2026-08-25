@@ -1,6 +1,8 @@
 import { calculateAgePension } from '../pension/calculateAgePension'
 import type {
+  MedicareRuleSet,
   PensionRuleSet,
+  ResidentIncomeTaxRuleSet,
   RuleResolution,
   SuperRuleSet,
 } from '../rules/repository'
@@ -25,6 +27,8 @@ import { calculateMortgageMonth } from './debt'
 import { calculateHouseholdExpensesForMonth } from './expenses'
 import { toNominalAtDate } from './money'
 import { annualEffectiveRateToMonthly } from './returns'
+import { calculateSuperEffectiveReturns, decomposeInvestmentReturn } from './investmentTax'
+import { annualRateComponentToMonthly, resolveRetiredNonSuperMonthlyReturn } from './nonSuperReturnSchedule'
 import {
   allocateRetirementWithdrawal,
   type AccountWithdrawal,
@@ -52,6 +56,8 @@ export interface RetirementStartingState {
 }
 
 export interface RetirementRuleResolver {
+  resolveTax?(date: ISODate): RuleResolution<ResidentIncomeTaxRuleSet>
+  resolveMedicare?(date: ISODate): RuleResolution<MedicareRuleSet>
   resolveSuper(date: ISODate): RuleResolution<SuperRuleSet>
   resolvePension(date: ISODate): RuleResolution<PensionRuleSet>
 }
@@ -102,6 +108,9 @@ export interface RetirementSimulationMonth {
   transactionDate: ISODate
   openingNonSuperBalanceNominal: number
   nonSuperInvestmentReturnNominal: number
+  nonSuperInvestmentTaxDragNominal: number
+  estimatedFutureCgtDragNominal: number
+  superInvestmentTaxDragNominal: number
   people: readonly RetirementPersonMonthState[]
   debts: readonly RetirementDebtMonthState[]
   ringfencedOffsetEmergencyCashNominal: number
@@ -181,15 +190,11 @@ export function simulateRetirement(
   const excessOffsets = new Map(options.startingState.debts.map((debt) => [debt.debtId, debt.mortgageExcessOffsetNominal ?? 0]))
   let nonSuperBalanceNominal =
     options.startingState.nonSuperInvestmentsBalanceNominal
-  const monthlyNonSuperReturn = annualEffectiveRateToMonthly(
-    inputs.assumptions.nonSuperNominalReturnAfterTaxFees,
-  )
-  const monthlyAccumulationReturn = annualEffectiveRateToMonthly(
-    inputs.assumptions.superAccumulationNominalReturnAfterTaxFees,
-  )
-  const monthlyRetirementReturn = annualEffectiveRateToMonthly(
-    inputs.assumptions.superRetirementNominalReturnAfterTaxFees,
-  )
+  const nonSuperDecomposition = decomposeInvestmentReturn(inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax, inputs.assumptions.incomeReturnShare, inputs.assumptions.frankingCreditRate)
+  const superEffectiveReturns = calculateSuperEffectiveReturns(decomposeInvestmentReturn(inputs.assumptions.superNominalReturnAfterFeesBeforeTax, inputs.assumptions.incomeReturnShare, inputs.assumptions.frankingCreditRate))
+  const monthlyAccumulationReturn = annualEffectiveRateToMonthly(superEffectiveReturns.accumulation)
+  const monthlyRetirementReturn = annualEffectiveRateToMonthly(superEffectiveReturns.retirement)
+  const monthlyAccumulationTaxDragRate = annualRateComponentToMonthly(superEffectiveReturns.incomeTaxDragRate + superEffectiveReturns.cgtDragRate, superEffectiveReturns.accumulation, monthlyAccumulationReturn)
   const ringfencedOffsetEmergencyCashNominal = inputs.debts.reduce(
     (total, debt) => total + debt.minimumRingfencedOffsetBalance,
     0,
@@ -223,6 +228,7 @@ export function simulateRetirement(
     addRuleWarnings(warnings, pensionResolution)
 
     const openingNonSuperBalanceNominal = nonSuperBalanceNominal
+    const nonSuperReturn = resolveRetiredNonSuperMonthlyReturn(inputs, month, rules)
     const openingPeople = people.map((person) => ({ ...person }))
     const resumesBeforeEndOfMonthCashFlows =
       month === simulationStartDate &&
@@ -279,15 +285,19 @@ export function simulateRetirement(
       }
     }
 
+    const nonSuperReturnOpeningBalanceNominal = nonSuperBalanceNominal
     const nonSuperInvestmentReturnNominal = finite(
       resumesBeforeEndOfMonthCashFlows
         ? 0
-        : nonSuperBalanceNominal * monthlyNonSuperReturn,
+        : nonSuperReturnOpeningBalanceNominal * nonSuperReturn.monthlyEffectiveReturn,
       'nonSuperInvestmentReturnNominal',
     )
     nonSuperBalanceNominal += nonSuperInvestmentReturnNominal
+    const nonSuperInvestmentTaxDragNominal = resumesBeforeEndOfMonthCashFlows ? 0 : nonSuperReturnOpeningBalanceNominal * nonSuperReturn.monthlyIncomeTaxDragRate
+    const estimatedFutureCgtDragNominal = resumesBeforeEndOfMonthCashFlows ? 0 : nonSuperReturnOpeningBalanceNominal * nonSuperReturn.monthlyEstimatedCgtDragRate
 
     const personMonthStates: RetirementPersonMonthState[] = []
+    let superInvestmentTaxDragNominal = 0
     for (let index = 0; index < people.length; index += 1) {
       const person = people[index]!
       const opening = openingPeople[index]!
@@ -305,6 +315,7 @@ export function simulateRetirement(
           : person.retirementPhaseSuperBalanceNominal * monthlyRetirementReturn,
         'retirementPhaseReturnNominal',
       )
+      superInvestmentTaxDragNominal += resumesBeforeEndOfMonthCashFlows ? 0 : person.accumulationSuperBalanceNominal * monthlyAccumulationTaxDragRate
       person.accumulationSuperBalanceNominal += accumulationReturnNominal
       person.retirementPhaseSuperBalanceNominal +=
         retirementPhaseReturnNominal
@@ -351,7 +362,7 @@ export function simulateRetirement(
         addWarning(
           warnings,
           'DIV296_NOT_MODELLED',
-          `Division 296 is not separately calculated for ${person.personId}; reflect the expected tax drag in the after-tax super return assumption.`,
+          `Division 296 is not separately calculated for ${person.personId}; its additional tax effect is excluded from the derived super investment return.`,
         )
       }
     }
@@ -436,6 +447,13 @@ export function simulateRetirement(
     const agePensionIncomeNominal =
       agePension.annualPensionPayableNominal / 12
     if (agePensionIncomeNominal > 0) {
+      if (nonSuperDecomposition.capitalGrowthRate > inputs.assumptions.inflation) {
+        addWarning(
+          warnings,
+          'CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED',
+          'The minimum-rate future-CGT approximation does not model exemptions for Age Pension recipients and may overstate CGT drag.',
+        )
+      }
       addWarning(
         warnings,
         'AGE_PENSION_TAX_APPROXIMATED',
@@ -512,6 +530,9 @@ export function simulateRetirement(
       transactionDate,
       openingNonSuperBalanceNominal,
       nonSuperInvestmentReturnNominal,
+      nonSuperInvestmentTaxDragNominal,
+      estimatedFutureCgtDragNominal,
+      superInvestmentTaxDragNominal,
       people: personMonthStates.map((state) => {
         const person = people.find(({ personId }) => personId === state.personId)!
         return {

@@ -38,7 +38,7 @@ describe('Household draft conversion', () => {
         assumeAgePensionResidenceEligible: true,
       },
       assumptions: exampleInputs.assumptions,
-      nonSuper: exampleInputs.nonSuper,
+      nonSuper: { balance: exampleInputs.nonSuper.balance, ownershipShareByPerson: { you: 1 } },
     })
     expect(prepared.inputs.people.map(({ id }) => id)).toEqual(['you'])
     expect(exampleInputs.people.map(({ id }) => id)).toEqual(['you', 'partner'])

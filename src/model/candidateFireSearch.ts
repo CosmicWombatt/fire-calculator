@@ -4,19 +4,19 @@ import type {
   WorkingAccumulationMonth,
   WorkingAccumulationPath,
 } from './accumulate'
-import type { AccessibleSuperPoint } from './accessibilityPeriods'
+import { buildAccessibilityPeriods, type AccessibleSuperPoint } from './accessibilityPeriods'
 import { addCalendarMonths, compareISODates } from './dates'
 import {
   evaluatePostSuperFundingGapCandidate,
   type PostSuperFundingGapInput,
 } from './postSuperFundingGap'
 import { calculatePreSuperCapital } from './preSuperCapital'
-import { futureValueAfterPeriods } from './presentValue'
+import { applyReturnSchedule } from './presentValue'
 import type {
   RetirementRuleResolver,
   RetirementStartingState,
 } from './retirementSimulation'
-import { annualEffectiveRateToMonthly } from './returns'
+import { resolveRetiredNonSuperMonthlyReturn } from './nonSuperReturnSchedule'
 
 export interface CandidateFireSearchInput {
   inputs: FireInputs
@@ -53,26 +53,22 @@ export type CandidateRetirementFeasibilityEvaluator = (
 export function projectResidualToFirstAccess(
   residualAtFire: number,
   firstAccessibleSuperPoint: AccessibleSuperPoint,
-  nominalMonthlyNonSuperReturn: number,
+  nominalMonthlyNonSuperReturns: readonly number[],
 ): number {
   if (!Number.isFinite(residualAtFire) || residualAtFire < 0) {
     throw new RangeError('residualAtFire must be finite and non-negative')
   }
 
-  return futureValueAfterPeriods(
-    residualAtFire,
-    firstAccessibleSuperPoint.returnPeriodsFromCandidateStart,
-    nominalMonthlyNonSuperReturn,
-  )
+  if (nominalMonthlyNonSuperReturns.length !== firstAccessibleSuperPoint.returnPeriodsFromCandidateStart) {
+    throw new RangeError('return schedule must match first-access return periods')
+  }
+  return applyReturnSchedule(residualAtFire, nominalMonthlyNonSuperReturns)
 }
 
 export function searchEarliestFireDate(
   input: CandidateFireSearchInput,
 ): CandidateFireSearchResult {
   validatePath(input.accumulationPath, input.projectionEndDate)
-  const nominalMonthlyNonSuperReturn = annualEffectiveRateToMonthly(
-    input.inputs.assumptions.nonSuperNominalReturnAfterTaxFees,
-  )
   const evaluateFeasibility =
     input.evaluateRetirementFeasibility ?? defaultFeasibilityEvaluator
   const candidateMonthsExamined: ISODate[] = []
@@ -90,6 +86,12 @@ export function searchEarliestFireDate(
         candidate.month,
       ).exactAccessDate,
     }))
+    const firstAccessPreview = buildAccessibilityPeriods(candidate.month, personSuperAccessDates).firstAccessibleSuperPointAtCandidate!
+    const returnScheduleEnd = compareISODates(firstAccessPreview.month, input.projectionEndDate) > 0 ? firstAccessPreview.month : input.projectionEndDate
+    const monthlyReturns: number[] = []
+    for (let month = candidate.month; compareISODates(month, returnScheduleEnd) <= 0; month = addCalendarMonths(month, 1)) {
+      monthlyReturns.push(resolveRetiredNonSuperMonthlyReturn(input.inputs, month, input.rules).monthlyEffectiveReturn)
+    }
     const preSuper = calculatePreSuperCapital({
       candidateRetirementMonth: candidate.month,
       asOfDate: input.inputs.asOfDate,
@@ -104,7 +106,7 @@ export function searchEarliestFireDate(
         }),
       ),
       annualInflationRate: input.inputs.assumptions.inflation,
-      nominalMonthlyNonSuperReturn,
+      nominalMonthlyNonSuperReturns: monthlyReturns,
     })
     const totalPreSuperRequirement = preSuper.totalPreSuperCapitalAtFire
 
@@ -122,7 +124,7 @@ export function searchEarliestFireDate(
     const residualAtFirstAccess = projectResidualToFirstAccess(
       residualAtFire,
       preSuper.firstAccessibleSuperPointAtCandidate,
-      nominalMonthlyNonSuperReturn,
+      monthlyReturns.slice(0, preSuper.firstAccessibleSuperPointAtCandidate.returnPeriodsFromCandidateStart),
     )
     const normalisedPostSuperInput: PostSuperFundingGapInput = {
       inputs: input.inputs,

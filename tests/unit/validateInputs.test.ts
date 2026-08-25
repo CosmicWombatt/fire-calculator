@@ -13,9 +13,10 @@ function validInputs(): FireInputs {
     },
     assumptions: {
       inflation: 0.025,
-      nonSuperNominalReturnAfterTaxFees: 0.06,
-      superAccumulationNominalReturnAfterTaxFees: 0.07,
-      superRetirementNominalReturnAfterTaxFees: 0.06,
+      nonSuperNominalReturnAfterFeesBeforeTax: 0.06,
+      superNominalReturnAfterFeesBeforeTax: 0.07,
+      incomeReturnShare: 0,
+      frankingCreditRate: 0,
       targetAge: 100,
       targetEndingBalanceReal: 0,
       additionalWorkAfterFireMonths: 0,
@@ -32,7 +33,7 @@ function validInputs(): FireInputs {
         bonusQualifiesForSuper: true,
       },
     ],
-    nonSuper: { balance: 100_000 },
+    nonSuper: { balance: 100_000, ownershipShareByPerson: { "person-1": 1 } },
     expenses: [{ id: 'living', name: 'Living', annualAmount: 60_000 }],
     debts: [
       {
@@ -178,6 +179,31 @@ describe('validateInputs', () => {
     inputs.household.relationshipStatus = 'couple'
 
     expect(errorCodes(inputs)).toContain('HOUSEHOLD_PERSON_COUNT_MISMATCH')
+  })
+
+  it.each([
+    [{ 'person-1': 0.5 }, 'missing person'],
+    [{ 'person-1': 0.5, 'person-2': 0.5, extra: 0 }, 'extra person'],
+    [{ 'person-1': -0.1, 'person-2': 1.1 }, 'out-of-range shares'],
+    [{ 'person-1': 0.4, 'person-2': 0.5 }, 'shares not summing to one'],
+  ])('rejects invalid couple ownership: $label', (ownership, _label) => {
+    const inputs = validInputs()
+    inputs.household.relationshipStatus = 'couple'
+    inputs.people.push({ ...inputs.people[0]!, id: 'person-2' })
+    inputs.nonSuper.ownershipShareByPerson = ownership
+    expect(errorCodes(inputs)).toContain('INVALID_NON_SUPER_OWNERSHIP')
+  })
+
+  it.each([
+    [{ 'person-1': 0.5, 'person-2': 0.5 }],
+    [{ 'person-1': 1, 'person-2': 0 }],
+    [{ 'person-1': 0, 'person-2': 1 }],
+  ])('accepts valid couple ownership %s', (ownership) => {
+    const inputs = validInputs()
+    inputs.household.relationshipStatus = 'couple'
+    inputs.people.push({ ...inputs.people[0]!, id: 'person-2' })
+    inputs.nonSuper.ownershipShareByPerson = ownership
+    expect(validateInputs(inputs)).toEqual({ valid: true, errors: [] })
   })
 
   it('returns structured errors with code, path, and message', () => {

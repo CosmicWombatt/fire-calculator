@@ -20,12 +20,12 @@ test('provides a restrained product Home and preserves the FIRE draft across nav
   await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
   await expect(page.getByRole('heading', { name: 'How the FIRE calculation works' })).toHaveCount(0)
   await page.getByRole('button', { name: /Investments/ }).click()
-  await page.getByLabel('Investments outside super').fill('123456')
+  await page.getByRole('textbox', { name: 'Investments outside super', exact: true }).fill('123456')
   await waitForRecalculation(page)
   await page.locator('.product-nav--desktop').getByRole('button', { name: 'Home' }).click()
   await page.locator('.product-nav--desktop').getByRole('button', { name: 'FIRE Planner' }).click()
   await page.getByRole('button', { name: /Investments/ }).click()
-  await expect(page.getByLabel('Investments outside super')).toHaveValue('123456')
+  await expect(page.getByRole('textbox', { name: 'Investments outside super', exact: true })).toHaveValue('123456')
 })
 
 test('renders the approved result order and inspectable chart decompositions', async ({ page }) => {
@@ -85,7 +85,7 @@ test('never calculates or presents a restored invalid draft as current', async (
 test('latest rapid edit controls the consequential result', async ({ page }) => {
   await openFirePlanner(page)
   await page.getByRole('button', { name: /Investments/ }).click()
-  const investments = page.getByLabel('Investments outside super')
+  const investments = page.getByRole('textbox', { name: 'Investments outside super', exact: true })
   const fireDate = page.locator('.fire-result__date')
 
   await investments.fill('120000')
@@ -125,19 +125,73 @@ test('mortgage strategy changes displayed financial results', async ({ page }) =
 
 test('discloses active warnings and government-rule provenance without a compliance claim', async ({ page }) => {
   await openFirePlanner(page)
+  const assumptions = page.locator('.important-assumptions')
+  await assumptions.locator('summary').first().click()
+  await expect(assumptions).toContainText('Some minimum-rate CGT exemptions are not modelled')
   await page.getByRole('button', { name: /Income & super/ }).click()
   await page.getByLabel('Current super balance').first().fill('3200000')
   await waitForRecalculation(page)
 
-  const assumptions = page.locator('.important-assumptions')
   await expect(assumptions.locator('summary').first()).toContainText('Important assumptions')
-  await assumptions.locator('summary').first().click()
   await expect(assumptions).toContainText('Tax on large super balances is not included')
   await assumptions.locator('.rule-provenance > summary').click()
   await expect(assumptions).toContainText('Government values used')
   await expect(assumptions).toContainText(/Projected|Explicit rule/)
   await expect(page.locator('body')).not.toContainText(/ASIC (approved|approval|compliant|compliance)/i)
-  await expect(page.locator('body')).not.toContainText(/DIV296_NOT_MODELLED|statutory_indexation|hold_nominal|legislated_schedule|\bv1\b|\bsolver\b|\bPV\b/i)
+  await expect(page.locator('body')).not.toContainText(/DIV296_NOT_MODELLED|CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED|statutory_indexation|hold_nominal|legislated_schedule|\bv1\b|\bsolver\b|\bPV\b/i)
+})
+
+test('edits one ownership share and exposes the revised return assumptions progressively', async ({ page }) => {
+  await openFirePlanner(page)
+  await page.getByRole('button', { name: /Investments/ }).click()
+  const ownership = page.getByLabel('Your share of investments outside super')
+  await expect(ownership).toHaveValue('50')
+  await ownership.fill('60')
+  await expect(page.getByText('Partner share', { exact: true }).locator('..')).toContainText('40%')
+  await waitForRecalculation(page)
+  await page.getByRole('button', { name: /Household/ }).click()
+  await page.getByLabel('Single').check()
+  await page.getByRole('button', { name: /Investments/ }).click()
+  await expect(page.getByLabel('Your share of investments outside super')).toHaveCount(0)
+
+  await page.getByRole('button', { name: /Returns & horizon/ }).click()
+  await expect(page.getByLabel('Investment return outside super')).toBeVisible()
+  await page.getByLabel('Investment return outside super').fill('6.25')
+  await waitForRecalculation(page)
+  await expect(page.getByLabel('Super investment return')).toBeVisible()
+  await expect(page.getByLabel('Income share of investment return')).toHaveValue('35')
+  await expect(page.getByText('Capital growth', { exact: true }).locator('..')).toContainText('65%')
+  await expect(page.getByLabel('Franking credits relative to distributions')).not.toBeVisible()
+  await page.getByText('Advanced', { exact: true }).click()
+  await expect(page.getByLabel('Franking credits relative to distributions')).toBeVisible()
+  await expect(page.getByText(/Super return before retirement|Super return after retirement/)).toHaveCount(0)
+})
+
+test('keeps the investment-return migration notice until it is acknowledged', async ({ page }) => {
+  await openFirePlanner(page)
+  await page.getByRole('button', { name: /Investments/ }).click()
+  await page.getByRole('textbox', { name: 'Investments outside super', exact: true }).fill('123456')
+  await waitForRecalculation(page)
+  await page.evaluate(() => {
+    const key = 'fire-calculator:scenario'
+    const current = JSON.parse(localStorage.getItem(key)!)
+    const { nonSuperNominalReturnAfterFeesBeforeTax, superNominalReturnAfterFeesBeforeTax, incomeReturnShare: _incomeReturnShare, frankingCreditRate: _frankingCreditRate, ...other } = current.draft.assumptions
+    current.version = 6
+    current.draft.assumptions = { ...other, nonSuperNominalReturnAfterTaxFees: nonSuperNominalReturnAfterFeesBeforeTax, superAccumulationNominalReturnAfterTaxFees: superNominalReturnAfterFeesBeforeTax, superRetirementNominalReturnAfterTaxFees: superNominalReturnAfterFeesBeforeTax }
+    delete current.uiMeta
+    localStorage.setItem(key, JSON.stringify(current))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
+  const notice = page.getByLabel('Investment return assumptions updated')
+  await expect(notice).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
+  await expect(notice).toBeVisible()
+  await notice.getByRole('button', { name: 'Dismiss' }).click()
+  await page.reload()
+  await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
+  await expect(notice).toHaveCount(0)
 })
 
 test('uses one household Division 293 source and public contribution wording', async ({ page }) => {

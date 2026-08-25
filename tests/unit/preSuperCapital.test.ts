@@ -34,7 +34,7 @@ function input(overrides: Partial<PreSuperCapitalInput> = {}): PreSuperCapitalIn
     debts: [],
     debtStates: [],
     annualInflationRate: 0,
-    nominalMonthlyNonSuperReturn: 0,
+    nominalMonthlyNonSuperReturns: [0, 0, 0, 0],
     ...overrides,
   }
 }
@@ -86,7 +86,7 @@ describe('calculatePreSuperCapital living bridge', () => {
 
   it('uses end-of-month PV timing over multiple months', () => {
     const result = calculatePreSuperCapital(
-      input({ nominalMonthlyNonSuperReturn: 0.1 }),
+      input({ nominalMonthlyNonSuperReturns: [0.1, 0.1, 0.1, 0.1] }),
     )
 
     // $110 at month 1 and $121 at month 2 would each have PV $100. Here the
@@ -102,6 +102,15 @@ describe('calculatePreSuperCapital living bridge', () => {
 
     expect(result.preSuperLivingCapitalAtFire).toBe(200)
     expect(result.totalPreSuperCapitalAtFire).toBe(200)
+  })
+
+  it('uses the dated monthly return schedule in the production PV path', () => {
+    const result = calculatePreSuperCapital(input({
+      personSuperAccessDates: [{ personId: 'person-a', exactAccessDate: '2050-12-17' }],
+      nominalMonthlyNonSuperReturns: [0.004, 0.005, 0.006],
+    }))
+    const expected = 100 / 1.004 + 100 / (1.004 * 1.005) + 100 / (1.004 * 1.005 * 1.006)
+    expect(result.preSuperLivingCapitalAtFire).toBeCloseTo(expected, 12)
   })
 })
 

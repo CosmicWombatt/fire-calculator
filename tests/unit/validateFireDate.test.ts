@@ -17,9 +17,10 @@ function inputs(): FireInputs {
     },
     assumptions: {
       inflation: 0,
-      nonSuperNominalReturnAfterTaxFees: 0,
-      superAccumulationNominalReturnAfterTaxFees: 0,
-      superRetirementNominalReturnAfterTaxFees: 0,
+      nonSuperNominalReturnAfterFeesBeforeTax: 0,
+      superNominalReturnAfterFeesBeforeTax: 0,
+      incomeReturnShare: 0,
+      frankingCreditRate: 0,
       targetAge: 100,
       targetEndingBalanceReal: 0,
       additionalWorkAfterFireMonths: 0,
@@ -36,7 +37,7 @@ function inputs(): FireInputs {
         bonusQualifiesForSuper: false,
       },
     ],
-    nonSuper: { balance: 0 },
+    nonSuper: { balance: 0, ownershipShareByPerson: { "person-a": 1 } },
     expenses: [{ id: 'living', name: 'Living', annualAmount: 1_200 }],
     debts: [],
   }

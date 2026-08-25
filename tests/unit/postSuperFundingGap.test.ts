@@ -33,15 +33,16 @@ function input(
     },
     assumptions: {
       inflation: 0,
-      nonSuperNominalReturnAfterTaxFees: 0,
-      superAccumulationNominalReturnAfterTaxFees: 0,
-      superRetirementNominalReturnAfterTaxFees: 0,
+      nonSuperNominalReturnAfterFeesBeforeTax: 0,
+      superNominalReturnAfterFeesBeforeTax: 0,
+      incomeReturnShare: 0,
+      frankingCreditRate: 0,
       targetAge: 100,
       targetEndingBalanceReal: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people,
-    nonSuper: { balance: 0 },
+    nonSuper: { balance: 0, ownershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])) },
     expenses: [],
     debts: [],
   }
@@ -120,16 +121,17 @@ describe('calculatePostSuperFundingGap', () => {
   it('applies the access-month accumulation return before the end-of-month access instant', () => {
     const model = input()
     model.inputs.people = [person('older', '1966-08-15')]
-    model.inputs.assumptions.superAccumulationNominalReturnAfterTaxFees = 0.12
-    model.inputs.assumptions.superRetirementNominalReturnAfterTaxFees = 0.5
+    model.inputs.assumptions.superNominalReturnAfterFeesBeforeTax = 0.12
+    model.inputs.assumptions.incomeReturnShare = 1
     model.retirementStartingState.people[0]!.accumulationSuperBalanceNominal = 100
 
     const state = calculatePostSuperFundingGap(model).normalisedFirstAccessState
 
-    // Independently calculated as 100 * 1.12^(1/12). The 50% retirement
+    // Accumulation super pays 15% tax on the income return, so this is
+    // independently calculated as 100 * 1.102^(1/12). Retirement-phase
     // return must not apply retroactively to the newly accessible balance.
     expect(state.people[0]!.retirementPhaseSuperBalanceNominal).toBeCloseTo(
-      100.9488792934583,
+      100 * 1.102 ** (1 / 12),
       12,
     )
     expect(state.people[0]!.accumulationSuperBalanceNominal).toBe(0)

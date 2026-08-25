@@ -27,15 +27,16 @@ function inputs(overrides: Partial<FireInputs> = {}): FireInputs {
     },
     assumptions: {
       inflation: 0,
-      nonSuperNominalReturnAfterTaxFees: 0,
-      superAccumulationNominalReturnAfterTaxFees: 0,
-      superRetirementNominalReturnAfterTaxFees: 0,
+      nonSuperNominalReturnAfterFeesBeforeTax: 0,
+      superNominalReturnAfterFeesBeforeTax: 0,
+      incomeReturnShare: 0,
+      frankingCreditRate: 0,
       targetAge: 100,
       targetEndingBalanceReal: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people: [person()],
-    nonSuper: { balance: 12_000 },
+    nonSuper: { balance: 12_000, ownershipShareByPerson: { "person-1": 1 } },
     expenses: [],
     debts: [],
     ...overrides,
@@ -98,7 +99,7 @@ describe('buildWorkingAccumulationPath', () => {
 
   it('accumulates super returns and net contributions', () => {
     const modelInputs = inputs()
-    modelInputs.assumptions.superAccumulationNominalReturnAfterTaxFees = 0.12
+    modelInputs.assumptions.superNominalReturnAfterFeesBeforeTax = 0.12
 
     const month = build(modelInputs).months[0]!
     // Gross SG is $14,400; after 15% contributions tax, $1,020 is added monthly.
@@ -108,9 +109,9 @@ describe('buildWorkingAccumulationPath', () => {
     expect(month.people[0]!.monthlyNetConcessionalContributionsNominal).toBe(
       1_020,
     )
-    // Independent effective-rate calculation gives $13,133.865515214997.
+    // The 12% all-growth return has the simplified 10% super CGT drag.
     expect(month.people[0]!.closingSuperBalanceNominal).toBeCloseTo(
-      13_133.865515214997,
+      12_000 * 1.108 ** (1 / 12) + 1_020,
       10,
     )
   })
@@ -376,15 +377,18 @@ describe('buildWorkingAccumulationPath', () => {
 
   it('matches a manually calculated two-month effective-return scenario', () => {
     const modelInputs = inputs()
-    modelInputs.assumptions.nonSuperNominalReturnAfterTaxFees = 0.12
+    modelInputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.12
+    modelInputs.assumptions.incomeReturnShare = 1
     const path = build(modelInputs, '2026-09-01')
-    // Each month adds $7,790 after applying return to the opening balance.
+    // The dated marginal income-tax and Medicare context is applied before
+    // converting the annual effective return to a monthly rate.
+    const monthlyReturn = path.months[0]!.nonSuperInvestmentReturnNominal / 12_000
     expect(path.months[0]!.closingNonSuperBalanceNominal).toBeCloseTo(
-      19_928.865515214995,
+      19_893.698363238713,
       10,
     )
     expect(path.months[1]!.closingNonSuperBalanceNominal).toBeCloseTo(
-      27_932.96639351002,
+      19_893.698363238713 * (1 + monthlyReturn) + 7_815,
       10,
     )
     expect(path.months[0]!.nonSuperInvestmentReturnNominal).not.toBeCloseTo(

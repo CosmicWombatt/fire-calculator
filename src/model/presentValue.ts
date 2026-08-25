@@ -53,6 +53,34 @@ export function presentValueOfEndOfMonthCashFlows(
   return presentValue
 }
 
+export function presentValueOfEndOfMonthCashFlowsThroughSchedule(
+  nominalCashFlows: readonly number[],
+  monthlyRates: readonly number[],
+): number {
+  if (monthlyRates.length !== nominalCashFlows.length) {
+    throw new RangeError('monthlyRates must match nominalCashFlows')
+  }
+  let cumulativeFactor = 1
+  return nominalCashFlows.reduce((presentValue, cashFlow, index) => {
+    requireFinite(cashFlow, `nominalCashFlows[${index}]`)
+    const rate = monthlyRates[index]!
+    requireMonthlyRate(rate)
+    cumulativeFactor *= 1 + rate
+    return requireFiniteResult(presentValue + cashFlow / cumulativeFactor, 'present value')
+  }, 0)
+}
+
+export function applyReturnSchedule(
+  nominalAmount: number,
+  monthlyRates: readonly number[],
+): number {
+  requireFinite(nominalAmount, 'nominalAmount')
+  return monthlyRates.reduce((amount, rate) => {
+    requireMonthlyRate(rate)
+    return requireFiniteResult(amount * (1 + rate), 'future value')
+  }, nominalAmount)
+}
+
 export function presentValueOfLevelEndOfMonthAnnuity(
   nominalPayment: number,
   periods: number,

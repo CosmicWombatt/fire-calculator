@@ -1,0 +1,116 @@
+import type { ResidentIncomeTaxRuleSet, MedicareRuleSet } from '../rules/repository'
+import { calculateIndividualMedicareLevy, calculateMedicareLevy } from '../tax/calculateMedicareLevy'
+
+export interface ReturnDecomposition {
+  incomeReturnRate: number
+  capitalGrowthRate: number
+  frankingCreditRateOnBalance: number
+}
+
+export interface MarginalInvestmentTaxRate {
+  incomeTaxRate: number
+  medicareRate: number
+}
+
+export function decomposeInvestmentReturn(
+  annualReturnAfterFeesBeforeTax: number,
+  incomeReturnShare: number,
+  frankingCreditRate: number,
+): ReturnDecomposition {
+  for (const [name, value] of [['annualReturnAfterFeesBeforeTax', annualReturnAfterFeesBeforeTax], ['incomeReturnShare', incomeReturnShare], ['frankingCreditRate', frankingCreditRate]] as const) {
+    if (!Number.isFinite(value)) throw new RangeError(`${name} must be finite`)
+  }
+  if (annualReturnAfterFeesBeforeTax <= -1) throw new RangeError('annualReturnAfterFeesBeforeTax must be greater than -1')
+  if (incomeReturnShare < 0 || incomeReturnShare > 1) throw new RangeError('incomeReturnShare must be between 0 and 1')
+  if (frankingCreditRate < 0 || frankingCreditRate > 1) throw new RangeError('frankingCreditRate must be between 0 and 1')
+  const incomeReturnRate = annualReturnAfterFeesBeforeTax * incomeReturnShare
+  return {
+    incomeReturnRate,
+    capitalGrowthRate: annualReturnAfterFeesBeforeTax * (1 - incomeReturnShare),
+    frankingCreditRateOnBalance: incomeReturnRate * frankingCreditRate,
+  }
+}
+
+export function calculateMarginalInvestmentTaxRate(
+  taxableNonInvestmentIncome: number,
+  householdTaxableNonInvestmentIncome: number,
+  relationshipStatus: 'single' | 'couple',
+  taxRules: ResidentIncomeTaxRuleSet,
+  medicareRules: MedicareRuleSet,
+): MarginalInvestmentTaxRate {
+  const income = Math.max(0, taxableNonInvestmentIncome)
+  let incomeTaxRate = 0
+  for (const bracket of taxRules.residentRates.value) {
+    if (bracket.threshold <= income) incomeTaxRate = bracket.marginalRate
+  }
+  // A one-dollar finite difference preserves the dated low-income/family shade-in
+  // rules while remaining independent of investment balance.
+  const levy = (value: number, household: number) => relationshipStatus === 'single'
+    ? calculateIndividualMedicareLevy(value, medicareRules)
+    : calculateMedicareLevy(value, { relationshipStatus, householdTaxableIncome: household }, medicareRules)
+  const medicareRate = Math.max(0, levy(income + 1, householdTaxableNonInvestmentIncome + 1) - levy(income, householdTaxableNonInvestmentIncome))
+  return { incomeTaxRate, medicareRate }
+}
+
+export function calculatePersonNonSuperEffectiveReturn(
+  decomposition: ReturnDecomposition,
+  tax: MarginalInvestmentTaxRate,
+  inflation: number,
+): { effectiveReturn: number; incomeTaxDragRate: number; estimatedCgtDragRate: number } {
+  const grossedUpIncomeRate = decomposition.incomeReturnRate + decomposition.frankingCreditRateOnBalance
+  const incomeTaxDragRate = grossedUpIncomeRate * (tax.incomeTaxRate + tax.medicareRate) - decomposition.frankingCreditRateOnBalance
+  // One future-CGT accrual method applies to every projected gain. It uses
+  // inflation as the future cost-base proxy and deliberately excludes embedded
+  // gains in the opening balance and any transaction-level tax on withdrawal.
+  const realCapitalGainRate = Math.max(0, decomposition.capitalGrowthRate - inflation)
+  const estimatedCgtDragRate = realCapitalGainRate * (Math.max(tax.incomeTaxRate, 0.3) + tax.medicareRate)
+  return {
+    effectiveReturn: decomposition.incomeReturnRate - incomeTaxDragRate + decomposition.capitalGrowthRate - estimatedCgtDragRate,
+    incomeTaxDragRate,
+    estimatedCgtDragRate,
+  }
+}
+
+export function calculateHouseholdNonSuperEffectiveReturn(
+  decomposition: ReturnDecomposition,
+  taxByPerson: Readonly<Record<string, MarginalInvestmentTaxRate>>,
+  ownershipShareByPerson: Readonly<Record<string, number>>,
+  inflation: number,
+): number {
+  return Object.entries(ownershipShareByPerson).reduce((sum, [personId, share]) => {
+    const tax = taxByPerson[personId]
+    if (tax === undefined) throw new RangeError(`Missing investment tax context for person ${personId}`)
+    return sum + share * calculatePersonNonSuperEffectiveReturn(decomposition, tax, inflation).effectiveReturn
+  }, 0)
+}
+
+export function calculateHouseholdNonSuperReturnDetail(
+  decomposition: ReturnDecomposition,
+  taxByPerson: Readonly<Record<string, MarginalInvestmentTaxRate>>,
+  ownershipShareByPerson: Readonly<Record<string, number>>,
+  inflation: number,
+): { effectiveReturn: number; incomeTaxDragRate: number; estimatedCgtDragRate: number } {
+  return Object.entries(ownershipShareByPerson).reduce((total, [personId, share]) => {
+    const tax = taxByPerson[personId]
+    if (tax === undefined) throw new RangeError(`Missing investment tax context for person ${personId}`)
+    const person = calculatePersonNonSuperEffectiveReturn(decomposition, tax, inflation)
+    return {
+      effectiveReturn: total.effectiveReturn + share * person.effectiveReturn,
+      incomeTaxDragRate: total.incomeTaxDragRate + share * person.incomeTaxDragRate,
+      estimatedCgtDragRate: total.estimatedCgtDragRate + share * person.estimatedCgtDragRate,
+    }
+  }, { effectiveReturn: 0, incomeTaxDragRate: 0, estimatedCgtDragRate: 0 })
+}
+
+export function calculateSuperEffectiveReturns(
+  decomposition: ReturnDecomposition,
+): { accumulation: number; retirement: number; incomeTaxDragRate: number; cgtDragRate: number } {
+  const incomeTaxDragRate = 0.15 * (decomposition.incomeReturnRate + decomposition.frankingCreditRateOnBalance) - decomposition.frankingCreditRateOnBalance
+  const cgtDragRate = decomposition.capitalGrowthRate * 0.1
+  return {
+    accumulation: decomposition.incomeReturnRate + decomposition.capitalGrowthRate - incomeTaxDragRate - cgtDragRate,
+    retirement: decomposition.incomeReturnRate + decomposition.capitalGrowthRate + decomposition.frankingCreditRateOnBalance,
+    incomeTaxDragRate,
+    cgtDragRate,
+  }
+}

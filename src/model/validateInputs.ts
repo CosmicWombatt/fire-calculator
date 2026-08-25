@@ -18,6 +18,9 @@ export type InputValidationErrorCode =
   | 'DEBT_INTEREST_RATE_AT_OR_BELOW_NEGATIVE_100_PERCENT'
   | 'MORTGAGE_NEGATIVE_AMORTISATION'
   | 'HOUSEHOLD_PERSON_COUNT_MISMATCH'
+  | 'INVALID_RETURN_ASSUMPTION'
+  | 'INVALID_RETURN_COMPOSITION'
+  | 'INVALID_NON_SUPER_OWNERSHIP'
   | 'NON_FINITE_NUMBER'
   | 'INVALID_DATE'
 
@@ -77,12 +80,12 @@ function validateFiniteNumbers(
 ): void {
   for (const [path, value] of Object.entries({
     'assumptions.inflation': inputs.assumptions.inflation,
-    'assumptions.nonSuperNominalReturnAfterTaxFees':
-      inputs.assumptions.nonSuperNominalReturnAfterTaxFees,
-    'assumptions.superAccumulationNominalReturnAfterTaxFees':
-      inputs.assumptions.superAccumulationNominalReturnAfterTaxFees,
-    'assumptions.superRetirementNominalReturnAfterTaxFees':
-      inputs.assumptions.superRetirementNominalReturnAfterTaxFees,
+    'assumptions.nonSuperNominalReturnAfterFeesBeforeTax':
+      inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax,
+    'assumptions.superNominalReturnAfterFeesBeforeTax':
+      inputs.assumptions.superNominalReturnAfterFeesBeforeTax,
+    'assumptions.incomeReturnShare': inputs.assumptions.incomeReturnShare,
+    'assumptions.frankingCreditRate': inputs.assumptions.frankingCreditRate,
     'assumptions.targetAge': inputs.assumptions.targetAge,
     'assumptions.targetEndingBalanceReal':
       inputs.assumptions.targetEndingBalanceReal,
@@ -240,6 +243,36 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
       'nonSuper.balance',
       'Non-super balance must not be negative.',
     )
+  }
+
+  for (const [path, rate] of [
+    ['assumptions.nonSuperNominalReturnAfterFeesBeforeTax', inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax],
+    ['assumptions.superNominalReturnAfterFeesBeforeTax', inputs.assumptions.superNominalReturnAfterFeesBeforeTax],
+  ] as const) {
+    if (Number.isFinite(rate) && rate <= -1) addError(errors, 'INVALID_RETURN_ASSUMPTION', path, 'Annual return must be greater than -100%.')
+  }
+  for (const [path, share] of [
+    ['assumptions.incomeReturnShare', inputs.assumptions.incomeReturnShare],
+    ['assumptions.frankingCreditRate', inputs.assumptions.frankingCreditRate],
+  ] as const) {
+    if (Number.isFinite(share) && (share < 0 || share > 1)) addError(errors, 'INVALID_RETURN_COMPOSITION', path, 'Value must be between 0% and 100%.')
+  }
+
+  const personIds = new Set(inputs.people.map(({ id }) => id))
+  const ownershipEntries = Object.entries(inputs.nonSuper.ownershipShareByPerson)
+  const ownershipIds = new Set(ownershipEntries.map(([id]) => id))
+  if (ownershipIds.size !== personIds.size || [...personIds].some((id) => !ownershipIds.has(id))) {
+    addError(errors, 'INVALID_NON_SUPER_OWNERSHIP', 'nonSuper.ownershipShareByPerson', 'Ownership must contain exactly the household person IDs.')
+  }
+  let ownershipTotal = 0
+  for (const [id, share] of ownershipEntries) {
+    if (!isFiniteInput(errors, `nonSuper.ownershipShareByPerson.${id}`, share)) continue
+    ownershipTotal += share
+    if (share < 0 || share > 1) addError(errors, 'INVALID_NON_SUPER_OWNERSHIP', `nonSuper.ownershipShareByPerson.${id}`, 'Ownership share must be between 0% and 100%.')
+  }
+  if (Math.abs(ownershipTotal - 1) > 1e-9) addError(errors, 'INVALID_NON_SUPER_OWNERSHIP', 'nonSuper.ownershipShareByPerson', 'Ownership shares must sum to 100%.')
+  if (inputs.household.relationshipStatus === 'single' && inputs.people[0] !== undefined && inputs.nonSuper.ownershipShareByPerson[inputs.people[0].id] !== 1) {
+    addError(errors, 'INVALID_NON_SUPER_OWNERSHIP', `nonSuper.ownershipShareByPerson.${inputs.people[0].id}`, 'A single person must own 100%.')
   }
 
   inputs.expenses.forEach((expense, index) => {

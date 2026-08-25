@@ -15,6 +15,7 @@ export type ModelWarningCode =
   | 'SOLVER_FAILED_TO_BRACKET'
   | 'UNSUPPORTED_RULE_INDEXATION'
   | 'MORTGAGE_NEGATIVE_AMORTISATION'
+  | 'CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED'
 
 export interface ModelWarning {
   code: ModelWarningCode

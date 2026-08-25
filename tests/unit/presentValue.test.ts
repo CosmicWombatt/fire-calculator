@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  applyReturnSchedule,
+  presentValueOfEndOfMonthCashFlowsThroughSchedule,
   futureValueAfterPeriods,
   presentValueOfEndOfMonthCashFlows,
   presentValueOfLevelEndOfMonthAnnuity,
@@ -26,6 +28,13 @@ describe('presentValueOfEndOfMonthCashFlows', () => {
 
   it('returns zero for an empty sequence', () => {
     expect(presentValueOfEndOfMonthCashFlows([], 0.05)).toBe(0)
+  })
+
+  it('uses the actual sequence of changing monthly discount factors', () => {
+    const rates = [0.01, 0.02, 0.03]
+    const expected = 100 / 1.01 + 100 / (1.01 * 1.02) + 100 / (1.01 * 1.02 * 1.03)
+    expect(presentValueOfEndOfMonthCashFlowsThroughSchedule([100, 100, 100], rates)).toBeCloseTo(expected)
+    expect(applyReturnSchedule(expected, rates)).toBeCloseTo(expected * 1.01 * 1.02 * 1.03)
   })
 
   it('supports a negative monthly discount rate above a total loss', () => {

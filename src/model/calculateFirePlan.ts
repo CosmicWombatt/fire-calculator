@@ -102,6 +102,8 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
       ...common,
       assumptionsSummary: {
         ...inputs.assumptions,
+        nonSuperOwnershipShareByPerson: inputs.nonSuper.ownershipShareByPerson,
+        investmentReturnTaxMethod: 'person-weighted marginal income tax plus future real-gain CGT accrual',
         searchDiagnostics: search.diagnostics,
         performanceDiagnostics: {
           workingAccumulationPathBuilds: 1,
@@ -181,6 +183,8 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     ...common,
     assumptionsSummary: {
       ...inputs.assumptions,
+      nonSuperOwnershipShareByPerson: inputs.nonSuper.ownershipShareByPerson,
+      investmentReturnTaxMethod: 'person-weighted marginal income tax plus future real-gain CGT accrual',
       searchDiagnostics: search.diagnostics,
       performanceDiagnostics: {
         workingAccumulationPathBuilds: 1,
@@ -294,6 +298,9 @@ function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPa
       debtBalanceReal: real(month.debts.reduce((sum, debt) => sum + debt.closingPrincipalBalanceNominal, 0)),
       householdEmploymentIncomeReal: 0,
       householdTaxReal: 0,
+      nonSuperInvestmentTaxDragReal: real(month.nonSuperInvestmentTaxDragNominal),
+      superInvestmentTaxDragReal: real(month.superInvestmentTaxDragNominal),
+      estimatedFutureCgtDragReal: real(month.estimatedFutureCgtDragNominal),
       expensesReal: real(month.livingExpensesNominal),
       debtRepaymentsReal: real(month.mortgageCashOutflowNominal),
       agePensionReal: real(month.agePensionIncomeNominal),
@@ -332,6 +339,9 @@ function workingProjectionMonth(inputs: FireInputs, month: WorkingAccumulationMo
     debtBalanceReal: real(month.debts.reduce((sum, debt) => sum + debt.closingPrincipalBalanceNominal, 0)),
     householdEmploymentIncomeReal: real(month.householdNetEmploymentCashNominal),
     householdTaxReal: real(month.people.reduce((sum, person) => sum + person.monthlyEmploymentTaxNominal + person.monthlyMedicareLevyNominal, 0)),
+    nonSuperInvestmentTaxDragReal: real(month.nonSuperInvestmentTaxDragNominal),
+    superInvestmentTaxDragReal: real(month.people.reduce((sum, person) => sum + person.superInvestmentTaxDragNominal, 0)),
+    estimatedFutureCgtDragReal: real(month.estimatedFutureCgtDragNominal),
     expensesReal: real(month.livingExpensesNominal),
     debtRepaymentsReal: real(month.mortgageCashOutflowNominal),
     agePensionReal: 0,

@@ -75,6 +75,40 @@
   padding: 10px 24px; display: flex; gap: 12px; align-items: baseline;
   border-bottom: 1px solid var(--color-border); font-size: 13px; line-height: 1.4;
 }
+
+.migration-notice {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 24px 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--warning-border, #c8a86a);
+  border-radius: 8px;
+  background: #fffaf0;
+}
+
+.migration-notice div { display: grid; gap: 4px; }
+.migration-notice span { color: var(--muted); font-size: 0.875rem; }
+
+.derived-percentages {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  max-width: 320px;
+  font-size: 0.875rem;
+}
+
+.derived-percentages div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.derived-percentages dt { color: var(--muted); }
+.derived-percentages dd { margin: 0; font-variant-numeric: tabular-nums; }
+.field-row--subordinate { margin-top: 8px; }
+.returns-advanced .field-row { margin-top: 12px; }
 .example-scenario strong { color: var(--color-text); white-space: nowrap; }
 .example-scenario span { color: var(--color-text-muted); }
 

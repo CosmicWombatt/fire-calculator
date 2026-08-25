@@ -9,9 +9,10 @@ export const exampleInputs: FireInputs = {
   },
   assumptions: {
     inflation: 0.025,
-    nonSuperNominalReturnAfterTaxFees: 0.055,
-    superAccumulationNominalReturnAfterTaxFees: 0.065,
-    superRetirementNominalReturnAfterTaxFees: 0.055,
+    nonSuperNominalReturnAfterFeesBeforeTax: 0.055,
+    superNominalReturnAfterFeesBeforeTax: 0.065,
+    incomeReturnShare: 0.35,
+    frankingCreditRate: 0.17,
     targetAge: 95,
     targetEndingBalanceReal: 100_000,
     additionalWorkAfterFireMonths: 0,
@@ -38,7 +39,7 @@ export const exampleInputs: FireInputs = {
       bonusQualifiesForSuper: false,
     },
   ],
-  nonSuper: { balance: 420_000 },
+  nonSuper: { balance: 420_000, ownershipShareByPerson: { you: 0.5, partner: 0.5 } },
   expenses: [
     {
       id: 'household-living',

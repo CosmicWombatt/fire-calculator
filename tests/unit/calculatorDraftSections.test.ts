@@ -14,11 +14,13 @@ describe('shared calculator section draft', () => {
   it('maps Investments and Assumptions drafts through the shared domain boundary', () => {
     const draft = householdDraftFromInputs(exampleInputs)
     draft.nonSuperBalance = '$ 250,000'
+    draft.nonSuperOwnershipShareForPrimaryPerson = '60%'
     draft.assumptions = {
       inflation: '3%',
-      nonSuperNominalReturnAfterTaxFees: '6.125%',
-      superAccumulationNominalReturnAfterTaxFees: '7%',
-      superRetirementNominalReturnAfterTaxFees: '6%',
+      nonSuperNominalReturnAfterFeesBeforeTax: '6.125%',
+      superNominalReturnAfterFeesBeforeTax: '7%',
+      incomeReturnShare: '35%',
+      frankingCreditRate: '17%',
       targetAge: '96',
       targetEndingBalanceReal: '$150,000',
       additionalWorkAfterFireMonths: '12',
@@ -28,15 +30,49 @@ describe('shared calculator section draft', () => {
     expect(prepared.valid).toBe(true)
     if (!prepared.valid) return
     expect(prepared.inputs.nonSuper.balance).toBe(250_000)
+    expect(prepared.inputs.nonSuper.ownershipShareByPerson).toEqual({ you: 0.6, partner: 0.4 })
     expect(prepared.inputs.assumptions).toEqual({
       inflation: 0.03,
-      nonSuperNominalReturnAfterTaxFees: 0.06125,
-      superAccumulationNominalReturnAfterTaxFees: 0.07,
-      superRetirementNominalReturnAfterTaxFees: 0.06,
+      nonSuperNominalReturnAfterFeesBeforeTax: 0.06125,
+      superNominalReturnAfterFeesBeforeTax: 0.07,
+      incomeReturnShare: 0.35,
+      frankingCreditRate: 0.17,
       targetAge: 96,
       targetEndingBalanceReal: 150_000,
       additionalWorkAfterFireMonths: 12,
     })
+  })
+
+  it.each([
+    ['50', { you: 0.5, partner: 0.5 }],
+    ['100', { you: 1, partner: 0 }],
+    ['0', { you: 0, partner: 1 }],
+  ])('maps couple ownership %s without storing partner share', (share, expected) => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.nonSuperOwnershipShareForPrimaryPerson = share
+    const prepared = prepareFireInputs(exampleInputs, draft)
+    expect(prepared.valid).toBe(true)
+    if (prepared.valid) expect(prepared.inputs.nonSuper.ownershipShareByPerson).toEqual(expected)
+    expect(draft).not.toHaveProperty('partnerOwnershipShare')
+  })
+
+  it.each(['-0.01', '100.01'])('rejects ownership outside 0–100%% (%s)', (share) => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.nonSuperOwnershipShareForPrimaryPerson = share
+    const prepared = prepareFireInputs(exampleInputs, draft)
+    expect(prepared.valid).toBe(false)
+  })
+
+  it('maps a single household to 100% and ignores the hidden ownership draft', () => {
+    const single = structuredClone(exampleInputs)
+    single.household.relationshipStatus = 'single'
+    single.people = [single.people[0]!]
+    single.nonSuper.ownershipShareByPerson = { you: 1 }
+    const draft = householdDraftFromInputs(single)
+    draft.nonSuperOwnershipShareForPrimaryPerson = '12'
+    const prepared = prepareFireInputs(single, draft)
+    expect(prepared.valid).toBe(true)
+    if (prepared.valid) expect(prepared.inputs.nonSuper.ownershipShareByPerson).toEqual({ you: 1 })
   })
 
   it('maps blank additive investments to zero but rejects blank required assumptions', () => {

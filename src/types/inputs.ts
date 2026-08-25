@@ -37,6 +37,7 @@ export interface PersonInputs {
 
 export interface NonSuperInputs {
   balance: number
+  ownershipShareByPerson: Record<string, number>
 }
 
 export interface ExpenseItem {
@@ -73,9 +74,10 @@ export interface MortgageInput {
 
 export interface ModelAssumptions {
   inflation: number
-  nonSuperNominalReturnAfterTaxFees: number
-  superAccumulationNominalReturnAfterTaxFees: number
-  superRetirementNominalReturnAfterTaxFees: number
+  nonSuperNominalReturnAfterFeesBeforeTax: number
+  superNominalReturnAfterFeesBeforeTax: number
+  incomeReturnShare: number
+  frankingCreditRate: number
   targetAge: number
   // Applies to investable assets only and excludes ring-fenced emergency cash.
   targetEndingBalanceReal: number

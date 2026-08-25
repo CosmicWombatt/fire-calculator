@@ -1,6 +1,6 @@
 # Australian FIRE Calculator — Model Specification
 
-**Status:** Authoritative calculation contract for the web application — super contribution input/validation boundary clarified 25 August 2026
+**Status:** Authoritative calculation contract for the web application — investment-return tax treatment and non-super ownership split revised 25 August 2026
 **Rule reference date:** 18 August 2026
 **Base jurisdiction:** Australia
 **Primary implementation:** Pure TypeScript calculation engine running entirely in the browser
@@ -134,8 +134,9 @@ calculator.
 - Division 293 tax,
 - Division 296 large-balance detection and warning only (no separate Division 296 tax calculation),
 - concessional-cap headroom and current-year contribution validation,
-- non-super investment accumulation,
-- super accumulation,
+- non-super investment accumulation with person-specific ownership allocation for couples,
+- simplified tax treatment of investment income, franking credits and future capital gains,
+- super accumulation with investment tax derived from pre-tax-after-fee return assumptions,
 - one or more principal-and-interest mortgages/splits including a ring-fenced minimum offset balance,
 - PV-based FIRE capital requirement calculated at each candidate month,
 - monthly retirement simulation for validation and detailed projection,
@@ -166,9 +167,10 @@ Unless later added as a dedicated module, v1 does **not** model:
 - downsizer contributions,
 - carry-forward concessional contributions,
 - a separate Division 296 tax/earnings calculation (v1 warning-only treatment applies),
-- detailed CGT parcel accounting,
-- franking credits,
-- tax-loss harvesting,
+- detailed CGT parcel accounting, exact tax-lot holding periods, or user-entered historical cost bases,
+- tax on capital gains already embedded in the opening non-super balance before the projection start,
+- detailed AMIT/tax-statement component modelling, foreign tax offsets, or parcel-level franking entitlement testing,
+- capital-loss carry-forward / tax-loss harvesting,
 - investment property tax/depreciation,
 - non-mortgage debt types/strategies,
 - Rent Assistance,
@@ -570,14 +572,34 @@ export interface PersonInputs {
 ```ts
 export interface NonSuperInputs {
   balance: number;
+
+  // Share of the household non-super investment pool attributed to each person
+  // for investment-income and estimated future-CGT tax treatment.
+  // Single-person households must map that person's id to 1.0.
+  // Couple shares must each be between 0 and 1 and sum to 1.0.
+  ownershipShareByPerson: Record<string, number>;
 }
 ```
 
-v1 treats investable non-super wealth as a single liquid investment pool.
+v1 treats investable non-super wealth as a single liquid investment pool while retaining a simple ownership split for tax purposes.
+
+For a couple, the public UI exposes one percentage — **Your share of investments outside super** — and derives the partner's share as `1 - yourShare`. For a single person the ownership share is always 100% and no ownership input is shown.
+
+The same ownership split applies to:
+
+- the opening non-super balance,
+- future working-period contributions allocated to non-super,
+- investment income/distributions,
+- franking credits,
+- and the modelled future capital-growth / CGT component.
+
+v1 does not track separate investment accounts or allow the ownership split to change over time. A future feature may add account-level ownership if required.
 
 `nonSuper.balance` must **exclude the entire `currentOffsetBalance`**. Offset cash and investable non-super wealth are separate asset states and must never be double-counted.
 
-The return assumption must therefore be an **after-fees, after-investment-tax effective portfolio return assumption**. The engine does not perform detailed CGT parcel accounting or separately gross-up retirement withdrawals for tax in v1. Users should therefore choose the non-super return assumption to reflect their expected effective tax and fee drag, including expected realisation effects where material.
+Non-super returns are entered **after investment fees but before personal investment tax**. The engine derives a deterministic effective after-tax return from the portfolio return composition, the ownership split and each person's supported tax environment. Detailed CGT parcel accounting is intentionally not required.
+
+The opening `nonSuper.balance` is treated as the starting market value for **future-gain modelling only**. v1 does not attempt to estimate capital gains or losses already embedded in that opening balance before the projection start. This avoids requiring historical purchase prices or tax lots and must be disclosed as a modelling limitation.
 
 ### 5.4 Expenses
 
@@ -685,16 +707,25 @@ Multiple mortgage debts/splits are supported. Non-mortgage debt types are outsid
 export interface ModelAssumptions {
   inflation: number;
 
-  nonSuperNominalReturnAfterTaxFees: number;
-  superAccumulationNominalReturnAfterTaxFees: number;
-  superRetirementNominalReturnAfterTaxFees: number;
+  // Expected nominal total returns after investment/product fees but before
+  // personal or super-fund investment tax. Franking credits are modelled
+  // separately and are therefore not included in these return inputs.
+  nonSuperNominalReturnAfterFeesBeforeTax: number;
+  superNominalReturnAfterFeesBeforeTax: number;
+
+  // Fraction of total return expected to arise as cash investment income /
+  // distributions. Capital-growth share is derived as 1 - incomeReturnShare.
+  // v1 applies the same return composition to non-super and super portfolios.
+  incomeReturnShare: number;
+
+  // Franking credits as a fraction of cash investment income, e.g. 0.17 means
+  // estimated franking credits equal to 17% of cash distributions.
+  frankingCreditRate: number;
 
   targetAge: number; // e.g. 100
   targetEndingBalanceReal: number; // default 0
 
   // Optional employment period after financial independence is first reached.
-  // Optional employment after financial independence; shifts fireDate.
-  // Optional employment after financial independence; shifts fireDate.
   additionalWorkAfterFireMonths: number; // default 0
 }
 ```
@@ -718,11 +749,26 @@ wage proxy must never be derived from either person's `realSalaryGrowth`.
 They must be included in `assumptionsSummary` / rule methodology so the
 projection remains inspectable without cluttering the normal input UI.
 
-The three return assumptions are separate because tax/fee environments differ between non-super, super accumulation, and retirement phase.
+Return inputs are deliberately separated from investment tax.
 
-All three are **after-tax-and-fee effective return assumptions**. v1 does not separately model detailed CGT on non-super disposals or a generic tax gross-up on retirement withdrawals. The non-super return assumption should therefore include the user's expected effective investment-tax/fee drag, including expected realisation effects where material. The super accumulation and super retirement return assumptions should reflect their respective tax/fee environments, including the more favourable retirement-phase environment where applicable.
+The user supplies two **after-fee, before-investment-tax** nominal total-return assumptions:
 
-The application UI may offer a simple mode that links them, but the engine must keep them distinct.
+- one for investments outside super,
+- one for the underlying super portfolio.
+
+The engine then derives the effective return for each tax environment:
+
+- non-super — person-specific tax treatment weighted by the household ownership split,
+- super accumulation — simplified fund investment tax including franking credits and the ordinary super CGT concession,
+- retirement-phase super — zero ordinary earnings tax, with available franking credits added to the return.
+
+`incomeReturnShare` and `frankingCreditRate` are shared portfolio-composition assumptions in v1 to keep the input set compact. If a user's non-super and super portfolios have materially different income/franking characteristics, the result is an approximation; a future version may support separate return profiles.
+
+The built-in example/default values may use DHHF as a reference diversified-growth portfolio. DHHF is **not** special-cased in the calculation engine, and every return/composition field remains user-editable. Product defaults must be versioned separately from government rule data and presented as assumptions, not recommendations.
+
+The model's deterministic return path must use the derived effective return from §7.9 consistently in accumulation, present-value discounting/projection and retirement simulation. Do not mix the new before-tax inputs with legacy after-tax return fields.
+
+Legacy after-tax return assumptions cannot be uniquely converted back to these new before-tax inputs. A persisted-draft migration must therefore **not** mathematically invert the old three return fields. The UI persistence layer should preserve unrelated household inputs and replace only the obsolete return fields with the current versioned defaults, then ask the user to review the revised return assumptions.
 
 `targetAge` uses the policy:
 
@@ -738,7 +784,7 @@ v1 does not model mortality, survivor spending changes, or widow/widower Age Pen
 
 ### 6.1 Sequence-of-returns reserve deferred to v2
 
-v1 uses deterministic constant-return assumptions and therefore has no genuine market-downturn event that could trigger a cash reserve strategy.
+v1 uses deterministic constant pre-tax market-return assumptions and therefore has no genuine market-downturn event that could trigger a cash reserve strategy.
 
 Do not model a `cashBalanceAtRetirement` or describe a generic cash buffer as sequence-of-returns protection in v1.
 
@@ -977,6 +1023,176 @@ offsets are outside v1.
 The engine must not describe `totalTax` as an exact tax-return estimate when
 excluded items could apply.
 
+### 7.9 Investment-return tax approximation
+
+Investment tax is modelled as a **return drag**, not as parcel-level tax-return accounting. The purpose is to let one before-tax market assumption behave differently across non-super, super accumulation and retirement-phase super while preserving a deterministic, balance-linear FIRE model.
+
+#### 7.9.1 Return decomposition
+
+For an annual nominal return after fees but before investment tax `R`:
+
+```text
+incomeReturnRate = R * incomeReturnShare
+capitalGrowthRate = R * (1 - incomeReturnShare)
+frankingCreditRateOnBalance = incomeReturnRate * frankingCreditRate
+```
+
+`incomeReturnShare` and `frankingCreditRate` must each be between `0` and `1`.
+
+Franking credits are treated as additional tax credits/value **outside** the entered after-fee return. A return assumption sourced from a fund/provider must therefore be interpreted consistently: if the source return already includes franking credits, the user should enter `frankingCreditRate = 0` to avoid double counting.
+
+#### 7.9.2 Person-specific marginal investment-tax rate
+
+For non-super returns the engine derives a person-specific marginal tax rate from the person's modelled **non-investment taxable income** for the relevant period and the applicable resident tax/Medicare rules.
+
+This is intentionally a marginal-rate approximation. Investment income itself does not push the person through additional tax brackets for this return calculation, and investment income does not change LITO/WATO, Division 293 or other tax calculations. After household retirement, employment income is zero; Age Pension and other retirement income are not used to re-derive the marginal investment-tax rate in v1.
+
+This keeps the investment-return function independent of the investment balance, which is required so PV calculations and the signed funding-gap solver remain deterministic and monotonic.
+
+Conceptually expose a pure helper such as:
+
+```ts
+calculateMarginalInvestmentTaxRate(
+  personTaxContext,
+  date,
+  taxRules,
+): {
+  incomeTaxRate: number;
+  medicareRate: number;
+}
+```
+
+The ordinary Medicare component may use the supported v1 low-income/full-rate logic, but must not introduce portfolio-balance dependence.
+
+#### 7.9.3 Non-super income and franking
+
+For owner `p` with marginal income-tax rate `T_p` including the modelled Medicare component for this approximation:
+
+```text
+cashIncomeRate = incomeReturnRate
+frankingRate   = frankingCreditRateOnBalance
+
+grossedUpIncomeRate = cashIncomeRate + frankingRate
+incomeTaxDragRate_p = grossedUpIncomeRate * T_p - frankingRate
+
+afterTaxIncomeRate_p = cashIncomeRate - incomeTaxDragRate_p
+```
+
+`incomeTaxDragRate_p` may be negative where refundable franking credits exceed the estimated marginal tax on the grossed-up income. Do not clamp a valid franking benefit to zero.
+
+This is a portfolio-level approximation. It does not reproduce AMIT components, foreign-tax offsets, eligibility holding-period rules, or tax-return-level offset interactions.
+
+#### 7.9.4 Simplified future CGT — one methodology for all projected gains
+
+To keep the long-range model simple and internally consistent, **all capital growth generated by the projection uses the future individual CGT methodology**, regardless of whether the projected gain accrues before or after the legislation's 1 July 2027 commencement date.
+
+This is a deliberate modelling simplification. It is not a statement that the future CGT rules legally apply before 1 July 2027. The calculator uses one prospective tax method for the entire future projection rather than maintaining a short transitional period under the former 50% individual CGT discount.
+
+Because v1 does not track tax lots, approximate the taxable **future real capital-growth rate** as:
+
+```text
+realCapitalGainRate =
+  max(0, capitalGrowthRate - inflation)
+```
+
+This is an accrual proxy for inflation indexation of the future cost base. It is not an attempt to reproduce the exact statutory indexation factor for every purchase date.
+
+For each owner:
+
+```text
+cgtIncomeTaxRate_p =
+  max(personMarginalIncomeTaxRate_p, 30%)
+
+estimatedCgtDragRate_p =
+  realCapitalGainRate
+  * (cgtIncomeTaxRate_p + personMedicareRate_p)
+```
+
+The 30% floor applies to the income-tax component; the Medicare component remains separate.
+
+v1 deliberately does **not** model the statutory minimum-CGT-rate exemptions for Age Pension and other listed income-support recipients because doing so would make the return depend on means-tested retirement state and undermine the simple PV/solver structure. When the projection includes a positive Age Pension payment in a period where this minimum-rate CGT approximation is relevant, emit `CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED` and explain that the CGT drag may be overstated.
+
+If `capitalGrowthRate <= inflation`, the future-CGT drag for that period is zero. v1 does not create a tax credit for a real capital loss and does not carry capital losses forward.
+
+Capital gains already embedded in the opening non-super balance before the projection starts are excluded from this approximation.
+
+The CGT approximation is a reserved **future tax drag** applied to projected returns as gains accrue. It therefore gives up the economic benefit of deferring actual CGT payment until disposal. This is conservative relative to perfect tax-deferral modelling but avoids cost-base and sale-timing state.
+
+#### 7.9.5 Couple ownership weighting
+
+For a couple, calculate the non-super effective return for each person and combine it using `nonSuper.ownershipShareByPerson`:
+
+```text
+householdNonSuperEffectiveReturn =
+  sum(
+    ownershipShare_p
+    * (
+        afterTaxIncomeRate_p
+        + capitalGrowthRate
+        - estimatedCgtDragRate_p
+      )
+  )
+```
+
+`estimatedCgtDragRate_p` always uses the single future real-gain approximation in §7.9.4 throughout the projection.
+
+The ownership weights must sum to 1.0. The same split is used for all future additions to the non-super pool.
+
+#### 7.9.6 Super accumulation
+
+For super accumulation, use `superNominalReturnAfterFeesBeforeTax` with the same income/capital-growth/franking composition assumptions:
+
+```text
+superIncomeRate = superReturn * incomeReturnShare
+superGrowthRate = superReturn * (1 - incomeReturnShare)
+superFrankingRate = superIncomeRate * frankingCreditRate
+
+superIncomeTaxDragRate =
+  15% * (superIncomeRate + superFrankingRate)
+  - superFrankingRate
+
+superCgtDragRate =
+  superGrowthRate * 10%
+
+superAccumulationEffectiveReturn =
+  superReturn
+  - superIncomeTaxDragRate
+  - superCgtDragRate
+```
+
+The 10% capital-growth drag is a deliberate approximation of the effective tax rate after the ordinary one-third CGT discount for a complying super fund. v1 does not model fund tax lots or actual realisation timing.
+
+The post-1 July 2027 individual CGT indexation/minimum-tax regime does not replace this super-fund treatment.
+
+#### 7.9.7 Retirement-phase super
+
+For assets supporting the modelled tax-free retirement phase, ordinary investment earnings tax is zero. Available franking credits are therefore treated as additional return value:
+
+```text
+superRetirementEffectiveReturn =
+  superNominalReturnAfterFeesBeforeTax
+  + superFrankingRate
+```
+
+Any super remaining in accumulation phase continues to use the accumulation effective return.
+
+Division 296 remains warning-only under §9.6 and is **not** included in either derived super return.
+
+#### 7.9.8 Monthly conversion and PV consistency
+
+After deriving the applicable effective nominal annual return for the account/environment/date, convert it to a monthly rate using the standard effective-rate convention:
+
+```text
+monthlyEffectiveReturn =
+  (1 + annualEffectiveReturn)^(1/12) - 1
+```
+
+Do not divide annual investment returns or tax-adjusted returns by 12.
+
+`returns.ts`, accumulation, PV helpers, candidate FIRE search and retirement simulation must all use the same derived effective-return schedule. Where the applicable tax rate changes with date or employment status, PV calculations must use the corresponding deterministic sequence of monthly discount factors rather than silently reverting to one legacy constant after-tax return.
+
+The return schedule must remain independent of investment balance so the linear PV identities and feasibility monotonicity assumptions remain valid.
+
 ## 8. Employment cash flow
 
 For each person while working:
@@ -1213,23 +1429,23 @@ Reason:
 - the calculation requires substantially more super-tax state than the rest of
   the deterministic v1 model,
 - it affects a minority of scenarios,
-- super return assumptions are already supplied as after-tax-and-fee effective
-  returns.
+- and the new super return input is intentionally **before** super investment tax,
+  so Division 296 cannot be assumed to be hidden inside a user-supplied after-tax return.
 
 Instead, the engine must project the applicable Division 296 balance thresholds
 using their statutory CPI indexation/increment rules and emit
 `DIV296_NOT_MODELLED` when a person's modelled super balance reaches the
 applicable large-balance region.
 
-The warning must explain that Division 296 is not calculated separately and that
-affected users should reflect its expected drag in their super return
-assumption.
+The warning must explain that Division 296 is not calculated and that projected
+super balances may therefore be overstated for an affected person.
 
 Do not reject high-balance scenarios solely because Division 296 is not
 separately modelled.
 
-Do not silently imply that the normal super-return assumption already includes
-Division 296 unless the user has chosen an assumption that does so.
+Do not instruct users to manually bury Division 296 in the before-tax super
+return assumption; that would distort the ordinary accumulation/retirement tax
+treatment applied elsewhere in the model.
 
 ## 10. Super preservation and access
 
@@ -1319,7 +1535,7 @@ The engine must not use a future nominal $2.1 million cap indefinitely.
 
 v1 does not attempt to reconstruct historical personal-transfer-balance-cap usage. If a user indicates prior retirement-phase usage, the calculator must either accept a user-entered remaining personal cap or mark the scenario unsupported.
 
-Balances remaining in accumulation phase continue using the super-accumulation return assumption. Retirement-phase balances use the super-retirement return assumption.
+Balances remaining in accumulation phase use the derived super-accumulation effective return from §7.9.6. Retirement-phase balances use the derived retirement-phase effective return from §7.9.7.
 
 There is no user-selectable retirement-phase commencement timing strategy in v1.
 
@@ -1601,7 +1817,7 @@ Conceptually:
 
 ```text
 closingNonSuper = openingNonSuper
-                + investmentReturn
+                + afterTaxInvestmentReturn
                 + workingSurplusAllocatedToNonSuper
                 + releasedExcessOffset
                 - retirementWithdrawalsFromNonSuper
@@ -1619,7 +1835,7 @@ For each person/account phase:
 
 ```text
 closingSuper = openingSuper
-             + investmentReturn
+             + afterTaxInvestmentReturn
              + netConcessionalContributions
              - superPaidDivision293
              - withdrawals
@@ -1742,13 +1958,13 @@ Opening-of-month obligations cannot use super that becomes accessible only later
 
 The living-cost bridge is the PV at the candidate FIRE date of non-mortgage retirement living cash flows that occur before `firstAccessibleSuperPointAtCandidate`. End-of-month cash flows occurring at an `end_of_month` first-access point are post-access cash flows because accessible super may fund them.
 
-Use nominal cash flows and the nominal non-super investment return internally. The equivalent user-facing component is returned in as-of real dollars.
+Use nominal cash flows and the derived nominal after-tax non-super return schedule from §7.9 internally. The equivalent user-facing component is returned in as-of real dollars.
 
 ```text
 preSuperLivingCapitalAtFire =
   PV_nominal(
     living cash flows before first accessible super,
-    nominalMonthlyNonSuperReturn
+    derivedMonthlyNonSuperReturnSchedule
   )
 ```
 
@@ -1857,15 +2073,18 @@ positivePostSuperGapAtFirstAccess =
   max(0, postSuperFundingGapAtFirstAccess)
 ```
 
-If the first-access point occurs after the candidate retirement opening state, discount this required future nominal capital back using the nominal monthly non-super investment return and the exact number of return periods defined in §14.1.
+If the first-access point occurs after the candidate retirement opening state, discount this required future nominal capital back using the derived after-tax non-super monthly return schedule and the exact return periods defined in §14.1.
 
 If super is already accessible at the opening of retirement, `returnPeriodsFromCandidateStart = 0` and no discounting period exists.
 
 ```text
 positivePostSuperGapCapitalAtFire =
-  positivePostSuperGapAtFirstAccess
-  / (1 + nominalMonthlyNonSuperReturn)
-      ^ firstAccessibleSuperPointAtCandidate.returnPeriodsFromCandidateStart
+  discountThroughReturnSchedule(
+    positivePostSuperGapAtFirstAccess,
+    candidateRetirementOpening,
+    firstAccessibleSuperPointAtCandidate,
+    derivedNonSuperMonthlyReturnSchedule,
+  )
 ```
 
 This timing is deliberate. For example, if the household retires on 1 September and super first becomes accessible for the September end-of-month cash flow, the funding gap is measured after one monthly return period and is discounted back by one period, not zero.
@@ -1933,7 +2152,7 @@ For each candidate retirement month in chronological order:
 2. calculate `preSuperLivingCapitalAtFire` and `preSuperMortgageCapitalAtFire`,
 3. if accessible non-super investments are less than the total pre-super requirement, reject the candidate immediately without running the post-access retirement simulation,
 4. otherwise calculate the residual non-super capital attributable to the post-access period,
-5. project that residual to `firstAccessibleSuperPointAtCandidate` using the same non-super return and transaction timing used by the PV calculation,
+5. project that residual to `firstAccessibleSuperPointAtCandidate` using the same derived non-super return schedule and transaction timing used by the PV calculation,
 6. construct the normalised first-access state from §14.4 and add the projected residual as non-negative accessible capital `x`,
 7. call `isRetirementFeasible(x)` **once**,
 8. the first candidate for which the pre-super requirement is affordable and `isRetirementFeasible(x)` is true is `financialIndependenceDate`.
@@ -1957,7 +2176,7 @@ for (const candidate of candidateMonthsInChronologicalOrder) {
     residualAtFire,
     candidate,
     firstAccessPoint,
-    nominalMonthlyNonSuperReturn,
+    derivedNonSuperMonthlyReturnSchedule,
   });
 
   const firstAccessState = buildNormalisedFirstAccessState(
@@ -1972,7 +2191,7 @@ for (const candidate of candidateMonthsInChronologicalOrder) {
 }
 ```
 
-`projectResidualToFirstAccess` must be mathematically consistent with the PV helpers. If the entire pre-super requirement is represented as a PV at the candidate date using the same non-super return, the residual may be projected using the corresponding future-value identity. Tests must compare this shortcut with an explicit month-by-month bridge simulation, including start-of-month mortgage payoff cases and end-of-month first-super-access cases.
+`projectResidualToFirstAccess` must be mathematically consistent with the PV helpers. If the entire pre-super requirement is represented as a PV at the candidate date using the same derived non-super return schedule, the residual may be projected using the corresponding sequence of future-value factors. Tests must compare this shortcut with an explicit month-by-month bridge simulation, including start-of-month mortgage payoff cases and end-of-month first-super-access cases.
 
 This candidate test is algebraically equivalent to comparing available capital with the positive post-super funding gap, provided the feasibility predicate is monotonic in added accessible capital — the same monotonicity required by the bisection solver in §14.5. In practical terms, the search asks directly whether the capital actually available at first access is sufficient rather than first solving for the minimum sufficient capital.
 
@@ -2084,11 +2303,11 @@ Only accounts accessible under the current accessibility period may be considere
 Alternative strategies may be added later without changing the projection engine.
 
 
-v1 does not separately gross-up non-super retirement withdrawals for CGT or other investment tax. Expenses are after-tax household spending and the non-super investment return is already an after-tax-and-fee effective return assumption.
+v1 does not separately gross-up each non-super retirement withdrawal for CGT or other investment tax. Expenses are after-tax household spending, while non-super investment income tax and the estimated future-CGT liability are reflected through the derived effective return in §7.9.
 
-Therefore `retirementPortfolioWithdrawalsReal` may legitimately equal the household cash shortfall in periods where there is no other modelled non-portfolio income. Differences should arise from actual modelled cash-flow mechanics such as Age Pension, not from a fabricated withdrawal-tax adjustment.
+Therefore `retirementPortfolioWithdrawalsReal` may legitimately equal the household cash shortfall in periods where there is no other modelled non-portfolio income. Differences should arise from actual modelled cash-flow mechanics such as Age Pension, not from a fabricated transaction-level withdrawal-tax gross-up.
 
-The different tax/fee environments of non-super, super accumulation, and super retirement are represented through their distinct after-tax-and-fee return assumptions.
+The different tax environments of non-super, super accumulation and retirement-phase super are derived from the before-tax-after-fee return assumptions rather than supplied as three separate after-tax return inputs.
 
 ### 15.3 Minimum pension withdrawals
 
@@ -2274,7 +2493,16 @@ export interface ProjectionMonth {
   debtBalanceReal: number;
 
   householdEmploymentIncomeReal: number;
+
+  // Cash tax from the ordinary household tax/cash-flow model. Investment-return
+  // tax drag is reported separately below and must not be double-counted here.
   householdTaxReal: number;
+
+  // Estimated investment-tax drag embedded in account returns for this month.
+  // Future-CGT drag is an accrual estimate, not necessarily tax paid in-month.
+  nonSuperInvestmentTaxDragReal: number;
+  superInvestmentTaxDragReal: number;
+  estimatedFutureCgtDragReal: number;
   expensesReal: number;
   debtRepaymentsReal: number;
   agePensionReal: number;
@@ -2287,7 +2515,8 @@ export interface ProjectionMonth {
   // after non-portfolio income. Excludes inaccessible super, Emergency fund,
   // retained excess offset, and the start-of-month lump-sum mortgage payoff.
   //
-  // v1 does not separately gross-up this value for CGT/investment tax.
+  // v1 does not separately gross-up this withdrawal for CGT/investment tax;
+  // the simplified investment-tax effect is embedded in derived returns.
   retirementPortfolioWithdrawalsReal: number;
 
   accessibleInvestableAssetsReal: number;
@@ -2422,7 +2651,8 @@ type ModelWarningCode =
   | 'PV_SIMULATION_MISMATCH'
   | 'SOLVER_FAILED_TO_BRACKET'
   | 'UNSUPPORTED_RULE_INDEXATION'
-  | 'MORTGAGE_NEGATIVE_AMORTISATION';
+  | 'MORTGAGE_NEGATIVE_AMORTISATION'
+  | 'CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED';
 ```
 
 `ModelWarning` may carry structured context needed for accurate public explanation. Current-year concessional-cap overages are handled as validation errors rather than projection warnings.
@@ -2433,6 +2663,10 @@ Hard validation errors include:
 - DOB after as-of date,
 - target age not above the current age of the youngest household member,
 - negative salary/expense values,
+- non-super ownership shares outside 0–100%, missing ownership for a household member, or couple shares that do not sum to 100%,
+- `incomeReturnShare` outside 0–100%,
+- `frankingCreditRate` outside 0–100%,
+- annual return assumptions <= -100%,
 - salary sacrifice above gross salary/bonus cash income,
 - current entered salary sacrifice above the current-year full-financial-year `maximumModelledExtraConcessionalContribution`,
 - current debt principal <= 0,
@@ -2565,6 +2799,7 @@ src/
     expenses.ts
     debt.ts
     returns.ts
+    investmentTax.ts
     withdrawalPolicy.ts
     age.ts
     dates.ts
@@ -2608,6 +2843,8 @@ tests/
 `candidateFireSearch.ts` performs the exact sequential monthly production search from §14.9. It uses cheap pre-super rejection and one post-access feasibility simulation for candidates that pass that rejection. It must not run the signed-gap bisection for every candidate.
 
 `postSuperFundingGap.ts` uses the deterministic solver and retirement engine to find the minimum signed additional capital required at first super access for the selected FIRE/planned-retirement reporting calculations and reference tests.
+
+`investmentTax.ts` owns the portfolio return decomposition, person-specific non-super tax-rate approximation, franking-credit treatment and simplified future-CGT drag. It must remain independent of React and must not track tax parcels.
 
 `money.ts` owns nominal/as-of-real conversion and presentation-independent numeric helpers.
 
@@ -2660,7 +2897,14 @@ The following must hold for every valid projection:
 39. projection ends when the youngest household member reaches `targetAge`,
 40. government rules are selected by effective date and future continuation is explicit per rule,
 41. display rounding never feeds back into calculations,
-42. the projection makes no network request.
+42. non-super ownership shares sum to 100% and are applied consistently to opening assets, future additions, income, franking and estimated future CGT,
+43. return inputs are after fees and before investment tax; no legacy after-tax return field is used in the production calculation,
+44. income/capital-growth decomposition and franking treatment are applied consistently across non-super and super return derivation,
+45. capital gains embedded in the opening non-super balance before the projection start are not fabricated or taxed by the future-CGT approximation,
+46. all projected future non-super capital growth uses the inflation-indexed future-CGT approximation and does not use the former 50% individual discount,
+47. the investment-tax return schedule remains independent of portfolio balance so PV identities and solver monotonicity are preserved,
+48. retirement withdrawals are not separately grossed-up for transaction-level CGT after the return-drag approximation has already been applied,
+49. the projection makes no network request.
 
 ## 23. Testing requirements
 
@@ -2689,6 +2933,21 @@ Required dedicated tests:
 - transfer balance cap,
 - nominal/as-of-real money conversion,
 - investment effective annual-to-monthly conversion,
+- after-fee-before-tax return decomposition into income and capital growth,
+- simplified franking-credit treatment at high, low and zero marginal tax rates,
+- single-person 100% non-super ownership,
+- couple 50/50 and asymmetric non-super ownership weighting,
+- ownership split applied to future non-super additions as well as the opening balance,
+- one future-CGT approximation used across the whole projection using inflation indexation and no 50% individual discount,
+- projected gains before 1 July 2027 use that same future-CGT approximation rather than a transitional 50%-discount calculation,
+- 30% minimum income-tax rate on modelled real capital gains,
+- `CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED` when Age Pension and the simplified minimum-rate CGT treatment overlap,
+- zero future CGT drag where modelled capital growth does not exceed inflation,
+- no tax attributed to capital gains already embedded in the opening non-super balance,
+- super-accumulation income tax with franking credits,
+- super-accumulation 10% capital-growth tax-drag approximation,
+- retirement-phase super ordinary earnings tax of zero with franking-credit value retained,
+- derived return schedule used consistently by accumulation and PV helpers,
 - annuity PV and terminal-value PV helpers using end-of-month cash-flow timing,
 - current-principal mortgage amortisation with fixed nominal rate/repayment/fees,
 - mortgage interest with a ring-fenced offset,
@@ -2826,11 +3085,14 @@ At minimum:
 46. known legislated future rule change,
 47. supported statutory indexation case,
 48. unsupported statutory indexation falls back to nominal hold with warning,
-49. no FIRE before projection end,
-50. retire at start of a month and first gain super access during that same month: first-access state uses one return period and super may fund that month's end-of-month cash flows,
-51. super already accessible at retirement opening: first-access state uses zero return periods and may fund an opening `pay_off`,
-52. production sequential-feasibility search returns the same FIRE date as exhaustive per-candidate signed-gap solving,
-53. a deliberately temporary early feasible window followed by later infeasibility confirms the sequential search returns the true earliest feasible month and guards against reintroducing coarse candidate skipping.
+49. asymmetric couple ownership where different tax brackets materially change non-super accumulation,
+50. inflation-indexed future-CGT drag materially differs from taxing the full nominal capital-growth component,
+51. low-tax owner receives a material franking benefit without parcel-level tax modelling,
+52. no FIRE before projection end,
+53. retire at start of a month and first gain super access during that same month: first-access state uses one return period and super may fund that month's end-of-month cash flows,
+54. super already accessible at retirement opening: first-access state uses zero return periods and may fund an opening `pay_off`,
+55. production sequential-feasibility search returns the same FIRE date as exhaustive per-candidate signed-gap solving,
+56. a deliberately temporary early feasible window followed by later infeasibility confirms the sequential search returns the true earliest feasible month and guards against reintroducing coarse candidate skipping.
 
 Additional hardening scenarios must include:
 
@@ -3037,7 +3299,9 @@ Raw model warning codes remain internal identifiers.
 
 The UI should make accessible, where relevant:
 
-- inflation and investment return assumptions,
+- inflation and after-fee-before-tax investment return assumptions, including income/capital-growth split and franking-credit assumption,
+- non-super ownership split for couples and the simplified investment-tax methodology,
+- future-CGT approximation, including the exclusion of gains already embedded in the opening balance and the loss of actual CGT deferral benefit,
 - plan-through age and youngest-person policy,
 - target ending balance,
 - deterministic-return limitation,
@@ -3111,6 +3375,18 @@ Future treatment:
   inflation assumption as proxy and statutory increment,
 - SG/Division 293: hold unless legislation changes them.
 
+### Capital gains — individual investment approximation
+
+The enacted reform applying from 1 July 2027:
+
+- replaces the individual/trust 50% CGT discount with cost-base indexation for the post-1 July 2027 gain component,
+- applies a minimum 30% income-tax rate to relevant real capital gains,
+- applies prospectively to gains accruing from 1 July 2027.
+
+For modelling simplicity, v1 uses that **future CGT methodology for all capital growth generated by the projection**, including projected gains before 1 July 2027. This is an explicit prospective modelling assumption rather than a representation of the legal treatment of gains accruing before commencement. The model therefore has no transitional 50%-discount calculation.
+
+v1 models future CGT as the simplified return drag in §7.9 rather than tax-lot accounting. Existing unrealised gains embedded in the opening non-super balance are not reconstructed.
+
 ### Division 296
 
 Division 296 applies from 2026–27 to sufficiently large total superannuation
@@ -3118,8 +3394,8 @@ balances.
 
 v1 does not calculate Division 296 tax separately. It projects the applicable
 large-balance thresholds using their statutory CPI indexation/increments and
-warns affected users to reflect expected Division 296 drag in their after-tax
-super-return assumption.
+warns that projected super balances may be overstated for affected people. The
+before-tax super return input must not be described as already including this tax.
 
 ### Age Pension — current on 18 August 2026
 
@@ -3171,6 +3447,20 @@ Rule modules should cite the exact authoritative source used. Initial sources:
 - Super withdrawal / preservation age:
   https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/super/withdrawing-and-using-your-super/super-withdrawal-options
 
+### Federal Register of Legislation
+
+- Treasury Laws Amendment (Tax Reform No. 1) Act 2026 — CGT indexation/minimum-tax framework:
+  https://www.legislation.gov.au/C2026A00049/latest
+- Income Tax Rates Amendment (Tax Reform No. 1) Act 2026 — minimum 30% CGT rate:
+  https://www.legislation.gov.au/C2026A00050/asmade
+
+### Product-default reference
+
+- Betashares Diversified All Growth ETF (DHHF) — reference source for editable example/default return composition only:
+  https://www.betashares.com.au/fund/diversified-all-growth-etf/
+- DHHF factsheet — underlying index yield / franked yield reference where used by the default assumptions:
+  https://www.betashares.com.au/files/factsheets/DHHF-Factsheet.pdf
+
 ### Australian Securities and Investments Commission
 
 - RG 276 Superannuation forecasts: Calculators and retirement estimates (presentation/design benchmark; not a statement of application compliance):
@@ -3209,37 +3499,39 @@ The calculation-engine milestone is complete when:
 2. the engine begins on the defined projection start month and applies one deterministic month-end event order,
 3. all internal projection cash flows/balances use nominal dollars and user-facing forecast outputs are explicitly converted to as-of real dollars,
 4. annual salary, bonus, deductions, tax, super contributions, Division 293, and concessional-cap headroom use full-financial-year scenario values without YTD inputs; employer SG respects each person's `bonusQualifiesForSuper` choice and the maximum contribution base; current-year contribution validation does not become a future projected cap warning; tax includes the standard work-expense deduction floor, LITO, WATO when applicable, and ordinary Medicare levy,
-5. the engine runs and stores the working accumulation path once through the date the youngest household member reaches `targetAge`,
-6. mortgage projection starts from current principal/current offset/current scheduled repayment and preserves the Emergency-fund floor,
-7. `continue_repayments` reallocates current excess offset to non-super at model start, while `pay_off` retains/builds useful excess offset before investing later surplus; the Emergency fund remains unavailable to fund FIRE, spending, repayments, or payoff,
-8. at every candidate retirement month the engine constructs the relevant asset-accessibility periods and exact first-super-access transaction instant,
-9. it calculates pre-super living and pre-super mortgage capital only for obligations occurring before that first-access instant,
-10. it scans candidate retirement months sequentially without coarse, annual-grid, event-boundary, or binary-search skipping,
-11. it rejects candidates that cannot fund the pre-super requirement without running a post-access retirement simulation,
-12. for each remaining candidate it projects residual capital to the first-access state and evaluates post-access feasibility once, including all living costs, mortgage obligations, later partner super access, Age Pension, and target ending balance,
-13. the candidate feasibility predicate is monotonic in added accessible capital over the supported v1 model domain,
-14. after the earliest feasible candidate is found, it runs the signed funding-gap solver for that winning date to calculate the exact positive/zero/negative reporting value and capital decomposition,
-15. the post-access solver permits a signed negative surplus but requires that no intermediate month is unfunded,
-16. a negative post-super surplus never reduces pre-super requirements,
-17. only a positive post-super funding gap is discounted back and added to required accessible FIRE capital using the exact number of return periods to the first-access state,
-18. the production sequential-feasibility search and exact capital requirement agree within tolerance and the earliest feasible month is returned, or `null` if none exists,
-19. if super is already accessible at retirement, post-retirement mortgage obligations may be funded through accessible super and are not forced into a separate non-super mortgage reserve,
-20. `continue_repayments` preserves only the Emergency fund in offset after model-start reallocation; `pay_off` applies excess offset first, pays remaining principal from opening-accessible assets, preserves the Emergency fund, and generates no later mortgage payments,
-21. it independently runs the full monthly retirement simulation from `fireDate` to validate the defined result and produce detailed projection output,
-22. a candidate-search/capital-requirement/validation inconsistency is surfaced rather than silently changing the FIRE date,
-23. it derives the planned retirement date from `additionalWorkAfterFireMonths` and recalculates requirement/surplus at that date,
-24. each person's super-access and retirement-phase commencement dates are handled independently,
-25. rule values carry explicit future continuation policies and unsupported statutory indexation falls back to nominal hold with warning,
-26. numerical solvers and financial comparisons use unrounded values; display rounding is isolated from model logic,
-27. tax, super, mortgage, PV, accessibility, candidate-search, solver, Age Pension, and money-basis modules are independently unit-tested,
-28. the production sequential-feasibility search matches the exhaustive per-candidate signed-gap reference implementation on all applicable golden scenarios,
-29. all golden scenarios pass,
-30. no React/browser API is required to execute the model,
-31. no network access is required,
-32. current rule modules identify authoritative sources and effective dates,
-33. known exclusions generate appropriate warnings,
-34. results are reproducible and deterministic,
-35. v1 does not claim to model sequence-of-returns risk or a downturn-triggered retirement cash reserve.
+5. investment returns are supplied after fees and before investment tax; the engine decomposes them into income/capital growth, applies simplified franking and future-CGT treatment, weights non-super tax by ownership, and derives super accumulation/retirement-phase effective returns,
+6. the derived investment return schedule is used consistently in accumulation, PV/candidate calculations and retirement simulation without parcel-level CGT state,
+7. the engine runs and stores the working accumulation path once through the date the youngest household member reaches `targetAge`,
+8. mortgage projection starts from current principal/current offset/current scheduled repayment and preserves the Emergency-fund floor,
+9. `continue_repayments` reallocates current excess offset to non-super at model start, while `pay_off` retains/builds useful excess offset before investing later surplus; the Emergency fund remains unavailable to fund FIRE, spending, repayments, or payoff,
+10. at every candidate retirement month the engine constructs the relevant asset-accessibility periods and exact first-super-access transaction instant,
+11. it calculates pre-super living and pre-super mortgage capital only for obligations occurring before that first-access instant,
+12. it scans candidate retirement months sequentially without coarse, annual-grid, event-boundary, or binary-search skipping,
+13. it rejects candidates that cannot fund the pre-super requirement without running a post-access retirement simulation,
+14. for each remaining candidate it projects residual capital to the first-access state and evaluates post-access feasibility once, including all living costs, mortgage obligations, later partner super access, Age Pension, and target ending balance,
+15. the candidate feasibility predicate is monotonic in added accessible capital over the supported v1 model domain,
+16. after the earliest feasible candidate is found, it runs the signed funding-gap solver for that winning date to calculate the exact positive/zero/negative reporting value and capital decomposition,
+17. the post-access solver permits a signed negative surplus but requires that no intermediate month is unfunded,
+18. a negative post-super surplus never reduces pre-super requirements,
+19. only a positive post-super funding gap is discounted back and added to required accessible FIRE capital using the exact derived non-super return schedule to the first-access state,
+20. the production sequential-feasibility search and exact capital requirement agree within tolerance and the earliest feasible month is returned, or `null` if none exists,
+21. if super is already accessible at retirement, post-retirement mortgage obligations may be funded through accessible super and are not forced into a separate non-super mortgage reserve,
+22. `continue_repayments` preserves only the Emergency fund in offset after model-start reallocation; `pay_off` applies excess offset first, pays remaining principal from opening-accessible assets, preserves the Emergency fund, and generates no later mortgage payments,
+23. it independently runs the full monthly retirement simulation from `fireDate` to validate the defined result and produce detailed projection output,
+24. a candidate-search/capital-requirement/validation inconsistency is surfaced rather than silently changing the FIRE date,
+25. it derives the planned retirement date from `additionalWorkAfterFireMonths` and recalculates requirement/surplus at that date,
+26. each person's super-access and retirement-phase commencement dates are handled independently,
+27. rule values carry explicit future continuation policies and unsupported statutory indexation falls back to nominal hold with warning,
+28. numerical solvers and financial comparisons use unrounded values; display rounding is isolated from model logic,
+29. tax, investment-tax, super, mortgage, PV, accessibility, candidate-search, solver, Age Pension, and money-basis modules are independently unit-tested,
+30. the production sequential-feasibility search matches the exhaustive per-candidate signed-gap reference implementation on all applicable golden scenarios,
+31. all golden scenarios pass,
+32. no React/browser API is required to execute the model,
+33. no network access is required,
+34. current rule modules identify authoritative sources and effective dates,
+35. known exclusions generate appropriate warnings,
+36. results are reproducible and deterministic,
+37. v1 does not claim to model sequence-of-returns risk or a downturn-triggered retirement cash reserve.
 
 Only after this milestone should the project invest heavily in charts, styling, scenario management, stochastic return paths, sequence-of-returns cash-reserve logic, or deployment.
 

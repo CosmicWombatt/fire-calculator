@@ -1,12 +1,13 @@
 import type { InputValidationError } from '../../engine'
 import { MoneyInput, NumberInput, PercentInput } from './NumericInput'
 import type { AssumptionsDraft, HouseholdDraft } from './householdDraft'
+import { parsePercentDraft } from './numericDraft'
 
 const returnFields = [
   ['inflation', 'Inflation', 'Expected average annual increase in prices and living costs.'],
-  ['nonSuperNominalReturnAfterTaxFees', 'Investment return outside super', 'Expected annual return after tax and fees, before inflation.'],
-  ['superAccumulationNominalReturnAfterTaxFees', 'Super return before retirement', 'Expected annual return after tax and fees while super is accumulating, before inflation.'],
-  ['superRetirementNominalReturnAfterTaxFees', 'Super return after retirement', 'Expected annual return after tax and fees once retirement phase begins, before inflation.'],
+  ['nonSuperNominalReturnAfterFeesBeforeTax', 'Investment return outside super', 'Expected annual return after investment fees, before personal tax and inflation.'],
+  ['superNominalReturnAfterFeesBeforeTax', 'Super investment return', 'Expected annual return after investment fees, before super investment tax and inflation.'],
+  ['incomeReturnShare', 'Income share of investment return', 'Share of the expected return paid as distributions or income. The rest is treated as capital growth.'],
 ] as const
 
 export function AssumptionsSection({ draft, onChange, validationErrors }: {
@@ -18,6 +19,9 @@ export function AssumptionsSection({ draft, onChange, validationErrors }: {
     onChange({ ...draft, assumptions: { ...draft.assumptions, [field]: value } })
   const errorFor = (field: keyof AssumptionsDraft) =>
     validationErrors.find(({ path }) => path === `assumptions.${field}`)
+  const parsedIncomeShare = parsePercentDraft(draft.assumptions.incomeReturnShare)
+  const incomeShare = parsedIncomeShare.valid ? parsedIncomeShare.value / 100 : null
+  const capitalGrowthShare = incomeShare === null ? null : 1 - incomeShare
   return (
     <section className="input-panel" aria-labelledby="assumptions-heading">
       <header className="input-panel__header">
@@ -31,7 +35,16 @@ export function AssumptionsSection({ draft, onChange, validationErrors }: {
           {returnFields.map(([field, label, help]) => (
             <AssumptionField key={field} field={field} label={label} value={draft.assumptions[field]} error={errorFor(field)} onChange={(value) => update(field, value)} kind="percent" help={help} />
           ))}
-          <details className="inline-detail returns-note"><summary>Return assumption detail</summary><p>Investment return assumptions are entered after tax and fees and before inflation. Withdrawals use those after-tax balances.</p></details>
+          <dl className="derived-percentages" aria-label="Investment return composition">
+            <div><dt>Income</dt><dd>{incomeShare === null ? 'Not available' : formatPercentage(incomeShare)}</dd></div>
+            <div><dt>Capital growth</dt><dd>{capitalGrowthShare === null ? 'Not available' : formatPercentage(capitalGrowthShare)}</dd></div>
+          </dl>
+          <details className="inline-detail returns-advanced">
+            <summary>Advanced</summary>
+            <AssumptionField field="frankingCreditRate" label="Franking credits relative to distributions" value={draft.assumptions.frankingCreditRate} error={errorFor('frankingCreditRate')} onChange={(value) => update('frankingCreditRate', value)} kind="percent" help="Estimated franking credits as a percentage of cash investment income." />
+            <p className="field-help">Franking credits are modelled separately from the return above.</p>
+          </details>
+          <details className="inline-detail returns-note"><summary>Return methodology</summary><p>The calculator estimates tax on investment income and future capital gains rather than asking you to guess an after-tax return. For couples, it uses your investment ownership split and each person&apos;s modelled tax bracket. Future CGT is simplified and does not track purchase parcels or capital gains already embedded in today&apos;s balance.</p><p>Return inputs are after investment fees and before investment tax. Franking credits are added separately. One future-CGT method applies to capital growth generated throughout the projection, using growth above inflation as an estimate and reserving the drag as returns accrue. Actual disposal timing, historical cost bases and existing gains are not modelled. Legal treatment before the future regime begins differs from this modelling assumption.</p></details>
         </fieldset>
         <fieldset className="input-group">
           <legend>Retirement target</legend>
@@ -41,6 +54,10 @@ export function AssumptionsSection({ draft, onChange, validationErrors }: {
       </form>
     </section>
   )
+}
+
+function formatPercentage(value: number): string {
+  return new Intl.NumberFormat('en-AU', { style: 'percent', maximumFractionDigits: 2 }).format(value)
 }
 
 function AssumptionField({ field, label, value, error, onChange, kind, help }: {

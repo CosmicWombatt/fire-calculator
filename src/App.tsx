@@ -19,7 +19,7 @@ import { ExpensesSection } from './features/calculator/ExpensesSection'
 import { localTodayISODate } from './features/calculator/sessionDate'
 import { SecondaryFireResults } from './features/calculator/SecondaryFireResults'
 import { YourPlanSection } from './features/calculator/YourPlanSection'
-import { clearCalculatorDraft, hasSavedCalculatorDraft, loadCalculatorDraft, saveCalculatorDraft } from './features/calculator/calculatorPersistence'
+import { clearCalculatorDraft, hasSavedCalculatorDraft, loadCalculatorDraftState, saveCalculatorDraft } from './features/calculator/calculatorPersistence'
 const sectionGroups = [
   { label: 'Your situation', sections: [
     ['Household', 'Household'],
@@ -263,6 +263,7 @@ function warningTitle(code: string): string {
     UNSUPPORTED_RULE_INDEXATION: 'A future government value could not be estimated',
     RULES_PROJECTED_BEYOND_KNOWN_HORIZON: 'Future government values are estimated',
     NEGATIVE_INVESTABLE_SURPLUS: 'Working cash flow is negative',
+    CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED: 'Some minimum-rate CGT exemptions are not modelled',
   } as Record<string, string>)[code] ?? 'Calculation issue'
 }
 
@@ -276,7 +277,7 @@ function warningDetail(warning: ModelWarning, result?: FireResult): string {
   }
   return ({
     DIV293_APPLIES: 'Division 293 may apply based on the income included in the calculation.',
-    DIV296_NOT_MODELLED: 'Reflect the expected tax drag in your super return assumption.',
+    DIV296_NOT_MODELLED: 'The calculation does not separately estimate Division 296 tax on large super balances.',
     MLS_NOT_MODELLED: 'Your actual tax may be higher if the surcharge applies.',
     HELP_NOT_MODELLED: 'HELP or HECS repayments are not deducted from take-home pay.',
     AGE_PENSION_TAX_APPROXIMATED: 'Age Pension is included as available cash using a simplified retirement-tax treatment.',
@@ -290,6 +291,7 @@ function warningDetail(warning: ModelWarning, result?: FireResult): string {
     SOLVER_FAILED_TO_BRACKET: 'A reliable retirement funding requirement could not be found for these inputs.',
     UNSUPPORTED_RULE_INDEXATION: 'A required future government value could not be estimated using a supported method.',
     MORTGAGE_NEGATIVE_AMORTISATION: 'Scheduled repayments do not cover the projected mortgage interest and fees.',
+    CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED: 'The simplified future-CGT calculation may not reproduce exemptions available in some circumstances, including relevant Age Pension cases.',
   } as Record<string, string>)[code] ?? 'Part of this result could not be calculated reliably. Review the inputs before relying on this result.'
 }
 
@@ -365,7 +367,11 @@ function App() {
       assumeAgePensionResidenceEligible: true,
     },
   }))
-  const [draft, setDraft] = useState(() => loadCalculatorDraft(householdDraftFromInputs(initialInputs)))
+  const [hydratedDraft] = useState(() => loadCalculatorDraftState(householdDraftFromInputs(initialInputs)))
+  const [draft, setDraft] = useState(() => hydratedDraft.draft)
+  const [showInvestmentMigrationNotice, setShowInvestmentMigrationNotice] = useState(
+    hydratedDraft.investmentReturnsMigrated,
+  )
   const [exampleScenario, setExampleScenario] = useState(() => !hasSavedCalculatorDraft())
   const [activeSection, setActiveSection] = useState<ActiveSection>('Household')
   const [view, setView] = useState<ProductView>('home')
@@ -375,13 +381,14 @@ function App() {
     setDraft(nextDraft)
   }
   useEffect(() => {
-    if (!exampleScenario) saveCalculatorDraft(draft)
-  }, [draft, exampleScenario])
+    if (!exampleScenario) saveCalculatorDraft(draft, showInvestmentMigrationNotice)
+  }, [draft, exampleScenario, showInvestmentMigrationNotice])
   const resetCalculator = () => {
     if (!window.confirm('Reset all calculator inputs to the example scenario?')) return
     clearCalculatorDraft()
     setDraft(householdDraftFromInputs(initialInputs))
     setExampleScenario(true)
+    setShowInvestmentMigrationNotice(false)
     setActiveSection('Household')
   }
   const statusLabel = {
@@ -425,6 +432,7 @@ function App() {
           <button type="button" className="text-action" onClick={openMethodology}>Methodology and assumptions</button>
         </header>
         {exampleScenario && <aside className="example-scenario"><strong>Example figures are shown.</strong><span>Edit any field to start your plan.</span></aside>}
+        {showInvestmentMigrationNotice && <aside className="migration-notice" aria-label="Investment return assumptions updated"><div><strong>Investment return assumptions updated</strong><span>Review Returns &amp; horizon. Investment tax is now estimated separately from the return you enter.</span></div><button type="button" className="text-action" onClick={() => setShowInvestmentMigrationNotice(false)}>Dismiss</button></aside>}
         <main className="workspace">
           <InputNavigation active={activeSection} onChange={setActiveSection} />
           {inputSection}

@@ -1,20 +1,20 @@
 import { getEarliestModelledSuperAccess } from '../super/preservation'
 import type { FireInputs, ISODate } from '../types/inputs'
 import type { FireCapitalRequirement } from '../types/result'
-import type { AccessibleSuperPoint } from './accessibilityPeriods'
-import { calendarMonthsBetween, firstDayOfMonth } from './dates'
+import { buildAccessibilityPeriods, type AccessibleSuperPoint } from './accessibilityPeriods'
+import { addCalendarMonths, calendarMonthsBetween, firstDayOfMonth } from './dates'
 import { toAsOfReal } from './money'
 import {
   calculatePostSuperFundingGap,
   type PostSuperFundingGapResult,
 } from './postSuperFundingGap'
 import { calculatePreSuperCapital } from './preSuperCapital'
-import { presentValueOfTerminalAmount } from './presentValue'
+import { presentValueOfEndOfMonthCashFlowsThroughSchedule } from './presentValue'
 import type {
   RetirementRuleResolver,
   RetirementStartingState,
 } from './retirementSimulation'
-import { annualEffectiveRateToMonthly } from './returns'
+import { resolveRetiredNonSuperMonthlyReturn } from './nonSuperReturnSchedule'
 
 export interface FireCapitalRequirementInput {
   inputs: FireInputs
@@ -44,9 +44,6 @@ export interface FireCapitalRequirementCalculation
 export function calculateFireCapitalRequirement(
   input: FireCapitalRequirementInput,
 ): FireCapitalRequirementCalculation {
-  const nominalMonthlyNonSuperReturn = annualEffectiveRateToMonthly(
-    input.inputs.assumptions.nonSuperNominalReturnAfterTaxFees,
-  )
   const personSuperAccessDates = input.inputs.people.map((person) => ({
     personId: person.id,
     exactAccessDate: getEarliestModelledSuperAccess(
@@ -54,6 +51,12 @@ export function calculateFireCapitalRequirement(
       input.candidateRetirementMonth,
     ).exactAccessDate,
   }))
+  const firstAccessPreview = buildAccessibilityPeriods(input.candidateRetirementMonth, personSuperAccessDates).firstAccessibleSuperPointAtCandidate!
+  const returnScheduleEnd = firstAccessPreview.month > input.projectionEndDate ? firstAccessPreview.month : input.projectionEndDate
+  const nominalMonthlyNonSuperReturns: number[] = []
+  for (let month = input.candidateRetirementMonth; month <= returnScheduleEnd; month = addCalendarMonths(month, 1)) {
+    nominalMonthlyNonSuperReturns.push(resolveRetiredNonSuperMonthlyReturn(input.inputs, month, input.rules).monthlyEffectiveReturn)
+  }
   const preSuper = calculatePreSuperCapital({
     candidateRetirementMonth: input.candidateRetirementMonth,
     asOfDate: input.inputs.asOfDate,
@@ -68,7 +71,7 @@ export function calculateFireCapitalRequirement(
       }),
     ),
     annualInflationRate: input.inputs.assumptions.inflation,
-    nominalMonthlyNonSuperReturn,
+    nominalMonthlyNonSuperReturns,
   })
   const postSuper = calculatePostSuperFundingGap({
     inputs: input.inputs,
@@ -104,11 +107,12 @@ export function calculateFireCapitalRequirement(
     postSuperFundingGapAtFirstAccessNominal,
   )
   const positivePostSuperGapCapitalAtFireNominal =
-    presentValueOfTerminalAmount(
-      positivePostSuperGapAtFirstAccessNominal,
-      firstAccess.returnPeriodsFromCandidateStart,
-      nominalMonthlyNonSuperReturn,
-    )
+    (firstAccess.returnPeriodsFromCandidateStart === 0
+      ? positivePostSuperGapAtFirstAccessNominal
+      : presentValueOfEndOfMonthCashFlowsThroughSchedule(
+          [...Array(firstAccess.returnPeriodsFromCandidateStart - 1).fill(0), positivePostSuperGapAtFirstAccessNominal],
+          nominalMonthlyNonSuperReturns.slice(0, firstAccess.returnPeriodsFromCandidateStart),
+        ))
   const totalRequiredAccessibleCapitalAtFireNominal =
     preSuper.preSuperLivingCapitalAtFire +
     preSuper.preSuperMortgageCapitalAtFire +
