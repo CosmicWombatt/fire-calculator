@@ -235,6 +235,26 @@ describe('calculateAgePension eligibility and payment', () => {
     expect(result.annualPensionPayableNominal).toBeCloseTo(25_997.4, 10)
   })
 
+  it('treats retirement reserve as assessable and deemable without changing total wealth', () => {
+    const invested = calculateAgePension(input({
+      assets: { ...input().assets, nonSuperInvestmentsNominal: 350_000, ringfencedOffsetEmergencyCashNominal: 50_000 },
+    }), pensionRules2026_07)
+    const split = calculateAgePension(input({
+      assets: {
+        ...input().assets,
+        nonSuperInvestmentsNominal: 200_000,
+        retirementCashReserveNominal: 150_000,
+        ringfencedOffsetEmergencyCashNominal: 50_000,
+      },
+    }), pensionRules2026_07)
+
+    expect(split.assessableAssets.totalAssessableAssetsNominal).toBe(400_000)
+    expect(split.deemedIncome.financialAssetsNominal).toBe(400_000)
+    expect(split.deemedIncome.annualDeemedIncomeNominal).toBe(11_664)
+    expect(split.pensionPayablePerFortnightNominal).toBe(invested.pensionPayablePerFortnightNominal)
+    expect(split.assessableAssets.ringfencedOffsetEmergencyCashNominal).toBe(50_000)
+  })
+
   it('reduces pension to zero rather than returning a negative payment', () => {
     const result = calculateAgePension(
       input({ assessableIncomePerFortnightExcludingDeemingNominal: 10_000 }),

@@ -32,6 +32,9 @@ export type {
   FireCapitalRequirement,
   FireResult,
   RuleSetSummary,
+  SequenceOfReturnsResult,
+  SequenceOfReturnsScenarioId,
+  SequenceOfReturnsScenarioResult,
 } from './types/result'
 export type { PersonProjection, ProjectionMonth } from './types/projection'
 export type { ModelWarning, ModelWarningCode } from './types/warnings'

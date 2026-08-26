@@ -83,4 +83,7 @@ export interface ModelAssumptions {
   targetEndingBalanceReal: number
   // Optional work after financial independence; shifts the public FIRE date.
   additionalWorkAfterFireMonths: number
+  // SOR-only cash sleeve. Optional for backwards-compatible persisted inputs;
+  // the calculation boundary treats a missing value as zero.
+  retirementCashReserveMonths?: number
 }

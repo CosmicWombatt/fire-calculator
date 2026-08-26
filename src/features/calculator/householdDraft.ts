@@ -39,6 +39,7 @@ export interface AssumptionsDraft {
   targetAge: string
   targetEndingBalanceReal: string
   additionalWorkAfterFireMonths: string
+  retirementCashReserveMonths: string
 }
 
 export interface MortgageDraft {
@@ -127,6 +128,7 @@ export function householdDraftFromInputs(inputs: FireInputs): HouseholdDraft {
       targetAge: editableNumber(inputs.assumptions.targetAge),
       targetEndingBalanceReal: editableMoney(inputs.assumptions.targetEndingBalanceReal),
       additionalWorkAfterFireMonths: editableNumber(inputs.assumptions.additionalWorkAfterFireMonths),
+      retirementCashReserveMonths: editableNumber(inputs.assumptions.retirementCashReserveMonths ?? 0),
     },
     mortgage: inputs.debts[0] === undefined
       ? null
@@ -290,6 +292,22 @@ export function prepareFireInputs(
     additionalWorkAfterFireMonths: draft.additionalWorkEnabled
       ? requiredValue(draft.assumptions.additionalWorkAfterFireMonths, 'assumptions.additionalWorkAfterFireMonths', 'number')
       : 0,
+    retirementCashReserveMonths: requiredValue(
+      draft.assumptions.retirementCashReserveMonths,
+      'assumptions.retirementCashReserveMonths',
+      'number',
+    ),
+  }
+  if (
+    Number.isFinite(assumptions.retirementCashReserveMonths) &&
+    (!Number.isInteger(assumptions.retirementCashReserveMonths) ||
+      assumptions.retirementCashReserveMonths < 0)
+  ) {
+    draftErrors.push({
+      code: 'INVALID_RETIREMENT_CASH_RESERVE_MONTHS',
+      path: 'assumptions.retirementCashReserveMonths',
+      message: 'Enter a whole number of months, from 0 upwards.',
+    })
   }
   const expenses = draft.expenses.map((expense, index) =>
     prepareExpense(expense, index, draftErrors),

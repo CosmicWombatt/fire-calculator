@@ -153,7 +153,7 @@ function ResultMeta({ asOfDate, phase, statusLabel, announcement }: { asOfDate: 
   </div>
 }
 
-function FireOutcome({ result, phase, exampleScenario, statusLabel, announcement }: { result: FireResult; phase: CalculationPhase; exampleScenario: boolean; statusLabel: string; announcement: string }) {
+export function FireOutcome({ result, phase, exampleScenario, statusLabel, announcement }: { result: FireResult; phase: CalculationPhase; exampleScenario: boolean; statusLabel: string; announcement: string }) {
   const previousResultMessage = {
     current: null,
     debouncing: 'Update pending — showing the previous result.',
@@ -162,18 +162,25 @@ function FireOutcome({ result, phase, exampleScenario, statusLabel, announcement
     error: 'Calculation failed — showing the previous result.',
   }[phase]
 
-  if (result.fireDate === null || result.fireAgeByPerson === null) {
+  if (result.fireDate === null) {
     return (
       <section className="results-panel" aria-labelledby="result-heading">
         <p className="eyebrow">Retirement outcome</p>
         <ResultMeta asOfDate={result.asOfDate} phase={phase} statusLabel={statusLabel} announcement={announcement} />
         <h2 id="result-heading">No FIRE date found</h2>
-        <p className="results-panel__context">No feasible retirement date was found before the target age.</p>
+        {result.financialIndependenceDate === null ? (
+          <p className="results-panel__context">No feasible retirement date was found before the target age.</p>
+        ) : result.strategyReadyDate === null ? (
+          <p className="results-panel__context">Core financial independence is reached in {formatDate(result.financialIndependenceDate!)}, but the selected retirement cash reserve is not fully funded within the current plan horizon.</p>
+        ) : (
+          <p className="results-panel__context">Your retirement strategy is ready from {formatDate(result.strategyReadyDate)}, but the planned retirement date is outside the current plan horizon.</p>
+        )}
       </section>
     )
   }
 
-  const ages = [['You', result.fireAgeByPerson.you], ['Partner', result.fireAgeByPerson.partner]]
+  const fireAgeByPerson = result.fireAgeByPerson ?? {}
+  const ages = [['You', fireAgeByPerson.you], ['Partner', fireAgeByPerson.partner]]
     .filter((entry): entry is [string, number] => entry[1] !== undefined)
 
   return (
@@ -190,7 +197,18 @@ function FireOutcome({ result, phase, exampleScenario, statusLabel, announcement
         <p className="fire-result__label">Estimated retirement date</p>
         <p className="fire-result__date">{formatDate(result.fireDate)}</p>
         <p className="fire-result__years">{formatTimeToFire(result.asOfDate, result.fireDate)}</p>
-        {result.financialIndependenceDate !== null && result.financialIndependenceDate !== result.fireDate && <p className="fire-result__threshold">Financially independent from {formatDate(result.financialIndependenceDate)}</p>}
+        {result.financialIndependenceDate !== null && result.financialIndependenceDate !== result.fireDate && (
+          <div className="fire-result__milestone">
+            <p>Financially independent from — <strong>{formatDate(result.financialIndependenceDate)}</strong></p>
+            <small>The core retirement plan first becomes financially independent from this date.</small>
+          </div>
+        )}
+        {result.strategyReadyDate !== null && result.financialIndependenceDate !== null && result.strategyReadyDate > result.financialIndependenceDate && (
+          <div className="fire-result__milestone">
+            <p>Retirement plan ready from — <strong>{formatDate(result.strategyReadyDate)}</strong></p>
+            <small>The core plan and your selected retirement cash reserve are both fully funded from this date.</small>
+          </div>
+        )}
       </div>
 
       <dl className="age-results">
@@ -204,7 +222,7 @@ function FireOutcome({ result, phase, exampleScenario, statusLabel, announcement
 
       <div className="result-basis">
         <span>Investments needed to retire today<small>Accessible investments required if retirement began today.</small></span><strong>{result.fireNumberTodayReal === null ? 'Not available' : new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', maximumFractionDigits: 0 }).format(result.fireNumberTodayReal)}</strong>
-        <span>{result.fireAgeByPerson.partner === undefined ? 'Plan runs until age' : 'Plan runs until the younger person reaches'}</span><strong>{result.targetAge}</strong>
+        <span>{fireAgeByPerson.partner === undefined ? 'Plan runs until age' : 'Plan runs until the younger person reaches'}</span><strong>{result.targetAge}</strong>
       </div>
       <ImportantAssumptions result={result} />
       <SecondaryFireResults result={result} />
@@ -230,7 +248,10 @@ function ImportantAssumptions({ result }: { result: FireResult }) {
       <div className="important-assumptions__body">
       {notes.length > 0 && <ul className="model-warning-list">{notes.map((warning) => <li key={`${warning.code}-${warning.message}`}><strong>{warningTitle(warning.code)}</strong><span>{warningDetail(warning, result)}</span></li>)}</ul>}
       <ul className="assumption-list">
-        <li>Results are deterministic estimates in today’s dollars; actual market returns and outcomes will vary.</li>
+        <li>The main retirement estimate uses the return assumptions you enter. Sequence risk is tested separately using fixed deterministic stress paths. The stress tests are not probabilities and do not model the full range of possible market outcomes.</li>
+        <li>Core financial independence is calculated separately from the selected retirement cash reserve. A reserve may delay the estimated retirement date, while Sequence risk outcomes do not move it.</li>
+        <li>Before retirement, investments keep the normal accumulation assumptions. At the qualifying retirement date, the full reserve is split from accessible investments outside super.</li>
+        <li>The retirement cash reserve earns no separately modelled return after retirement. It is used before invested assets while the stressed reference market remains below its retirement starting level, including during 0% or positive recovery periods. Protection ends on first recovery and does not reactivate; the reserve is not automatically replenished. Emergency cash remains protected.</li>
         <li>Legislated values are used where known. CPI-linked values use Inflation; AWOTE-linked caps use a separate national wage-growth proxy.</li>
         <li>Super access assumes retirement and the applicable condition of release. Age Pension residence requirements are assumed.</li>
         <li>The deductible-expenses input uses the applicable minimum deduction where eligible.</li>

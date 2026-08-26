@@ -39,6 +39,7 @@ test('renders the approved result order and inspectable chart decompositions', a
     'Important assumptions',
     'Investments needed when you retire',
     'Retirement funding after super becomes available',
+    'Sequence risk',
     'Retirement assets',
     'Retirement funding',
     'Super access',
@@ -60,6 +61,53 @@ test('renders the approved result order and inspectable chart decompositions', a
   await expect(fundingTooltip).toContainText('Living expenses')
   await expect(fundingTooltip).toContainText('Mortgage')
   await expect(fundingTooltip).toContainText('Withdrawn from investments')
+})
+
+test('edits the retirement reserve and exposes accessible Sequence risk details', async ({ page }) => {
+  await openFirePlanner(page)
+  await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /Your plan/ }).click()
+  const reserve = page.getByLabel('Reserve duration')
+  await expect(reserve).toHaveValue('0')
+  await expect(page.getByText('months of retirement spending')).toBeVisible()
+  await reserve.fill('12')
+  await waitForRecalculation(page)
+
+  const outcome = page.locator('.fire-result')
+  await expect(outcome.getByText('Estimated retirement date')).toBeVisible()
+  await expect(outcome.getByText(/Financially independent from —/)).toBeVisible()
+  await expect(outcome.getByText(/Retirement plan ready from —/)).toBeVisible()
+
+  const sequence = page.locator('.sequence-risk')
+  await expect(sequence.getByRole('heading', { name: 'Sequence risk' })).toBeVisible()
+  await expect(sequence.locator('.sequence-risk__scenario summary')).toHaveText([
+    /Expected returns/,
+    /Early downturn/,
+    /Market crash/,
+    /Extended downturn/,
+  ])
+  await sequence.locator('.sequence-risk__scenario summary').first().focus()
+  await page.keyboard.press('Enter')
+  await expect(sequence.getByText('Retirement cash used').first()).toBeVisible()
+  const methodology = sequence.locator('.sequence-risk__methodology')
+  await methodology.locator('summary').focus()
+  await page.keyboard.press('Enter')
+  await expect(methodology.getByText(/reference market level of 1.0 at retirement/)).toBeVisible()
+  await expect(methodology.getByText(/including during 0% or positive recovery periods/)).toBeVisible()
+  await expect(methodology.getByText(/cash protection does not reactivate later/)).toBeVisible()
+  await expect(methodology).not.toContainText(/used (first )?(only )?during negative-return/i)
+  await expect(sequence).toContainText('Retirement cash reserve')
+  await expect(sequence).not.toContainText(/ of .* target/)
+  await expect(page.locator('.result-chart h3')).toHaveText([
+    'Retirement assets',
+    'Retirement funding',
+  ])
+  const assets = page.locator('.result-chart').filter({ hasText: 'Retirement assets' })
+  await expect(assets.locator('.chart-tooltip')).toContainText('Retirement cash reserve')
+  await expect(assets.locator('.chart-tooltip')).toContainText('Emergency cash kept aside')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 })
 
 test('never calculates or presents a restored invalid draft as current', async ({ page }) => {

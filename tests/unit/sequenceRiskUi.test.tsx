@@ -1,0 +1,291 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+
+import { SequenceRisk } from '../../src/features/calculator/SequenceRisk'
+import { YourPlanSection } from '../../src/features/calculator/YourPlanSection'
+import { FireOutcome } from '../../src/App'
+import { exampleInputs } from '../../src/features/calculator/exampleInputs'
+import { householdDraftFromInputs } from '../../src/features/calculator/householdDraft'
+import type {
+  FireResult,
+  SequenceOfReturnsResult,
+  SequenceOfReturnsScenarioResult,
+} from '../../src/engine'
+
+function fireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
+  return {
+    asOfDate: '2026-01-01',
+    projectionStartDate: '2026-01-01',
+    projectionEndDate: '2080-01-01',
+    financialIndependenceDate: '2040-01-01',
+    strategyReadyDate: '2041-01-01',
+    fireDate: '2042-01-01',
+    fireAgeByPerson: { you: 58 },
+    yearsToFire: 16,
+    fireNumberTodayReal: 900_000,
+    capitalRequirementAtFire: {
+      preSuperLivingCapitalAtFireReal: 300_000,
+      preSuperMortgageCapitalAtFireReal: 0,
+      postSuperFundingGapAtFirstAccessReal: 400_000,
+      positivePostSuperGapCapitalAtFireReal: 350_000,
+      totalRequiredAccessibleCapitalAtFireReal: 650_000,
+    },
+    accessibleNonSuperAtFireReal: 700_000,
+    ringfencedOffsetEmergencyCashAtFireReal: 40_000,
+    mortgageExcessOffsetAtFireReal: 0,
+    mortgageOffsetBalanceAtFireReal: 40_000,
+    capitalSurplusAtFireReal: 50_000,
+    additionalWorkAfterFireMonths: 0,
+    targetAge: 95,
+    targetEndingBalanceReal: 100_000,
+    projectedEndingBalanceAtFireReal: 150_000,
+    additionalProjectedLegacyFromAdditionalWorkReal: 0,
+    concessionalCapHeadroomRealByPerson: { you: 0 },
+    superAccessByPerson: {
+      you: { accessDate: '2047-01-01', projectedBalanceAtAccessReal: 500_000 },
+    },
+    sequenceOfReturns: null,
+    validation: { pvDefinedFireDateValidated: true },
+    ruleSetSummary: {},
+    assumptionsSummary: { retirementCashReserveMonths: 24 },
+    warnings: [],
+    projection: [],
+    ...overrides,
+  }
+}
+
+function noFireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
+  return fireResultFixture({
+    fireDate: null,
+    fireAgeByPerson: null,
+    yearsToFire: null,
+    capitalRequirementAtFire: null,
+    accessibleNonSuperAtFireReal: null,
+    capitalSurplusAtFireReal: null,
+    projectedEndingBalanceAtFireReal: null,
+    additionalProjectedLegacyFromAdditionalWorkReal: null,
+    validation: { pvDefinedFireDateValidated: null },
+    ...overrides,
+  })
+}
+
+function renderFireOutcome(result: FireResult): string {
+  return renderToStaticMarkup(
+    <FireOutcome result={result} phase="current" exampleScenario={false} statusLabel="Results up to date" announcement="Results updated." />,
+  )
+}
+
+function scenario(
+  id: SequenceOfReturnsScenarioResult['id'],
+  overrides: Partial<SequenceOfReturnsScenarioResult> = {},
+): SequenceOfReturnsScenarioResult {
+  return {
+    id,
+    passed: true,
+    failureReason: null,
+    failureDate: null,
+    failureAgeByPerson: null,
+    retirementCashUsedReal: 12_000,
+    retirementCashRemainingReal: 8_000,
+    retirementCashExhausted: false,
+    minimumInvestedAssetsReal: 250_000,
+    projectedEndingAssetsReal: 450_000,
+    ...overrides,
+  }
+}
+
+function sequenceResult(): SequenceOfReturnsResult {
+  return {
+    retirementCashReserveMonths: 24,
+    targetRetirementCashReserveAtFireReal: 120_000,
+    openingRetirementCashReserveAtFireReal: 120_000,
+    retirementCashReserveShortfallAtFireReal: 0,
+    scenarios: [
+      scenario('extended_downturn'),
+      scenario('market_crash', {
+        passed: false,
+        failureReason: 'unfunded_month',
+        failureDate: '2078-03-01',
+        failureAgeByPerson: { you: 81.4 },
+        retirementCashExhausted: true,
+      }),
+      scenario('expected'),
+      scenario('early_downturn', {
+        passed: false,
+        failureReason: 'target_ending_balance',
+        failureDate: '2080-01-01',
+      }),
+    ],
+  }
+}
+
+describe('SequenceRisk', () => {
+  it('renders engine scenarios in the required order with the fully funded reserve', () => {
+    const html = renderToStaticMarkup(
+      <SequenceRisk sequenceOfReturns={sequenceResult()} targetEndingBalanceReal={100_000} />,
+    )
+    const labels = ['Expected returns', 'Early downturn', 'Market crash', 'Extended downturn']
+    expect(labels.map((label) => html.indexOf(label))).toEqual(
+      [...labels.map((label) => html.indexOf(label))].sort((a, b) => a - b),
+    )
+    expect(html).toContain('Pass')
+    expect(html).toContain('Runs short at age 81')
+    expect(html).toContain('Below ending-balance target')
+    expect(html).toContain('Retirement cash reserve')
+    expect(html).not.toContain('Retirement cash reserve at retirement')
+    expect(html).toContain('$120,000')
+    expect(html).not.toContain(' of $120,000 target')
+  })
+
+  it('renders an explicit integration failure when a required scenario is missing', () => {
+    const result = sequenceResult()
+    result.scenarios = result.scenarios.filter(({ id }) => id !== 'market_crash')
+    const html = renderToStaticMarkup(
+      <SequenceRisk sequenceOfReturns={result} targetEndingBalanceReal={100_000} />,
+    )
+    expect(html).toContain('Sequence risk results are incomplete')
+    expect(html).toContain('role="alert"')
+    expect(html).not.toContain('class="sequence-risk__scenario"')
+  })
+
+  it('renders an explicit integration failure for a duplicate required scenario', () => {
+    const result = sequenceResult()
+    result.scenarios = [...result.scenarios, scenario('expected')]
+    const html = renderToStaticMarkup(
+      <SequenceRisk sequenceOfReturns={result} targetEndingBalanceReal={100_000} />,
+    )
+    expect(html).toContain('Sequence risk results are incomplete')
+    expect(html).not.toContain('class="sequence-risk__scenario"')
+  })
+
+  it('uses native keyboard-accessible disclosures and renders diagnostics and methodology', () => {
+    const html = renderToStaticMarkup(
+      <SequenceRisk sequenceOfReturns={sequenceResult()} targetEndingBalanceReal={100_000} />,
+    )
+    expect(html.match(/<details/g)).toHaveLength(5)
+    expect(html).toContain('aria-label="Market crash: Runs short at age 81"')
+    for (const label of [
+      'Retirement cash used', 'Cash reserve exhausted', 'Lowest invested balance',
+      'Projected ending assets', 'First funding shortfall', 'Target ending balance',
+      'How these stress tests work', '-10%, 0%', '-40%', '-13%, -17%, -20%',
+    ]) expect(html).toContain(label)
+    expect(html).toContain('same 10-year compound return')
+    expect(html).toContain('not forecasts or probabilities')
+    expect(html).toContain('reference market level of 1.0 at retirement')
+    expect(html).toContain('return path for investments outside super')
+    expect(html).toContain('remains below its retirement starting level')
+    expect(html).toContain('including during 0% or positive recovery periods')
+    expect(html).toContain('normal investment withdrawals resume')
+    expect(html).toContain('cash protection does not reactivate later')
+    expect(html).toContain('earns no modelled investment return')
+    expect(html).toContain('not automatically replenished')
+    expect(html).not.toContain('referenceMarketIndex')
+    expect(html).not.toMatch(/used (first )?(only )?during negative-return/i)
+  })
+
+  it('renders nothing for a null SOR result and no aggregate score language', () => {
+    expect(renderToStaticMarkup(
+      <SequenceRisk sequenceOfReturns={null} targetEndingBalanceReal={100_000} />,
+    )).toBe('')
+    const html = renderToStaticMarkup(
+      <SequenceRisk sequenceOfReturns={sequenceResult()} targetEndingBalanceReal={100_000} />,
+    )
+    expect(html).not.toMatch(/\d of 4 (passed|scenarios)/i)
+    expect(html).not.toMatch(/confidence|success (percentage|probability)|risk grade|gauge/i)
+  })
+})
+
+describe('Retirement cash reserve input', () => {
+  it('shows the zero state without an Off/On toggle and keeps Emergency cash distinct', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.assumptions.retirementCashReserveMonths = '0'
+    const html = renderToStaticMarkup(
+      <YourPlanSection
+        draft={draft}
+        onChange={() => undefined}
+        validationErrors={[]}
+        warnings={[]}
+      />,
+    )
+    expect(html).toContain('Retirement cash reserve')
+    expect(html).toContain('value="0"')
+    expect(html).toContain('min="0"')
+    expect(html).toContain('step="1"')
+    expect(html).toContain('months of retirement spending')
+    expect(html).toContain('Emergency cash stays protected.')
+    expect(html).toContain('used while the stressed market remains below its retirement starting level')
+    expect(html).toContain('A larger reserve may delay your estimated retirement date.')
+    expect(html).toContain('keeps your normal investment assumptions')
+    expect(html).not.toMatch(/used (first )?(only )?during negative-return/i)
+    expect(html).not.toContain('name="retirement-cash-reserve-enabled"')
+  })
+
+  it('describes extra work from core FI without implying it starts after reserve readiness', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.additionalWorkEnabled = true
+    const html = renderToStaticMarkup(
+      <YourPlanSection draft={draft} onChange={() => undefined} validationErrors={[]} warnings={[]} />,
+    )
+    expect(html).toContain('Minimum extra time worked after the plan first reaches core financial independence.')
+    expect(html).toContain('that later date may determine when you retire')
+    expect(html).not.toContain('after the retirement plan is ready')
+  })
+})
+
+describe('reserve-aware retirement date presentation', () => {
+  it('uses final FIRE as the headline and shows earlier core FI and strategy readiness', () => {
+    const html = renderFireOutcome(fireResultFixture())
+    expect(html).toContain('Estimated retirement date')
+    expect(html).toContain('1 Jan 2042')
+    expect(html).toContain('Financially independent from —')
+    expect(html).toContain('Retirement plan ready from —')
+    expect(html).toContain('The core retirement plan first becomes financially independent from this date.')
+    expect(html).toContain('The core plan and your selected retirement cash reserve are both fully funded from this date.')
+    expect(html).toContain('including during 0% or positive recovery periods')
+    expect(html).toContain('Protection ends on first recovery and does not reactivate')
+    expect(html).not.toMatch(/used (first )?(only )?in negative-return/i)
+  })
+
+  it('preserves the ordinary no-FIRE state when core FI is not reached', () => {
+    const html = renderFireOutcome(noFireResultFixture({
+      financialIndependenceDate: null,
+      strategyReadyDate: null,
+    }))
+    expect(html).toContain('No feasible retirement date was found before the target age.')
+    expect(html).not.toContain('selected retirement cash reserve is not fully funded')
+    expect(html).not.toContain('Your retirement strategy is ready from')
+  })
+
+  it('distinguishes core FI from a reserve strategy that is not ready in the horizon', () => {
+    const html = renderFireOutcome(noFireResultFixture({
+      financialIndependenceDate: '2040-01-01',
+      strategyReadyDate: null,
+      assumptionsSummary: { retirementCashReserveMonths: 48 },
+    }))
+    expect(html).toContain('Core financial independence is reached in 1 Jan 2040')
+    expect(html).toContain('selected retirement cash reserve is not fully funded within the current plan horizon')
+    expect(html).not.toContain('Retirement cash reserve at retirement')
+  })
+
+  it('reports strategy readiness without blaming the reserve when final retirement is outside the horizon', () => {
+    const html = renderFireOutcome(noFireResultFixture({
+      financialIndependenceDate: '2040-01-01',
+      strategyReadyDate: '2041-06-01',
+      assumptionsSummary: { retirementCashReserveMonths: 48 },
+    }))
+    expect(html).toContain('Your retirement strategy is ready from 1 June 2041')
+    expect(html).toContain('the planned retirement date is outside the current plan horizon')
+    expect(html).not.toContain('selected retirement cash reserve is not fully funded')
+  })
+
+  it('uses the strategy-ready no-retirement wording when the selected reserve is zero', () => {
+    const html = renderFireOutcome(noFireResultFixture({
+      financialIndependenceDate: '2040-01-01',
+      strategyReadyDate: '2040-01-01',
+      assumptionsSummary: { retirementCashReserveMonths: 0 },
+    }))
+    expect(html).toContain('Your retirement strategy is ready from 1 Jan 2040')
+    expect(html).toContain('the planned retirement date is outside the current plan horizon')
+    expect(html).not.toContain('selected retirement cash reserve is not fully funded')
+  })
+})

@@ -6,6 +6,33 @@ import type { ModelWarning } from './warnings'
 export type RuleSetSummary = Record<string, unknown>
 export type AssumptionsSummary = Record<string, unknown>
 
+export type SequenceOfReturnsScenarioId =
+  | 'expected'
+  | 'early_downturn'
+  | 'market_crash'
+  | 'extended_downturn'
+
+export interface SequenceOfReturnsScenarioResult {
+  id: SequenceOfReturnsScenarioId
+  passed: boolean
+  failureReason: 'unfunded_month' | 'target_ending_balance' | null
+  failureDate: ISODate | null
+  failureAgeByPerson: Record<string, number> | null
+  retirementCashUsedReal: number
+  retirementCashRemainingReal: number
+  retirementCashExhausted: boolean
+  minimumInvestedAssetsReal: number
+  projectedEndingAssetsReal: number
+}
+
+export interface SequenceOfReturnsResult {
+  retirementCashReserveMonths: number
+  targetRetirementCashReserveAtFireReal: number
+  openingRetirementCashReserveAtFireReal: number
+  retirementCashReserveShortfallAtFireReal: number
+  scenarios: SequenceOfReturnsScenarioResult[]
+}
+
 export interface FireCapitalRequirement {
   // PV at FIRE of living expenses before first accessible super.
   preSuperLivingCapitalAtFireReal: number
@@ -24,6 +51,7 @@ export interface FireResult {
   projectionEndDate: ISODate
 
   financialIndependenceDate: ISODate | null
+  strategyReadyDate: ISODate | null
   fireDate: ISODate | null
   fireAgeByPerson: Record<string, number> | null
   yearsToFire: number | null
@@ -70,6 +98,8 @@ export interface FireResult {
     offsetAvailableForPayoffReal: number
     remainingPayoffFromAccessibleAssetsReal: number
   }>
+
+  sequenceOfReturns: SequenceOfReturnsResult | null
 
   validation: {
     pvDefinedFireDateValidated: boolean | null

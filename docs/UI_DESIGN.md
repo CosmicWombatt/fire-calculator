@@ -1,6 +1,6 @@
 # UI Design
 
-**Status:** Authoritative product/UX specification — investment-return and ownership input revision (25 August 2026)
+**Status:** Authoritative product/UX specification — investment-return and ownership input revision (25 August 2026); deterministic sequence-risk and reserve-aware retirement strategy added 26 August 2026
 
 ## 1. Purpose
 
@@ -36,6 +36,12 @@ The core interaction is:
 **The results are the product. Inputs support the results.**
 
 The interface should make the FIRE outcome immediately understandable while still allowing users to inspect the assumptions and calculations behind it.
+
+### Sequence-risk principle
+
+Sequence risk is a deterministic stress test, not a forecast, probability, Monte Carlo simulation, safe-withdrawal score or historical backtest.
+
+The selected retirement cash reserve may delay the Estimated retirement date because it is a strategy requirement. The stressed scenario outcomes themselves never move the date.
 
 ### Avoid generic AI/SaaS styling
 
@@ -98,6 +104,8 @@ Avoid:
 - technical precision that belongs in expanded methodology.
 
 When explaining a model limitation or methodology choice, state the relevant fact directly. Prefer positive definitions over corrective phrases such as “This is not your shortfall” when the value can be defined clearly in one sentence.
+
+Sequence-risk copy must avoid probability-like severity language such as **likely**, **unlikely**, **1-in-X**, success percentages or aggregate scenario pass counts.
 
 Public copy must not expose development-stage language. In particular, rendered UI, accessible announcements and public warning detail must not contain:
 
@@ -255,9 +263,9 @@ At widths above approximately 1100px, use a three-region FIRE workspace:
 │              │ Compact form rows     │ Retirement outcome        │
 │ Household    │                       │ Calculation status        │
 │ Income &     │                       │ Capital summary           │
-│ super        │                       │ Assumptions / warnings    │
-│ Investments  │                       │ Charts and detail         │
-│ Mortgage     │                       │                           │
+│ super        │                       │ Sequence risk              │
+│ Investments  │                       │ Assumptions / warnings    │
+│ Mortgage     │                       │ Charts and detail         │
 │ Spending     │                       │                           │
 │ Returns &    │                       │                           │
 │ horizon      │                       │                           │
@@ -933,7 +941,60 @@ Retain the entered duration while Off so users can switch the strategy on and of
 
 Helper:
 
-**Extra time worked after the plan first reaches financial independence.**
+**Minimum extra time worked after the plan first reaches core financial independence.**
+
+If the selected retirement cash reserve takes longer to become fully fundable, that later strategy-ready date may determine actual retirement. Do not add the extra-work duration again after reserve readiness.
+
+### Retirement cash reserve
+
+Use:
+
+```text
+Retirement cash reserve
+
+[ 24 ] months of retirement spending
+```
+
+The value is a planning input, not a prescribed default or recommendation.
+
+Rules:
+
+- whole months in the public UI,
+- minimum 0,
+- `0` means no dedicated retirement cash reserve,
+- SOR scenarios still run when the value is 0,
+- no separate Off/On toggle,
+- persist the value in the calculator draft.
+
+Helper:
+
+**Held in cash from retirement and used while the stressed market remains below its retirement starting level. A larger reserve may delay your estimated retirement date. Emergency cash stays protected.**
+
+Supporting disclosure where useful:
+
+**Before retirement, the calculator keeps your normal investment assumptions. It tests each future month to find when the full reserve can be set aside while the remaining investments still fund the plan.**
+
+Do not label this merely **Cash buffer**, which would be ambiguous with Emergency cash.
+
+Once a valid reserve-aware result exists, show the full reserve expected at retirement where useful:
+
+```text
+Retirement cash reserve				      $120,000
+```
+
+Do not show a partially funded reserve as a successful strategy state.
+
+Where useful, show:
+
+```text
+Retirement plan ready from                 Aug 2035
+```
+
+Helper:
+
+**The first month your core retirement plan and selected cash reserve are both fully funded.**
+
+Do not imply the product progressively moves investments into a real cash account before retirement.
 
 ### Division 293 payment source
 
@@ -1210,6 +1271,14 @@ This should be derived from the current draft/default relationship where practic
 
 The initial example values are demonstration inputs, not recommendations. Where investment-return defaults are based on DHHF as a reference portfolio, that source is methodology/default metadata only and does not imply a product recommendation.
 
+For a saved draft created before the retirement cash reserve existed, migrate:
+
+```text
+missing retirementCashReserveMonths -> 0
+```
+
+This is a compatibility default, not a recommended reserve size. Do not alter Emergency cash during this migration.
+
 Do not persist user data to a server as part of this behaviour.
 
 ## 13. Calculation Lifecycle
@@ -1284,6 +1353,8 @@ The UI must remain understandable while a longer calculation is in progress, inc
 
 Calculation must not cause unacceptable UI blocking. If measured engine runtime makes input interaction visibly unresponsive, move calculation work off the main UI thread, for example using a Web Worker. This is a performance-driven implementation choice rather than a mandatory v1 architecture.
 
+The base calculation now includes reserve-aware retirement-date feasibility and, after a valid final retirement date exists, four deterministic SOR retirement runs. Retain the same current/stale/calculating semantics while this work is performed.
+
 The debounce and calculation duration are separate concerns and should be measured separately.
 
 ---
@@ -1305,23 +1376,34 @@ Use **Financial independence** as the section context where useful, but make the
 
 For couples, do not collapse two different ages into one household retirement age.
 
-### Estimated retirement date and extra work
+### Estimated retirement date, core FI and strategy readiness
 
-The main user-facing **Estimated retirement date** is the date the household actually plans to retire after applying **Work longer after reaching FI**.
+The main user-facing **Estimated retirement date** is the engine-provided final `fireDate` after applying both:
 
-If the engine first reaches financial independence at an earlier date and the user elects to continue working:
+- the selected retirement cash-reserve requirement, and
+- the minimum extra-work duration measured from core financial independence.
 
-- the headline Estimated retirement date is the later planned-retirement date;
-- ages, years/months to retirement, capital values, mortgage values, super values, charts and other headline/secondary statistics must be evaluated consistently at that same later date;
-- do not combine values from different dates in one result presentation.
-
-Where additional work is non-zero, show the earlier threshold quietly as:
+If `financialIndependenceDate` is earlier than the final retirement date, show quietly:
 
 **Financially independent from — [date]**
 
-Supporting helper:
+Helper:
 
-**Retirement is delayed beyond this date by your extra-work choice.**
+**The core retirement plan first becomes financially independent from this date.**
+
+If a positive selected reserve makes `strategyReadyDate` later than core FI, also show:
+
+**Retirement plan ready from — [date]**
+
+Helper:
+
+**The core plan and your selected retirement cash reserve are both fully funded from this date.**
+
+If extra work delays actual retirement beyond strategy readiness, the headline Estimated retirement date reflects the later final `fireDate`.
+
+Do not calculate these dates in React and do not imply that extra-work months are added again after strategy readiness.
+
+Ages, years/months to retirement, capital values, mortgage values, super values, charts and all other **at retirement** statistics must use the same final `fireDate`.
 
 Use natural time-to-retirement wording:
 
@@ -1339,7 +1421,7 @@ Use the user-facing label:
 
 Helper:
 
-**Accessible investments required if retirement began today.**
+**Core accessible investments required if retirement began today, before any selected retirement cash reserve.**
 
 Place it near the estimated retirement date without giving it more visual weight than the retirement date itself.
 
@@ -1364,13 +1446,56 @@ Future employment income and future employment-driven contributions must not be 
 
 Use the engine's immediate-retirement capital calculation. Do not derive this value by deflating the future retirement-date requirement.
 
+The selected retirement cash reserve is a separate strategy requirement. Do not silently add it to **Investments needed to retire today**.
+
 ### No-FIRE state
 
-When no FIRE date is found before the target age, provide a clear dedicated state.
+If no final retirement date is found before the plan-through horizon, show a clear valid state using engine-provided dates rather than inferring financial feasibility in React.
 
-The exact messaging remains a design decision until the relevant failure/shortfall information is reviewed in the implemented UI.
+#### Core financial independence not reached
 
----
+```text
+financialIndependenceDate === null
+```
+
+Use the ordinary no-FIRE result. Do not attribute the outcome to the retirement cash reserve or extra-work strategy.
+
+#### Core FI reached, retirement strategy not ready
+
+```text
+financialIndependenceDate !== null
+strategyReadyDate === null
+fireDate === null
+```
+
+For a positive reserve, use wording equivalent to:
+
+```text
+Core financial independence is reached in December 2033,
+but the selected retirement cash reserve is not fully funded
+within the current plan horizon.
+```
+
+Do not show reserve-not-funded wording for a zero-reserve scenario.
+
+#### Retirement strategy ready, but no final retirement date
+
+```text
+financialIndependenceDate !== null
+strategyReadyDate !== null
+fireDate === null
+```
+
+Use wording equivalent to:
+
+```text
+Your retirement strategy is ready from August 2035,
+but no final planned retirement date is found within the current plan horizon.
+```
+
+This may occur because the selected extra-work duration extends beyond the horizon or because no later reserve-aware candidate remains feasible. Do not infer which reason applies unless the engine exposes it explicitly, and do not falsely attribute this state to reserve funding.
+
+Do not style any valid no-retirement state as though the calculator itself crashed.
 
 ## 14A. Assumptions, warnings and government-rule detail
 
@@ -1411,7 +1536,14 @@ Show applicable limitations and assumptions in a compact progressively disclosed
 
 Examples:
 
-- deterministic investment returns,
+- the base retirement estimate uses the normal deterministic return assumptions,
+- Sequence risk uses fixed deterministic stress paths rather than probabilities,
+- the selected retirement cash reserve may delay final retirement without moving core financial independence,
+- the reserve is not progressively accumulated as zero-return cash before retirement,
+- the reserve earns no separately modelled cash return after retirement,
+- in stress scenarios the reserve is used while the reference market remains below its retirement starting level, including zero/positive recovery periods while still underwater,
+- reserve protection ends permanently on first recovery and the reserve is not automatically replenished,
+- Emergency cash remains protected and separate from the retirement reserve,
 - simplified future CGT/franking treatment rather than tax-lot accounting,
 - existing capital gains embedded in the opening non-super balance are not reconstructed,
 - today's-dollar reporting,
@@ -1422,6 +1554,10 @@ Examples:
 - future Age Pension rate approximation,
 - super-access condition-of-release assumption,
 - standard-deduction/WATO simplification.
+
+Preferred return-language distinction:
+
+> The main retirement estimate uses the return assumptions you enter. Sequence risk is tested separately using fixed deterministic stress paths. The stress tests are not probabilities and do not model the full range of possible market outcomes.
 
 Do not count every routine note as an “active warning”.
 
@@ -1603,6 +1739,76 @@ Use the absolute value for presentation.
 
 Do not describe this as a simple “super account surplus”. This result covers the later retirement period as each person's super becomes available for withdrawals.
 
+### Sequence risk
+
+Show **Sequence risk** as a secondary result after the core retirement/capital summary and before the detailed projection charts.
+
+Intro copy:
+
+**Stress-tests your retirement date against poor returns early in retirement.**
+
+Show exactly four rows in this order:
+
+```text
+Expected returns
+Early downturn
+Market crash
+Extended downturn
+```
+
+Status wording:
+
+- successful scenario: **Pass**,
+- first unfunded month: **Runs short at age 81** or **Runs short Mar 2078** where a date/couple presentation is clearer,
+- all monthly spending funded but ending target missed: **Below ending-balance target**.
+
+Do not show an aggregate pass count, success percentage, confidence score, probability or pass-count-based risk grade.
+
+If a positive reserve is configured and a valid retirement date exists, show:
+
+```text
+Retirement cash reserve       $120,000
+```
+
+This is the full selected reserve. Never include Emergency cash and never present a partial target as successful.
+
+A scenario row may expand to show:
+
+```text
+Retirement cash used          $82,000
+Cash reserve exhausted        Yes
+Lowest invested balance       $214,000
+Projected ending assets       $530,000
+```
+
+For an unfunded scenario also show the first funding shortfall. For an ending-balance-only failure show projected ending assets and the target ending balance.
+
+Provide a low-prominence disclosure:
+
+**How these stress tests work**
+
+Suggested explanation:
+
+> The calculator keeps the normal working accumulation assumptions until retirement. It finds the first month when the full selected retirement cash reserve can be set aside while the remaining investments still fund the normal retirement plan. After retirement, the reserve is held outside investment returns. In a stress scenario, it is used while the scenario's reference market remains below its retirement starting level, then normal investment withdrawals resume once that reference market has recovered. The reserve is not automatically replenished. The stress scenarios keep the same 10-year compound-return benchmark as the normal derived return path, then return to the normal return methodology from year 11.
+
+Show the fixed early paths:
+
+```text
+Early downturn       -10%, 0%
+Market crash         -40%
+Extended downturn    -13%, -17%, -20%
+```
+
+Add:
+
+> These are stylised global-equity stress scenarios, not forecasts or probabilities.
+
+Explain in plain language that the reference market starts at the retirement level and follows the scenario's non-super return path. Retirement cash is used before invested assets while that reference remains below its starting level. This may include 0% or positive recovery periods. Once it first recovers to the starting level, normal investment withdrawals resume and cash protection does not reactivate later.
+
+Do not expose internal `referenceMarketIndex` state or calculated recovery-rate arithmetic by default.
+
+A failed stress scenario remains informational. It does not move or invalidate the base Estimated retirement date and does not trigger a generic calculation-error banner.
+
 ### Capital surplus / shortfall at the retirement date
 
 Do not show a routine capital surplus/shortfall metric alongside a valid retirement result.
@@ -1620,6 +1826,7 @@ Primary retirement outcome
 Assumptions / warnings / government-rule detail
 Investments needed when you retire
 Retirement funding after super becomes available — household result only
+Sequence risk
 Retirement assets
 Retirement funding
 Super access — person-specific access dates and balances
@@ -1675,7 +1882,7 @@ The non-super series should remain continuous according to the modelled
 projection and should show the bridge drawdown rather than stepping upward when
 super becomes accessible.
 
-**Cash reserves** shows the modelled mortgage-offset/cash-reserve state separately from ordinary investments.
+**Cash reserves** shows the modelled mortgage-offset/cash-reserve state separately from ordinary investments. From `fireDate` onward it may also include the dedicated retirement cash reserve while the underlying cash components remain separately available.
 
 For **Continue repayments**:
 
@@ -1695,12 +1902,13 @@ Use the series label **Cash reserves**.
 
 Tooltips may decompose it into:
 
+- **Retirement cash reserve**
 - **Emergency cash kept aside**
 - **Excess offset / Offset cash available for payoff**
 
 Do not label the whole series **Emergency fund** and do not imply it is ordinary spendable non-super wealth.
 
-A future explicitly modelled sequence-of-returns cash reserve may join this series when that feature exists. Do not invent it in v1.
+The dedicated retirement cash reserve joins this series only from the final `fireDate`; do not model a pre-retirement cash buildup in chart code.
 
 If the selected mortgage treatment pays the mortgage off at retirement, the
 capital impact should be visible through the modelled asset balances. Do not add
@@ -2056,6 +2264,8 @@ Use:
 
 The application remains desktop-first. Narrow layouts must remain understandable and operable, not merely free of document-level overflow.
 
+Sequence-risk rows must remain readable at compact widths. On narrow layouts stack scenario name and status vertically rather than forcing a horizontally scrolling SOR table. Expanded scenario detail should stack below the selected row.
+
 ### Future calculator navigation
 
 With one to three available calculators, expose them directly in desktop product navigation.
@@ -2212,6 +2422,12 @@ Existing internal component/file names such as `PeopleSection` or `ExpensesSecti
 - `ProjectionTable`
 - `CalculationDetails`
 
+- `SequenceRiskSummary`
+- `SequenceRiskScenarioRow`
+- `SequenceRiskDetails`
+
+The UI layer must consume the engine's SOR result contract. It must not generate scenario return paths, solve recovery rates, calculate reserve targets/readiness, or recreate reserve-withdrawal logic.
+
 A small calculation hook may coordinate validation, calculation, stale results, and exceptions.
 
 It must call only the engine’s public API and must contain no financial logic.
@@ -2281,6 +2497,8 @@ Examples of suitable messages include:
 - `Results updated.`
 - `Results updated. FIRE date is March 2040.`
 
+Do not announce all four SOR results on every keystroke. Scenario name and status must be programmatically understandable together, for example `Market crash: Runs short at age 81.` Expanded scenario detail must use keyboard-accessible disclosure semantics.
+
 The exact content should reflect the importance of the change without becoming noisy during normal modelling.
 
 Accessibility should be checked as each UI layer is implemented rather than added at the end.
@@ -2306,7 +2524,19 @@ The following decisions are **closed for v1**:
 - Age Pension is not a strategy toggle;
 - retirement-spending multipliers are presented as percentages;
 - raw expense inflation multipliers are replaced by plain-language choices plus optional custom percentage;
-- items needing attention, important assumptions and government-value detail are presented as separate levels.
+- items needing attention, important assumptions and government-value detail are presented as separate levels;
+- retirement cash reserve belongs in **Your plan** and is expressed in whole months;
+- zero months means no dedicated reserve;
+- Emergency cash and retirement cash reserve remain separate;
+- SOR is deterministic scenario testing, not Monte Carlo;
+- the selected reserve may delay strategy readiness/final retirement while SOR scenario outcomes themselves never move the date;
+- no pre-retirement zero-return reserve accumulation is modelled;
+- a valid reserve-aware retirement date requires the full selected reserve;
+- Expected returns plus three fixed stress scenarios are shown with no aggregate pass probability;
+- reserve protection uses the underwater non-super reference-market trigger, including zero/positive recovery periods;
+- reserve protection ends permanently on first recovery and is not automatically replenished;
+- no SOR-specific chart is added in this release;
+- SOR scenario definitions are not user-editable.
 
 ## 23. Local Persistence and Data Privacy
 
@@ -2323,8 +2553,8 @@ Do not send calculator input data to a server merely to implement persistence.
 
 Persist user-editable calculator draft state required to restore the scenario,
 including UI-only state that materially changes interpretation, such as expense
-frequency and the household-level Division 293 payment-source choice. Do not
-persist separate public Division 293 choices for each person.
+frequency, the household-level Division 293 payment-source choice, and
+`retirementCashReserveMonths`. Do not persist separate public Division 293 choices for each person.
 
 Do not persist transient calculation status, worker state, stale flags, or
 derived chart data where it can be recalculated.
@@ -2350,6 +2580,16 @@ On load:
 
 A safe full fallback is allowed only when both the visible draft and calculation
 state fall back together.
+
+### Retirement-reserve migration
+
+For drafts from a schema before this feature:
+
+```text
+missing retirementCashReserveMonths -> 0
+```
+
+Do not alter Emergency cash or other unrelated strategy values during this migration. Zero is a compatibility default, not a recommendation.
 
 ### Legacy investment-return migration
 
@@ -2433,6 +2673,7 @@ Implement this new-user UX revision in small, reviewable stages without changing
 - block calculation for current entered contribution above the supported headroom;
 - move mortgage-at-retirement strategy;
 - move extra-work strategy;
+- add Retirement cash reserve and its local persistence migration;
 - move Division 293 payment source when relevant;
 - keep genuine contextual controls with their source inputs; remove the employer-super-on-bonus choice because bonus SG is automatic in the supported public calculator.
 
@@ -2442,12 +2683,16 @@ Implement this new-user UX revision in small, reviewable stages without changing
 - clarify immediate-retirement versus future-retirement capital;
 - present Emergency cash separately from the accessible investment total;
 - rename the later-retirement funding position;
+- consume engine-provided `strategyReadyDate` and show core FI / strategy readiness / final retirement consistently;
+- add Sequence risk with exactly four scenario rows, diagnostics and methodology disclosure;
 - split Needs attention / Important assumptions / government-value detail;
 - remove raw warning-code titles from normal UI.
 
 ### Stage 5 — Chart and detail terminology
 
 - apply the approved chart labels;
+- include the engine-provided retirement reserve in the base Cash reserves series from `fireDate` onward while keeping cash components separate;
+- keep charts on the base projection; do not add or switch to an SOR-specific chart;
 - preserve source data and financial semantics;
 - update tooltips and person-specific Super access labels;
 - update mortgage-at-retirement and later-life result wording.
@@ -2468,6 +2713,11 @@ Implement this new-user UX revision in small, reviewable stages without changing
 - example-state behaviour;
 - result freshness wording;
 - Results ordering;
+- no-FIRE branching for core FI / strategy readiness / final retirement;
+- 0-month and positive retirement-reserve persistence/results;
+- four SOR scenario statuses, failure wording and no aggregate score/probability;
+- 96-month-reserve regression through the public result;
+- Emergency cash never appearing as retirement reserve;
 - chart tooltip semantics;
 - warning/provenance disclosure;
 - responsive screenshots;
@@ -2482,6 +2732,7 @@ When implementing the UI:
 - read `MODEL.md` before mapping inputs or outputs
 - do not modify calculation logic as part of UI work
 - do not invent financial fields or outputs
+- do not calculate `strategyReadyDate`, reserve targets, SOR paths, recovery rates, reference-market recovery, or scenario pass/fail in React
 - do not recreate investment-tax, franking, ownership weighting or future-CGT formulas in React; use the engine/domain boundary
 - do not split Annual tax deductions into multiple user inputs in v1
 - do not expose the national wage-growth proxy as a routine input
@@ -2489,5 +2740,11 @@ When implementing the UI:
 - render material engine warnings rather than leaving them only in diagnostics
 - keep engine terminology where it is meaningful to users
 - do not allow implementation convenience to override the results-first UX hierarchy
+- do not merge Emergency cash and the retirement reserve
+- do not model pre-retirement reserve accumulation in UI/chart code
+- do not alter the Estimated retirement date based on SOR scenario outcomes
+- do not show partial-reserve success states
+- do not add editable SOR crash percentages, probability language or an SOR-specific chart
+
 - prefer simple explicit components over premature abstraction
 - review each stage visually before expanding the component system

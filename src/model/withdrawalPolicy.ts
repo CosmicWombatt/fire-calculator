@@ -12,6 +12,7 @@ export interface RetirementWithdrawalState {
 }
 
 export type WithdrawalAccountType =
+  | 'retirement_cash_reserve'
   | 'non_super'
   | 'retirement_phase_super'
   | 'accessible_accumulation_super'

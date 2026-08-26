@@ -18,9 +18,20 @@ describe('calculator persistence', () => {
     expect(hydrated.people[0]!.bonusQualifiesForSuper).toBe(true)
     expect(hydrated.mortgage!.currentOffsetBalance).toBe('75000')
     const persisted = JSON.parse(serializeCalculatorDraft(draft))
-    expect(persisted).toMatchObject({ version: 7, draft: { division293PaymentSource: 'cash' } })
+    expect(persisted).toMatchObject({ version: 8, draft: { division293PaymentSource: 'cash', assumptions: { retirementCashReserveMonths: '0' } } })
     expect(persisted.draft.people.every((person: Record<string, unknown>) => !('division293PaymentSource' in person))).toBe(true)
     expect(persisted.draft.people[0].bonusQualifiesForSuper).toBe(true)
+  })
+
+  it('migrates a v7 draft without a retirement reserve to zero without changing Emergency cash', () => {
+    const draft = defaults()
+    draft.mortgage!.minimumRingfencedOffsetBalance = '43210'
+    const legacy = JSON.parse(serializeCalculatorDraft(draft))
+    legacy.version = 7
+    delete legacy.draft.assumptions.retirementCashReserveMonths
+    const hydrated = hydrateCalculatorDraft(JSON.stringify(legacy), defaults())
+    expect(hydrated.assumptions.retirementCashReserveMonths).toBe('0')
+    expect(hydrated.mortgage!.minimumRingfencedOffsetBalance).toBe('43210')
   })
 
   it('always uses the current session as-of date', () => {

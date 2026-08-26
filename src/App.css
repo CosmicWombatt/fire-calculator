@@ -315,6 +315,9 @@
 .plan-derived-value dt { color: var(--color-text-muted); font-size: 14px; }
 .plan-derived-value dd { margin: 0; color: var(--color-text); font-size: 14px; font-weight: 650; text-align: right; }
 .plan-advanced { margin-top: 20px; }
+.field-control-with-unit { display: flex; align-items: center; gap: 10px; }
+.field-control-with-unit .numeric-control { width: 88px; flex: 0 0 auto; }
+.field-control-with-unit > span:last-child { color: var(--color-text-muted); font-size: 13px; line-height: 1.35; }
 .mortgage-treatment__help { grid-column: 2; margin-top: -16px; }
 
 .results-panel {
@@ -336,7 +339,10 @@
   font-weight: 660; line-height: 1.1; letter-spacing: -.035em;
 }
 .fire-result__years { margin-top: 9px; color: var(--brand-orange-hover); font-size: 15px; font-weight: 650; }
-.fire-result__threshold { margin-top: 7px; color: var(--color-text-muted); font-size: 13px; }
+.fire-result__milestone { margin-top: 10px; color: var(--color-text-muted); font-size: 13px; line-height: 1.4; }
+.fire-result__milestone p { margin: 0; }
+.fire-result__milestone strong { color: var(--color-text); font-weight: 650; }
+.fire-result__milestone small { display: block; margin-top: 2px; font-size: 12px; }
 .age-results {
   max-width: 680px; margin: 0; padding: 24px 0; display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--color-border);
@@ -353,7 +359,7 @@
 .result-basis strong { color: var(--color-text); font-weight: 600; text-align: right; }
 .result-basis span small { display: block; max-width: 440px; margin-top: 3px; font-size: 11px; line-height: 1.35; }
 .secondary-results { max-width: 680px; margin-top: 32px; }
-.capital-summary h3, .secondary-detail h3, .result-chart h3 {
+.capital-summary h3, .secondary-detail h3, .result-chart h3, .sequence-risk h3 {
   margin: 0 0 14px; color: var(--brand-navy); font-size: 16px; font-weight: 700; line-height: 1.35;
 }
 .capital-breakdown, .secondary-detail-list { margin: 0; font-variant-numeric: tabular-nums; }
@@ -383,6 +389,34 @@
 .result-note { margin: 10px 0 0; }
 .result-mapping-warning { color: var(--color-error); font-weight: 650; }
 .result-chart, .secondary-detail { margin-top: 34px; padding-top: 26px; border-top: 1px solid var(--color-border); }
+.sequence-risk { margin-top: 34px; padding-top: 26px; border-top: 1px solid var(--color-border); }
+.sequence-risk > header p { margin: -7px 0 14px; color: var(--color-text-muted); font-size: 13px; line-height: 1.45; }
+.sequence-risk__reserve { margin: 0 0 12px; padding: 10px 0; border-block: 1px solid var(--color-border); font-variant-numeric: tabular-nums; }
+.sequence-risk__reserve > div, .sequence-risk__diagnostics > div, .sequence-risk__methodology dl > div {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: baseline;
+}
+.sequence-risk__reserve dt { color: var(--color-text-muted); font-size: 14px; }
+.sequence-risk__reserve dd { margin: 0; color: var(--color-text); font-size: 14px; font-weight: 650; text-align: right; }
+.sequence-risk__scenario { border-bottom: 1px solid var(--color-border); }
+.sequence-risk__scenario > summary {
+  padding: 12px 2px; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px; align-items: baseline; cursor: pointer; font-size: 14px;
+}
+.sequence-risk__scenario > summary:focus-visible, .sequence-risk__methodology > summary:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--color-focus) 35%, transparent); outline-offset: 2px;
+}
+.sequence-risk__scenario > summary strong { color: var(--color-text); font-weight: 650; text-align: right; }
+.sequence-risk__diagnostics { margin: 0; padding: 2px 2px 12px 20px; font-variant-numeric: tabular-nums; }
+.sequence-risk__diagnostics > div { padding: 4px 0; }
+.sequence-risk__diagnostics dt { color: var(--color-text-muted); font-size: 13px; }
+.sequence-risk__diagnostics dd { margin: 0; color: var(--color-text); font-size: 13px; font-weight: 600; text-align: right; }
+.sequence-risk__methodology { margin-top: 14px; color: var(--color-text-muted); font-size: 12px; line-height: 1.5; }
+.sequence-risk__methodology > summary { width: fit-content; color: var(--color-accent); cursor: pointer; font-weight: 650; }
+.sequence-risk__methodology > div { padding-top: 8px; }
+.sequence-risk__methodology p { margin: 0 0 8px; }
+.sequence-risk__methodology dl { max-width: 390px; margin: 10px 0; font-variant-numeric: tabular-nums; }
+.sequence-risk__methodology dl > div { padding: 2px 0; }
+.sequence-risk__methodology dd { margin: 0; color: var(--color-text); }
 .result-chart > header { display: flex; justify-content: space-between; gap: 20px; align-items: start; }
 .result-chart > header h3 { margin-bottom: 2px; }
 .result-chart > header p { color: var(--color-text-muted); font-size: 12px; }
@@ -488,6 +522,10 @@
   .result-chart > header { display: block; }
   .chart-legend { margin-top: 8px; justify-content: flex-start; }
   .chart-tooltip { margin-left: 0; }
+  .field-control-with-unit { align-items: flex-start; flex-direction: column; gap: 6px; }
+  .sequence-risk__scenario > summary { grid-template-columns: 1fr; gap: 3px; }
+  .sequence-risk__scenario > summary strong { text-align: left; }
+  .sequence-risk__diagnostics { padding-left: 12px; }
 }
 .important-assumptions {
   margin: 16px 0 20px;

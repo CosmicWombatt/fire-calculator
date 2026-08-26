@@ -5,7 +5,7 @@ import {
   formatNumericDraft,
 } from './numericDraft'
 
-interface NumericInputProps {
+export interface NumericInputProps {
   id: string
   value: string
   onChange: (value: string) => void
@@ -13,6 +13,8 @@ interface NumericInputProps {
   invalid?: boolean
   describedBy?: string
   maximumFractionDigits?: number
+  min?: number
+  step?: number
 }
 
 function NumericInput({
@@ -23,6 +25,8 @@ function NumericInput({
   invalid,
   describedBy,
   maximumFractionDigits = 2,
+  min,
+  step,
 }: NumericInputProps) {
   const kind = unit === '$' ? 'money' : unit === '%' ? 'percent' : 'plain'
   const [focused, setFocused] = useState(false)
@@ -39,6 +43,8 @@ function NumericInput({
         value={editValue}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
+        min={min}
+        step={step}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onChange={(event) => {

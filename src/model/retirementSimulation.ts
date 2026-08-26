@@ -14,6 +14,7 @@ import {
 } from '../super/retirementPhase'
 import type { FireInputs, ISODate } from '../types/inputs'
 import type { ModelWarning, ModelWarningCode } from '../types/warnings'
+import type { SequenceOfReturnsScenarioId } from '../types/result'
 import {
   addCalendarMonths,
   calculateExactAge,
@@ -29,6 +30,11 @@ import { toNominalAtDate } from './money'
 import { annualEffectiveRateToMonthly } from './returns'
 import { calculateSuperEffectiveReturns, decomposeInvestmentReturn } from './investmentTax'
 import { annualRateComponentToMonthly, resolveRetiredNonSuperMonthlyReturn } from './nonSuperReturnSchedule'
+import {
+  advanceReferenceMarketState,
+  createReferenceMarketState,
+  getScenarioMonthlyReturnFromSchedule,
+} from './sequenceOfReturns'
 import {
   allocateRetirementWithdrawal,
   type AccountWithdrawal,
@@ -74,6 +80,16 @@ export interface RetirementSimulationOptions {
   startingStateInstant?:
     | 'start_of_month'
     | 'end_of_month_before_cashflows'
+  /** Present only for the four downstream informational SOR reruns. */
+  sequenceOfReturnsScenario?: SequenceOfReturnsScenarioId
+  /** Splits the selected reserve at retirement and rejects partial funding. */
+  requireFullRetirementCashReserve?: boolean
+  /** Normal-return schedule seam; production omits this and uses derived model returns. */
+  resolveNormalMonthlyReturn?: (
+    environment: 'non_super' | 'super_accumulation' | 'super_retirement',
+    month: ISODate,
+    derivedMonthlyReturn: number,
+  ) => number
 }
 
 export interface RetirementPersonMonthState {
@@ -107,6 +123,7 @@ export interface RetirementSimulationMonth {
   month: ISODate
   transactionDate: ISODate
   openingNonSuperBalanceNominal: number
+  openingRetirementCashReserveNominal: number
   nonSuperInvestmentReturnNominal: number
   nonSuperInvestmentTaxDragNominal: number
   estimatedFutureCgtDragNominal: number
@@ -125,8 +142,12 @@ export interface RetirementSimulationMonth {
   withdrawals: readonly AccountWithdrawal[]
   amountFundedByWithdrawalsNominal: number
   grossPortfolioWithdrawalsNominal: number
+  retirementCashWithdrawalNominal: number
+  referenceMarketIndex: number | null
+  reserveProtectionActive: boolean
   unfundedCashFlowNominal: number
   closingNonSuperBalanceNominal: number
+  closingRetirementCashReserveNominal: number
   closingInvestableAssetsNominal: number
   warnings: readonly ModelWarning[]
 }
@@ -138,6 +159,12 @@ export interface RetirementSimulationResult {
   allRequiredCashFlowsFunded: boolean
   firstUnfundedMonth?: ISODate
   endingInvestableAssetsNominal: number
+  targetRetirementCashReserveAtFireNominal: number
+  openingRetirementCashReserveAtFireNominal: number
+  endingRetirementCashReserveNominal: number
+  retirementCashUsedNominal: number
+  retirementCashReserveFullyFunded: boolean
+  minimumInvestedAssetsNominal: number
   targetEndingBalanceNominal: number
   targetEndingBalanceMet: boolean
   feasible: boolean
@@ -190,10 +217,28 @@ export function simulateRetirement(
   const excessOffsets = new Map(options.startingState.debts.map((debt) => [debt.debtId, debt.mortgageExcessOffsetNominal ?? 0]))
   let nonSuperBalanceNominal =
     options.startingState.nonSuperInvestmentsBalanceNominal
+  let retirementCashReserveNominal = 0
+  let targetRetirementCashReserveAtFireNominal = 0
+  let openingRetirementCashReserveAtFireNominal = 0
+  let retirementCashUsedNominal = 0
+  let referenceMarketState = createReferenceMarketState()
+  let minimumInvestedAssetsNominal = Number.POSITIVE_INFINITY
   const nonSuperDecomposition = decomposeInvestmentReturn(inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax, inputs.assumptions.incomeReturnShare, inputs.assumptions.frankingCreditRate)
   const superEffectiveReturns = calculateSuperEffectiveReturns(decomposeInvestmentReturn(inputs.assumptions.superNominalReturnAfterFeesBeforeTax, inputs.assumptions.incomeReturnShare, inputs.assumptions.frankingCreditRate))
   const monthlyAccumulationReturn = annualEffectiveRateToMonthly(superEffectiveReturns.accumulation)
   const monthlyRetirementReturn = annualEffectiveRateToMonthly(superEffectiveReturns.retirement)
+  const sequenceScenarioId = options.sequenceOfReturnsScenario
+  const resolveNormalMonthlyReturn = (
+    environment: 'non_super' | 'super_accumulation' | 'super_retirement',
+    month: ISODate,
+    derivedMonthlyReturn: number,
+  ): number => options.resolveNormalMonthlyReturn?.(environment, month, derivedMonthlyReturn) ?? derivedMonthlyReturn
+  const normalNonSuperFirstTenYears = sequenceScenarioId === undefined ? [] : Array.from({ length: 120 }, (_, index) =>
+    resolveNormalMonthlyReturn('non_super', addCalendarMonths(retirementStartDate, index), resolveRetiredNonSuperMonthlyReturn(inputs, addCalendarMonths(retirementStartDate, index), rules).monthlyEffectiveReturn))
+  const normalAccumulationFirstTenYears = sequenceScenarioId === undefined ? [] : Array.from({ length: 120 }, (_, index) =>
+    resolveNormalMonthlyReturn('super_accumulation', addCalendarMonths(retirementStartDate, index), monthlyAccumulationReturn))
+  const normalRetirementFirstTenYears = sequenceScenarioId === undefined ? [] : Array.from({ length: 120 }, (_, index) =>
+    resolveNormalMonthlyReturn('super_retirement', addCalendarMonths(retirementStartDate, index), monthlyRetirementReturn))
   const monthlyAccumulationTaxDragRate = annualRateComponentToMonthly(superEffectiveReturns.incomeTaxDragRate + superEffectiveReturns.cgtDragRate, superEffectiveReturns.accumulation, monthlyAccumulationReturn)
   const ringfencedOffsetEmergencyCashNominal = inputs.debts.reduce(
     (total, debt) => total + debt.minimumRingfencedOffsetBalance,
@@ -228,7 +273,11 @@ export function simulateRetirement(
     addRuleWarnings(warnings, pensionResolution)
 
     const openingNonSuperBalanceNominal = nonSuperBalanceNominal
+    let openingRetirementCashReserveNominal = retirementCashReserveNominal
     const nonSuperReturn = resolveRetiredNonSuperMonthlyReturn(inputs, month, rules)
+    const normalNonSuperMonthlyReturn = resolveNormalMonthlyReturn('non_super', month, nonSuperReturn.monthlyEffectiveReturn)
+    const normalAccumulationMonthlyReturn = resolveNormalMonthlyReturn('super_accumulation', month, monthlyAccumulationReturn)
+    const normalRetirementMonthlyReturn = resolveNormalMonthlyReturn('super_retirement', month, monthlyRetirementReturn)
     const openingPeople = people.map((person) => ({ ...person }))
     const resumesBeforeEndOfMonthCashFlows =
       month === simulationStartDate &&
@@ -283,16 +332,55 @@ export function simulateRetirement(
           }
         }
       }
+
+      if (
+        options.sequenceOfReturnsScenario !== undefined ||
+        options.requireFullRetirementCashReserve === true
+      ) {
+        const firstRetiredMonthLivingExpenses = calculateHouseholdExpensesForMonth(
+          inputs.expenses,
+          inputs.asOfDate,
+          month,
+          inputs.assumptions.inflation,
+          true,
+        ).totalNominalMonthlyCashFlow
+        targetRetirementCashReserveAtFireNominal =
+          firstRetiredMonthLivingExpenses *
+          (inputs.assumptions.retirementCashReserveMonths ?? 0)
+        retirementCashReserveNominal = Math.min(
+          targetRetirementCashReserveAtFireNominal,
+          nonSuperBalanceNominal,
+        )
+        openingRetirementCashReserveAtFireNominal = retirementCashReserveNominal
+        openingRetirementCashReserveNominal = retirementCashReserveNominal
+        nonSuperBalanceNominal -= retirementCashReserveNominal
+      }
     }
 
     const nonSuperReturnOpeningBalanceNominal = nonSuperBalanceNominal
+    const retirementMonthIndex = calendarMonthsBetween(retirementStartDate, month)
+    const scenarioId = sequenceScenarioId
+    const scenarioNonSuperMonthlyReturn = scenarioId === undefined
+      ? normalNonSuperMonthlyReturn
+      : getScenarioMonthlyReturnFromSchedule(
+          scenarioId,
+          retirementMonthIndex,
+          normalNonSuperMonthlyReturn,
+          normalNonSuperFirstTenYears,
+        )
     const nonSuperInvestmentReturnNominal = finite(
       resumesBeforeEndOfMonthCashFlows
         ? 0
-        : nonSuperReturnOpeningBalanceNominal * nonSuperReturn.monthlyEffectiveReturn,
+        : nonSuperReturnOpeningBalanceNominal * scenarioNonSuperMonthlyReturn,
       'nonSuperInvestmentReturnNominal',
     )
     nonSuperBalanceNominal += nonSuperInvestmentReturnNominal
+    if (scenarioId !== undefined && !resumesBeforeEndOfMonthCashFlows) {
+      referenceMarketState = advanceReferenceMarketState(
+        referenceMarketState,
+        scenarioNonSuperMonthlyReturn,
+      )
+    }
     const nonSuperInvestmentTaxDragNominal = resumesBeforeEndOfMonthCashFlows ? 0 : nonSuperReturnOpeningBalanceNominal * nonSuperReturn.monthlyIncomeTaxDragRate
     const estimatedFutureCgtDragNominal = resumesBeforeEndOfMonthCashFlows ? 0 : nonSuperReturnOpeningBalanceNominal * nonSuperReturn.monthlyEstimatedCgtDragRate
 
@@ -306,13 +394,17 @@ export function simulateRetirement(
       const accumulationReturnNominal = finite(
         resumesBeforeEndOfMonthCashFlows
           ? 0
-          : person.accumulationSuperBalanceNominal * monthlyAccumulationReturn,
+          : person.accumulationSuperBalanceNominal * (scenarioId === undefined
+              ? normalAccumulationMonthlyReturn
+              : getScenarioMonthlyReturnFromSchedule(scenarioId, retirementMonthIndex, normalAccumulationMonthlyReturn, normalAccumulationFirstTenYears)),
         'accumulationReturnNominal',
       )
       const retirementPhaseReturnNominal = finite(
         resumesBeforeEndOfMonthCashFlows
           ? 0
-          : person.retirementPhaseSuperBalanceNominal * monthlyRetirementReturn,
+          : person.retirementPhaseSuperBalanceNominal * (scenarioId === undefined
+              ? normalRetirementMonthlyReturn
+              : getScenarioMonthlyReturnFromSchedule(scenarioId, retirementMonthIndex, normalRetirementMonthlyReturn, normalRetirementFirstTenYears)),
         'retirementPhaseReturnNominal',
       )
       superInvestmentTaxDragNominal += resumesBeforeEndOfMonthCashFlows ? 0 : person.accumulationSuperBalanceNominal * monthlyAccumulationTaxDragRate
@@ -426,6 +518,7 @@ export function simulateRetirement(
           ringfencedOffsetEmergencyCashNominal,
           // Earmarked payoff cash remains assessable while it exists.
           mortgageExcessOffsetNominal: [...excessOffsets.values()].reduce((sum, value) => sum + value, 0),
+          retirementCashReserveNominal,
           principalHomeValueNominal: 0,
           people: people.map((person) => ({
             personId: person.personId,
@@ -491,11 +584,22 @@ export function simulateRetirement(
     let withdrawals: readonly AccountWithdrawal[] = []
     let amountFundedByWithdrawalsNominal = 0
     let grossPortfolioWithdrawalsNominal = 0
+    let retirementCashWithdrawalNominal = 0
     let unfundedCashFlowNominal = openingMortgagePayoffUnfundedNominal
 
     if (endOfMonthCashSurplusBeforeWithdrawalsNominal >= 0) {
       nonSuperBalanceNominal += endOfMonthCashSurplusBeforeWithdrawalsNominal
     } else {
+      let requiredCash = -endOfMonthCashSurplusBeforeWithdrawalsNominal
+      if (
+        scenarioId !== undefined &&
+        referenceMarketState.reserveProtectionActive
+      ) {
+        retirementCashWithdrawalNominal = Math.min(retirementCashReserveNominal, requiredCash)
+        retirementCashReserveNominal -= retirementCashWithdrawalNominal
+        retirementCashUsedNominal += retirementCashWithdrawalNominal
+        requiredCash -= retirementCashWithdrawalNominal
+      }
       const withdrawal = allocateRetirementWithdrawal(
         toWithdrawalState(
           nonSuperBalanceNominal,
@@ -503,19 +607,25 @@ export function simulateRetirement(
           people,
           transactionDate,
         ),
-        -endOfMonthCashSurplusBeforeWithdrawalsNominal,
+        requiredCash,
       )
       applyWithdrawalState(withdrawal.updatedBalances, people)
       nonSuperBalanceNominal =
         withdrawal.updatedBalances.nonSuperInvestmentsBalance
       withdrawals = withdrawal.withdrawals
       amountFundedByWithdrawalsNominal =
-        withdrawal.amountSuccessfullyFunded
+        retirementCashWithdrawalNominal + withdrawal.amountSuccessfullyFunded
       grossPortfolioWithdrawalsNominal = withdrawal.withdrawals.reduce(
         (sum, item) => sum + item.amount,
         0,
       )
       unfundedCashFlowNominal += withdrawal.unfundedAmount
+      if (retirementCashWithdrawalNominal > 0) {
+        withdrawals = [
+          { accountType: 'retirement_cash_reserve', amount: retirementCashWithdrawalNominal },
+          ...withdrawal.withdrawals,
+        ]
+      }
     }
 
     if (unfundedCashFlowNominal > 0 && firstUnfundedMonth === undefined) {
@@ -525,10 +635,12 @@ export function simulateRetirement(
       nonSuperBalanceNominal,
       people,
     )
+    minimumInvestedAssetsNominal = Math.min(minimumInvestedAssetsNominal, closingInvestableAssetsNominal)
     const monthResult: RetirementSimulationMonth = {
       month,
       transactionDate,
       openingNonSuperBalanceNominal,
+      openingRetirementCashReserveNominal,
       nonSuperInvestmentReturnNominal,
       nonSuperInvestmentTaxDragNominal,
       estimatedFutureCgtDragNominal,
@@ -556,8 +668,14 @@ export function simulateRetirement(
       withdrawals,
       amountFundedByWithdrawalsNominal,
       grossPortfolioWithdrawalsNominal,
+      retirementCashWithdrawalNominal,
+      referenceMarketIndex:
+        scenarioId === undefined ? null : referenceMarketState.index,
+      reserveProtectionActive:
+        scenarioId !== undefined && referenceMarketState.reserveProtectionActive,
       unfundedCashFlowNominal,
       closingNonSuperBalanceNominal: nonSuperBalanceNominal,
+      closingRetirementCashReserveNominal: retirementCashReserveNominal,
       closingInvestableAssetsNominal,
       warnings,
     }
@@ -576,8 +694,11 @@ export function simulateRetirement(
     inputs.assumptions.inflation,
   )
   const targetEndingBalanceMet =
-    endingInvestableAssetsNominal >= targetEndingBalanceNominal
+    endingInvestableAssetsNominal + retirementCashReserveNominal >= targetEndingBalanceNominal
   const allRequiredCashFlowsFunded = firstUnfundedMonth === undefined
+  const retirementCashReserveFullyFunded =
+    targetRetirementCashReserveAtFireNominal -
+      openingRetirementCashReserveAtFireNominal <= 1e-9
 
   return {
     retirementStartDate,
@@ -586,9 +707,20 @@ export function simulateRetirement(
     allRequiredCashFlowsFunded,
     ...(firstUnfundedMonth === undefined ? {} : { firstUnfundedMonth }),
     endingInvestableAssetsNominal,
+    targetRetirementCashReserveAtFireNominal,
+    openingRetirementCashReserveAtFireNominal,
+    endingRetirementCashReserveNominal: retirementCashReserveNominal,
+    retirementCashUsedNominal,
+    retirementCashReserveFullyFunded,
+    minimumInvestedAssetsNominal: Number.isFinite(minimumInvestedAssetsNominal)
+      ? minimumInvestedAssetsNominal
+      : endingInvestableAssetsNominal,
     targetEndingBalanceNominal,
     targetEndingBalanceMet,
-    feasible: allRequiredCashFlowsFunded && targetEndingBalanceMet,
+    feasible:
+      retirementCashReserveFullyFunded &&
+      allRequiredCashFlowsFunded &&
+      targetEndingBalanceMet,
     warnings: resultWarnings,
   }
 }

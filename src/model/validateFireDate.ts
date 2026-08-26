@@ -26,6 +26,7 @@ export interface ValidateFireDateInput {
   productionCandidateFeasible?: boolean
   rules?: RetirementRuleResolver
   assessableIncomePerFortnightExcludingDeemingNominal?: number
+  reserveAware?: boolean
 }
 
 export interface FireDateValidationResult {
@@ -105,6 +106,9 @@ export function validateFireDate(
     retirementStartDate: input.fireDate,
     projectionEndDate: input.projectionEndDate,
     startingState,
+    ...(input.reserveAware === true
+      ? { requireFullRetirementCashReserve: true }
+      : {}),
     ...(input.rules === undefined ? {} : { rules: input.rules }),
     ...(input.assessableIncomePerFortnightExcludingDeemingNominal === undefined
       ? {}
@@ -114,8 +118,7 @@ export function validateFireDate(
         }),
   })
   const forwardSimulationFeasible =
-    retirementSimulation.allRequiredCashFlowsFunded &&
-    retirementSimulation.targetEndingBalanceMet
+    retirementSimulation.feasible
   const pvDefinedFireDateValidated =
     exactRequirementAgreesWithProduction && forwardSimulationFeasible
 

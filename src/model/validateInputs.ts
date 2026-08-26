@@ -21,6 +21,7 @@ export type InputValidationErrorCode =
   | 'INVALID_RETURN_ASSUMPTION'
   | 'INVALID_RETURN_COMPOSITION'
   | 'INVALID_NON_SUPER_OWNERSHIP'
+  | 'INVALID_RETIREMENT_CASH_RESERVE_MONTHS'
   | 'NON_FINITE_NUMBER'
   | 'INVALID_DATE'
 
@@ -91,6 +92,8 @@ function validateFiniteNumbers(
       inputs.assumptions.targetEndingBalanceReal,
     'assumptions.additionalWorkAfterFireMonths':
       inputs.assumptions.additionalWorkAfterFireMonths,
+    'assumptions.retirementCashReserveMonths':
+      inputs.assumptions.retirementCashReserveMonths ?? 0,
     'nonSuper.balance': inputs.nonSuper.balance,
   })) {
     isFiniteInput(errors, path, value)
@@ -154,6 +157,14 @@ function validateFiniteNumbers(
 export function validateInputs(inputs: FireInputs): InputValidationResult {
   const errors: InputValidationError[] = []
   validateFiniteNumbers(inputs, errors)
+  if ((inputs.assumptions.retirementCashReserveMonths ?? 0) < 0) {
+    addError(
+      errors,
+      'INVALID_RETIREMENT_CASH_RESERVE_MONTHS',
+      'assumptions.retirementCashReserveMonths',
+      'Retirement cash reserve months must be non-negative.',
+    )
+  }
   const expectedPeople =
     inputs.household.relationshipStatus === 'single' ? 1 : 2
   if (inputs.people.length !== expectedPeople) {

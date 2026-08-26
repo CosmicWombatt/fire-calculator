@@ -1,6 +1,6 @@
 # Australian FIRE Calculator — Model Specification
 
-**Status:** Authoritative calculation contract for the web application — investment-return tax treatment and non-super ownership split revised 25 August 2026
+**Status:** Authoritative calculation contract for the web application — investment-return tax treatment and non-super ownership split revised 25 August 2026; deterministic sequence-of-returns stress testing and reserve-aware retirement strategy added 26 August 2026
 **Rule reference date:** 18 August 2026
 **Base jurisdiction:** Australia
 **Primary implementation:** Pure TypeScript calculation engine running entirely in the browser
@@ -19,6 +19,8 @@ The Australian FIRE Calculator estimates the earliest date at which a household 
 The model is a **scenario modeller**, not a prediction of investment returns or future government policy. It should answer:
 
 > If these assumptions and the modelled Australian tax/superannuation rules hold, when can this household retire without its accessible assets being exhausted before the target age?
+
+After a valid planned retirement date is found, the model also runs deterministic **sequence-of-returns stress tests**. These tests keep the household plan and long-run return benchmark fixed while moving poor returns to the start of retirement. They are scenario tests, not probabilities.
 
 The spreadsheet from which this project originated is **not** the source of truth. This document is.
 
@@ -117,6 +119,22 @@ The model and UI should therefore adopt useful transparency principles without
 removing FIRE-specific functionality merely to imitate a narrower example
 calculator.
 
+### 2.8 Core financial independence, retirement strategy readiness and sequence risk
+
+The model distinguishes the core financial-independence threshold from the date at which the household's selected retirement strategy is ready.
+
+`financialIndependenceDate` remains the earliest month that satisfies the existing PV/accessibility FIRE definition. It is independent of:
+
+- `retirementCashReserveMonths`,
+- `additionalWorkAfterFireMonths`,
+- and all SOR stressed-return paths.
+
+A selected retirement cash reserve is an additional strategy requirement. It may delay actual retirement because the full reserve must be fundable from accessible non-super wealth at retirement while the remaining invested state still supports the ordinary/base retirement plan under normal returns.
+
+The household does not progressively move working assets into a zero-return retirement reserve before retirement. Working accumulation remains unchanged. The reserve is split only when testing a candidate retirement month.
+
+The SOR stressed-return paths are downstream stress tests. Their pass/fail outcomes must not move `financialIndependenceDate`, `strategyReadyDate` or `fireDate`, alter `fireNumberTodayReal`, or redefine the core FIRE capital requirement.
+
 ## 3. Scope for v1
 
 ### Included
@@ -142,7 +160,10 @@ calculator.
 - monthly retirement simulation for validation and detailed projection,
 - person-specific super access timing for couples,
 - signed post-super-access funding-gap calculation,
-- optional additional months of work after FIRE,
+- optional additional months of work after core financial independence,
+- a dedicated retirement cash reserve required in full before a reserve-aware retirement date can qualify,
+- a separate `strategyReadyDate` that preserves the earlier core `financialIndependenceDate`,
+- deterministic sequence-of-returns stress testing at the final planned retirement date,
 - preservation age / super condition-of-release assumption,
 - retirement drawdown,
 - Age Pension age, income test, assets test, and deeming,
@@ -181,7 +202,11 @@ Unless later added as a dedicated module, v1 does **not** model:
 - detailed minimum pension drawdown rules,
 - estate tax/legal outcomes,
 - stochastic/Monte Carlo returns,
-- sequence-of-returns cash-reserve strategies or market-downturn-triggered cash drawdown rules.
+- success probabilities or randomised volatility,
+- historical return bootstrap sampling,
+- user-editable SOR crash paths or recovery periods,
+- automatic replenishment of the retirement cash reserve,
+- dynamic retirement-spending cuts triggered by market falls.
 
 Excluded items must be visible in user-facing assumptions/limitations; they must not be silently implied to be included.
 
@@ -195,7 +220,27 @@ The projection runs monthly.
 
 A projection month is identified by the first day of the month. The model intentionally uses a simplified month-end cash-flow convention rather than daily or partial-month modelling.
 
-`financialIndependenceDate` is the first day of the earliest calendar month in which the household satisfies the FIRE requirement. `fireDate` is the first day of the month in which the household actually retires after `additionalWorkAfterFireMonths`; the previous month is the final working month.
+`financialIndependenceDate` is the first day of the earliest calendar month in which the household satisfies the ordinary/core FIRE requirement with no retirement-cash-reserve requirement.
+
+`strategyReadyDate` is the first day of the earliest calendar month, at or after `financialIndependenceDate`, in which the full selected retirement cash reserve can be split from accessible non-super wealth after retirement-start transitions and the remaining invested state still supports the ordinary/base retirement plan under normal return assumptions.
+
+When `retirementCashReserveMonths === 0`:
+
+```text
+strategyReadyDate = financialIndependenceDate
+```
+
+The extra-work setting remains measured from core FI:
+
+```text
+minimumRetirementDateFromExtraWork =
+  financialIndependenceDate
+  + additionalWorkAfterFireMonths
+```
+
+`fireDate` is the actual planned retirement month. With a selected reserve it is the earliest reserve-aware feasible candidate at or after both `strategyReadyDate` and `minimumRetirementDateFromExtraWork`. Do not add the extra-work duration again after strategy readiness; time spent working while waiting for reserve readiness already counts toward the user's selected extra-work period.
+
+With no selected reserve, preserve the existing extra-work semantics. The previous month is the final working month.
 
 If `asOfDate` is not the first day of a month, the engine begins projection activity on the first day of the following month. The partial month between `asOfDate` and that date is ignored in v1.
 
@@ -725,8 +770,13 @@ export interface ModelAssumptions {
   targetAge: number; // e.g. 100
   targetEndingBalanceReal: number; // default 0
 
-  // Optional employment period after financial independence is first reached.
+  // Minimum employment period after core financial independence is first reached.
+  // Time spent waiting for reserve readiness counts toward this duration.
   additionalWorkAfterFireMonths: number; // default 0
+
+  // Dedicated retirement cash reserve, expressed as months of modelled
+  // retirement living expenses. Zero means no dedicated reserve.
+  retirementCashReserveMonths: number; // default 0, finite and >= 0
 }
 ```
 
@@ -782,13 +832,292 @@ The engine must return the resulting `projectionEndDate`.
 
 v1 does not model mortality, survivor spending changes, or widow/widower Age Pension transitions. Both household members remain in the scenario until the projection end date.
 
-### 6.1 Sequence-of-returns reserve deferred to v2
+### 6.1 Deterministic sequence-of-returns stress testing
 
-v1 uses deterministic constant pre-tax market-return assumptions and therefore has no genuine market-downturn event that could trigger a cash reserve strategy.
+Once a valid reserve-aware `fireDate` has been established and the ordinary/base retirement result has been validated, rerun retirement under four deterministic return paths:
 
-Do not model a `cashBalanceAtRetirement` or describe a generic cash buffer as sequence-of-returns protection in v1.
+```ts
+export type SequenceOfReturnsScenarioId =
+  | 'expected'
+  | 'early_downturn'
+  | 'market_crash'
+  | 'extended_downturn';
+```
 
-A future v2 may add a dedicated retirement cash reserve such as a multiple of nominal annual retirement expenses, but that feature must be introduced together with a return-path stress/volatility model and explicit rules for drawing and replenishing the reserve. Until then, the ring-fenced mortgage offset is an emergency-fund constraint, not a sequence-of-returns strategy.
+Scenario order is fixed:
+
+1. `expected`
+2. `early_downturn`
+3. `market_crash`
+4. `extended_downturn`
+
+The fixed early annual effective return paths are:
+
+```text
+Expected
+  use the normal derived return schedule
+
+Early downturn
+  retirement year 1 = -10%
+  retirement year 2 =   0%
+
+Market crash
+  retirement year 1 = -40%
+
+Extended downturn
+  retirement year 1 = -13%
+  retirement year 2 = -17%
+  retirement year 3 = -20%
+```
+
+These are stylised global-equity stresses for an equity-heavy FIRE portfolio. They are not forecasts, probabilities, literal historical replicas, or statements about a specific index/currency exposure.
+
+#### 6.1.1 Retirement-year convention
+
+Stress years are measured from `fireDate`, not the calendar year:
+
+```text
+retirement year 1  = months 1–12 beginning at fireDate
+retirement year 2  = months 13–24
+...
+retirement year 10 = months 109–120
+```
+
+Convert every annual scenario or recovery return to a monthly effective return using:
+
+```text
+monthlyReturn = (1 + annualReturn)^(1 / 12) - 1
+```
+
+Do not divide annual investment returns by 12.
+
+#### 6.1.2 Relationship to the existing investment-tax return model
+
+SOR does not replace the return/tax methodology in §7.9.
+
+For the `expected` scenario, use the same normal derived monthly effective-return schedule that the base retirement simulation would apply to each environment:
+
+- non-super,
+- super accumulation,
+- super retirement phase.
+
+For a stressed scenario, use that normal derived schedule to calculate the 120-month normal compound benchmark for each return environment independently:
+
+```text
+normalTenYearFactor(environment) =
+  product over retirement months 1..120 of
+  (1 + normalDerivedMonthlyReturn(environment, month))
+```
+
+The fixed stress-year returns and solved recovery returns are then effective nominal SOR return overrides for the stress simulation. Do not apply the §7.9 investment-tax drag again on top of those already-effective SOR overrides.
+
+This preserves the existing before-tax user inputs, ownership weighting, franking, future-CGT approximation and super tax methodology in the base/expected return schedule instead of reintroducing legacy after-tax input fields.
+
+#### 6.1.3 Same 10-year compound-return rule
+
+Each stressed return environment must have exactly the same 120-month compound factor as its corresponding normal derived return schedule.
+
+For fixed stressed annual returns `s1 ... sk`, `n = 10 - k` whole recovery years, and normal ten-year factor `G` for that environment:
+
+```text
+(1 + q)^n =
+  G / product(1 + si)
+```
+
+so:
+
+```text
+q =
+  [G / product(1 + si)]^(1 / n) - 1
+```
+
+Calculate `q` independently for non-super, super accumulation and super retirement phase. Use full numeric precision.
+
+From retirement year 11 onward, stop the SOR override and resume the normal date-specific derived return schedule from §7.9.
+
+#### 6.1.4 Sequence invariant
+
+With withdrawals, contributions, taxes/cash flows, debt cash flows, Age Pension and reserve movements disabled, a stressed path and its corresponding normal path must have the same balance at the end of retirement month 120 when they start from the same invested balance.
+
+This invariant must be tested independently for each return environment.
+
+#### 6.1.5 Relationship to retirement-date search
+
+The selected retirement cash reserve participates in the retirement-date search under §14.11.
+
+The SOR stressed-return paths do not.
+
+After `fireDate` is established:
+
+- all four scenarios start from the same reserve-aware retirement state,
+- `expected` uses the normal derived return schedule,
+- the three stress scenarios vary only the return sequence,
+- scenario outcomes do not feed back into any retirement date.
+
+Because a valid reserve-aware `fireDate` requires the ordinary/base plan to remain feasible after the full reserve is split from non-super, the `expected` scenario should pass by construction. A failure indicates a calculation-consistency defect that must be surfaced/tested, not accepted as an ordinary stress result.
+
+### 6.2 Retirement cash reserve
+
+The retirement cash reserve is a distinct accessible cash sleeve used by SOR stress scenarios.
+
+It is not the mortgage Emergency fund. The two balances must never be merged.
+
+```text
+Emergency fund
+  permanently ring-fenced
+  never available for retirement spending
+  never available for mortgage payoff
+  never available to fund the retirement cash reserve
+
+Retirement cash reserve
+  separate accessible cash sleeve
+  required in full before a reserve-aware retirement date can qualify
+  created at the candidate retirement date
+  held outside investment returns
+  spent only under the SOR recovery trigger
+```
+
+#### 6.2.1 No pre-retirement cash drag
+
+While the household remains employed, do not progressively build a separate zero-return retirement cash account.
+
+The normal working accumulation path remains unchanged:
+
+- existing non-super remains invested,
+- working surplus follows the existing mortgage/investment allocation rules,
+- super contributions and returns continue normally,
+- the Emergency fund remains separate.
+
+At each candidate retirement month, test whether the household can split the full selected reserve from accessible non-super at that point while leaving the ordinary/base retirement plan feasible.
+
+#### 6.2.2 Target reserve at a candidate retirement date
+
+At each reserve-aware candidate month, first apply the existing start-of-retirement transitions, including the selected mortgage treatment.
+
+Under `pay_off`, complete the candidate retirement-date mortgage payoff before testing/funding the retirement cash reserve.
+
+Calculate:
+
+```text
+annualisedRetirementLivingExpensesAtCandidateNominal =
+  12 × modelled living expenses for the first retired month
+```
+
+This amount:
+
+- uses expense values applicable at the candidate date,
+- applies retirement multipliers and nominal escalation,
+- excludes scheduled mortgage repayments and fees because mortgage cash flows are modelled separately.
+
+Then:
+
+```text
+targetRetirementCashReserveAtCandidateNominal =
+  annualisedRetirementLivingExpensesAtCandidateNominal
+  × retirementCashReserveMonths
+  / 12
+```
+
+Recalculate the target for every candidate month.
+
+#### 6.2.3 Full funding and ordinary/base feasibility
+
+A candidate cannot qualify as `strategyReadyDate` or a reserve-aware `fireDate` unless accessible non-super remaining after retirement-start transitions can fund the full target reserve.
+
+```text
+if accessibleNonSuperAfterRetirementTransitions < targetReserve:
+    candidate fails
+```
+
+Otherwise split:
+
+```text
+openingRetirementCashReserve = targetReserve
+openingInvestedNonSuper =
+  accessibleNonSuperAfterRetirementTransitions - targetReserve
+```
+
+Then run the ordinary/base retirement feasibility logic using:
+
+- normal derived return assumptions,
+- the remaining invested assets,
+- the reserve held outside investment returns,
+- the reserve unavailable to ordinary/base withdrawals,
+- the reserve still included in Age Pension financial-asset/deeming treatment and ending accessible wealth where applicable.
+
+A candidate qualifies only if the full reserve is funded **and** the ordinary/base retirement plan remains feasible.
+
+Do not partially fund the selected reserve, cap it to available surplus, borrow to fill it, access super early to fill it, or consume the Emergency fund to fill it.
+
+At any valid reserve-aware `fireDate`:
+
+```text
+openingRetirementCashReserveAtFire =
+  targetRetirementCashReserveAtFire
+
+retirementCashReserveShortfallAtFire = 0
+```
+
+#### 6.2.4 Reserve return
+
+The retirement cash reserve earns no portfolio return and no separately modelled cash yield in v1. Its balance changes only through SOR withdrawals.
+
+#### 6.2.5 Underwater-market withdrawal trigger
+
+The reserve protects the household while the stressed reference market remains below its retirement starting level.
+
+For each SOR scenario maintain one synthetic household reference market index:
+
+```text
+referenceMarketIndexAtRetirement = 1.0
+```
+
+The reference index follows that scenario's **non-super SOR return path**, even if the actual non-super invested balance later reaches zero. It is independent of withdrawals and portfolio balances.
+
+For each retirement month, after the month's scenario investment return and before retirement withdrawals:
+
+```text
+referenceMarketIndex =
+  referenceMarketIndex
+  × (1 + applicableNonSuperScenarioMonthlyReturn)
+```
+
+Before first recovery:
+
+```text
+reserveProtectionActive = referenceMarketIndex < 1.0
+```
+
+When the reference market index first reaches or exceeds `1.0`, mark recovery as reached and end reserve protection permanently for that scenario. Do not reactivate protection after a later fall. This is a retirement-start drawdown rule, not a rolling high-water-mark strategy.
+
+While protection is active, fund the remaining retirement cash shortfall in this order:
+
+```text
+1. retirement cash reserve
+2. non-super investments
+3. retirement-phase super
+4. accessible accumulation super
+```
+
+Zero-return or positive-return recovery periods may continue using reserve cash while the cumulative reference market remains below `1.0`.
+
+Once recovery is reached, resume the ordinary withdrawal order and leave any remaining retirement reserve untouched.
+
+If the reserve is exhausted before recovery, clamp it at zero and immediately fall back to the ordinary invested-asset withdrawal order even while the reference market remains underwater.
+
+The retirement cash reserve may fund ordinary living costs and scheduled mortgage cash obligations while protection is active because it is accessible cash. It must never create access to otherwise inaccessible super.
+
+The Emergency fund is excluded in every case.
+
+#### 6.2.6 No replenishment
+
+Do not automatically replenish the retirement cash reserve during the underwater period or after recovery. Do not sell investments solely to restore its original target.
+
+#### 6.2.7 Age Pension and ending wealth
+
+The retirement cash reserve is an ordinary accessible financial asset for Age Pension assets/deeming treatment.
+
+Any remaining reserve counts toward ending accessible wealth in both the base result and each SOR scenario. The Emergency fund retains its existing separate treatment and remains unavailable for retirement spending.
 
 ## 7. Tax model
 
@@ -1619,6 +1948,7 @@ The Emergency fund:
 - cannot satisfy accessible FIRE capital requirements,
 - cannot satisfy a positive post-super funding gap,
 - cannot be consumed by the retirement-date mortgage payoff,
+- cannot fund or be transferred into the retirement cash reserve,
 - cannot be simultaneously counted as offset cash and as an accessible investment asset.
 
 The **excess offset** is offset cash above the Emergency fund.
@@ -1738,7 +2068,7 @@ The Emergency fund is **never consumed**.
 
 Only assets legally accessible at the opening of the retirement month may fund `remainingMortgagePayoff`.
 
-After payoff:
+After payoff, and before testing/funding any selected retirement cash reserve:
 
 - mortgage principal becomes zero,
 - excess offset becomes zero,
@@ -1880,6 +2210,8 @@ Once the useful offset target is full, all further positive working surplus is i
 Under `continue_repayments`, all positive working surplus goes to non-super.
 
 The Emergency fund is never released.
+
+The working accumulation path is constructed without a retirement cash sleeve and without SOR stressed returns. `retirementCashReserveMonths` does not redirect working surplus or change working investment returns. SOR begins only after the final `fireDate` is established.
 
 ## 14. FIRE capital requirement and FIRE date
 
@@ -2208,9 +2540,9 @@ A full reference implementation that solves the signed funding gap and complete 
 
 Do not replace the sequential search with binary search, annual/coarse sampling, or event-aware skipping unless a future model revision can formally prove that no earlier feasible month can be missed.
 
-### 14.10 Forward retirement simulation as validation
+### 14.10 Forward retirement simulation as core-candidate validation
 
-After the production sequential search identifies `fireDate` and the exact signed-gap/capital decomposition has been calculated for that winning candidate, run the full monthly retirement simulation from that date through `projectionEndDate` using actual balances and monthly cash flows.
+After the production sequential search identifies `financialIndependenceDate` and the exact signed-gap/capital decomposition has been calculated for that winning core candidate, run the full monthly retirement simulation from that date through `projectionEndDate` using actual balances and monthly cash flows.
 
 The validation simulation must include:
 
@@ -2231,31 +2563,91 @@ The expected relationship is:
 sequential monthly candidate-feasibility search
 (algebraically equivalent to the PV/accessibility threshold)
         ↓
-exact signed-gap solve and capital decomposition at the winning FIRE date
+exact signed-gap solve and capital decomposition at the winning core FI date
         ↓
 full forward simulation validates the result and produces projection detail
 ```
 
 The candidate search is an optimisation of how the PV/accessibility definition is evaluated; it does not redefine FIRE as an unrelated simulation-only test.
 
-The full validation simulation must not silently choose a different FIRE date. A mismatch between the candidate search, exact capital requirement, or full validation produces an explicit model-consistency warning/error.
+The core validation simulation must not silently choose a different `financialIndependenceDate`. A mismatch between the candidate search, exact capital requirement, or full validation produces an explicit model-consistency warning/error. The final planned `fireDate` is separately reserve-aware and revalidated under §14.11.
 
-### 14.11 Financial independence and FIRE date
+### 14.11 Financial independence, strategy readiness and FIRE date
 
-The model distinguishes financial independence from the chosen date employment stops:
+The model distinguishes three dates:
 
 ```text
-financialIndependenceDate = earliest qualifying candidate month
-fireDate = financialIndependenceDate + additionalWorkAfterFireMonths
+financialIndependenceDate =
+  earliest ordinary/core qualifying candidate month
+
+strategyReadyDate =
+  earliest candidate at or after financialIndependenceDate
+  where the full selected retirement cash reserve can be split out
+  and the remaining state still satisfies the ordinary/base plan
+
+fireDate =
+  actual planned retirement month after satisfying both
+  reserve readiness and the minimum extra-work duration measured from core FI
 ```
 
-`additionalWorkAfterFireMonths` defaults to zero.
+`financialIndependenceDate` deliberately ignores `retirementCashReserveMonths` and `additionalWorkAfterFireMonths`.
 
-During the additional-work period, the normal working simulation continues, including employment income, annualised tax, employer SG, salary sacrifice, living expenses, debt repayments, and investment accumulation.
+When `retirementCashReserveMonths === 0`:
 
-The underlying `financialIndependenceDate` must not change solely because the user chooses to work longer.
+```text
+strategyReadyDate = financialIndependenceDate
+```
 
-At `fireDate`, take the projected working state, recalculate the accessibility-based FIRE requirement, apply the selected mortgage transition, and rerun the full retirement validation and projection. Every public result described as "at FIRE" uses this date.
+The extra-work constraint is:
+
+```text
+minimumRetirementDateFromExtraWork =
+  financialIndependenceDate
+  + additionalWorkAfterFireMonths
+```
+
+Do not calculate:
+
+```text
+fireDate = strategyReadyDate + additionalWorkAfterFireMonths
+```
+
+because time already spent working until reserve readiness counts toward the user's selected minimum extra work after core FI.
+
+#### Reserve-aware candidate search
+
+After core FI is found, reuse the already-computed normal working accumulation path. Do not rebuild working accumulation with a zero-return cash reserve.
+
+For each candidate month at or after `financialIndependenceDate`:
+
+1. read the candidate state from the normal working path,
+2. apply start-of-retirement transitions including the selected mortgage strategy,
+3. under `pay_off`, complete the retirement-date payoff first,
+4. calculate that candidate month's full retirement cash-reserve target under §6.2.2,
+5. reject the candidate if accessible non-super after those transitions cannot fund the full reserve,
+6. split the full reserve from accessible non-super,
+7. test the ordinary/base retirement plan under normal derived returns with the reserve outside investment returns and unavailable to ordinary/base withdrawals,
+8. return the first passing candidate as `strategyReadyDate`.
+
+To determine final `fireDate`:
+
+1. calculate `minimumRetirementDateFromExtraWork`,
+2. begin at the later of `strategyReadyDate` and that minimum date,
+3. re-run the complete reserve-aware candidate test using that month's actual working state and recalculated reserve target,
+4. if the candidate fails, continue sequentially month-by-month,
+5. return the first passing month as `fireDate`.
+
+A strategy-ready candidate does not guarantee every later candidate is feasible; do not skip the final re-test.
+
+For a zero reserve, preserve the existing no-reserve extra-work behaviour, subject to the existing final validation consistency check.
+
+During every additional working month, use the normal working accumulation model. Do not divert assets to a separate retirement cash sleeve.
+
+At final `fireDate`, recalculate all fields described as **at FIRE**, apply the retirement-start transitions, split the full selected reserve, and run the full ordinary/base retirement validation through `projectionEndDate`. The base plan must remain feasible without using the retirement cash reserve for ordinary/base withdrawals.
+
+If core FI exists but `strategyReadyDate` is null before the horizon, the result must preserve the core FI date and return no final retirement date. If `strategyReadyDate` exists but no later candidate satisfies the final retirement constraints before the horizon, preserve `strategyReadyDate` and return `fireDate = null`.
+
+SOR stressed-return paths are not used by this search.
 
 ### 14.12 FIRE number today
 
@@ -2267,7 +2659,8 @@ ending-balance scenario, with no future employment-driven income or contribution
 
 It is not the gap after subtracting current non-super assets and is not the future
 FIRE requirement deflated to today. Ring-fenced offset/emergency cash remains a
-separate non-investable state. The result is in as-of-date real dollars; return
+separate non-investable state. The selected retirement cash reserve is also
+separate and does not increase `fireNumberTodayReal`. The result is in as-of-date real dollars; return
 `null` with an existing solver diagnostic if the calculation cannot be completed.
 
 ## 15. Retirement spending and withdrawal order
@@ -2309,7 +2702,28 @@ Therefore `retirementPortfolioWithdrawalsReal` may legitimately equal the househ
 
 The different tax environments of non-super, super accumulation and retirement-phase super are derived from the before-tax-after-fee return assumptions rather than supplied as three separate after-tax return inputs.
 
-### 15.3 Minimum pension withdrawals
+### 15.3 SOR withdrawal override
+
+The base withdrawal policy in §15.2 remains unchanged for the ordinary/base retirement projection.
+
+For SOR scenarios, use the reference-market trigger in §6.2.5.
+
+Before first recovery, while the non-super reference market index remains below `1.0`:
+
+```text
+1. retirement cash reserve
+2. non-super investments
+3. retirement-phase super
+4. accessible accumulation super
+```
+
+This can include zero-return or positive-return recovery periods while the cumulative reference market remains underwater.
+
+When the reference index first reaches or exceeds `1.0`, reserve protection ends permanently and the base withdrawal order resumes. If the reserve exhausts before recovery, clamp it at zero and immediately use the base order.
+
+The Emergency fund is excluded in all cases.
+
+### 15.4 Minimum pension withdrawals
 
 Detailed statutory minimum account-based pension withdrawals are outside v1. The model treats retirement-phase withdrawals as the amount needed to fund the scenario.
 
@@ -2347,6 +2761,8 @@ v1 assumes the non-super portfolio is assessable.
 
 All mortgage-offset cash that remains in the model — the Emergency fund and retained excess offset under `pay_off` — is an assessable financial asset for Age Pension purposes even though it is unavailable for ordinary retirement spending. Mortgage offset accounts are financial assets under the social-security assessment framework; ring-fencing is a household modelling constraint, not an Age Pension exemption.
 
+The retirement cash reserve is also an assessable financial asset while it remains in the model. Its separate SOR withdrawal rules do not create a Centrelink exemption.
+
 Superannuation assessability is determined by **account phase and Age Pension age**, not by preservation/accessibility status:
 
 ```text
@@ -2365,7 +2781,7 @@ isSuperAssessable(person) =
 calculateDeemedIncome(financialAssets, relationshipStatus, pensionRules)
 ```
 
-`financialAssets` must include all modelled mortgage-offset cash where applicable. It remains subject to deeming even though the retirement withdrawal policy cannot spend the Emergency fund or retained excess offset for ordinary living expenses.
+`financialAssets` must include all modelled mortgage-offset cash where applicable and any remaining retirement cash reserve. Those balances remain subject to deeming even where the ordinary withdrawal policy cannot spend them.
 
 `financialAssets` must also include each person's assessable superannuation as determined in §16.4 (retirement-phase super always; accumulation-phase super only once that person reaches Age Pension age).
 
@@ -2487,7 +2903,12 @@ export interface ProjectionMonth {
   // Zero after model-start reallocation under `continue_repayments`.
   mortgageExcessOffsetReal: number;
 
-  // v1 total cash-reserve/offset position for Results charting.
+  // Dedicated retirement cash reserve. Zero before fireDate.
+  retirementCashReserveReal: number;
+
+  // Total cash-reserve/offset position for Results charting. May include the
+  // retirement reserve, Emergency cash and retained excess offset while those
+  // component balances remain separately available.
   cashReservesReal: number;
 
   debtBalanceReal: number;
@@ -2565,12 +2986,58 @@ export interface FireCapitalRequirement {
   totalRequiredAccessibleCapitalAtFireReal: number;
 }
 
+export type SequenceOfReturnsScenarioId =
+  | 'expected'
+  | 'early_downturn'
+  | 'market_crash'
+  | 'extended_downturn';
+
+export interface SequenceOfReturnsScenarioResult {
+  id: SequenceOfReturnsScenarioId;
+  passed: boolean;
+
+  failureReason:
+    | 'unfunded_month'
+    | 'target_ending_balance'
+    | null;
+
+  failureDate: ISODate | null;
+  failureAgeByPerson: Record<string, number> | null;
+
+  retirementCashUsedReal: number;
+  retirementCashRemainingReal: number;
+  retirementCashExhausted: boolean;
+
+  // Combined invested non-super + invested super at the lowest point.
+  // Excludes retirement cash reserve and Emergency cash.
+  minimumInvestedAssetsReal: number;
+
+  projectedEndingAssetsReal: number;
+}
+
+export interface SequenceOfReturnsResult {
+  retirementCashReserveMonths: number;
+  targetRetirementCashReserveAtFireReal: number;
+  openingRetirementCashReserveAtFireReal: number;
+
+  // Diagnostic/contract field. Must be zero whenever a valid reserve-aware
+  // fireDate exists because partial reserve funding cannot qualify.
+  retirementCashReserveShortfallAtFireReal: number;
+
+  scenarios: SequenceOfReturnsScenarioResult[];
+}
+
 export interface FireResult {
   asOfDate: ISODate;
   projectionStartDate: ISODate;
   projectionEndDate: ISODate;
 
   financialIndependenceDate: ISODate | null;
+
+  // Earliest month the selected reserve strategy is fully fundable while the
+  // remaining ordinary/base retirement plan is feasible.
+  strategyReadyDate: ISODate | null;
+
   fireDate: ISODate | null;
   fireAgeByPerson: Record<string, number> | null;
   yearsToFire: number | null;
@@ -2613,6 +3080,9 @@ export interface FireResult {
     debtReal: number;
   };
 
+  // Null when there is no valid final fireDate to stress-test.
+  sequenceOfReturns: SequenceOfReturnsResult | null;
+
   validation: {
     pvDefinedFireDateValidated: boolean | null;
     firstUnfundedMonth?: ISODate;
@@ -2627,7 +3097,13 @@ export interface FireResult {
 }
 ```
 
-If no month reaches the PV/accessibility-defined FIRE capital requirement before `projectionEndDate`, `fireDate` is `null` and the result must explain why rather than returning an invented age.
+If no month reaches the PV/accessibility-defined core FIRE capital requirement before `projectionEndDate`, `financialIndependenceDate`, `strategyReadyDate` and `fireDate` are all `null`.
+
+If core FI exists but the selected reserve is never fully strategy-ready before the horizon, preserve `financialIndependenceDate` while returning `strategyReadyDate = null` and `fireDate = null`.
+
+If strategy readiness exists but no final planned retirement candidate qualifies before the horizon, preserve both earlier dates and return `fireDate = null`.
+
+If `fireDate` is null, `sequenceOfReturns` is null.
 
 If the defined FIRE date does not pass the forward validation simulation, expose the inconsistency rather than silently replacing the FIRE date.
 
@@ -2667,6 +3143,8 @@ Hard validation errors include:
 - `incomeReturnShare` outside 0–100%,
 - `frankingCreditRate` outside 0–100%,
 - annual return assumptions <= -100%,
+- non-finite `retirementCashReserveMonths`,
+- `retirementCashReserveMonths < 0`,
 - salary sacrifice above gross salary/bonus cash income,
 - current entered salary sacrifice above the current-year full-financial-year `maximumModelledExtraConcessionalContribution`,
 - current debt principal <= 0,
@@ -2678,6 +3156,8 @@ Hard validation errors include:
 - scheduled mortgage repayment is insufficient to cover modelled monthly interest,
 - household/person-count mismatch,
 - projection rule gap for the as-of date.
+
+A failed SOR scenario is a scenario result, not a model warning and not a base-calculation validation error.
 
 ---
 
@@ -2777,6 +3257,8 @@ tests, not FIRE projection algorithms.
 
 Known enacted schedules always override forecast proxies.
 
+SOR scenario constants are product methodology constants, not government rule data. Keep them in model methodology/configuration and tests rather than tax/super/pension rule modules.
+
 ## 21. Calculation architecture
 
 Recommended source layout:
@@ -2793,6 +3275,8 @@ src/
     preSuperCapital.ts
     postSuperFundingGap.ts
     retirementSimulation.ts
+    sequenceOfReturns.ts
+    runSequenceOfReturns.ts
     validateFireDate.ts
     solver.ts
     cashflow.ts
@@ -2850,6 +3334,10 @@ tests/
 
 `retirementSimulation.ts` is a validation/projection engine. It must not become a hidden alternative definition of FIRE.
 
+`sequenceOfReturns.ts` owns fixed stress-path construction, same-10-year-factor recovery maths and retirement-year/month mapping. `runSequenceOfReturns.ts` orchestrates the four scenario reruns only after a valid reserve-aware `fireDate` exists.
+
+`retirementSimulation.ts` may accept a deterministic return-path/withdrawal-policy override so SOR can reuse the ordinary retirement engine without duplicating tax, mortgage, super-access or Age Pension logic.
+
 No file under `model/`, `tax/`, `super/`, `pension/`, or `rules/` may import React.
 
 ## 22. Core invariants
@@ -2893,7 +3381,7 @@ The following must hold for every valid projection:
 35. solver calculations use unrounded values and deterministic convergence rules,
 36. the forward retirement simulation validates the defined FIRE date but does not silently redefine it,
 37. a candidate-search/capital-requirement/simulation mismatch produces an explicit warning/error,
-38. `financialIndependenceDate` is independent of `additionalWorkAfterFireMonths`, while `fireDate` shifts by that duration,
+38. `financialIndependenceDate` is independent of `additionalWorkAfterFireMonths` and `retirementCashReserveMonths`; those strategy settings may change the final `fireDate` but not the core FI threshold,
 39. projection ends when the youngest household member reaches `targetAge`,
 40. government rules are selected by effective date and future continuation is explicit per rule,
 41. display rounding never feeds back into calculations,
@@ -2904,7 +3392,25 @@ The following must hold for every valid projection:
 46. all projected future non-super capital growth uses the inflation-indexed future-CGT approximation and does not use the former 50% individual discount,
 47. the investment-tax return schedule remains independent of portfolio balance so PV identities and solver monotonicity are preserved,
 48. retirement withdrawals are not separately grossed-up for transaction-level CGT after the return-drag approximation has already been applied,
-49. the projection makes no network request.
+49. the projection makes no network request,
+50. with zero reserve, `strategyReadyDate === financialIndependenceDate`,
+51. with a positive reserve, `strategyReadyDate` is the earliest sequential candidate where the full reserve is fundable from accessible non-super after retirement-start transitions and the remaining ordinary/base plan is feasible,
+52. working accumulation does not progressively accumulate a retirement reserve and is unchanged by the reserve selection,
+53. `additionalWorkAfterFireMonths` is measured from core FI and is not added again after `strategyReadyDate`,
+54. final `fireDate` is re-tested at its actual candidate month and later candidates are scanned sequentially if required,
+55. a valid reserve-aware `fireDate` funds the full reserve and has zero reserve shortfall,
+56. `fireNumberTodayReal` and the core FIRE capital requirement exclude the selected retirement reserve,
+57. SOR stressed-return paths do not change `financialIndependenceDate`, `strategyReadyDate`, `fireDate` or the core capital requirement,
+58. every SOR stress environment has the same 120-month compound factor as its corresponding normal derived return schedule when non-return cash flows are disabled,
+59. SOR annual returns use effective annual-to-monthly conversion and normal derived returns resume from retirement year 11,
+60. the retirement cash reserve receives no modelled return and is never automatically replenished,
+61. the Emergency fund is never transferred into or drawn by the retirement cash reserve,
+62. the non-super SOR reference market index starts at `1.0`, is independent of balances/withdrawals, and continues even if non-super reaches zero,
+63. before first recovery, reserve cash is inserted before invested withdrawals whenever the reference index remains below `1.0`, including zero/positive recovery periods,
+64. reserve protection ends permanently when the reference index first reaches or exceeds `1.0`,
+65. reserve exhaustion falls back to the ordinary invested-asset order and the reserve never becomes negative,
+66. remaining retirement reserve is included in applicable Age Pension financial-asset/deeming calculations and ending accessible wealth,
+67. SOR results contain no pass fraction, probability, confidence score or aggregate risk grade.
 
 ## 23. Testing requirements
 
@@ -2996,6 +3502,44 @@ Required dedicated tests:
 - projection end when youngest person reaches target age,
 - display rounding helpers tested separately from model calculations.
 
+#### Sequence of returns and reserve-aware retirement
+
+Required dedicated tests include:
+
+- fixed early paths `[-0.10, 0.00]`, `[-0.40]`, `[-0.13, -0.17, -0.20]`,
+- 120-month normal compound-factor benchmark from the existing derived return schedule,
+- independent recovery solution for non-super, super accumulation and super retirement phase,
+- effective annual-to-monthly conversion for negative, zero and positive returns,
+- year-11 reversion to the normal derived schedule,
+- identical month-120 terminal balances for normal/stressed paths with non-return cash flows disabled,
+- reserve target from the first retired month's annualised living expenses and recalculation at each candidate month,
+- `pay_off` transition before reserve funding,
+- full reserve funding only from accessible non-super,
+- rejection of partial reserve candidates,
+- no reserve funding from super or Emergency cash,
+- working accumulation unchanged by reserve selection,
+- zero reserve preserving prior extra-work FIRE-date semantics,
+- reserve selection not moving `financialIndependenceDate`, `fireNumberTodayReal` or core capital requirement,
+- positive reserve being able to delay `strategyReadyDate` and `fireDate`,
+- extra-work months measured from core FI rather than added after strategy readiness,
+- final candidate re-tested at the actual minimum retirement month and sequential search continuing if that candidate fails,
+- base validation holding the reserve outside returns and ordinary withdrawals,
+- expected SOR scenario passing at a valid reserve-aware `fireDate`,
+- reference market index starting at exactly `1.0`,
+- reference index using the non-super SOR path and updating before withdrawals,
+- reference index continuing after actual non-super balance reaches zero,
+- reserve use through a zero-return recovery period while underwater,
+- reserve use through a positive-return recovery period while underwater,
+- exact recovery boundary where the full integrated scenario reaches `1.0`,
+- protection ending in the first recovery month and never reactivating later,
+- reserve exhaustion before recovery falling back to investments,
+- no reserve replenishment and no negative reserve balance,
+- Emergency cash unchanged even when an SOR scenario fails,
+- remaining reserve included in Age Pension assets/deeming and ending accessible wealth,
+- first-unfunded-month failure versus ending-balance-only failure,
+- no aggregate probability/pass-rate output,
+- an integrated 96-month-reserve `calculateFirePlan` result confirming reserve use is governed by cumulative recovery rather than the sign of one year.
+
 ### 23.2 Boundary tests
 
 Boundary coverage must include:
@@ -3078,7 +3622,7 @@ At minimum:
 39. defined FIRE date passes the forward retirement validation,
 40. deliberately inconsistent fixture produces `PV_SIMULATION_MISMATCH`,
 41. zero additional work after FIRE,
-42. 12 months additional work with unchanged `financialIndependenceDate` and `fireDate` shifted exactly 12 months,
+42. zero reserve with 12 months additional work leaves `financialIndependenceDate` unchanged and shifts `fireDate` exactly 12 months,
 43. negative current savings rate,
 44. target ending legacy > 0,
 45. youngest-person target-age projection end,
@@ -3092,7 +3636,20 @@ At minimum:
 53. retire at start of a month and first gain super access during that same month: first-access state uses one return period and super may fund that month's end-of-month cash flows,
 54. super already accessible at retirement opening: first-access state uses zero return periods and may fund an opening `pay_off`,
 55. production sequential-feasibility search returns the same FIRE date as exhaustive per-candidate signed-gap solving,
-56. a deliberately temporary early feasible window followed by later infeasibility confirms the sequential search returns the true earliest feasible month and guards against reintroducing coarse candidate skipping.
+56. a deliberately temporary early feasible window followed by later infeasibility confirms the sequential search returns the true earliest feasible month and guards against reintroducing coarse candidate skipping,
+57. zero retirement reserve preserves the pre-SOR core FI/extra-work retirement-date result,
+58. a reserve target larger than available non-super at core FI delays `strategyReadyDate`/`fireDate` rather than partially funding the reserve,
+59. a 96-month reserve under Early downturn remains available through underwater zero/positive recovery periods and expected returns still pass,
+60. continuing mortgage under SOR while Emergency cash remains untouched,
+61. `pay_off` completes before reserve creation under SOR,
+62. couple with staggered super access under Extended downturn,
+63. retirement where super is already accessible at `fireDate` under Market crash,
+64. direct Age Pension/deeming comparison showing the reserve remains an assessable/deemable financial asset after being split from non-super,
+65. non-super reaches zero before reference-market recovery while the recovery index continues independently,
+66. exact integrated recovery to reference index `1.0` switches withdrawal order in the correct month,
+67. positive target ending balance under an integrated stress run,
+68. earlier `strategyReadyDate` exists but the minimum extra-work candidate is infeasible and a later sequential candidate becomes the final `fireDate`,
+69. strategy readiness exists but the minimum extra-work date lies beyond the projection horizon, preserving earlier dates while `fireDate` is null.
 
 Additional hardening scenarios must include:
 
@@ -3170,6 +3727,8 @@ Candidate months must not be skipped merely for speed. Do not use a coarse-to-fi
 
 Precomputing the working accumulation path and deterministic date/rule schedules is encouraged because it does not alter model semantics. Beyond that, do not add memoisation, caching, approximate solvers, or closed-form FIRE shortcuts until profiling demonstrates a need and equivalence tests protect correctness.
 
+Reserve-aware strategy search reuses the same working path and remains sequential. The four SOR retirement simulations run only after a valid final `fireDate` exists. Do not run SOR stress scenarios for each retirement-date candidate.
+
 If realistic worst-case scenarios remain slow, move calculation to a Web Worker and provide progressive UI feedback rather than weakening the earliest-month guarantee.
 
 Performance tests should record at least:
@@ -3230,6 +3789,10 @@ Avoid language such as:
 - "Recommended contribution",
 - "Guaranteed",
 - "Safe" without explaining deterministic assumptions.
+
+Sequence-risk results use plain deterministic stress-test language such as **Expected returns**, **Early downturn**, **Market crash**, **Extended downturn**, **Pass**, **Runs short at age …**, and **Below ending-balance target**.
+
+Do not show a scenario pass fraction, probability, confidence score or probability-like risk grade. A stress failure does not move the estimated retirement date. The selected retirement cash reserve may already have delayed the retirement date through strategy readiness before stress scenarios run.
 
 ### Product explanation
 
@@ -3304,7 +3867,8 @@ The UI should make accessible, where relevant:
 - future-CGT approximation, including the exclusion of gains already embedded in the opening balance and the loss of actual CGT deferral benefit,
 - plan-through age and youngest-person policy,
 - target ending balance,
-- deterministic-return limitation,
+- the base deterministic-return assumption and separate SOR stress methodology,
+- the selected retirement cash reserve, its no-pre-retirement-cash-drag treatment, underwater recovery trigger and no-replenishment rule,
 - tax-rule scope including LITO, WATO and ordinary Medicare,
 - the single-deductions-input simplification,
 - Age Pension inclusion and residence assumption,
@@ -3418,6 +3982,22 @@ Future deterministic treatment:
 - pension age and taper formulas: explicit statutory rules, not inflation
   assumptions.
 
+### Sequence-of-returns methodology constants
+
+```text
+Early downturn       -10%, 0%
+Market crash         -40%
+Extended downturn    -13%, -17%, -20%
+CAGR matching        normal derived 120-month compound factor by return environment
+After year 10        normal derived return schedule resumes
+Reserve trigger      non-super reference market index < 1.0 until first recovery
+Recovery threshold   reference market index >= 1.0
+Reserve replenished  no
+Emergency fund use   never
+```
+
+These are product methodology constants rather than government rule values.
+
 ## 28. Authoritative sources
 
 Rule modules should cite the exact authoritative source used. Initial sources:
@@ -3519,7 +4099,7 @@ The calculation-engine milestone is complete when:
 22. `continue_repayments` preserves only the Emergency fund in offset after model-start reallocation; `pay_off` applies excess offset first, pays remaining principal from opening-accessible assets, preserves the Emergency fund, and generates no later mortgage payments,
 23. it independently runs the full monthly retirement simulation from `fireDate` to validate the defined result and produce detailed projection output,
 24. a candidate-search/capital-requirement/validation inconsistency is surfaced rather than silently changing the FIRE date,
-25. it derives the planned retirement date from `additionalWorkAfterFireMonths` and recalculates requirement/surplus at that date,
+25. it derives final `fireDate` from reserve readiness plus the minimum extra-work date measured from core FI, re-tests the actual candidate month sequentially, and recalculates requirement/surplus at that date,
 26. each person's super-access and retirement-phase commencement dates are handled independently,
 27. rule values carry explicit future continuation policies and unsupported statutory indexation falls back to nominal hold with warning,
 28. numerical solvers and financial comparisons use unrounded values; display rounding is isolated from model logic,
@@ -3531,9 +4111,19 @@ The calculation-engine milestone is complete when:
 34. current rule modules identify authoritative sources and effective dates,
 35. known exclusions generate appropriate warnings,
 36. results are reproducible and deterministic,
-37. v1 does not claim to model sequence-of-returns risk or a downturn-triggered retirement cash reserve.
+37. the engine returns `strategyReadyDate` separately from core `financialIndependenceDate`,
+38. the full selected retirement cash reserve is created only at the qualifying retirement date after applicable retirement-start transitions, with no pre-retirement cash drag,
+39. final `fireDate` satisfies both reserve readiness and extra-work constraints without double-counting extra-work months,
+40. the ordinary/base retirement projection validates final `fireDate` with the reserve outside returns and ordinary withdrawals,
+41. the base projection keeps the retirement reserve as a separate cash component for reporting, Age Pension treatment and ending wealth,
+42. the four deterministic SOR scenarios run only after a valid final base retirement result,
+43. stressed paths preserve the normal 120-month compound benchmark for each return environment and resume normal derived returns from year 11,
+44. the non-super reference-market recovery trigger controls reserve withdrawals, including underwater zero/positive recovery periods,
+45. first recovery permanently ends reserve protection; exhaustion falls back to investments; reserve is never replenished automatically,
+46. Emergency cash remains separate and protected in every scenario,
+47. SOR scenario outcomes are returned individually without probability or aggregate pass-rate language.
 
-Only after this milestone should the project invest heavily in charts, styling, scenario management, stochastic return paths, sequence-of-returns cash-reserve logic, or deployment.
+Only after this milestone should the project invest heavily in additional scenario management, stochastic/Monte Carlo return paths, more advanced reserve strategies, or deployment features that would change these semantics.
 
 Additional v1 hardening conditions:
 

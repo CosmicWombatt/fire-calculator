@@ -24,6 +24,7 @@ describe('shared calculator section draft', () => {
       targetAge: '96',
       targetEndingBalanceReal: '$150,000',
       additionalWorkAfterFireMonths: '12',
+      retirementCashReserveMonths: '24',
     }
     draft.additionalWorkEnabled = true
     const prepared = prepareFireInputs(exampleInputs, draft)
@@ -40,6 +41,7 @@ describe('shared calculator section draft', () => {
       targetAge: 96,
       targetEndingBalanceReal: 150_000,
       additionalWorkAfterFireMonths: 12,
+      retirementCashReserveMonths: 24,
     })
   })
 
@@ -92,6 +94,25 @@ describe('shared calculator section draft', () => {
     const valid = prepareFireInputs(exampleInputs, draft)
     expect(valid.valid).toBe(true)
     if (valid.valid) expect(valid.inputs.nonSuper.balance).toBe(0)
+  })
+
+  it('maps zero reserve months and rejects negative or fractional public values', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.assumptions.retirementCashReserveMonths = '0'
+    const zero = prepareFireInputs(exampleInputs, draft)
+    expect(zero.valid).toBe(true)
+    if (zero.valid) expect(zero.inputs.assumptions.retirementCashReserveMonths).toBe(0)
+
+    for (const invalid of ['-1', '1.5']) {
+      draft.assumptions.retirementCashReserveMonths = invalid
+      const prepared = prepareFireInputs(exampleInputs, draft)
+      expect(prepared.valid).toBe(false)
+      if (!prepared.valid) expect(prepared.errors).toContainEqual({
+        code: 'INVALID_RETIREMENT_CASH_RESERVE_MONTHS',
+        path: 'assumptions.retirementCashReserveMonths',
+        message: 'Enter a whole number of months, from 0 upwards.',
+      })
+    }
   })
 
   it('preserves People, Investments, and Assumptions drafts together', () => {

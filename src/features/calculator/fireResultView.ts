@@ -5,7 +5,7 @@ export interface CapitalRequirementRow {
   value: number
 }
 export interface ResultEvent { date: string; label: string; kind: 'fire' | 'super' | 'mortgage' | 'pension' }
-export interface AssetChartPoint { date: string; accessible: number; nonSuper: number; cashReserves: number; emergencyFund: number; excessOffset: number }
+export interface AssetChartPoint { date: string; accessible: number; nonSuper: number; cashReserves: number; retirementReserve: number; emergencyFund: number; excessOffset: number }
 export interface FundingChartPoint { date: string; householdSpending: number; livingExpenses: number; mortgage: number; portfolioFunding: number }
 
 export interface SecondaryFireResultView {
@@ -54,7 +54,7 @@ export function buildSecondaryFireResultView(result: FireResult): SecondaryFireR
     capitalRowsReconcile: nearlyEqual(rows.reduce((sum, row) => sum + row.value, 0), requirement.totalRequiredAccessibleCapitalAtFireReal),
     emergencyFund: result.ringfencedOffsetEmergencyCashAtFireReal > 0 ? result.ringfencedOffsetEmergencyCashAtFireReal : null,
     superFundingSurplus: requirement.postSuperFundingGapAtFirstAccessReal < 0 ? Math.abs(requirement.postSuperFundingGapAtFirstAccessReal) : null,
-    assets: result.projection.map((month) => ({ date: month.date, accessible: month.accessibleInvestableAssetsReal, nonSuper: month.nonSuperBalanceReal, cashReserves: month.cashReservesReal, emergencyFund: month.ringfencedOffsetEmergencyCashReal, excessOffset: month.mortgageExcessOffsetReal })),
+    assets: result.projection.map((month) => ({ date: month.date, accessible: month.accessibleInvestableAssetsReal, nonSuper: month.nonSuperBalanceReal, cashReserves: month.cashReservesReal, retirementReserve: month.retirementCashReserveReal, emergencyFund: month.ringfencedOffsetEmergencyCashReal, excessOffset: month.mortgageExcessOffsetReal })),
     funding: result.projection.filter((month) => month.date >= result.fireDate!).map((month) => ({ date: month.date, householdSpending: month.householdSpendingReal * 12, livingExpenses: month.expensesReal * 12, mortgage: month.debtRepaymentsReal * 12, portfolioFunding: month.retirementPortfolioWithdrawalsReal * 12 })),
     events: events.sort((a, b) => a.date.localeCompare(b.date)),
     superAccess,

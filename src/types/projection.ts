@@ -20,6 +20,7 @@ export interface ProjectionMonth {
   householdSpendingReal: number
   retirementPortfolioWithdrawalsReal: number
   mortgageExcessOffsetReal: number
+  retirementCashReserveReal: number
   cashReservesReal: number
   accessibleInvestableAssetsReal: number
   totalInvestableAssetsReal: number

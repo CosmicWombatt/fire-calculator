@@ -1,7 +1,7 @@
 import type { HouseholdDraft } from './householdDraft'
 
 export const CALCULATOR_STORAGE_KEY = 'fire-calculator:scenario'
-interface PersistedCalculatorStateV7 { version: 7; draft: Omit<HouseholdDraft, 'asOfDate'>; uiMeta?: { investmentReturnMigrationAcknowledged: boolean } }
+interface PersistedCalculatorStateV8 { version: 8; draft: Omit<HouseholdDraft, 'asOfDate'>; uiMeta?: { investmentReturnMigrationAcknowledged: boolean } }
 export interface HydratedCalculatorDraft {
   draft: HouseholdDraft
   investmentReturnsMigrated: boolean
@@ -113,7 +113,7 @@ function migrateV1Draft(value: unknown): Omit<HouseholdDraft, 'asOfDate'> | null
 
 export function serializeCalculatorDraft(draft: HouseholdDraft, investmentReturnMigrationPending = false): string {
   const { asOfDate: _sessionDate, ...persistedDraft } = draft
-  return JSON.stringify({ version: 7, draft: persistedDraft, uiMeta: { investmentReturnMigrationAcknowledged: !investmentReturnMigrationPending } } satisfies PersistedCalculatorStateV7)
+  return JSON.stringify({ version: 8, draft: persistedDraft, uiMeta: { investmentReturnMigrationAcknowledged: !investmentReturnMigrationPending } } satisfies PersistedCalculatorStateV8)
 }
 
 function migrateLegacyInvestmentReturns(value: unknown, defaults: HouseholdDraft): Omit<HouseholdDraft, 'asOfDate'> | null {
@@ -145,9 +145,11 @@ export function hydrateCalculatorDraftState(serialized: string | null, defaults:
   try {
     const parsed: unknown = JSON.parse(serialized)
     if (!isRecord(parsed)) return { draft: defaults, investmentReturnsMigrated: false }
-    const migratedInvestmentReturns = parsed.version === 6 || (parsed.version === 7 && isRecord(parsed.uiMeta) && parsed.uiMeta.investmentReturnMigrationAcknowledged === false)
-    const draft = parsed.version === 7 && isPersistedDraft(parsed.draft)
+    const migratedInvestmentReturns = parsed.version === 6 || ([7, 8].includes(Number(parsed.version)) && isRecord(parsed.uiMeta) && parsed.uiMeta.investmentReturnMigrationAcknowledged === false)
+    const draft = parsed.version === 8 && isPersistedDraft(parsed.draft)
       ? parsed.draft
+      : parsed.version === 7 && isPersistedDraft(parsed.draft)
+        ? parsed.draft
       : parsed.version === 6
         ? migrateLegacyInvestmentReturns(parsed.draft, defaults)
       : parsed.version === 5
@@ -163,6 +165,11 @@ export function hydrateCalculatorDraftState(serialized: string | null, defaults:
         : null
     return draft === null ? { draft: defaults, investmentReturnsMigrated: false } : { draft: {
       ...draft,
+      assumptions: {
+        ...draft.assumptions,
+        retirementCashReserveMonths:
+          draft.assumptions.retirementCashReserveMonths ?? '0',
+      },
       nonSuperOwnershipShareForPrimaryPerson:
         draft.nonSuperOwnershipShareForPrimaryPerson ?? defaults.nonSuperOwnershipShareForPrimaryPerson,
       asOfDate: defaults.asOfDate,

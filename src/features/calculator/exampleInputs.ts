@@ -16,6 +16,7 @@ export const exampleInputs: FireInputs = {
     targetAge: 95,
     targetEndingBalanceReal: 100_000,
     additionalWorkAfterFireMonths: 0,
+    retirementCashReserveMonths: 0,
   },
   people: [
     {

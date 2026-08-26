@@ -7,11 +7,13 @@ import type { ProjectionMonth } from '../types/projection'
 import type { FireCapitalRequirement, FireResult } from '../types/result'
 import type { ModelWarning } from '../types/warnings'
 import { buildWorkingAccumulationPath, type AccumulationMedicareLevyCalculator, type WorkingAccumulationMonth, type WorkingAccumulationPath } from './accumulate'
-import { searchEarliestFireDate, type CandidateRetirementFeasibilityEvaluator } from './candidateFireSearch'
+import { searchEarliestFireDate, type CandidateFireSearchDiagnostics, type CandidateRetirementFeasibilityEvaluator } from './candidateFireSearch'
 import { addCalendarMonths, calculateExactAge, calendarMonthsBetween, compareISODates, firstDayOfMonth, getMonthTargetAgeReached, getProjectionStartMonth } from './dates'
 import { calculateFireCapitalRequirement, type FireCapitalRequirementCalculation } from './fireCapitalRequirement'
 import { toAsOfReal } from './money'
 import { type RetirementSimulationResult, type RetirementStartingState } from './retirementSimulation'
+import { runSequenceOfReturns } from './runSequenceOfReturns'
+import { searchReserveAwareRetirementDate } from './reserveAwareRetirementSearch'
 import { validateFireDate } from './validateFireDate'
 import { validateInputs, type InputValidationError } from './validateInputs'
 
@@ -21,6 +23,8 @@ export interface CalculateFirePlanOptions {
   rules?: FirePlanRuleRepository
   calculateMedicareLevy?: AccumulationMedicareLevyCalculator
   evaluateRetirementFeasibility?: CandidateRetirementFeasibilityEvaluator
+  /** Reference-test seam; production always builds the normal accumulation path. */
+  accumulationPathOverride?: WorkingAccumulationPath
 }
 
 export class FireInputValidationError extends Error {
@@ -40,7 +44,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
   const projectionStartDate = getProjectionStartMonth(inputs.asOfDate)
   const youngestPerson = [...inputs.people].sort((a, b) => compareISODates(b.dateOfBirth, a.dateOfBirth))[0]!
   const projectionEndDate = getMonthTargetAgeReached(youngestPerson.dateOfBirth, inputs.assumptions.targetAge)
-  const accumulationPath = buildWorkingAccumulationPath({
+  const accumulationPath = options.accumulationPathOverride ?? buildWorkingAccumulationPath({
     inputs,
     projectionStartDate,
     projectionEndDate,
@@ -84,6 +88,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
       projectionStartDate,
       projectionEndDate,
       financialIndependenceDate: null,
+      strategyReadyDate: null,
       fireDate: null,
       fireAgeByPerson: null,
       yearsToFire: null,
@@ -118,6 +123,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
         },
       },
       superAccessByPerson: buildSuperAccessSummary(inputs, null, undefined),
+      sequenceOfReturns: null,
       validation: { pvDefinedFireDateValidated: null },
       warnings: baseWarnings,
       projection: buildWorkingProjection(inputs, accumulationPath),
@@ -130,19 +136,102 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     ? thresholdValidation.capitalRequirement!
     : calculateImmediateRequirement()
   const fireNumberTodayReal = immediateRequirement.totalRequiredAccessibleCapitalAtFireReal
-  const fireDate = addCalendarMonths(financialIndependenceDate, inputs.assumptions.additionalWorkAfterFireMonths)
-  if (compareISODates(fireDate, projectionEndDate) > 0) throw new RangeError('fireDate exceeds projectionEndDate')
+  const reserveMonths = inputs.assumptions.retirementCashReserveMonths ?? 0
+  const strategySearch = reserveMonths === 0
+    ? null
+    : searchReserveAwareRetirementDate({
+        inputs,
+        accumulationPath,
+        projectionEndDate,
+        startDate: financialIndependenceDate,
+        rules,
+      })
+  const strategyReadyDate = reserveMonths === 0
+    ? financialIndependenceDate
+    : strategySearch!.retirementDate
+  if (strategyReadyDate === null) {
+    return buildNoStrategyReadyResult({
+      inputs,
+      accumulationPath,
+      projectionStartDate,
+      projectionEndDate,
+      financialIndependenceDate,
+      fireNumberTodayReal,
+      immediateRequirement,
+      thresholdValidation,
+      searchDiagnostics: search.diagnostics,
+      strategyCandidateMonthsExamined:
+        strategySearch!.candidateMonthsExamined,
+      common,
+      warnings: baseWarnings,
+    })
+  }
+  const minimumRetirementDateFromExtraWork = addCalendarMonths(
+    financialIndependenceDate,
+    inputs.assumptions.additionalWorkAfterFireMonths,
+  )
+  const initialFinalCandidate = compareISODates(
+    strategyReadyDate,
+    minimumRetirementDateFromExtraWork,
+  ) >= 0
+    ? strategyReadyDate
+    : minimumRetirementDateFromExtraWork
+  const finalStrategySearch = reserveMonths === 0
+    ? null
+    : searchReserveAwareRetirementDate({
+        inputs,
+        accumulationPath,
+        projectionEndDate,
+        startDate: initialFinalCandidate,
+        rules,
+      })
+  const fireDate = reserveMonths === 0
+    ? initialFinalCandidate
+    : finalStrategySearch!.retirementDate
+  if (fireDate === null || compareISODates(fireDate, projectionEndDate) > 0) {
+    return buildNoStrategyReadyResult({
+      inputs,
+      accumulationPath,
+      projectionStartDate,
+      projectionEndDate,
+      financialIndependenceDate,
+      strategyReadyDate,
+      fireNumberTodayReal,
+      immediateRequirement,
+      thresholdValidation,
+      searchDiagnostics: search.diagnostics,
+      strategyCandidateMonthsExamined: [
+        ...(strategySearch?.candidateMonthsExamined ?? []),
+        ...(finalStrategySearch?.candidateMonthsExamined ?? []),
+      ],
+      common,
+      warnings: baseWarnings,
+    })
+  }
   const validation = fireDate === financialIndependenceDate
-    ? thresholdValidation
-    : validateFireDate({ inputs, accumulationPath, fireDate, projectionEndDate, rules })
+    && reserveMonths === 0
+      ? thresholdValidation
+      : validateFireDate({
+          inputs,
+          accumulationPath,
+          fireDate,
+          projectionEndDate,
+          rules,
+          reserveAware: reserveMonths > 0,
+        })
   const fireCandidate = findOpeningMonth(accumulationPath, fireDate)
   const fireYears = yearsFromAsOf(inputs.asOfDate, fireDate)
   const accessibleNonSuperAtFireReal = toAsOfReal(fireCandidate.openingNonSuperBalanceNominal, fireYears, inputs.assumptions.inflation)
   const capitalSurplusAtFireReal = toAsOfReal(validation.capitalSurplusAtFireNominal!, fireYears, inputs.assumptions.inflation)
   const endingYears = yearsFromAsOf(inputs.asOfDate, projectionEndDate)
   const endingAtThresholdReal = toAsOfReal(thresholdValidation.retirementSimulation!.endingInvestableAssetsNominal, endingYears, inputs.assumptions.inflation)
-  const endingAtFireReal = toAsOfReal(validation.retirementSimulation!.endingInvestableAssetsNominal, endingYears, inputs.assumptions.inflation)
-  const warnings = mergeWarnings(mergeWarnings(
+  const endingAtFireReal = toAsOfReal(
+    validation.retirementSimulation!.endingInvestableAssetsNominal +
+      validation.retirementSimulation!.endingRetirementCashReserveNominal,
+    endingYears,
+    inputs.assumptions.inflation,
+  )
+  let warnings = mergeWarnings(mergeWarnings(
     mergeWarnings(
       collectWorkingWarnings(accumulationPath, fireDate),
       currentConcessionalCapWarnings(inputs, rules),
@@ -159,12 +248,29 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     (immediateSolveWasReused ? 0 : immediateRequirement.postSuperFundingGapCalculation.solver.iterations) +
     thresholdValidation.capitalRequirement!.postSuperFundingGapCalculation.solver.iterations +
     (fireDate === financialIndependenceDate ? 0 : validation.capitalRequirement!.postSuperFundingGapCalculation.solver.iterations)
+  const sequenceOfReturns = runSequenceOfReturns({
+    inputs,
+    fireDate,
+    projectionEndDate,
+    startingState: toRetirementOpeningState(fireCandidate),
+    rules,
+  })
+  const expectedScenario = sequenceOfReturns.scenarios.find(
+    ({ id }) => id === 'expected',
+  )
+  if (expectedScenario?.passed === false) {
+    warnings = mergeWarnings(warnings, [{
+      code: 'PV_SIMULATION_MISMATCH',
+      message: 'The expected-return sequence scenario failed at a reserve-aware retirement date.',
+    }])
+  }
 
   return {
     asOfDate: inputs.asOfDate,
     projectionStartDate,
     projectionEndDate,
     financialIndependenceDate,
+    strategyReadyDate,
     fireDate,
     fireAgeByPerson: agesByPerson(inputs, fireDate),
     yearsToFire: calendarMonthsBetween(firstDayOfMonth(inputs.asOfDate), fireDate) / 12,
@@ -196,14 +302,99 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
           search.diagnostics.postAccessFeasibilitySimulationsExecuted,
         signedGapSolverCalls,
         signedGapSolverIterations,
+        reserveAwareCandidateMonthsExamined: [
+          ...(strategySearch?.candidateMonthsExamined ?? []),
+          ...(finalStrategySearch?.candidateMonthsExamined ?? []),
+        ],
       },
     },
     superAccessByPerson: buildSuperAccessSummary(inputs, fireDate, validation.retirementSimulation!),
     balancesAtFire: buildBalancesAtFire(inputs, fireCandidate, fireYears),
     mortgagesAtFire: buildMortgagesAtFire(inputs, fireCandidate, fireYears),
+    sequenceOfReturns,
     validation: validation.validation,
     warnings,
     projection: buildCombinedProjection(inputs, accumulationPath, fireDate, validation.retirementSimulation!),
+  }
+}
+
+function buildNoStrategyReadyResult(input: {
+  inputs: FireInputs
+  accumulationPath: WorkingAccumulationPath
+  projectionStartDate: ISODate
+  projectionEndDate: ISODate
+  financialIndependenceDate: ISODate
+  strategyReadyDate?: ISODate
+  fireNumberTodayReal: number
+  immediateRequirement: FireCapitalRequirementCalculation
+  thresholdValidation: ReturnType<typeof validateFireDate>
+  searchDiagnostics: CandidateFireSearchDiagnostics
+  strategyCandidateMonthsExamined: readonly ISODate[]
+  common: Pick<FireResult, 'concessionalCapHeadroomRealByPerson' | 'ruleSetSummary'>
+  warnings: ModelWarning[]
+}): FireResult {
+  const warnings = mergeWarnings(input.warnings, [
+    ...input.thresholdValidation.warnings,
+    ...(input.thresholdValidation.retirementSimulation?.warnings ?? []),
+  ])
+  return {
+    asOfDate: input.inputs.asOfDate,
+    projectionStartDate: input.projectionStartDate,
+    projectionEndDate: input.projectionEndDate,
+    financialIndependenceDate: input.financialIndependenceDate,
+    strategyReadyDate: input.strategyReadyDate ?? null,
+    fireDate: null,
+    fireAgeByPerson: null,
+    yearsToFire: null,
+    fireNumberTodayReal: input.fireNumberTodayReal,
+    capitalRequirementAtFire: null,
+    accessibleNonSuperAtFireReal: null,
+    ringfencedOffsetEmergencyCashAtFireReal: input.inputs.debts.reduce(
+      (sum, debt) => sum + debt.minimumRingfencedOffsetBalance,
+      0,
+    ),
+    mortgageExcessOffsetAtFireReal: 0,
+    mortgageOffsetBalanceAtFireReal: input.inputs.debts.reduce(
+      (sum, debt) => sum + debt.minimumRingfencedOffsetBalance,
+      0,
+    ),
+    capitalSurplusAtFireReal: null,
+    additionalWorkAfterFireMonths:
+      input.inputs.assumptions.additionalWorkAfterFireMonths,
+    targetAge: input.inputs.assumptions.targetAge,
+    targetEndingBalanceReal: input.inputs.assumptions.targetEndingBalanceReal,
+    projectedEndingBalanceAtFireReal: null,
+    additionalProjectedLegacyFromAdditionalWorkReal: null,
+    ...input.common,
+    assumptionsSummary: {
+      ...input.inputs.assumptions,
+      nonSuperOwnershipShareByPerson:
+        input.inputs.nonSuper.ownershipShareByPerson,
+      investmentReturnTaxMethod:
+        'person-weighted marginal income tax plus future real-gain CGT accrual',
+      searchDiagnostics: input.searchDiagnostics,
+      reserveAwareCandidateMonthsExamined:
+        input.strategyCandidateMonthsExamined,
+      performanceDiagnostics: {
+        workingAccumulationPathBuilds: 1,
+        totalCandidateMonthsExamined:
+          input.searchDiagnostics.candidateMonthsExamined.length,
+        candidatesRejectedByPreSuperTest:
+          input.searchDiagnostics.candidatesRejectedByPreSuperTest,
+        postAccessFeasibilitySimulationsExecuted:
+          input.searchDiagnostics.postAccessFeasibilitySimulationsExecuted,
+        signedGapSolverCalls: 2,
+        signedGapSolverIterations:
+          input.immediateRequirement.postSuperFundingGapCalculation.solver.iterations +
+          (input.thresholdValidation.capitalRequirement
+            ?.postSuperFundingGapCalculation.solver.iterations ?? 0),
+      },
+    },
+    superAccessByPerson: buildSuperAccessSummary(input.inputs, null, undefined),
+    sequenceOfReturns: null,
+    validation: { pvDefinedFireDateValidated: null },
+    warnings,
+    projection: buildWorkingProjection(input.inputs, input.accumulationPath),
   }
 }
 
@@ -307,9 +498,21 @@ function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPa
       householdSpendingReal: real(month.livingExpensesNominal + month.mortgageCashOutflowNominal),
       retirementPortfolioWithdrawalsReal: real(month.grossPortfolioWithdrawalsNominal),
       mortgageExcessOffsetReal: real(month.mortgageExcessOffsetNominal),
-      cashReservesReal: real(month.ringfencedOffsetEmergencyCashNominal + month.mortgageExcessOffsetNominal),
-      accessibleInvestableAssetsReal: real(month.closingNonSuperBalanceNominal + accessibleSuper),
-      totalInvestableAssetsReal: real(month.closingInvestableAssetsNominal),
+      retirementCashReserveReal: real(month.closingRetirementCashReserveNominal),
+      cashReservesReal: real(
+        month.ringfencedOffsetEmergencyCashNominal +
+          month.mortgageExcessOffsetNominal +
+          month.closingRetirementCashReserveNominal,
+      ),
+      accessibleInvestableAssetsReal: real(
+        month.closingNonSuperBalanceNominal +
+          accessibleSuper +
+          month.closingRetirementCashReserveNominal,
+      ),
+      totalInvestableAssetsReal: real(
+        month.closingInvestableAssetsNominal +
+          month.closingRetirementCashReserveNominal,
+      ),
       hasRetired: true,
       retirementFeasibleFromHere: month.unfundedCashFlowNominal === 0,
       warnings: [...month.warnings],
@@ -348,6 +551,7 @@ function workingProjectionMonth(inputs: FireInputs, month: WorkingAccumulationMo
     householdSpendingReal: real(month.livingExpensesNominal + month.mortgageCashOutflowNominal),
     retirementPortfolioWithdrawalsReal: 0,
     mortgageExcessOffsetReal: real(month.closingMortgageExcessOffsetNominal),
+    retirementCashReserveReal: 0,
     cashReservesReal: real(month.ringfencedOffsetEmergencyCashNominal + month.closingMortgageExcessOffsetNominal),
     accessibleInvestableAssetsReal: real(month.closingNonSuperBalanceNominal),
     totalInvestableAssetsReal: real(month.closingNonSuperBalanceNominal + totalSuper),

@@ -31,6 +31,9 @@ export function YourPlanSection({
   const additionalWorkError = validationErrors.find(
     ({ path }) => path === 'assumptions.additionalWorkAfterFireMonths',
   )
+  const retirementCashReserveError = validationErrors.find(
+    ({ path }) => path === 'assumptions.retirementCashReserveMonths',
+  )
 
   return (
     <section className="input-panel plan-panel" aria-labelledby="plan-heading">
@@ -157,7 +160,8 @@ export function YourPlanSection({
                 invalid={additionalWorkError !== undefined}
                 describedBy={`plan-additional-work-help${additionalWorkError === undefined ? '' : ' plan-additional-work-error'}`}
               />
-              <p className="field-help" id="plan-additional-work-help">Extra time worked after the plan first reaches financial independence, in months.</p>
+              <p className="field-help" id="plan-additional-work-help">Minimum extra time worked after the plan first reaches core financial independence.</p>
+              <p className="field-help">If your selected retirement cash reserve takes longer to become fully funded, that later date may determine when you retire.</p>
               {additionalWorkError !== undefined && (
                 <p className="field-error" id="plan-additional-work-error">{additionalWorkError.message}</p>
               )}
@@ -166,6 +170,43 @@ export function YourPlanSection({
         ) : (
           <p className="field-help plan-state-note">Saved extra time is excluded while this is Off.</p>
         )}
+      </fieldset>
+
+      <fieldset className="input-group plan-group retirement-cash-reserve-input">
+        <legend>Retirement cash reserve</legend>
+        <div className="field-row">
+          <label htmlFor="plan-retirement-cash-reserve">Reserve duration</label>
+          <div className="field-control">
+            <div className="field-control-with-unit">
+              <NumberInput
+                id="plan-retirement-cash-reserve"
+                value={draft.assumptions.retirementCashReserveMonths}
+                onChange={(retirementCashReserveMonths) => onChange({
+                  ...draft,
+                  assumptions: {
+                    ...draft.assumptions,
+                    retirementCashReserveMonths,
+                  },
+                })}
+                invalid={retirementCashReserveError !== undefined}
+                describedBy={`plan-retirement-cash-reserve-help${retirementCashReserveError === undefined ? '' : ' plan-retirement-cash-reserve-error'}`}
+                maximumFractionDigits={0}
+                min={0}
+                step={1}
+              />
+              <span>months of retirement spending</span>
+            </div>
+            <p className="field-help" id="plan-retirement-cash-reserve-help">
+              Held in cash from retirement and used while the stressed market remains below its retirement starting level. A larger reserve may delay your estimated retirement date. Emergency cash stays protected.
+            </p>
+            <p className="field-help">Before retirement, the calculator keeps your normal investment assumptions. It tests each future month to find when the full reserve can be set aside while the remaining investments still fund the plan.</p>
+            {retirementCashReserveError !== undefined && (
+              <p className="field-error" id="plan-retirement-cash-reserve-error">
+                {retirementCashReserveError.message}
+              </p>
+            )}
+          </div>
+        </div>
       </fieldset>
 
       {division293Warnings.length > 0 && (
