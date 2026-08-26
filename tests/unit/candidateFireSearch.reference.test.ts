@@ -117,10 +117,13 @@ function workingMonth(
     openingNonSuperBalanceNominal: nonSuper,
     openingMortgageExcessOffsetNominal: mortgageExcessOffsetNominal,
     nonSuperInvestmentReturnNominal: 0,
+    nonSuperInvestmentTaxDragNominal: 0,
+    estimatedFutureCgtDragNominal: 0,
     people: people.map(({ id, superBalance }) => ({
       id,
       openingSuperBalanceNominal: superBalance,
       superInvestmentReturnNominal: 0,
+      superInvestmentTaxDragNominal: 0,
       monthlyGrossEmploymentCashNominal: 0,
       monthlyEmploymentTaxNominal: 0,
       monthlyMedicareLevyNominal: 0,

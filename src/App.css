@@ -17,7 +17,7 @@
 }
 .product-nav { display: flex; align-items: stretch; gap: 24px; }
 .product-nav button, .product-menu nav button {
-  padding: 8px 0; border: 0; border-bottom: 2px solid transparent;
+  min-height: 40px; padding: 8px 0; border: 0; border-bottom: 2px solid transparent;
   color: var(--color-text-muted); background: transparent; font-size: 14px; font-weight: 600;
 }
 .product-nav button[aria-current="page"], .product-menu nav button[aria-current="page"] {
@@ -25,7 +25,7 @@
 }
 .product-nav button:hover, .product-menu nav button:hover { color: var(--brand-navy); }
 .product-menu { display: none; position: relative; }
-.product-menu summary { cursor: pointer; color: var(--color-text); font-weight: 650; }
+.product-menu summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; color: var(--color-text); font-weight: 650; }
 .product-menu nav {
   position: absolute; z-index: 10; top: calc(100% + 10px); right: 0; width: 180px;
   padding: 8px 16px; border: 1px solid var(--color-border); background: var(--color-surface);
@@ -141,6 +141,7 @@
   margin: 32px 10px 0; padding-top: 16px; color: var(--color-text-muted);
   border-top: 1px solid var(--color-border); font-size: 13px;
 }
+.section-nav__overflow { display: none; }
 
 .input-panel, .results-panel { min-width: 0; }
 .input-panel { padding: 32px 32px; }
@@ -173,6 +174,7 @@
   font-size: 14px;
 }
 .field-help { margin-top: 6px; color: var(--color-text-muted); font-size: 13px; line-height: 1.4; }
+.shared-input-guidance { margin: 4px 0 2px; color: var(--color-text-muted); font-size: 13px; line-height: 1.45; }
 .field-error { margin-top: 5px; color: var(--color-error); font-size: 13px; font-weight: 600; line-height: 1.4; }
 .field-error p { margin: 0 0 5px; }
 .field-control input[aria-invalid="true"] { border-color: var(--color-error); }
@@ -180,13 +182,14 @@
   display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-control); overflow: hidden;
 }
-.segmented-control label { position: relative; cursor: pointer; }
+.segmented-control label { position: relative; display: grid; cursor: pointer; }
 .segmented-control label + label { border-left: 1px solid var(--color-border-strong); }
 .segmented-control input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .segmented-control span {
-  min-height: 38px; padding: 8px 10px; display: grid; place-items: center;
+  height: 100%; min-height: 38px; padding: 8px 10px; display: grid; place-items: center;
   color: var(--color-text-muted); background: var(--color-surface); font-size: 14px; font-weight: 600; text-align: center;
 }
+.segmented-control label:hover input:not(:checked) + span { background: var(--color-surface-subtle); }
 .segmented-control input:checked + span { color: var(--brand-navy); background: var(--brand-navy-soft); box-shadow: inset 0 -2px 0 var(--brand-orange); }
 .segmented-control input:focus-visible + span {
   outline: 3px solid color-mix(in srgb, var(--color-focus) 35%, transparent); outline-offset: -3px;
@@ -196,6 +199,10 @@
   color: var(--color-text); font-size: 14px; line-height: 1.4; cursor: pointer;
 }
 .checkbox-control input { width: 17px; height: 17px; margin: 0; accent-color: var(--color-accent); }
+.bonus-super-choice { padding: 14px 0 4px; }
+.checkbox-field { min-height: 40px; display: flex; align-items: center; gap: 9px; cursor: pointer; font-size: 14px; }
+.checkbox-field input { width: 17px; height: 17px; margin: 0; accent-color: var(--color-accent); }
+.bonus-super-choice .field-help { margin-left: 26px; }
 .stage-note {
   max-width: 100%; margin-top: 24px; padding: 12px 14px; display: grid; gap: 2px;
   color: var(--color-text-muted); background: var(--color-surface-subtle);
@@ -283,7 +290,7 @@
   font-variant-numeric: tabular-nums; line-height: 1.35;
 }
 .expense-remove, .text-action {
-  border: 0; color: var(--color-accent); background: transparent; cursor: pointer;
+  min-height: 40px; display: inline-flex; align-items: center; border: 0; color: var(--color-accent); background: transparent; cursor: pointer;
   font: inherit; font-size: 13px; font-weight: 650;
 }
 .expense-remove { margin-top: 27px; padding: 6px 0; }
@@ -299,7 +306,7 @@
   font-weight: 700; line-height: 1.35;
 }
 .inline-detail { margin-top: 8px; color: var(--color-text-muted); font-size: 12px; line-height: 1.45; }
-.inline-detail summary { color: var(--color-accent); cursor: pointer; font-weight: 600; }
+.inline-detail summary { min-height: 40px; padding-block: 10px; color: var(--color-accent); cursor: pointer; font-weight: 600; }
 .inline-detail p { margin-top: 5px; }
 .expense-behaviour { margin: 0; padding: 16px 0; border: 0; border-bottom: 1px solid var(--color-border); }
 .expense-behaviour legend { margin-bottom: 9px; color: var(--color-text); font-size: 15px; font-weight: 600; }
@@ -310,11 +317,13 @@
 .plan-state-note { margin-bottom: 8px; }
 .plan-person { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--color-border); }
 .plan-person h3 { margin-bottom: 8px; font-size: 15px; }
+.plan-estimate-detail { margin-top: 16px; }
 .plan-derived-value { margin: 0; font-variant-numeric: tabular-nums; }
 .plan-derived-value > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; }
 .plan-derived-value dt { color: var(--color-text-muted); font-size: 14px; }
 .plan-derived-value dd { margin: 0; color: var(--color-text); font-size: 14px; font-weight: 650; text-align: right; }
-.plan-advanced { margin-top: 20px; }
+.plan-contextual-choice { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--color-border); }
+.plan-contextual-choice h3 { margin: 0; color: var(--color-text); font-size: 16px; }
 .field-control-with-unit { display: flex; align-items: center; gap: 10px; }
 .field-control-with-unit .numeric-control { width: 88px; flex: 0 0 auto; }
 .field-control-with-unit > span:last-child { color: var(--color-text-muted); font-size: 13px; line-height: 1.35; }
@@ -338,7 +347,7 @@
   margin-top: 8px; color: var(--text-strong); font-size: clamp(32px, 3.2vw, 40px);
   font-weight: 660; line-height: 1.1; letter-spacing: -.035em;
 }
-.fire-result__years { margin-top: 9px; color: var(--brand-orange-hover); font-size: 15px; font-weight: 650; }
+.fire-result__years { margin-top: 9px; color: var(--brand-navy); font-size: 15px; font-weight: 650; }
 .fire-result__milestone { margin-top: 10px; color: var(--color-text-muted); font-size: 13px; line-height: 1.4; }
 .fire-result__milestone p { margin: 0; }
 .fire-result__milestone strong { color: var(--color-text); font-weight: 650; }
@@ -388,7 +397,10 @@
 }
 .result-note { margin: 10px 0 0; }
 .result-mapping-warning { color: var(--color-error); font-weight: 650; }
-.result-chart, .secondary-detail { margin-top: 34px; padding-top: 26px; border-top: 1px solid var(--color-border); }
+.result-chart, .secondary-detail { margin-top: 34px; padding-top: 18px; }
+.secondary-detail:not(.secondary-detail--tertiary) { border-top: 1px solid var(--color-border); }
+.secondary-detail--tertiary { margin-top: 28px; padding-top: 8px; }
+.secondary-detail--tertiary h3 { color: var(--color-text); font-size: 15px; }
 .sequence-risk { margin-top: 34px; padding-top: 26px; border-top: 1px solid var(--color-border); }
 .sequence-risk > header p { margin: -7px 0 14px; color: var(--color-text-muted); font-size: 13px; line-height: 1.45; }
 .sequence-risk__reserve { margin: 0 0 12px; padding: 10px 0; border-block: 1px solid var(--color-border); font-variant-numeric: tabular-nums; }
@@ -411,7 +423,7 @@
 .sequence-risk__diagnostics dt { color: var(--color-text-muted); font-size: 13px; }
 .sequence-risk__diagnostics dd { margin: 0; color: var(--color-text); font-size: 13px; font-weight: 600; text-align: right; }
 .sequence-risk__methodology { margin-top: 14px; color: var(--color-text-muted); font-size: 12px; line-height: 1.5; }
-.sequence-risk__methodology > summary { width: fit-content; color: var(--color-accent); cursor: pointer; font-weight: 650; }
+.sequence-risk__methodology > summary { width: fit-content; min-height: 40px; padding-block: 10px; color: var(--color-accent); cursor: pointer; font-weight: 650; }
 .sequence-risk__methodology > div { padding-top: 8px; }
 .sequence-risk__methodology p { margin: 0 0 8px; }
 .sequence-risk__methodology dl { max-width: 390px; margin: 10px 0; font-variant-numeric: tabular-nums; }
@@ -447,7 +459,8 @@
 .chart-tooltip .chart-tooltip__detail { padding-left: 10px; color: var(--color-text-subtle); }
 .chart-tooltip em { width: 100%; color: var(--color-accent); font-style: normal; font-weight: 650; }
 .chart-inspector { margin-top: 8px; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; color: var(--color-text-muted); font-size: 11px; }
-.chart-inspector input { width: 100%; accent-color: var(--color-accent); }
+.chart-inspector input { width: 100%; height: 16px; opacity: .68; accent-color: var(--color-text-muted); }
+.chart-inspector input:hover, .chart-inspector input:focus-visible { opacity: 1; }
 .chart-inspector input:focus-visible { outline: 3px solid color-mix(in srgb, var(--color-focus) 35%, transparent); outline-offset: 2px; }
 .secondary-detail-list > div { padding-block: 5px; }
 .detail-value-help { display: block; margin-top: 2px; color: var(--color-text-muted); font-size: 11px; font-weight: 400; line-height: 1.35; }
@@ -462,7 +475,7 @@
 
 @media (max-width: 1100px) {
   .app-shell { width: calc(100% - 24px); }
-  .workspace { grid-template-columns: 150px minmax(0, 1fr); }
+  .workspace { min-height: 0; grid-template-columns: 150px minmax(0, 1fr); align-content: start; }
   .results-panel { grid-column: 1 / -1; border-top: 1px solid var(--color-border); border-left: 0; }
   .results-panel > * { max-width: 760px; }
   .input-panel, .results-panel { padding-inline: 24px; }
@@ -486,11 +499,18 @@
     padding: 10px 16px; display: flex; overflow-x: auto;
     border-right: 0; border-bottom: 1px solid var(--color-border);
   }
+  .section-nav__overflow {
+    position: sticky; right: -16px; z-index: 2; min-width: 30px; min-height: 44px;
+    display: grid; place-items: center; align-self: stretch; flex: 0 0 30px;
+    color: var(--brand-navy); background: linear-gradient(90deg, transparent, var(--color-surface-subtle) 35%);
+    font-size: 22px; pointer-events: none;
+  }
   .section-nav__label, .section-nav__note { display: none; }
   .section-nav__group + .section-nav__group { margin-top: 0; }
   .section-nav ol { display: flex; width: max-content; }
   .section-nav li + li { margin-top: 0; }
   .section-nav__item { width: auto; }
+  .section-nav__item, .segmented-control span, .checkbox-field, .checkbox-control { min-height: 44px; }
   .results-panel { min-height: 440px; border-left: 0; }
   .calculator-header { padding-inline: 16px; }
   .example-scenario { padding-inline: 16px; align-items: flex-start; flex-direction: column; gap: 2px; }
@@ -534,7 +554,7 @@
 }
 .important-assumptions > details { padding: 8px 0; }
 .important-assumptions > details + details { border-top: 1px solid var(--color-border); }
-.important-assumptions > details > summary { display: flex; justify-content: space-between; gap: 12px; cursor: pointer; font-weight: 650; }
+.important-assumptions > details > summary { min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; font-weight: 650; }
 .important-assumptions > details > summary strong { color: var(--warning); font-size: .78rem; font-weight: 650; }
 .important-assumptions__body { padding-top: 12px; font-size: .84rem; color: #4b5563; }
 .model-warning-list, .assumption-list { margin: 0 0 12px; padding-left: 20px; }

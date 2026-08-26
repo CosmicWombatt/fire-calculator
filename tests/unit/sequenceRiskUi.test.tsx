@@ -169,16 +169,10 @@ describe('SequenceRisk', () => {
       'Projected ending assets', 'First funding shortfall', 'Target ending balance',
       'How these stress tests work', '-10%, 0%', '-40%', '-13%, -17%, -20%',
     ]) expect(html).toContain(label)
-    expect(html).toContain('same 10-year compound return')
-    expect(html).toContain('not forecasts or probabilities')
-    expect(html).toContain('reference market level of 1.0 at retirement')
-    expect(html).toContain('return path for investments outside super')
+    expect(html).toContain('fixed poor-return paths from the retirement date')
+    expect(html).toContain('deterministic stress tests, not probabilities')
     expect(html).toContain('remains below its retirement starting level')
-    expect(html).toContain('including during 0% or positive recovery periods')
     expect(html).toContain('normal investment withdrawals resume')
-    expect(html).toContain('cash protection does not reactivate later')
-    expect(html).toContain('earns no modelled investment return')
-    expect(html).toContain('not automatically replenished')
     expect(html).not.toContain('referenceMarketIndex')
     expect(html).not.toMatch(/used (first )?(only )?during negative-return/i)
   })
@@ -213,11 +207,35 @@ describe('Retirement cash reserve input', () => {
     expect(html).toContain('step="1"')
     expect(html).toContain('months of retirement spending')
     expect(html).toContain('Emergency cash stays protected.')
-    expect(html).toContain('used while the stressed market remains below its retirement starting level')
-    expect(html).toContain('A larger reserve may delay your estimated retirement date.')
-    expect(html).toContain('keeps your normal investment assumptions')
+    expect(html).toContain('How the reserve works')
+    expect(html).toContain('Sequence-risk scenarios may draw on the reserve while the stressed market remains below its retirement starting level.')
+    expect(html).toContain('A larger reserve may delay retirement.')
     expect(html).not.toMatch(/used (first )?(only )?during negative-return/i)
     expect(html).not.toContain('name="retirement-cash-reserve-enabled"')
+  })
+
+  it('uses one shared contribution estimate disclosure for a couple', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    const html = renderToStaticMarkup(
+      <YourPlanSection draft={draft} onChange={() => undefined} validationErrors={[]} warnings={[]} />,
+    )
+    expect(html.match(/How this estimate works/g)).toHaveLength(1)
+    expect(html.match(/Maximum extra contribution included/g)).toHaveLength(2)
+  })
+
+  it('shows the Division 293 payment source without an enclosing disclosure', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    const html = renderToStaticMarkup(
+      <YourPlanSection
+        draft={draft}
+        onChange={() => undefined}
+        validationErrors={[]}
+        warnings={[{ code: 'DIV293_APPLIES', message: 'Additional tax applies.' }]}
+      />,
+    )
+    expect(html).toContain('<h3 id="division-293-heading">Division 293 tax</h3>')
+    expect(html).toContain('Pay Division 293 tax from')
+    expect(html).not.toContain('<summary>Division 293 tax</summary>')
   })
 
   it('describes extra work from core FI without implying it starts after reserve readiness', () => {
@@ -241,9 +259,37 @@ describe('reserve-aware retirement date presentation', () => {
     expect(html).toContain('Retirement plan ready from —')
     expect(html).toContain('The core retirement plan first becomes financially independent from this date.')
     expect(html).toContain('The core plan and your selected retirement cash reserve are both fully funded from this date.')
-    expect(html).toContain('including during 0% or positive recovery periods')
-    expect(html).toContain('Protection ends on first recovery and does not reactivate')
+    expect(html).not.toContain('including during 0% or positive recovery periods')
+    expect(html).not.toContain('Protection ends on first recovery and does not reactivate')
     expect(html).not.toMatch(/used (first )?(only )?in negative-return/i)
+  })
+
+  it('orders planning context immediately before final disclosures and omits the standalone ending target', () => {
+    const html = renderFireOutcome(fireResultFixture({
+      fireAgeByPerson: { you: 58, partner: 56 },
+      sequenceOfReturns: sequenceResult(),
+      warnings: [{ code: 'MORTGAGE_NEGATIVE_AMORTISATION', message: 'Diagnostic warning text.' }],
+    }))
+    const labels = [
+      'Estimated retirement date',
+      'Investments needed when you retire',
+      'Retirement funding after super becomes available',
+      'Sequence risk',
+      'Super access',
+      'Later-life outlook',
+      'Planning context',
+      'Investments needed to retire today',
+      'Plan runs until the younger person reaches',
+      'Needs attention',
+      'Important assumptions',
+      'Government values used',
+    ]
+    const positions = labels.map((label) => html.indexOf(label))
+    expect(positions.every((position) => position >= 0)).toBe(true)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
+    expect(html.match(/Investments needed to retire today/g)).toHaveLength(1)
+    expect(html).not.toContain('Target balance at the end of the plan')
+    expect(html).toContain('Below ending-balance target')
   })
 
   it('preserves the ordinary no-FIRE state when core FI is not reached', () => {

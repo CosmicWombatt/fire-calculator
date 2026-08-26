@@ -88,16 +88,12 @@ export function SequenceRisk({
       <details className="sequence-risk__methodology">
         <summary>How these stress tests work</summary>
         <div>
-          <p>The calculator keeps normal investment assumptions while you are working. The full selected retirement cash reserve is set aside only at the qualifying retirement date, while the remaining investments must still fund the normal retirement plan.</p>
-          <p>Each stress scenario starts with a reference market level of 1.0 at retirement. This reference follows the scenario&apos;s return path for investments outside super. Retirement cash is used before invested assets while the reference market remains below its retirement starting level, including during 0% or positive recovery periods.</p>
-          <p>Once the reference market first recovers to its retirement starting level, normal investment withdrawals resume and cash protection does not reactivate later. The reserve earns no modelled investment return and is not automatically replenished. Under Expected returns, the reserve is generally unused because the reference market does not enter the modelled drawdown state.</p>
-          <p>The stress scenarios keep your long-run return assumption unchanged and move poor returns to the start of retirement. Each has the same 10-year compound return as the normal assumption, then returns to the normal assumption from year 11.</p>
+          <p>Sequence risk applies fixed poor-return paths from the retirement date. Where a retirement cash reserve is selected, the reserve is used while the stressed reference market remains below its retirement starting level; normal investment withdrawals resume after first recovery. The scenarios are deterministic stress tests, not probabilities.</p>
           <dl>
             <div><dt>Early downturn</dt><dd>-10%, 0%</dd></div>
             <div><dt>Market crash</dt><dd>-40%</dd></div>
             <div><dt>Extended downturn</dt><dd>-13%, -17%, -20%</dd></div>
           </dl>
-          <p>These are stylised global-equity stress scenarios, not forecasts or probabilities.</p>
         </div>
       </details>
     </section>

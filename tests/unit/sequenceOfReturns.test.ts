@@ -322,10 +322,10 @@ describe('SOR retirement cash reserve', () => {
       options.sequenceOfReturnsScenario = scenario
       options.projectionEndDate = '2037-08-01'
       options.startingState.nonSuperInvestmentsBalanceNominal = 10_000
-      options.startingState.people[0] = {
+      options.startingState.people = [{
         personId: 'person', accumulationSuperBalanceNominal: 10_000,
         retirementPhaseSuperBalanceNominal: 10_000, retirementPhaseCommenced: true,
-      }
+      }]
       options.resolveNormalMonthlyReturn = (environment, month) => datedReturn(environment, month)
       return options
     }

@@ -5,9 +5,9 @@ import { parsePercentDraft } from './numericDraft'
 
 const returnFields = [
   ['inflation', 'Inflation', 'Expected average annual increase in prices and living costs.'],
-  ['nonSuperNominalReturnAfterFeesBeforeTax', 'Investment return outside super', 'Expected annual return after investment fees, before personal tax and inflation.'],
-  ['superNominalReturnAfterFeesBeforeTax', 'Super investment return', 'Expected annual return after investment fees, before super investment tax and inflation.'],
-  ['incomeReturnShare', 'Income share of investment return', 'Share of the expected return paid as distributions or income. The rest is treated as capital growth.'],
+  ['nonSuperNominalReturnAfterFeesBeforeTax', 'Investment return outside super', 'Expected annual return before personal investment tax and inflation.'],
+  ['superNominalReturnAfterFeesBeforeTax', 'Super investment return', 'Expected annual return before super investment tax and inflation.'],
+  ['incomeReturnShare', 'Income share of investment return', 'Share of the return paid as income; the remainder is capital growth.'],
 ] as const
 
 export function AssumptionsSection({ draft, onChange, validationErrors }: {
@@ -32,6 +32,7 @@ export function AssumptionsSection({ draft, onChange, validationErrors }: {
       <form className="assumptions-form">
         <fieldset className="input-group">
           <legend>Returns and inflation</legend>
+          <p className="shared-input-guidance">Returns are entered after investment fees and before investment tax.</p>
           {returnFields.map(([field, label, help]) => (
             <AssumptionField key={field} field={field} label={label} value={draft.assumptions[field]} error={errorFor(field)} onChange={(value) => update(field, value)} kind="percent" help={help} />
           ))}

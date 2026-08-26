@@ -72,11 +72,7 @@ export function YourPlanSection({
                   <dd>{maximum === null ? 'Unavailable' : `${formatMoney(maximum)} / year`}</dd>
                 </div>
               </dl>
-              <p className="field-help">Based on your current salary, bonus, employer super and the general concessional cap. This amount can change over time.</p>
-              <details className="inline-detail">
-                <summary>How this estimate works</summary>
-                <p>Calculated for a full financial year using your current inputs. Carry-forward concessional cap amounts and contributions already made this year are not included.</p>
-              </details>
+              <p className="field-help">Based on current earnings, employer super and the general concessional cap.</p>
               <div className="field-row">
                 <label htmlFor={id}>Extra pre-tax super contribution</label>
                 <div className="field-control">
@@ -110,6 +106,12 @@ export function YourPlanSection({
             </section>
           )
         })}
+        {draft.extraSuperContributionsEnabled && (
+          <details className="inline-detail plan-estimate-detail">
+            <summary>How this estimate works</summary>
+            <p>Calculated for a full financial year using the current inputs. Carry-forward concessional cap amounts and contributions already made this year are not included.</p>
+          </details>
+        )}
       </fieldset>
 
       {draft.mortgage !== null && (
@@ -135,7 +137,7 @@ export function YourPlanSection({
               </label>
             ))}
           </div>
-          <p className="field-help">Choose what happens to the remaining mortgage at your estimated retirement date.</p>
+          <p className="field-help">Applied at the estimated retirement date.</p>
         </fieldset>
       )}
 
@@ -197,9 +199,12 @@ export function YourPlanSection({
               <span>months of retirement spending</span>
             </div>
             <p className="field-help" id="plan-retirement-cash-reserve-help">
-              Held in cash from retirement and used while the stressed market remains below its retirement starting level. A larger reserve may delay your estimated retirement date. Emergency cash stays protected.
+              Held in cash from retirement. A larger reserve may delay retirement.
             </p>
-            <p className="field-help">Before retirement, the calculator keeps your normal investment assumptions. It tests each future month to find when the full reserve can be set aside while the remaining investments still fund the plan.</p>
+            <details className="inline-detail">
+              <summary>How the reserve works</summary>
+              <p>The full reserve is set aside at retirement once the remaining investments can still fund the plan. Emergency cash stays protected. Sequence-risk scenarios may draw on the reserve while the stressed market remains below its retirement starting level.</p>
+            </details>
             {retirementCashReserveError !== undefined && (
               <p className="field-error" id="plan-retirement-cash-reserve-error">
                 {retirementCashReserveError.message}
@@ -210,8 +215,8 @@ export function YourPlanSection({
       </fieldset>
 
       {division293Warnings.length > 0 && (
-        <details className="advanced-disclosure plan-advanced">
-          <summary>Division 293 tax</summary>
+        <section className="plan-contextual-choice" aria-labelledby="division-293-heading">
+          <h3 id="division-293-heading">Division 293 tax</h3>
             <div className="field-row">
               <label htmlFor="plan-division-293-source">Pay Division 293 tax from</label>
               <div className="field-control">
@@ -234,7 +239,7 @@ export function YourPlanSection({
                 </p>
               </div>
             </div>
-        </details>
+        </section>
       )}
     </section>
   )

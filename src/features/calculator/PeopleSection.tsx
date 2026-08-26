@@ -29,7 +29,6 @@ export function PeopleSection({
       <header className="input-panel__header">
         <p className="eyebrow">Your situation</p>
         <h2 id="people-heading">Income &amp; super</h2>
-        <p>Enter each person&apos;s income and super details.</p>
       </header>
 
       <form className="people-form">
@@ -81,24 +80,28 @@ function PersonSection({
         error={errorFor('dateOfBirth')}
         onChange={(value) => set('dateOfBirth', value)}
       />
-      <NumericField id={id('super-balance')} label="Current super balance" error={errorFor('superBalance')} help="Current total across this person's super accounts.">
+      <NumericField id={id('super-balance')} label="Current super balance" error={errorFor('superBalance')}>
         <MoneyInput id={id('super-balance')} value={person.superBalance} onChange={(value) => set('superBalance', value)} {...errorProps(id('super-balance'), errorFor('superBalance'))} />
       </NumericField>
-      <NumericField id={id('salary')} label="Salary before tax, excluding super" error={errorFor('annualSalaryExcludingSuper')} help="Gross annual salary before tax, excluding employer super.">
+      <NumericField id={id('salary')} label="Salary before tax, excluding super" error={errorFor('annualSalaryExcludingSuper')}>
         <MoneyInput id={id('salary')} value={person.annualSalaryExcludingSuper} onChange={(value) => set('annualSalaryExcludingSuper', value)} {...errorProps(id('salary'), errorFor('annualSalaryExcludingSuper'))} />
       </NumericField>
       <NumericField id={id('bonus')} label="Expected annual bonus before tax" error={errorFor('annualBonus')} help="Enter 0 if you do not expect a regular bonus.">
         <MoneyInput id={id('bonus')} value={person.annualBonus} onChange={(value) => set('annualBonus', value)} {...errorProps(id('bonus'), errorFor('annualBonus'))} />
       </NumericField>
-      <label className="checkbox-field" htmlFor={id('bonus-super')}>
-        <input
-          id={id('bonus-super')}
-          type="checkbox"
-          checked={person.bonusQualifiesForSuper}
-          onChange={(event) => set('bonusQualifiesForSuper', event.target.checked)}
-        />
-        <span>Super is paid on bonus</span>
-      </label>
+      <div className="bonus-super-choice">
+        <label className="checkbox-field" htmlFor={id('bonus-super')}>
+          <input
+            id={id('bonus-super')}
+            type="checkbox"
+            checked={person.bonusQualifiesForSuper}
+            onChange={(event) => set('bonusQualifiesForSuper', event.target.checked)}
+            aria-describedby={`${id('bonus-super')}-help`}
+          />
+          <span>Does your employer pay super on bonuses?</span>
+        </label>
+        <p className="field-help" id={`${id('bonus-super')}-help`}>Include the entered bonus when calculating employer super. The maximum contribution base still applies.</p>
+      </div>
       <details className="advanced-disclosure">
         <summary>Advanced employment and super</summary>
         <div className="advanced-fields">

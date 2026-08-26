@@ -33,11 +33,14 @@ function month(date: string, nonSuper: number): WorkingAccumulationMonth {
     openingNonSuperBalanceNominal: nonSuper,
     openingMortgageExcessOffsetNominal: 0,
     nonSuperInvestmentReturnNominal: 0,
+    nonSuperInvestmentTaxDragNominal: 0,
+    estimatedFutureCgtDragNominal: 0,
     people: [
       {
         id: 'person-a',
         openingSuperBalanceNominal: 0,
         superInvestmentReturnNominal: 0,
+        superInvestmentTaxDragNominal: 0,
         monthlyGrossEmploymentCashNominal: 0,
         monthlyEmploymentTaxNominal: 0,
         monthlyMedicareLevyNominal: 0,

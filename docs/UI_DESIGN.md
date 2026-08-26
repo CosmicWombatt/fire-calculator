@@ -416,11 +416,15 @@ Render once or twice based on relationship status, using **You** and **Partner**
 - **Salary before tax, excluding super**
   - Helper: **Gross annual salary before tax, excluding employer super.**
 - **Expected annual bonus before tax**
-  - Helper: **Enter 0 if you do not expect a regular bonus. Employer super is included automatically, subject to the maximum contribution base.**
+  - Helper: **Enter 0 if you do not expect a regular bonus.**
+- **Does your employer pay super on bonuses?**
+  - Helper: **Include the entered bonus when calculating employer super. The maximum contribution base still applies.**
 
-The supported public calculator treats the entered annual bonus as qualifying earnings for employer super. Do not show a checkbox or other user choice for employer super on bonuses. The maximum contribution base automatically limits employer SG for high-income scenarios. Detailed exceptions for unusual non-qualifying bonus types belong in methodology rather than the normal form.
+`bonusQualifiesForSuper` is a supported **per-person public input** and must remain person-specific in the UI, draft state, persistence and draft-to-domain mapping.
 
-`bonusQualifiesForSuper` must not remain a public draft or persisted user setting. Migrate older saved drafts by discarding the former checkbox value and applying the automatic bonus-SG assumption. If the engine retains an internal compatibility field, the public draft-to-domain adapter always supplies `true`.
+When Off, the entered bonus remains employment income but is excluded from employer-super qualifying earnings. When On, the entered bonus is included in qualifying earnings subject to the maximum contribution base defined by `MODEL.md`.
+
+Do not infer this setting from salary, bonus amount or the maximum contribution base. A high-income scenario may legitimately produce the same employer SG with the control Off or On because the maximum contribution base is already binding.
 
 Extra voluntary concessional contributions are a strategy choice and belong in **Your plan**, not this section.
 
@@ -656,19 +660,26 @@ Do not use a generic SaaS-style “Add mortgage” interaction for the primary m
 
 - **Current mortgage balance**
   - Helper: **Amount currently owing before allowing for offset cash.**
-- **Cash currently in offset**
-  - Helper: **Actual offset cash today. Keep this separate from Investments outside super.**
 - **Monthly repayment, excluding fees**
   - Helper: **Your required repayment, excluding voluntary extra repayments.**
 - **Interest rate**
 
 The retirement mortgage choice is a strategy lever and belongs in **Your plan**.
 
+### Frequently used — offset and protected cash
+
+Keep these visible by default when a mortgage is present:
+
+- **Cash currently in offset**
+  - Helper: **Actual offset cash today. Keep this separate from Investments outside super.**
+- **Emergency cash kept aside**
+  - Helper: **Minimum offset cash permanently protected from retirement spending and mortgage payoff.**
+
+These values materially affect mortgage interest, accessible retirement capital and the retirement payoff strategy. Do not hide them behind **Advanced** merely to reduce form length.
+
 ### Advanced
 
 - **Mortgage fees per year**
-- **Emergency cash kept aside**
-  - Helper: **Minimum offset cash permanently protected from retirement spending and mortgage payoff.**
 
 Engine fields retain their existing names. Use the user-facing labels **Cash currently in offset** and **Emergency cash kept aside** in normal forms.
 
@@ -759,14 +770,20 @@ Where v1 fixes values such as mortgage type or repayment type, derive them in th
 
 ### Frequently used
 
+Show one shared line near the return inputs:
+
+**Returns are entered after investment fees and before investment tax.**
+
+Then use:
+
 - **Inflation**
   - Helper: **Expected average annual increase in prices and living costs.**
 - **Investment return outside super**
-  - Helper: **Expected annual return after investment fees, before personal tax and inflation.**
+  - Helper: **Expected annual return before personal investment tax and inflation.**
 - **Super investment return**
-  - Helper: **Expected annual return after investment fees, before super investment tax and inflation.**
+  - Helper: **Expected annual return before super investment tax and inflation.**
 - **Income share of investment return**
-  - Helper: **Share of the expected return paid as distributions or income. The rest is treated as capital growth.**
+  - Helper: **Share of the return paid as income; the remainder is capital growth.**
 - **Plan runs until age**
   - Helper: **The calculation continues until the younger person reaches this age.**
 - **Amount to leave at the end**
@@ -859,11 +876,15 @@ Use the engine/rule-derived current-year full-financial-year headroom.
 
 Primary helper for the headroom:
 
-**Based on your current salary, bonus, employer super and the general concessional cap. This amount can change over time.**
+**Based on current earnings, employer super and the general concessional cap.**
 
-Accessible detail:
+Show the full-year/carry-forward explanation once for the household, not once beneath each person's figures:
 
-**Calculated for a full financial year using your current inputs. Carry-forward concessional cap amounts and contributions already made this year are not included.**
+**How this estimate works**
+
+**Calculated for a full financial year using the current inputs. Carry-forward concessional cap amounts and contributions already made this year are not included.**
+
+For couples, do not duplicate this disclosure beneath both people.
 
 Primary helper for the contribution input:
 
@@ -889,16 +910,9 @@ Do not silently clamp the user's draft.
 
 Do not calculate while the current entered voluntary contribution is above the current-year included general-cap headroom.
 
-Future projected cap breaches caused by changing salary, bonus, employer-super and cap relationships remain model warnings as defined by `MODEL.md`.
+Future projected changes in salary, bonus, employer super and indexed caps do not create a public concessional-cap warning under the current model contract. Current-year input validation is based on the full-financial-year headroom derived from the current scenario inputs.
 
-When a future breach exists, show person/date context rather than making it look like the current entry already exceeds the displayed maximum. Preferred pattern:
-
-```text
-Projected concessional contributions exceed the cap
-You: contributions are projected to exceed the concessional cap from September 2026.
-```
-
-Optional expanded detail may show the projected total, cap and excess for the first breach month. The warning must only reflect working/contribution months relevant to the selected retirement plan; do not surface hypothetical post-retirement breaches from a reusable working path.
+Do not present projected future cap headroom or projected future excesses as warnings or legal contribution limits unless `MODEL.md` is revised to support that behaviour.
 
 ### Mortgage when you retire
 
@@ -913,7 +927,7 @@ Pay off when you retire
 
 Helper:
 
-**Choose what happens to the remaining mortgage at your estimated retirement date.**
+**Applied at the estimated retirement date.**
 
 The mortgage balances, offset and repayment facts remain in the Mortgage section.
 
@@ -968,11 +982,15 @@ Rules:
 
 Helper:
 
-**Held in cash from retirement and used while the stressed market remains below its retirement starting level. A larger reserve may delay your estimated retirement date. Emergency cash stays protected.**
+**Held in cash from retirement. A larger reserve may delay retirement.**
 
-Supporting disclosure where useful:
+Provide the mechanics through one low-prominence disclosure rather than visible paragraphs:
 
-**Before retirement, the calculator keeps your normal investment assumptions. It tests each future month to find when the full reserve can be set aside while the remaining investments still fund the plan.**
+**How the reserve works**
+
+**The full reserve is set aside at retirement once the remaining investments can still fund the plan. Emergency cash stays protected. Sequence-risk scenarios may draw on the reserve while the stressed market remains below its retirement starting level.**
+
+Do not repeat the candidate-search or reserve-readiness mechanics elsewhere in the active form.
 
 Do not label this merely **Cash buffer**, which would be ambiguous with Emergency cash.
 
@@ -998,7 +1016,7 @@ Do not imply the product progressively moves investments into a real cash accoun
 
 ### Division 293 payment source
 
-When Division 293 is relevant, expose one household-level control under an advanced subsection.
+When Division 293 is relevant, expose one household-level control directly in **Your plan** with subdued visual weight. Do not hide the payment-source choice inside a generic Advanced disclosure.
 
 Use:
 
@@ -1081,6 +1099,16 @@ Requirements:
 - supporting help only where needed,
 - advanced settings progressively disclosed.
 
+### Control geometry and hit targets
+
+Routine form controls should use a consistent 40px visual height on desktop. Interactive summaries, text actions and important secondary actions should provide at least a 40px effective hit area; target approximately 44px on narrow/touch layouts.
+
+Segmented/radio-card controls must share one row height even when option labels wrap. The selected background/highlight must fill the available segment height and align with the outer control border. Child backgrounds must respect the outer 6px clipping/radius rather than leaving internal white gaps. Wrapping one option must not make the selected fill shorter than its neighbour.
+
+Use the same geometry for hover, selected and keyboard-focus states. Keyboard focus must remain distinguishable from selection.
+
+Text-only actions such as **Remove**, **Methodology and assumptions** and disclosure summaries must not rely on a tiny text glyph as the entire pointer/touch target.
+
 ### Helper-text rule
 
 Improve the label before adding explanatory copy.
@@ -1092,6 +1120,10 @@ Prefer roughly 8–20 words.
 Important meaning must not exist only in a hover tooltip. Longer methodology belongs in accessible expanded detail rather than under routine fields.
 
 Do not add an info icon beside every label.
+
+Do not repeat identical explanatory prose under both **You** and **Partner** when one shared section-level sentence or disclosure communicates the same rule. Keep person-specific helpers only where the meaning actually differs by person.
+
+Routine section introductions that merely restate the section heading should be removed. Preserve section guidance when it defines scope, exclusions or a non-obvious assumption.
 
 
 Money and percentage inputs may format displayed values, but must not pass rounded values to the engine. Couple investment ownership is one editable percentage with the partner share derived exactly as `100% - entered share`; do not independently round and store both shares.
@@ -1363,6 +1395,14 @@ The debounce and calculation duration are separate concerns and should be measur
 
 Results have three levels of importance.
 
+Use visibly different rhythm for those levels rather than giving every section the same top border, margin and heading treatment:
+
+- **Primary** — Estimated retirement date and immediate retirement timing. Strongest typography and spacing.
+- **Secondary** — capital requirement, later-retirement funding, graphs and Sequence risk. Clear section headings with moderate separation.
+- **Tertiary** — Super access, later-life outlook, Planning context and final disclosures. Tighter spacing and quieter separators.
+
+Do not introduce a card around every tier. Prefer typography, whitespace and selective dividers. Avoid identical full-width top borders before every Results section.
+
 ### Level 1 — Primary outcome
 
 The primary retirement result must be understandable within a few seconds.
@@ -1372,7 +1412,6 @@ Use **Financial independence** as the section context where useful, but make the
 - **Estimated retirement date**
 - FIRE age for each household member
 - **Retire in [years/months]**
-- **Investments needed to retire today**
 
 For couples, do not collapse two different ages into one household retirement age.
 
@@ -1423,7 +1462,7 @@ Helper:
 
 **Core accessible investments required if retirement began today, before any selected retirement cash reserve.**
 
-Place it near the estimated retirement date without giving it more visual weight than the retirement date itself.
+Place it in the **Planning context** block near the bottom of Results, after later-life detail and before assumptions/warnings/government-rule disclosures. Do not render it inside the primary retirement-outcome block.
 
 This is the total accessible investable capital requirement for immediate retirement.
 
@@ -1510,7 +1549,6 @@ Show only items that require the user's attention or materially undermine the cu
 Examples:
 
 - extra super contribution above the included headroom,
-- projected concessional-cap breach during the selected working period,
 - mortgage negative amortisation,
 - insufficient accessible investments before super where surfaced as a failure state,
 - PV/simulation mismatch,
@@ -1521,14 +1559,7 @@ Use restrained but noticeable error/warning styling.
 
 Do not show raw warning codes as the title.
 
-For a projected concessional-cap warning, the public copy must identify the affected person and first projected breach month. Example:
-
-```text
-Projected concessional contributions exceed the cap
-You: contributions are projected to exceed the concessional cap from September 2026.
-```
-
-This is distinct from current-entry validation. The **Maximum extra contribution included** value is based on current full-year inputs, while salary, bonus, employer super and caps can change over the projection.
+Current concessional-cap overages are handled as input validation rather than as a projected Results warning. The **Maximum extra contribution included** value is based on the current full-financial-year scenario inputs and the applicable general cap.
 
 ### Important assumptions
 
@@ -1539,10 +1570,6 @@ Examples:
 - the base retirement estimate uses the normal deterministic return assumptions,
 - Sequence risk uses fixed deterministic stress paths rather than probabilities,
 - the selected retirement cash reserve may delay final retirement without moving core financial independence,
-- the reserve is not progressively accumulated as zero-return cash before retirement,
-- the reserve earns no separately modelled cash return after retirement,
-- in stress scenarios the reserve is used while the reference market remains below its retirement starting level, including zero/positive recovery periods while still underwater,
-- reserve protection ends permanently on first recovery and the reserve is not automatically replenished,
 - Emergency cash remains protected and separate from the retirement reserve,
 - simplified future CGT/franking treatment rather than tax-lot accounting,
 - existing capital gains embedded in the opening non-super balance are not reconstructed,
@@ -1557,7 +1584,9 @@ Examples:
 
 Preferred return-language distinction:
 
-> The main retirement estimate uses the return assumptions you enter. Sequence risk is tested separately using fixed deterministic stress paths. The stress tests are not probabilities and do not model the full range of possible market outcomes.
+> The main retirement estimate uses your return assumptions. Sequence risk uses fixed stress scenarios and is not a probability estimate.
+
+Do not repeat detailed reserve trigger, recovery, replenishment or candidate-search mechanics in **Important assumptions** when they are already available in **Your plan**, **Sequence risk** or Methodology.
 
 Do not count every routine note as an “active warning”.
 
@@ -1732,7 +1761,7 @@ Show:
 Retirement funding after super becomes available
 
 Estimated surplus                 $65,000
-Projected funding exceeds the estimated requirement for the later retirement years. The retirement-date investment total above covers the period before super access begins.
+Projected funding exceeds the estimated later-retirement requirement.
 ```
 
 Use the absolute value for presentation.
@@ -1741,7 +1770,7 @@ Do not describe this as a simple “super account surplus”. This result covers
 
 ### Sequence risk
 
-Show **Sequence risk** as a secondary result after the core retirement/capital summary and before the detailed projection charts.
+Show **Sequence risk** after both retirement graphs and before person-specific **Super access** detail.
 
 Intro copy:
 
@@ -1789,7 +1818,9 @@ Provide a low-prominence disclosure:
 
 Suggested explanation:
 
-> The calculator keeps the normal working accumulation assumptions until retirement. It finds the first month when the full selected retirement cash reserve can be set aside while the remaining investments still fund the normal retirement plan. After retirement, the reserve is held outside investment returns. In a stress scenario, it is used while the scenario's reference market remains below its retirement starting level, then normal investment withdrawals resume once that reference market has recovered. The reserve is not automatically replenished. The stress scenarios keep the same 10-year compound-return benchmark as the normal derived return path, then return to the normal return methodology from year 11.
+> Sequence risk applies fixed poor-return paths from the retirement date. Where a retirement cash reserve is selected, the reserve is used while the stressed reference market remains below its retirement starting level; normal investment withdrawals resume after first recovery. The scenarios are deterministic stress tests, not probabilities.
+
+Keep same-10-year-factor arithmetic, recovery-rate detail and other implementation methodology on the dedicated Methodology page rather than in the normal Results flow.
 
 Show the fixed early paths:
 
@@ -1803,7 +1834,7 @@ Add:
 
 > These are stylised global-equity stress scenarios, not forecasts or probabilities.
 
-Explain in plain language that the reference market starts at the retirement level and follows the scenario's non-super return path. Retirement cash is used before invested assets while that reference remains below its starting level. This may include 0% or positive recovery periods. Once it first recovers to the starting level, normal investment withdrawals resume and cash protection does not reactivate later.
+If more detail is shown inline, limit it to one sentence: **Cash protection ends after the stressed reference market first recovers to its retirement starting level.**
 
 Do not expose internal `referenceMarketIndex` state or calculated recovery-rate arithmetic by default.
 
@@ -1823,15 +1854,20 @@ Use this order:
 
 ```text
 Primary retirement outcome
-Assumptions / warnings / government-rule detail
 Investments needed when you retire
 Retirement funding after super becomes available — household result only
-Sequence risk
 Retirement assets
 Retirement funding
+Sequence risk
 Super access — person-specific access dates and balances
 Later-life outlook / Age Pension
+Planning context
+  Investments needed to retire today
+  Plan runs until the younger person reaches [age]
+Assumptions / warnings / government-rule detail
 ```
+
+The final disclosure group contains **Needs attention** (where a current valid result still exists), **Important assumptions** and **Government values used**. Hard invalid-input and calculation-error states remain surfaced through the calculation-status/error treatment and are not deferred merely because routine result disclosures sit at the bottom.
 
 The household-level later-retirement funding position must never be nested beneath You or Partner.
 
@@ -1851,8 +1887,9 @@ Do not add a separate Results block for projected mortgage balance, projected of
 ### Retirement graphs
 
 Secondary Results include two restrained time-series graphs placed after
-**Investments needed when you retire** and the household-level **Retirement funding after super becomes available** result, and before the
-person-specific **Super access** / later-life detail.
+**Investments needed when you retire** and the household-level **Retirement funding after super becomes available** result, and before **Sequence risk**.
+
+**Sequence risk** follows both graphs. Person-specific **Super access** and later-life detail follow Sequence risk.
 
 The two graphs have distinct jobs:
 
@@ -2073,7 +2110,9 @@ Avoid:
 - dashboard-style chart cards.
 
 Tooltips should identify the date or age, each visible series value, and relevant
-events where applicable.
+events where applicable. Omit decomposition rows that are zero and add no explanatory value for the selected point.
+
+If a range/zoom slider is present, style it as a subordinate chart control rather than with the same visual weight as the primary data series. At approximately 1280px and below, allow legends to wrap or reposition cleanly instead of compressing the plot or forcing heading collisions.
 
 Where practical, allow keyboard users to inspect meaningful chart values or
 provide an equivalent accessible data summary.
@@ -2081,6 +2120,25 @@ provide an equivalent accessible data summary.
 Use enough projection granularity to preserve meaningful step changes and
 turning points. Do not arbitrarily sample away super-access, mortgage-payoff, or
 Age-Pension-start events.
+
+### Planning context
+
+Keep low-priority scenario context near the bottom of Results, after later-life detail and immediately before the final assumptions/warnings/government-value disclosures.
+
+Use a compact tertiary block:
+
+```text
+Planning context
+
+Investments needed to retire today                 $X
+Plan runs until the younger person reaches         Age X
+```
+
+For a single-person household, use the equivalent single-person horizon wording.
+
+Do not show **Target balance at the end of the plan** as a standalone Results row. The target remains an input and part of FIRE and Sequence-risk feasibility, and may still be referenced when explaining a **Below ending-balance target** scenario result.
+
+Do not duplicate either Planning-context value in the primary retirement outcome.
 
 ### Person-specific Super access detail
 
@@ -2246,6 +2304,7 @@ Use:
 - FIRE-local navigation beside or above the active input;
 - the active input section at a comfortable reading width;
 - Results below the input workspace at full available width;
+- Results should follow the active input content naturally; do not preserve a desktop workspace `min-height` that creates a large blank gap before stacked Results;
 - charts wide enough for readable labels and tooltips.
 
 Do not introduce Inputs/Results tabs merely to preserve simultaneous access. The stacked flow is simpler at this width.
@@ -2257,6 +2316,7 @@ Use:
 - existing product identity plus one compact product-navigation menu;
 - no horizontally scrolling product-level calculator tabs;
 - FIRE-local sections as an accessible horizontal section bar or compact selector;
+- when the local section bar scrolls horizontally, provide a visible overflow/continuation affordance so hidden sections are discoverable;
 - one active input section at a time;
 - Results stacked below inputs;
 - calculation status in the Results region rather than the product header;
@@ -2278,6 +2338,17 @@ This future collapse must not change each calculator's local navigation or saved
 
 
 Keep v1 deliberately restrained.
+
+### Current cleanup direction
+
+The current palette and overall brand treatment are retained. This revision focuses on consistency and hierarchy:
+
+- fix segmented-control fill/border geometry, including wrapped labels such as Home ownership;
+- reduce repeated explanatory copy and move methodology detail out of the active form/results flow;
+- use fewer, more meaningful Result dividers and spacing tiers;
+- standardise disclosure and secondary-action hit areas;
+- reduce chart-control/tooltip noise without changing chart data;
+- use the existing accent/focus colours consistently rather than adding more colour.
 
 ### Typography
 
@@ -2350,6 +2421,21 @@ Use a small explicit set of semantic colour roles:
 - **neutral** — normal outcomes and information
 - **muted** — secondary information
 - **focus** — keyboard focus indication
+
+Preserve the existing palette in this revision. Apply it more consistently rather than introducing additional theme colours.
+
+Use the existing accent treatment consistently for:
+
+- active product navigation,
+- active FIRE-local navigation,
+- selected segmented/radio-card controls,
+- interactive disclosure affordances,
+- primary text links/actions where appropriate,
+- restrained chart emphasis/event markers.
+
+Use the existing focus colour/ring consistently for keyboard focus across inputs, segmented controls, links, menu items and disclosure summaries.
+
+Do not spread accent colour onto whole Results panels, routine helper text, every divider, or large section backgrounds. Large result areas should remain predominantly neutral.
 
 Do not introduce a generic green "success" treatment simply because a FIRE result exists. A calculated FIRE outcome is primarily information, not a success badge.
 
@@ -2475,6 +2561,7 @@ The UI should support:
 - appropriate semantic HTML
 - screen-reader-friendly section navigation
 - responsive layouts without loss of critical information
+- sufficiently large effective hit areas for text actions and disclosure summaries, especially on touch layouts
 - WCAG 2.2 AA contrast targets defined in the visual system
 
 ### Live recalculation and assistive technology
@@ -2675,7 +2762,7 @@ Implement this new-user UX revision in small, reviewable stages without changing
 - move extra-work strategy;
 - add Retirement cash reserve and its local persistence migration;
 - move Division 293 payment source when relevant;
-- keep genuine contextual controls with their source inputs; remove the employer-super-on-bonus choice because bonus SG is automatic in the supported public calculator.
+- keep genuine contextual controls with their source inputs; retain the person-specific employer-super-on-bonus choice and map/persist it exactly as defined by `MODEL.md`.
 
 ### Stage 4 — Results language and warning hierarchy
 
@@ -2735,6 +2822,7 @@ When implementing the UI:
 - do not calculate `strategyReadyDate`, reserve targets, SOR paths, recovery rates, reference-market recovery, or scenario pass/fail in React
 - do not recreate investment-tax, franking, ownership weighting or future-CGT formulas in React; use the engine/domain boundary
 - do not split Annual tax deductions into multiple user inputs in v1
+- do not remove, household-merge or auto-force `bonusQualifiesForSuper`; it is a supported per-person public input under `MODEL.md`
 - do not expose the national wage-growth proxy as a routine input
 - do not state or imply ASIC approval/compliance
 - render material engine warnings rather than leaving them only in diagnostics

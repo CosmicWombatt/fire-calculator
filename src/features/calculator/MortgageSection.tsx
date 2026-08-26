@@ -35,13 +35,13 @@ export function MortgageSection({ draft, onChange, validationErrors }: {
         <MortgageNumericField id="mortgage-principal" label="Current mortgage balance" value={draft.mortgage.currentPrincipalBalance} error={errorFor('currentPrincipalBalance')} onChange={(value) => update('currentPrincipalBalance', value)} kind="money" help="Amount currently owing before allowing for offset cash." />
         <MortgageNumericField id="mortgage-repayment" label="Monthly repayment, excluding fees" value={draft.mortgage.scheduledMonthlyRepaymentExcludingFees} error={errorFor('scheduledMonthlyRepaymentExcludingFees')} onChange={(value) => update('scheduledMonthlyRepaymentExcludingFees', value)} kind="money" help="Your required repayment, excluding voluntary extra repayments." />
         <MortgageNumericField id="mortgage-interest-rate" label="Interest rate" value={draft.mortgage.annualInterestRate} error={errorFor('annualInterestRate')} onChange={(value) => update('annualInterestRate', value)} kind="percent" />
+        <MortgageNumericField id="mortgage-current-offset" label="Cash currently in offset" value={draft.mortgage.currentOffsetBalance} error={errorFor('currentOffsetBalance')} onChange={(value) => update('currentOffsetBalance', value)} kind="money" help="Actual offset cash today. Keep this separate from Investments outside super." />
+        <MortgageNumericField id="mortgage-ringfenced-offset" label="Emergency cash kept aside" value={draft.mortgage.minimumRingfencedOffsetBalance} error={errorFor('minimumRingfencedOffsetBalance')} onChange={(value) => update('minimumRingfencedOffsetBalance', value)} kind="money" help="Minimum offset cash permanently protected from retirement spending and mortgage payoff." />
 
         <details className="advanced-disclosure">
           <summary>Advanced mortgage assumptions</summary>
           <div className="advanced-fields">
             <MortgageNumericField id="mortgage-annual-fees" label="Mortgage fees per year" value={draft.mortgage.annualFees} error={errorFor('annualFees')} onChange={(value) => update('annualFees', value)} kind="money" />
-            <MortgageNumericField id="mortgage-current-offset" label="Cash currently in offset" value={draft.mortgage.currentOffsetBalance} error={errorFor('currentOffsetBalance')} onChange={(value) => update('currentOffsetBalance', value)} kind="money" help="Actual offset cash today. Keep this separate from Investments outside super." />
-            <MortgageNumericField id="mortgage-ringfenced-offset" label="Emergency cash kept aside" value={draft.mortgage.minimumRingfencedOffsetBalance} error={errorFor('minimumRingfencedOffsetBalance')} onChange={(value) => update('minimumRingfencedOffsetBalance', value)} kind="money" help="Minimum offset cash permanently protected from retirement spending and mortgage payoff." />
           </div>
         </details>
       </form>
