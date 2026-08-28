@@ -12,6 +12,11 @@ export interface MarginalInvestmentTaxRate {
   medicareRate: number
 }
 
+export interface InvestmentIncomeReturn {
+  afterTaxIncomeRate: number
+  incomeTaxDragRate: number
+}
+
 export function decomposeInvestmentReturn(
   annualReturnAfterFeesBeforeTax: number,
   incomeReturnShare: number,
@@ -57,18 +62,40 @@ export function calculatePersonNonSuperEffectiveReturn(
   tax: MarginalInvestmentTaxRate,
   inflation: number,
 ): { effectiveReturn: number; incomeTaxDragRate: number; estimatedCgtDragRate: number } {
-  const grossedUpIncomeRate = decomposition.incomeReturnRate + decomposition.frankingCreditRateOnBalance
-  const incomeTaxDragRate = grossedUpIncomeRate * (tax.incomeTaxRate + tax.medicareRate) - decomposition.frankingCreditRateOnBalance
+  const income = calculatePersonInvestmentIncomeReturn(decomposition, tax)
   // One future-CGT accrual method applies to every projected gain. It uses
   // inflation as the future cost-base proxy and deliberately excludes embedded
   // gains in the opening balance and any transaction-level tax on withdrawal.
   const realCapitalGainRate = Math.max(0, decomposition.capitalGrowthRate - inflation)
   const estimatedCgtDragRate = realCapitalGainRate * (Math.max(tax.incomeTaxRate, 0.3) + tax.medicareRate)
   return {
-    effectiveReturn: decomposition.incomeReturnRate - incomeTaxDragRate + decomposition.capitalGrowthRate - estimatedCgtDragRate,
-    incomeTaxDragRate,
+    effectiveReturn: income.afterTaxIncomeRate + decomposition.capitalGrowthRate - estimatedCgtDragRate,
+    incomeTaxDragRate: income.incomeTaxDragRate,
     estimatedCgtDragRate,
   }
+}
+
+export function calculatePersonInvestmentIncomeReturn(
+  decomposition: ReturnDecomposition,
+  tax: MarginalInvestmentTaxRate,
+): InvestmentIncomeReturn {
+  const grossedUpIncomeRate =
+    decomposition.incomeReturnRate +
+    decomposition.frankingCreditRateOnBalance
+  const incomeTaxDragRate =
+    grossedUpIncomeRate * (tax.incomeTaxRate + tax.medicareRate) -
+    decomposition.frankingCreditRateOnBalance
+
+  return {
+    afterTaxIncomeRate: decomposition.incomeReturnRate - incomeTaxDragRate,
+    incomeTaxDragRate,
+  }
+}
+
+export function calculateFutureCgtTaxRate(
+  tax: MarginalInvestmentTaxRate,
+): number {
+  return Math.max(tax.incomeTaxRate, 0.3) + tax.medicareRate
 }
 
 export function calculateHouseholdNonSuperEffectiveReturn(
