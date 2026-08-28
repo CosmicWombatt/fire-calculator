@@ -117,6 +117,7 @@ export function applyInvestmentMonth(
   annualTotalReturn: number,
   annualInflation: number,
   taxByPerson: Readonly<Record<string, MarginalInvestmentTaxRate>>,
+  reinvestAfterTaxIncome = true,
 ): InvestmentMonthResult {
   validateState(state)
   const monthlyIncomeRate = monthlyComponentRate(
@@ -158,15 +159,16 @@ export function applyInvestmentMonth(
     const incomeTax = openingMarketValue * monthlyIncome.incomeTaxDragRate
     const afterTaxIncome = cashIncome - incomeTax
     const capitalGrowth = openingMarketValue * monthlyCapitalGrowthRate
+    const reinvestedIncome = reinvestAfterTaxIncome ? afterTaxIncome : 0
     result[personId] = {
       marketValueNominal:
-        openingMarketValue + capitalGrowth + afterTaxIncome,
+        openingMarketValue + capitalGrowth + reinvestedIncome,
       // The specification's future-CGT proxy indexes future cost base with
       // inflation. Monthly compounding gives each aggregate contribution
       // indexation only for the periods in which it is actually invested.
       aggregateCostBaseNominal:
         personState.aggregateCostBaseNominal * (1 + monthlyInflationRate) +
-        afterTaxIncome,
+        reinvestedIncome,
     }
     cashIncomeNominal += cashIncome
     frankingCreditsNominal += frankingCredits

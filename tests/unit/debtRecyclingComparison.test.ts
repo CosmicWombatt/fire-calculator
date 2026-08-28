@@ -34,6 +34,8 @@ function input(
     monthlyExcessCash: 100,
     people: [{ personId: 'a', taxableNonInvestmentIncome: 200_000 }],
     ownership: { type: 'person', personId: 'a' },
+    debtRecyclingOwnership: { type: 'person', personId: 'a' },
+    recyclingTrancheStrategy: { type: 'fixed', trancheNominal: 25_000 },
     realisationStrategy: 'buy_and_hold',
     assumptions: {
       nonSuperNominalReturnAfterFeesBeforeTax: 0,

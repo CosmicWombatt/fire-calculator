@@ -19,6 +19,16 @@ export type InvestmentRealisationStrategy =
   | 'buy_and_hold'
   | 'annual_sell_rebuy'
 
+export type FixedRecyclingTrancheNominal =
+  | 25_000
+  | 50_000
+  | 100_000
+  | 200_000
+
+export type RecyclingTrancheStrategy =
+  | { type: 'fixed'; trancheNominal: FixedRecyclingTrancheNominal }
+  | { type: 'ladder' }
+
 export interface StandalonePersonTaxInput {
   personId: string
   taxableNonInvestmentIncome: number
@@ -31,6 +41,8 @@ export interface DebtRecyclingComparisonInput {
   monthlyExcessCash: number
   people: StandalonePersonTaxInput[]
   ownership: InvestmentOwnership
+  debtRecyclingOwnership: InvestmentOwnership
+  recyclingTrancheStrategy: RecyclingTrancheStrategy
   realisationStrategy: InvestmentRealisationStrategy
   assumptions: Pick<
     ModelAssumptions,
@@ -66,6 +78,55 @@ export interface DebtRecyclingComparisonResult {
   baselineMortgagePayoffDate: ISODate
   offset: DebtRecyclingScenarioResult
   directInvest: DebtRecyclingScenarioResult
+  debtRecycle: StandaloneDebtRecyclingResult
+}
+
+export interface RecyclingEventDiagnostic {
+  date: ISODate
+  targetTrancheNominal: number
+  recycledAmountNominal: number
+  privateDebtBeforeNominal: number
+  privateDebtAfterNominal: number
+  deductibleDebtBeforeNominal: number
+  deductibleDebtAfterNominal: number
+  recyclingPoolBeforeNominal: number
+  recyclingPoolAfterNominal: number
+}
+
+export interface StandaloneDebtRecyclingResult {
+  strategy: 'debt_recycle'
+  comparisonDate: ISODate
+  mortgagePayoffDate: ISODate
+  monthsSimulated: number
+  cashOffsetNominal: number
+  commonStartingOffsetNominal: number
+  remainingRecyclingPoolNominal: number
+  investmentMarketValueNominal: number
+  aggregateInvestmentCostBaseNominal: number
+  terminalEmbeddedCgtTaxNominal: number
+  cumulativeRealisedGainNominal: number
+  cumulativeRealisedCgtTaxNominal: number
+  grossMortgageDebtNominal: number
+  privateDebtNominal: number
+  deductibleDebtNominal: number
+  cumulativeGrossMortgageInterestNominal: number
+  cumulativeDeductibleInterestNominal: number
+  cumulativeDeductibleInterestTaxBenefitNominal: number
+  totalRecycledNominal: number
+  recyclingEventCount: number
+  firstRecyclingDate?: ISODate
+  lastRecyclingDate?: ISODate
+  /** Mean calendar-month gap between consecutive events; null below 2 events. */
+  averageMonthsBetweenRecyclingEvents: number | null
+  recyclingEvents: RecyclingEventDiagnostic[]
+  ownership: InvestmentOwnership
+  realisationStrategy: InvestmentRealisationStrategy
+  trancheStrategy: RecyclingTrancheStrategy
+  mortgageDebtNominal: number
+  afterTaxStrategyWealthNominal: number
+  afterTaxStrategyWealthReal: number
+  totalExternalExcessCashNominal: number
+  totalInvestmentContributionsNominal: number
 }
 
 export interface DebtRecyclingTransition {
