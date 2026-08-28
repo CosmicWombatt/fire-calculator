@@ -31,6 +31,7 @@ export type RecyclingTrancheStrategy =
 
 export interface StandalonePersonTaxInput {
   personId: string
+  /** V1 standalone simplification: treated as baseline net labour income. */
   taxableNonInvestmentIncome: number
 }
 
@@ -134,3 +135,128 @@ export interface DebtRecyclingTransition {
   recyclingAmount: number
   investmentAmount: number
 }
+
+export interface OffsetScenarioCase {
+  id: string
+  ownership: InvestmentOwnership
+  realisationStrategy: InvestmentRealisationStrategy
+  result: DebtRecyclingScenarioResult
+  isTiedHighestOutcome: boolean
+}
+
+export interface DirectInvestScenarioCase {
+  id: string
+  ownership: InvestmentOwnership
+  realisationStrategy: InvestmentRealisationStrategy
+  result: DebtRecyclingScenarioResult
+  matchedOffsetCaseId: string
+  afterTaxWealthDifferenceVsOffsetReal: number
+  isTiedHighestOutcome: boolean
+}
+
+export interface DebtRecycleScenarioCase {
+  id: string
+  ownership: InvestmentOwnership
+  realisationStrategy: InvestmentRealisationStrategy
+  trancheStrategy: RecyclingTrancheStrategy
+  result: StandaloneDebtRecyclingResult
+  matchedOffsetCaseId: string
+  matchedDirectInvestCaseId: string
+  afterTaxWealthDifferenceVsOffsetReal: number
+  afterTaxWealthDifferenceVsMatchedDirectInvestReal: number
+  isTiedHighestOutcome: boolean
+}
+
+export interface ScenarioComparisonEntry {
+  scenarioId: string
+  ownership: InvestmentOwnership
+  realisationStrategy: InvestmentRealisationStrategy
+  trancheStrategy?: RecyclingTrancheStrategy
+  afterTaxStrategyWealthReal: number
+  differenceFromHighestOutcomeReal: number
+  isTiedHighestOutcome: boolean
+  recyclingEventCount?: number
+  totalRecycledNominal?: number
+  firstRecyclingDate?: ISODate
+  lastRecyclingDate?: ISODate
+  averageMonthsBetweenRecyclingEvents?: number | null
+}
+
+export interface ScenarioComparisonGroup {
+  id: string
+  entries: ScenarioComparisonEntry[]
+}
+
+export type StandaloneStrategyFamily =
+  | 'offset'
+  | 'direct_invest'
+  | 'debt_recycle'
+
+export interface HighestFamilyOutcome {
+  family: StandaloneStrategyFamily
+  scenarioId: string
+  afterTaxStrategyWealthReal: number
+  isTiedHighestOverall: boolean
+}
+
+export interface DebtRecyclingScenarioMatrixResult {
+  comparisonDate: ISODate
+  selected: DebtRecyclingComparisonResult
+  offset: {
+    cases: OffsetScenarioCase[]
+    highestOutcomeCases: OffsetScenarioCase[]
+  }
+  directInvest: {
+    cases: DirectInvestScenarioCase[]
+    highestOutcomeCases: DirectInvestScenarioCase[]
+    ownershipComparisons: ScenarioComparisonGroup[]
+    realisationComparisons: ScenarioComparisonGroup[]
+  }
+  debtRecycle: {
+    cases: DebtRecycleScenarioCase[]
+    highestOutcomeCases: DebtRecycleScenarioCase[]
+    ownershipComparisons: ScenarioComparisonGroup[]
+    realisationComparisons: ScenarioComparisonGroup[]
+    trancheComparisons: ScenarioComparisonGroup[]
+    highestOutcomeDifferenceVsBestDirectInvestReal: number
+  }
+  overall: {
+    familyHighestOutcomes: HighestFamilyOutcome[]
+    highestProjectedOutcomes: HighestFamilyOutcome[]
+    bestDirectInvestDifferenceVsBestOffsetReal: number
+    bestDebtRecycleDifferenceVsBestOffsetReal: number
+    bestDebtRecycleDifferenceVsBestDirectInvestReal: number
+  }
+}
+
+export type BreakevenStrategy =
+  | {
+      family: 'direct_invest'
+      ownership: InvestmentOwnership
+      realisationStrategy: InvestmentRealisationStrategy
+    }
+  | {
+      family: 'debt_recycle'
+      ownership: InvestmentOwnership
+      realisationStrategy: InvestmentRealisationStrategy
+      trancheStrategy: RecyclingTrancheStrategy
+    }
+
+export type BreakevenReturnResult =
+  | {
+      status: 'found'
+      breakevenAnnualNominalReturn: number
+      iterations: number
+      lowerBound: number
+      upperBound: number
+      wealthDifferenceAtSolutionReal: number
+      comparisonDate: ISODate
+    }
+  | {
+      status: 'no_crossing' | 'non_monotonic'
+      lowerBound: number
+      upperBound: number
+      lowerWealthDifferenceReal: number
+      upperWealthDifferenceReal: number
+      comparisonDate: ISODate
+    }

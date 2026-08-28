@@ -265,7 +265,7 @@ function isAnnualTaxPoint(month: ISODate): boolean {
   return month.slice(5, 7) === '06'
 }
 
-function simulateScenario(
+export function simulateBaselineScenario(
   input: DebtRecyclingComparisonInput,
   strategy: DebtRecyclingBaselineStrategy,
   comparisonDate: ISODate,
@@ -391,7 +391,7 @@ function simulateScenario(
   }
 }
 
-function simulateDebtRecycleScenario(
+export function simulateDebtRecycleScenario(
   input: DebtRecyclingComparisonInput,
   comparisonDate: ISODate,
   monthsToSimulate: number,
@@ -519,16 +519,21 @@ function simulateDebtRecycleScenario(
     }
 
     const taxByPerson = resolveTaxByPerson(input, month, rules)
+    // A negative decomposed "income" component is an investment loss rather
+    // than distributable strategy cash. Keep it in the portfolio so a
+    // negative-return breakeven trial cannot create a negative cash pool.
+    const routeInvestmentIncomeToPool =
+      debtState.privateDebt > 0 && decomposition.incomeReturnRate >= 0
     const investmentMonth = applyInvestmentMonth(
       investmentState,
       decomposition,
       input.assumptions.nonSuperNominalReturnAfterFeesBeforeTax,
       input.assumptions.inflation,
       taxByPerson,
-      debtState.privateDebt === 0,
+      !routeInvestmentIncomeToPool,
     )
     investmentState = investmentMonth.state
-    if (debtState.privateDebt > 0) {
+    if (routeInvestmentIncomeToPool) {
       recyclingPool += investmentMonth.afterTaxIncomeReinvestedNominal
       debtState = {
         ...debtState,
@@ -662,14 +667,14 @@ export function calculateDebtRecyclingBaselineComparison(
   return {
     comparisonDate: baseline.comparisonDate,
     baselineMortgagePayoffDate: baseline.comparisonDate,
-    offset: simulateScenario(
+    offset: simulateBaselineScenario(
       input,
       'offset',
       baseline.comparisonDate,
       baseline.monthsUntilPayoff,
       rules,
     ),
-    directInvest: simulateScenario(
+    directInvest: simulateBaselineScenario(
       input,
       'direct_invest',
       baseline.comparisonDate,
