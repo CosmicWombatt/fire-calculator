@@ -36,7 +36,6 @@ function input(
     ownership: { type: 'person', personId: 'a' },
     debtRecyclingOwnership: { type: 'person', personId: 'a' },
     recyclingTrancheStrategy: { type: 'fixed', trancheNominal: 25_000 },
-    realisationStrategy: 'buy_and_hold',
     assumptions: {
       nonSuperNominalReturnAfterFeesBeforeTax: 0,
       incomeReturnShare: 0,
@@ -83,17 +82,17 @@ describe('offset and direct-invest baseline comparison', () => {
     expect(result.directInvest.mortgagePayoffDate).toBe('2026-10-01')
   })
 
-  it('routes offset cash and post-payoff repayment cash exactly', () => {
+  it('caps offset cash at useful debt and invests released and post-payoff cash', () => {
     const result = calculateDebtRecyclingBaselineComparison(input()).offset
 
-    // Three pre-payoff excess-cash deposits create $300 offset cash. In month
-    // four, the former $102 repayment plus $100 excess cash is invested.
-    expect(result.cashOffsetNominal).toBe(300)
-    expect(result.investmentMarketValueNominal).toBe(202)
-    expect(result.aggregateInvestmentCostBaseNominal).toBe(202)
-    expect(result.totalInvestmentContributionsNominal).toBe(202)
+    // Cash above the falling loan balance is released after each repayment.
+    // By payoff no ineffective offset cash remains; all $506 has been invested.
+    expect(result.cashOffsetNominal).toBe(0)
+    expect(result.investmentMarketValueNominal).toBe(506)
+    expect(result.aggregateInvestmentCostBaseNominal).toBe(506)
+    expect(result.totalInvestmentContributionsNominal).toBe(506)
     expect(result.mortgageDebtNominal).toBe(0)
-    expect(result.afterTaxStrategyWealthNominal).toBe(502)
+    expect(result.afterTaxStrategyWealthNominal).toBe(506)
   })
 
   it('invests monthly excess cash directly while the mortgage remains', () => {
@@ -101,22 +100,129 @@ describe('offset and direct-invest baseline comparison', () => {
       calculateDebtRecyclingBaselineComparison(input()).directInvest
 
     expect(result.cashOffsetNominal).toBe(0)
-    expect(result.investmentMarketValueNominal).toBe(400)
-    expect(result.aggregateInvestmentCostBaseNominal).toBe(400)
-    expect(result.totalInvestmentContributionsNominal).toBe(400)
-    expect(result.afterTaxStrategyWealthNominal).toBe(400)
+    // The final scheduled payment is $102 but only $0.020301 is required.
+    // Four $100 contributions plus the $101.979699 unused payment are invested.
+    expect(result.investmentMarketValueNominal).toBe(501.979699)
+    expect(result.aggregateInvestmentCostBaseNominal).toBe(501.979699)
+    expect(result.totalInvestmentContributionsNominal).toBe(501.979699)
+    expect(result.afterTaxStrategyWealthNominal).toBe(501.979699)
   })
 
-  it('keeps the common starting offset as cash without double counting it', () => {
+  it('invests opening allocatable offset cash immediately without double counting it', () => {
     const result = calculateDebtRecyclingBaselineComparison(
       input({ mortgage: mortgage({ currentOffsetBalance: 50 }) }),
     )
 
-    expect(result.directInvest.cashOffsetNominal).toBe(50)
-    // The common offset repays the direct mortgage in May. June receives the
-    // $102 released repayment plus the usual $100 excess contribution.
-    expect(result.directInvest.investmentMarketValueNominal).toBe(502)
-    expect(result.directInvest.afterTaxStrategyWealthNominal).toBe(552)
+    expect(result.directInvest.cashOffsetNominal).toBe(0)
+    expect(result.directInvest.investmentMarketValueNominal).toBe(551.979699)
+    expect(result.directInvest.afterTaxStrategyWealthNominal).toBe(551.979699)
+  })
+
+  it('invests opening offset cash above debt with first-month exposure', () => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: mortgage({
+        currentPrincipalBalance: 100,
+        scheduledMonthlyRepaymentExcludingFees: 100,
+        annualInterestRate: 0,
+        currentOffsetBalance: 100,
+      }),
+      monthlyExcessCash: 0,
+      assumptions: {
+        nonSuperNominalReturnAfterFeesBeforeTax: 1.01 ** 12 - 1,
+        incomeReturnShare: 0,
+        frankingCreditRate: 0,
+        inflation: 0,
+      },
+    }))
+
+    expect(result.offset.cashOffsetNominal).toBe(0)
+    expect(result.offset.investmentMarketValueNominal).toBeCloseTo(101, 10)
+    expect(result.directInvest.cashOffsetNominal).toBe(0)
+    expect(result.directInvest.investmentMarketValueNominal).toBeCloseTo(101, 10)
+  })
+
+  it('caps an opening offset and invests only the excess immediately', () => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: mortgage({
+        currentPrincipalBalance: 500,
+        scheduledMonthlyRepaymentExcludingFees: 500,
+        annualInterestRate: 0,
+        currentOffsetBalance: 700,
+      }),
+      monthlyExcessCash: 0,
+      assumptions: {
+        ...input().assumptions,
+        nonSuperNominalReturnAfterFeesBeforeTax: 1.01 ** 12 - 1,
+      },
+    })).offset
+
+    expect(result.wealthSnapshots[0]).toMatchObject({
+      cashOffsetNominal: 500,
+      investmentMarketValueNominal: 200,
+      mortgageDebtNominal: 500,
+      afterTaxWealthNominal: 200,
+    })
+    expect(result.cashOffsetNominal).toBe(0)
+    // Opening excess $200 and the $500 released after payoff both receive the
+    // first month's return under the shared monthly ordering.
+    expect(result.investmentMarketValueNominal).toBeCloseTo(707, 10)
+  })
+
+  it('invests P&I releases and future cash once the loan is fully offset', () => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: mortgage({
+        currentPrincipalBalance: 500,
+        scheduledMonthlyRepaymentExcludingFees: 10,
+        annualInterestRate: 0,
+        currentOffsetBalance: 500,
+      }),
+      monthlyExcessCash: 50,
+    })).offset
+
+    expect(result.wealthSnapshots[0]).toMatchObject({
+      cashOffsetNominal: 500,
+      investmentMarketValueNominal: 0,
+      mortgageDebtNominal: 500,
+      afterTaxWealthNominal: 0,
+    })
+    expect(result.cashOffsetNominal).toBe(0)
+    expect(result.investmentMarketValueNominal).toBe(3_000)
+    expect(result.totalInvestmentContributionsNominal).toBe(3_000)
+    expect(result.afterTaxStrategyWealthNominal).toBe(3_000)
+  })
+
+  it('uses Direct investment ownership for Offset cash released above the cap', () => {
+    const common = input({
+      relationshipStatus: 'couple',
+      mortgage: mortgage({
+        currentPrincipalBalance: 500,
+        scheduledMonthlyRepaymentExcludingFees: 10,
+        annualInterestRate: 0,
+        currentOffsetBalance: 700,
+      }),
+      monthlyExcessCash: 0,
+      people: [
+        { personId: 'a', taxableNonInvestmentIncome: 0 },
+        { personId: 'b', taxableNonInvestmentIncome: 200_000 },
+      ],
+      assumptions: {
+        ...input().assumptions,
+        nonSuperNominalReturnAfterFeesBeforeTax: 0.12,
+        incomeReturnShare: 1,
+      },
+    })
+    const lowTaxOwner = calculateDebtRecyclingBaselineComparison({
+      ...common,
+      ownership: { type: 'person', personId: 'a' },
+    }).offset
+    const highTaxOwner = calculateDebtRecyclingBaselineComparison({
+      ...common,
+      ownership: { type: 'person', personId: 'b' },
+    }).offset
+
+    expect(lowTaxOwner.afterTaxStrategyWealthNominal).toBeGreaterThan(
+      highTaxOwner.afterTaxStrategyWealthNominal,
+    )
   })
 
   it('gives both strategies the same external monthly excess cash', () => {
@@ -144,18 +250,75 @@ describe('offset and direct-invest baseline comparison', () => {
       input({ assumptions: { ...input().assumptions, inflation: 0.12 } }),
     ).offset
 
-    // July to the October comparison month is 3/12 of a year.
+    // July through October contains four completed projection periods.
     expect(result.afterTaxStrategyWealthReal).toBeCloseTo(
-      result.afterTaxStrategyWealthNominal / 1.12 ** (3 / 12),
+      result.afterTaxStrategyWealthNominal / 1.12 ** (4 / 12),
       12,
     )
     expect(result.afterTaxStrategyWealthReal).not.toBe(
       result.afterTaxStrategyWealthNominal,
     )
   })
+
+  it('preserves a clamped final repayment for Offset, Direct and Debt Recycle', () => {
+    const scenario = input({
+      mortgage: mortgage({
+        currentPrincipalBalance: 100,
+        scheduledMonthlyRepaymentExcludingFees: 200,
+        annualInterestRate: 0,
+      }),
+      monthlyExcessCash: 0,
+    })
+    const result = calculateDebtRecyclingBaselineComparison(scenario)
+
+    expect(result.offset.monthsSimulated).toBe(1)
+    expect(result.offset.investmentMarketValueNominal).toBe(100)
+    expect(result.directInvest.investmentMarketValueNominal).toBe(100)
+    expect(result.debtRecycle.investmentMarketValueNominal).toBe(100)
+    expect(result.offset.afterTaxStrategyWealthNominal).toBe(100)
+    expect(result.directInvest.afterTaxStrategyWealthNominal).toBe(100)
+    expect(result.debtRecycle.afterTaxStrategyWealthNominal).toBe(100)
+  })
+
+  it('uses completed projection periods for first-day, mid-month and one-month real values', () => {
+    const assumptions = { ...input().assumptions, inflation: 0.12 }
+    const firstDay = calculateDebtRecyclingBaselineComparison(
+      input({ asOfDate: '2026-07-01', assumptions }),
+    ).directInvest
+    const midMonth = calculateDebtRecyclingBaselineComparison(
+      input({ asOfDate: '2026-07-15', assumptions }),
+    ).directInvest
+    const oneMonth = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: mortgage({
+        currentPrincipalBalance: 100,
+        scheduledMonthlyRepaymentExcludingFees: 200,
+        annualInterestRate: 0,
+      }),
+      monthlyExcessCash: 0,
+      assumptions,
+    })).directInvest
+
+    for (const result of [firstDay, midMonth]) {
+      expect(result.monthsSimulated).toBe(4)
+      expect(result.afterTaxStrategyWealthReal).toBeCloseTo(
+        result.afterTaxStrategyWealthNominal / 1.12 ** (4 / 12),
+        12,
+      )
+      expect(result.investmentMarketValueReal).toBeCloseTo(
+        result.investmentMarketValueNominal / 1.12 ** (4 / 12),
+        12,
+      )
+    }
+    expect(oneMonth.monthsSimulated).toBe(1)
+    expect(oneMonth.investmentMarketValueReal).toBeCloseTo(
+      oneMonth.investmentMarketValueNominal / 1.12 ** (1 / 12),
+      12,
+    )
+    expect(oneMonth.investmentMarketValueNominal).toBe(100)
+  })
 })
 
-describe('investment realisation strategies', () => {
+describe('buy-and-hold investment treatment', () => {
   const positiveGrowthInput = input({
     asOfDate: '2026-07-01',
     mortgage: mortgage({
@@ -180,55 +343,99 @@ describe('investment realisation strategies', () => {
     expect(result.terminalEmbeddedCgtTaxNominal).toBeGreaterThan(0)
   })
 
-  it('annual sell/rebuy realises gains, funds tax internally, and resets cost base', () => {
+  it('uses zero employment income for embedded CGT regardless of entered salary', () => {
+    const highSalary = calculateDebtRecyclingBaselineComparison({
+      ...positiveGrowthInput,
+      people: [{ personId: 'a', taxableNonInvestmentIncome: 200_000 }],
+    }).directInvest
+    const lowSalary = calculateDebtRecyclingBaselineComparison({
+      ...positiveGrowthInput,
+      people: [{ personId: 'a', taxableNonInvestmentIncome: 0 }],
+    }).directInvest
+    const projectedRealGain =
+      highSalary.investmentMarketValueNominal -
+      highSalary.aggregateInvestmentCostBaseNominal
+
+    expect(highSalary.investmentMarketValueNominal).toBe(
+      lowSalary.investmentMarketValueNominal,
+    )
+    expect(highSalary.aggregateInvestmentCostBaseNominal).toBe(
+      lowSalary.aggregateInvestmentCostBaseNominal,
+    )
+    expect(highSalary.terminalEmbeddedCgtTaxNominal).toBeCloseTo(
+      projectedRealGain * 0.3,
+      10,
+    )
+    expect(highSalary.terminalEmbeddedCgtTaxNominal).toBeCloseTo(
+      lowSalary.terminalEmbeddedCgtTaxNominal,
+      12,
+    )
+  })
+
+  it('taxes each half of a joint embedded gain in the zero-employment context', () => {
     const result = calculateDebtRecyclingBaselineComparison({
       ...positiveGrowthInput,
-      realisationStrategy: 'annual_sell_rebuy',
+      relationshipStatus: 'couple',
+      people: [
+        { personId: 'a', taxableNonInvestmentIncome: 200_000 },
+        { personId: 'b', taxableNonInvestmentIncome: 0 },
+      ],
+      ownership: {
+        type: 'joint50',
+        personAId: 'a',
+        personBId: 'b',
+      },
+      debtRecyclingOwnership: {
+        type: 'joint50',
+        personAId: 'a',
+        personBId: 'b',
+      },
     }).directInvest
+    const projectedRealGain =
+      result.investmentMarketValueNominal -
+      result.aggregateInvestmentCostBaseNominal
 
-    expect(result.cumulativeRealisedGainNominal).toBeGreaterThan(0)
-    expect(result.cumulativeRealisedCgtTaxNominal).toBeGreaterThan(0)
-    expect(result.investmentMarketValueNominal).toBeLessThan(
-      calculateDebtRecyclingBaselineComparison(positiveGrowthInput)
-        .directInvest.investmentMarketValueNominal,
+    expect(result.terminalEmbeddedCgtTaxNominal).toBeCloseTo(
+      projectedRealGain * 0.3,
+      10,
     )
   })
 
-  it('retains terminal CGT on growth after the final annual rebuy', () => {
-    const result = calculateDebtRecyclingBaselineComparison({
-      ...positiveGrowthInput,
-      realisationStrategy: 'annual_sell_rebuy',
-    }).directInvest
+  it('keeps intermediate embedded CGT out of the next-month gross return base', () => {
+    const onePercentMonthly = 1.01 ** 12 - 1
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: mortgage({
+        currentPrincipalBalance: 1_300,
+        scheduledMonthlyRepaymentExcludingFees: 100,
+        annualInterestRate: 0,
+        currentOffsetBalance: 1_000,
+      }),
+      monthlyExcessCash: 0,
+      assumptions: {
+        nonSuperNominalReturnAfterFeesBeforeTax: onePercentMonthly,
+        incomeReturnShare: 0,
+        frankingCreditRate: 0,
+        inflation: 0,
+      },
+    })).directInvest
+    const yearOne = result.wealthSnapshots[1]!
+    const expectedYearOneGross = 1_000 * 1.01 ** 12
 
-    expect(result.terminalEmbeddedCgtTaxNominal).toBeGreaterThan(0)
+    expect(yearOne.investmentMarketValueNominal).toBeCloseTo(
+      expectedYearOneGross,
+      10,
+    )
+    expect(yearOne.aggregateInvestmentCostBaseNominal).toBe(1_000)
+    expect(yearOne.embeddedCgtTaxNominal).toBeGreaterThan(0)
+    expect(result.investmentMarketValueNominal).toBeCloseTo(
+      expectedYearOneGross * 1.01,
+      10,
+    )
+    expect(result.investmentMarketValueNominal).not.toBeCloseTo(
+      (expectedYearOneGross - yearOne.embeddedCgtTaxNominal!) * 1.01,
+      6,
+    )
+    expect(result.aggregateInvestmentCostBaseNominal).toBe(1_000)
   })
 
-  it('shows the value of CGT deferral in a positive-growth scenario', () => {
-    const buyAndHold = calculateDebtRecyclingBaselineComparison(
-      positiveGrowthInput,
-    ).directInvest
-    const annual = calculateDebtRecyclingBaselineComparison({
-      ...positiveGrowthInput,
-      realisationStrategy: 'annual_sell_rebuy',
-    }).directInvest
-
-    expect(buyAndHold.afterTaxStrategyWealthNominal).toBeGreaterThan(
-      annual.afterTaxStrategyWealthNominal,
-    )
-  })
-
-  it('converges when there is no capital gain', () => {
-    const buyAndHold = calculateDebtRecyclingBaselineComparison(input())
-    const annual = calculateDebtRecyclingBaselineComparison({
-      ...input(),
-      realisationStrategy: 'annual_sell_rebuy',
-    })
-
-    expect(annual.offset.afterTaxStrategyWealthNominal).toBe(
-      buyAndHold.offset.afterTaxStrategyWealthNominal,
-    )
-    expect(annual.directInvest.afterTaxStrategyWealthNominal).toBe(
-      buyAndHold.directInvest.afterTaxStrategyWealthNominal,
-    )
-  })
 })

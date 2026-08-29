@@ -9,6 +9,7 @@ import type {
   DebtRecyclingComparisonInput,
   DebtRecyclingComparisonResult,
   DebtRecyclingScenarioResult,
+  DebtRecyclingWealthSnapshot,
   InvestmentOwnership,
   StandaloneDebtRecyclingResult,
 } from '../types/debtRecycling'
@@ -40,13 +41,11 @@ import {
 import { toAsOfReal } from './money'
 import { calculateMedicareLevy } from '../tax/calculateMedicareLevy'
 import { calculateResidentIncomeTax } from '../tax/calculateIncomeTax'
-import { currentRecyclingTarget } from './recyclingTrancheStrategy'
 
 export interface DebtRecyclingComparisonRuleResolver {
   resolveTax?(date: ISODate): RuleResolution<ResidentIncomeTaxRuleSet>
   resolveMedicare?(date: ISODate): RuleResolution<MedicareRuleSet>
 }
-
 function requireNonNegativeFinite(value: number, name: string): void {
   if (!Number.isFinite(value) || value < 0) {
     throw new RangeError(`${name} must be finite and not negative`)
@@ -174,6 +173,26 @@ function resolveTaxByPerson(
   )
 }
 
+function resolveEmbeddedCgtTaxByPerson(
+  input: DebtRecyclingComparisonInput,
+  month: ISODate,
+  rules: DebtRecyclingComparisonRuleResolver,
+): Readonly<Record<string, MarginalInvestmentTaxRate>> {
+  const resolved = resolveInvestmentTaxRules(month, rules)
+  return Object.fromEntries(
+    input.people.map((person) => [
+      person.personId,
+      calculateMarginalInvestmentTaxRate(
+        0,
+        0,
+        input.relationshipStatus,
+        resolved.taxRules,
+        resolved.medicareRules,
+      ),
+    ]),
+  )
+}
+
 function resolveInvestmentTaxRules(
   month: ISODate,
   rules: DebtRecyclingComparisonRuleResolver,
@@ -261,10 +280,6 @@ export function calculateMonthlyDeductibleInterestTaxBenefit(
   }, 0)
 }
 
-function isAnnualTaxPoint(month: ISODate): boolean {
-  return month.slice(5, 7) === '06'
-}
-
 export function simulateBaselineScenario(
   input: DebtRecyclingComparisonInput,
   strategy: DebtRecyclingBaselineStrategy,
@@ -279,7 +294,8 @@ export function simulateBaselineScenario(
     input.assumptions.frankingCreditRate,
   )
   let mortgageDebt = input.mortgage.currentPrincipalBalance
-  let cashOffset = input.mortgage.currentOffsetBalance
+  let cashOffset =
+    strategy === 'offset' ? input.mortgage.currentOffsetBalance : 0
   let investmentState: AttributedInvestmentState =
     emptyAttributedInvestmentState(input.ownership)
   let mortgagePayoffDate: ISODate | undefined
@@ -287,6 +303,48 @@ export function simulateBaselineScenario(
   let cumulativeRealisedCgtTaxNominal = 0
   let totalInvestmentContributionsNominal = 0
   const projectionStart = getProjectionStartMonth(input.asOfDate)
+  const terminalYearsFromAsOf = monthsToSimulate / 12
+  const wealthSnapshots: DebtRecyclingWealthSnapshot[] = []
+
+  const contributeInvestment = (amount: number) => {
+    if (amount <= 0) return
+    investmentState = contributeToInvestment(investmentState, amount, input.ownership)
+    totalInvestmentContributionsNominal += amount
+  }
+  const releaseOffsetAboveUsefulCap = () => {
+    if (strategy !== 'offset') return
+    const excess = Math.max(0, cashOffset - mortgageDebt)
+    if (excess <= 0) return
+    cashOffset -= excess
+    contributeInvestment(excess)
+  }
+
+  if (strategy === 'direct_invest' && input.mortgage.currentOffsetBalance > 0) {
+    contributeInvestment(input.mortgage.currentOffsetBalance)
+  }
+  releaseOffsetAboveUsefulCap()
+
+  const captureSnapshot = (date: ISODate, elapsedMonths: number, taxDate: ISODate) => {
+    const investment = totalInvestmentState(investmentState)
+    const embeddedCgt = calculateEmbeddedCgtTax(
+      investmentState,
+      resolveEmbeddedCgtTaxByPerson(input, taxDate, rules),
+    ).cgtTaxNominal
+    const afterTaxWealth = cashOffset + investment.marketValueNominal - mortgageDebt - embeddedCgt
+    wealthSnapshots.push({
+      date,
+      afterTaxWealthNominal: afterTaxWealth,
+      afterTaxWealthReal: toAsOfReal(afterTaxWealth, elapsedMonths / 12, input.assumptions.inflation),
+      cashOffsetNominal: cashOffset,
+      investmentMarketValueNominal: investment.marketValueNominal,
+      aggregateInvestmentCostBaseNominal:
+        investment.aggregateCostBaseNominal,
+      embeddedCgtTaxNominal: embeddedCgt,
+      mortgageDebtNominal: mortgageDebt,
+    })
+  }
+
+  captureSnapshot(input.asOfDate, 0, projectionStart)
 
   for (let index = 0; index < monthsToSimulate; index += 1) {
     const month = addCalendarMonths(projectionStart, index)
@@ -295,6 +353,7 @@ export function simulateBaselineScenario(
     if (mortgageDebt > 0) {
       if (strategy === 'offset') {
         cashOffset += input.monthlyExcessCash
+        releaseOffsetAboveUsefulCap()
       } else {
         investmentContribution = input.monthlyExcessCash
       }
@@ -305,12 +364,7 @@ export function simulateBaselineScenario(
     }
 
     if (investmentContribution > 0) {
-      investmentState = contributeToInvestment(
-        investmentState,
-        investmentContribution,
-        input.ownership,
-      )
-      totalInvestmentContributionsNominal += investmentContribution
+      contributeInvestment(investmentContribution)
     }
 
     if (mortgageDebt > 0) {
@@ -320,7 +374,18 @@ export function simulateBaselineScenario(
         cashOffset,
       )
       mortgageDebt = mortgageMonth.closingPrincipalBalance
-      if (mortgageDebt === 0) mortgagePayoffDate = month
+      if (mortgageDebt === 0) {
+        mortgagePayoffDate = month
+        const unusedScheduledRepayment = Math.max(
+          0,
+          input.mortgage.scheduledMonthlyRepaymentExcludingFees -
+            mortgageMonth.cashRepaymentExcludingFees,
+        )
+        if (unusedScheduledRepayment > 0) {
+          contributeInvestment(unusedScheduledRepayment)
+        }
+      }
+      releaseOffsetAboveUsefulCap()
     }
 
     const taxByPerson = resolveTaxByPerson(input, month, rules)
@@ -332,39 +397,31 @@ export function simulateBaselineScenario(
       taxByPerson,
     ).state
 
-    if (
-      input.realisationStrategy === 'annual_sell_rebuy' &&
-      isAnnualTaxPoint(month)
-    ) {
-      const realisation = sellAndRebuyInvestment(
-        investmentState,
-        taxByPerson,
-      )
-      investmentState = realisation.state
-      cumulativeRealisedGainNominal += realisation.realisedGainNominal
-      cumulativeRealisedCgtTaxNominal += realisation.cgtTaxNominal
+    if ((index + 1) % 12 === 0 || index === monthsToSimulate - 1) {
+      captureSnapshot(month, index + 1, month)
     }
+
   }
 
   if (mortgagePayoffDate === undefined) {
     throw new RangeError('scenario mortgage did not repay by comparison date')
   }
-  const finalTaxByPerson = resolveTaxByPerson(input, comparisonDate, rules)
   const investment = totalInvestmentState(investmentState)
   const terminalEmbeddedCgtTaxNominal = calculateEmbeddedCgtTax(
     investmentState,
-    finalTaxByPerson,
+    resolveEmbeddedCgtTaxByPerson(input, comparisonDate, rules),
   ).cgtTaxNominal
   const afterTaxStrategyWealthNominal =
     cashOffset +
     investment.marketValueNominal -
     mortgageDebt -
     terminalEmbeddedCgtTaxNominal
-  const yearsFromAsOf =
-    calendarMonthsBetween(
-      firstDayOfMonth(input.asOfDate),
-      firstDayOfMonth(comparisonDate),
-    ) / 12
+  const realAtComparison = (amount: number) =>
+    toAsOfReal(
+      amount,
+      terminalYearsFromAsOf,
+      input.assumptions.inflation,
+    )
 
   return {
     strategy,
@@ -372,23 +429,56 @@ export function simulateBaselineScenario(
     mortgagePayoffDate,
     monthsSimulated: monthsToSimulate,
     cashOffsetNominal: cashOffset,
+    cashOffsetReal: realAtComparison(cashOffset),
     investmentMarketValueNominal: investment.marketValueNominal,
+    investmentMarketValueReal: realAtComparison(investment.marketValueNominal),
     aggregateInvestmentCostBaseNominal:
       investment.aggregateCostBaseNominal,
+    aggregateInvestmentCostBaseReal: realAtComparison(
+      investment.aggregateCostBaseNominal,
+    ),
     terminalEmbeddedCgtTaxNominal,
+    terminalEmbeddedCgtTaxReal: realAtComparison(
+      terminalEmbeddedCgtTaxNominal,
+    ),
     cumulativeRealisedGainNominal,
     cumulativeRealisedCgtTaxNominal,
     mortgageDebtNominal: mortgageDebt,
+    mortgageDebtReal: realAtComparison(mortgageDebt),
     afterTaxStrategyWealthNominal,
-    afterTaxStrategyWealthReal: toAsOfReal(
-      afterTaxStrategyWealthNominal,
-      yearsFromAsOf,
-      input.assumptions.inflation,
-    ),
+    afterTaxStrategyWealthReal: realAtComparison(afterTaxStrategyWealthNominal),
     totalExternalExcessCashNominal:
       input.monthlyExcessCash * monthsToSimulate,
     totalInvestmentContributionsNominal,
+    wealthSnapshots,
   }
+}
+
+interface LadderHoldingState {
+  cycleNumber: number
+  rungNominal: number
+  acquisitionMonth: ISODate
+  investmentState: AttributedInvestmentState
+  linkedDeductiblePrincipalNominal: number
+}
+
+const LADDER_TARGETS = [25_000, 50_000, 100_000, 200_000] as const
+
+function mergeInvestmentStates(
+  first: AttributedInvestmentState,
+  second: AttributedInvestmentState,
+): AttributedInvestmentState {
+  const merged: Record<string, { marketValueNominal: number; aggregateCostBaseNominal: number }> = {}
+  for (const state of [first, second]) {
+    for (const [personId, value] of Object.entries(state)) {
+      const current = merged[personId] ?? { marketValueNominal: 0, aggregateCostBaseNominal: 0 }
+      merged[personId] = {
+        marketValueNominal: current.marketValueNominal + value.marketValueNominal,
+        aggregateCostBaseNominal: current.aggregateCostBaseNominal + value.aggregateCostBaseNominal,
+      }
+    }
+  }
+  return merged
 }
 
 export function simulateDebtRecycleScenario(
@@ -398,259 +488,451 @@ export function simulateDebtRecycleScenario(
   rules: DebtRecyclingComparisonRuleResolver,
 ): StandaloneDebtRecyclingResult {
   const mortgage = mortgageWithoutConfiguredOffset(input.mortgage)
-  const ownership = input.debtRecyclingOwnership
   const trancheStrategy = input.recyclingTrancheStrategy
   const decomposition = decomposeInvestmentReturn(
     input.assumptions.nonSuperNominalReturnAfterFeesBeforeTax,
     input.assumptions.incomeReturnShare,
     input.assumptions.frankingCreditRate,
   )
-  const commonStartingOffset = input.mortgage.currentOffsetBalance
-  let recyclingPool = 0
+  const projectionStart = getProjectionStartMonth(input.asOfDate)
+  const terminalYearsFromAsOf = monthsToSimulate / 12
+  const realAtMonth = (amount: number, month: ISODate) =>
+    toAsOfReal(
+      amount,
+      calendarMonthsBetween(firstDayOfMonth(input.asOfDate), firstDayOfMonth(month)) / 12,
+      input.assumptions.inflation,
+    )
   let debtState = {
     privateDebt: input.mortgage.currentPrincipalBalance,
     deductibleDebt: 0,
-    offset: commonStartingOffset,
+    offset: input.mortgage.currentOffsetBalance,
   }
-  let investmentState: AttributedInvestmentState =
-    emptyAttributedInvestmentState(ownership)
+  let recyclingPool = input.mortgage.currentOffsetBalance
+  let directInvestments = emptyAttributedInvestmentState(input.ownership)
+  let recycledInvestments = emptyAttributedInvestmentState(input.debtRecyclingOwnership)
+  let currentLadderHoldings: LadderHoldingState[] = []
+  let currentLadderCycleNumber = 1
+  let ladderTargetIndex = 0
   let mortgagePayoffDate: ISODate | undefined
   let cumulativeGrossMortgageInterestNominal = 0
   let cumulativeDeductibleInterestNominal = 0
+  let cumulativeDeductibleInterestReal = 0
   let cumulativeDeductibleInterestTaxBenefitNominal = 0
+  let cumulativeDeductibleInterestTaxBenefitReal = 0
   let cumulativeRealisedGainNominal = 0
   let cumulativeRealisedCgtTaxNominal = 0
   let totalRecycledNominal = 0
+  let totalRecycledReal = 0
   let totalInvestmentContributionsNominal = 0
+  let ladderRolloverCount = 0
+  let cumulativeInvestmentCashIncomeNominal = 0
+  let cumulativeInvestmentFrankingCreditsNominal = 0
+  let cumulativeInvestmentIncomeTaxNominal = 0
+  let cumulativeInvestmentCapitalGrowthNominal = 0
   const recyclingEvents: StandaloneDebtRecyclingResult['recyclingEvents'] = []
-  const projectionStart = getProjectionStartMonth(input.asOfDate)
+  const wealthSnapshots: DebtRecyclingWealthSnapshot[] = []
 
-  const contribute = (amount: number): void => {
+  const contributeDirect = (amount: number) => {
     if (amount <= 0) return
-    investmentState = contributeToInvestment(
-      investmentState,
-      amount,
-      ownership,
-    )
+    directInvestments = contributeToInvestment(directInvestments, amount, input.ownership)
     totalInvestmentContributionsNominal += amount
   }
-
-  for (let index = 0; index < monthsToSimulate; index += 1) {
-    const month = addCalendarMonths(projectionStart, index)
-    const openingGrossDebt = debtState.privateDebt + debtState.deductibleDebt
-
-    if (openingGrossDebt === 0) {
-      contribute(
-        input.monthlyExcessCash +
-          input.mortgage.scheduledMonthlyRepaymentExcludingFees,
-      )
-    } else if (debtState.privateDebt === 0) {
-      contribute(input.monthlyExcessCash)
-    } else {
-      recyclingPool += input.monthlyExcessCash
+  const recordRecycle = (
+    month: ISODate,
+    target: number,
+    standardTarget: number,
+    before: typeof debtState,
+    poolBefore: number,
+    ladderCycleNumber?: number,
+  ) => {
+    totalRecycledNominal += target
+    totalRecycledReal += realAtMonth(target, month)
+    recyclingEvents.push({
+      date: month,
+      eventType: 'recycle',
+      ladderCycleNumber,
+      targetTrancheNominal: target,
+      recycledAmountNominal: target,
+      privateDebtBeforeNominal: before.privateDebt,
+      privateDebtAfterNominal: debtState.privateDebt,
+      deductibleDebtBeforeNominal: before.deductibleDebt,
+      deductibleDebtAfterNominal: debtState.deductibleDebt,
+      recyclingPoolBeforeNominal: poolBefore,
+      recyclingPoolAfterNominal: recyclingPool,
+      grossDebtBeforeNominal: before.privateDebt + before.deductibleDebt,
+      grossDebtAfterNominal: debtState.privateDebt + debtState.deductibleDebt,
+      completedLadderCycle:
+        trancheStrategy.type === 'ladder' && standardTarget === 200_000,
+      nextLadderTargetNominal:
+        trancheStrategy.type === 'ladder' &&
+        standardTarget === 200_000 &&
+        debtState.privateDebt > 0
+          ? 25_000
+          : undefined,
+    })
+  }
+  const ladderInvestmentState = () => currentLadderHoldings.reduce(
+    (combined, holding) => mergeInvestmentStates(combined, holding.investmentState),
+    emptyAttributedInvestmentState(input.debtRecyclingOwnership),
+  )
+  const completeCurrentLadderCycle = () => {
+    for (const holding of currentLadderHoldings) {
+      recycledInvestments = mergeInvestmentStates(recycledInvestments, holding.investmentState)
     }
+    currentLadderHoldings = []
+    ladderTargetIndex = 0
+    if (debtState.privateDebt > 0) currentLadderCycleNumber += 1
+  }
+  const advanceLadderTarget = (standardTarget: number) => {
+    if (standardTarget === 200_000 || debtState.privateDebt === 0) {
+      completeCurrentLadderCycle()
+    } else {
+      ladderTargetIndex += 1
+    }
+  }
+  const attemptLadderConsolidation = (month: ISODate): boolean => {
+    if (trancheStrategy.type !== 'ladder' || currentLadderHoldings.length === 0) return false
+    const standardTarget = LADDER_TARGETS[ladderTargetIndex]!
+    const privateBefore = debtState.privateDebt
+    const taxByPerson = resolveTaxByPerson(input, month, rules)
+    const eligible = currentLadderHoldings
+      .filter((holding) => calendarMonthsBetween(holding.acquisitionMonth, month) > 12)
+      .sort((left, right) => left.rungNominal - right.rungNominal || left.acquisitionMonth.localeCompare(right.acquisitionMonth))
+    const selected: Array<{ holding: LadderHoldingState; sale: ReturnType<typeof sellAndRebuyInvestment>; proceeds: number; holdingMonths: number }> = []
+    let selectedProceeds = 0
+    let selectedLinkedPrincipal = 0
+    let target = Math.min(standardTarget, privateBefore)
 
-    let sameMonthEventCount = 0
+    for (const holding of eligible) {
+      const sale = sellAndRebuyInvestment(holding.investmentState, taxByPerson)
+      const proceeds = totalInvestmentState(sale.state).marketValueNominal
+      selected.push({ holding, sale, proceeds, holdingMonths: calendarMonthsBetween(holding.acquisitionMonth, month) })
+      selectedProceeds += proceeds
+      selectedLinkedPrincipal += holding.linkedDeductiblePrincipalNominal
+      target = Math.min(standardTarget, privateBefore + selectedLinkedPrincipal)
+      if (recyclingPool + selectedProceeds >= target) break
+    }
+    if (selected.length === 0 || recyclingPool + selectedProceeds < target) return false
+
+    const selectedHoldings = new Set(selected.map((item) => item.holding))
+    const before = { ...debtState }
+    const poolBefore = recyclingPool
+    const cycleNumber = currentLadderCycleNumber
+    const marketValueBeforeSale = selected.reduce((sum, item) => sum + totalInvestmentState(item.holding.investmentState).marketValueNominal, 0)
+    const costBaseBeforeSale = selected.reduce((sum, item) => sum + totalInvestmentState(item.holding.investmentState).aggregateCostBaseNominal, 0)
+    const realisedGain = selected.reduce((sum, item) => sum + item.sale.realisedGainNominal, 0)
+    const realisedTax = selected.reduce((sum, item) => sum + item.sale.cgtTaxNominal, 0)
+    currentLadderHoldings = currentLadderHoldings.filter((holding) => !selectedHoldings.has(holding))
+    debtState = {
+      ...debtState,
+      privateDebt: debtState.privateDebt + selectedLinkedPrincipal - target,
+      deductibleDebt: debtState.deductibleDebt - selectedLinkedPrincipal + target,
+    }
+    recyclingPool = recyclingPool + selectedProceeds - target
+    currentLadderHoldings.push({
+      cycleNumber,
+      rungNominal: target,
+      acquisitionMonth: month,
+      investmentState: contributeToInvestment(emptyAttributedInvestmentState(input.debtRecyclingOwnership), target, input.debtRecyclingOwnership),
+      linkedDeductiblePrincipalNominal: target,
+    })
+    cumulativeRealisedGainNominal += realisedGain
+    cumulativeRealisedCgtTaxNominal += realisedTax
+    ladderRolloverCount += 1
+    const newlyRecycled = target - selectedLinkedPrincipal
+    totalRecycledNominal += newlyRecycled
+    totalRecycledReal += realAtMonth(newlyRecycled, month)
+    totalInvestmentContributionsNominal += target
+    const completedCycle = standardTarget === 200_000
+    recyclingEvents.push({
+      date: month,
+      eventType: 'ladder_rollover',
+      ladderCycleNumber: cycleNumber,
+      oldRungNominal: selected.reduce((sum, item) => sum + item.holding.rungNominal, 0),
+      soldHoldingCount: selected.length,
+      soldRungsNominal: selected.map((item) => item.holding.rungNominal),
+      nextTargetNominal: standardTarget,
+      holdingMonths: Math.min(...selected.map((item) => item.holdingMonths)),
+      marketValueBeforeSaleNominal: marketValueBeforeSale,
+      costBaseBeforeSaleNominal: costBaseBeforeSale,
+      realisedCgtTaxNominal: realisedTax,
+      afterTaxSaleProceedsNominal: selectedProceeds,
+      recyclingPoolContributionNominal: Math.max(0, target - selectedProceeds),
+      linkedDeductiblePrincipalBeforeNominal: selectedLinkedPrincipal,
+      targetTrancheNominal: target,
+      recycledAmountNominal: newlyRecycled,
+      privateDebtBeforeNominal: before.privateDebt,
+      privateDebtAfterNominal: debtState.privateDebt,
+      deductibleDebtBeforeNominal: before.deductibleDebt,
+      deductibleDebtAfterNominal: debtState.deductibleDebt,
+      recyclingPoolBeforeNominal: poolBefore,
+      recyclingPoolAfterNominal: recyclingPool,
+      grossDebtBeforeNominal: before.privateDebt + before.deductibleDebt,
+      grossDebtAfterNominal: debtState.privateDebt + debtState.deductibleDebt,
+      completedLadderCycle: completedCycle,
+      nextLadderTargetNominal: completedCycle && debtState.privateDebt > 0 ? 25_000 : undefined,
+    })
+    advanceLadderTarget(standardTarget)
+    return true
+  }
+  const runOrdinaryRecycles = (month: ISODate) => {
+    let count = 0
     while (debtState.privateDebt > 0) {
-      const target = currentRecyclingTarget(
-        trancheStrategy,
-        recyclingEvents.length,
-        debtState.privateDebt,
-      )
-      if (target === null || recyclingPool < target) break
+      const standardTarget = trancheStrategy.type === 'fixed'
+        ? trancheStrategy.trancheNominal
+        : LADDER_TARGETS[ladderTargetIndex]!
+      const target = Math.min(standardTarget, debtState.privateDebt)
+      if (recyclingPool < target) {
+        if (attemptLadderConsolidation(month)) {
+          count += 1
+          if (count > 100_000) throw new RangeError('too many recycling events in one month')
+          continue
+        }
+        break
+      }
       const before = { ...debtState }
       const poolBefore = recyclingPool
-      debtState = {
-        ...debtState,
-        offset: commonStartingOffset + recyclingPool,
-      }
+      const cycleNumber = trancheStrategy.type === 'ladder' ? currentLadderCycleNumber : undefined
       const transition = recycleDebtFromPool(
-        debtState,
+        { ...debtState, offset: recyclingPool },
         recyclingPool,
         target,
       )
       debtState = transition.debtState
       recyclingPool -= target
-      contribute(transition.investmentAmount)
-      totalRecycledNominal += target
-      recyclingEvents.push({
-        date: month,
-        targetTrancheNominal: target,
-        recycledAmountNominal: target,
-        privateDebtBeforeNominal: before.privateDebt,
-        privateDebtAfterNominal: debtState.privateDebt,
-        deductibleDebtBeforeNominal: before.deductibleDebt,
-        deductibleDebtAfterNominal: debtState.deductibleDebt,
-        recyclingPoolBeforeNominal: poolBefore,
-        recyclingPoolAfterNominal: recyclingPool,
-      })
-      sameMonthEventCount += 1
-      if (sameMonthEventCount > 100_000) {
-        throw new RangeError('too many recycling events in one month')
+      totalInvestmentContributionsNominal += target
+      if (trancheStrategy.type === 'fixed') {
+        recycledInvestments = contributeToInvestment(
+          recycledInvestments,
+          target,
+          input.debtRecyclingOwnership,
+        )
+      } else {
+        currentLadderHoldings.push({
+          cycleNumber: currentLadderCycleNumber,
+          rungNominal: target,
+          acquisitionMonth: month,
+          investmentState: contributeToInvestment(
+            emptyAttributedInvestmentState(input.debtRecyclingOwnership),
+            target,
+            input.debtRecyclingOwnership,
+          ),
+          linkedDeductiblePrincipalNominal: target,
+        })
       }
+      recordRecycle(month, target, standardTarget, before, poolBefore, cycleNumber)
+      if (trancheStrategy.type === 'ladder') advanceLadderTarget(standardTarget)
+      count += 1
+      if (count > 100_000) throw new RangeError('too many recycling events in one month')
+    }
+  }
+
+  // Opening allocatable offset cash is strategy capital and can recycle before
+  // first-month interest or investment returns.
+  runOrdinaryRecycles(projectionStart)
+
+  const captureSnapshot = (date: ISODate, elapsedMonths: number, taxDate: ISODate) => {
+    const allInvestments = mergeInvestmentStates(
+      mergeInvestmentStates(directInvestments, recycledInvestments),
+      ladderInvestmentState(),
+    )
+    const investment = totalInvestmentState(allInvestments)
+    const embeddedCgt = calculateEmbeddedCgtTax(
+      allInvestments,
+      resolveEmbeddedCgtTaxByPerson(input, taxDate, rules),
+    ).cgtTaxNominal
+    const grossDebt = debtState.privateDebt + debtState.deductibleDebt
+    const afterTaxWealth = recyclingPool + investment.marketValueNominal - grossDebt - embeddedCgt
+    wealthSnapshots.push({
+      date,
+      afterTaxWealthNominal: afterTaxWealth,
+      afterTaxWealthReal: toAsOfReal(afterTaxWealth, elapsedMonths / 12, input.assumptions.inflation),
+      privateDebtNominal: debtState.privateDebt,
+      deductibleDebtNominal: debtState.deductibleDebt,
+      recyclingPoolNominal: recyclingPool,
+      investmentMarketValueNominal: investment.marketValueNominal,
+      aggregateInvestmentCostBaseNominal:
+        investment.aggregateCostBaseNominal,
+      embeddedCgtTaxNominal: embeddedCgt,
+      activeLadderRungNominal: currentLadderHoldings.at(-1)?.rungNominal,
+      activeLadderHoldingCount: currentLadderHoldings.length,
+      ladderCycleNumber: currentLadderHoldings.length > 0 ? currentLadderCycleNumber : undefined,
+      nextLadderTargetNominal: trancheStrategy.type === 'ladder' && debtState.privateDebt > 0 ? LADDER_TARGETS[ladderTargetIndex] : undefined,
+    })
+  }
+
+  captureSnapshot(input.asOfDate, 0, projectionStart)
+
+  for (let index = 0; index < monthsToSimulate; index += 1) {
+    const month = addCalendarMonths(projectionStart, index)
+    const openingGrossDebt = debtState.privateDebt + debtState.deductibleDebt
+    if (openingGrossDebt === 0) {
+      contributeDirect(input.monthlyExcessCash + input.mortgage.scheduledMonthlyRepaymentExcludingFees)
+    } else if (debtState.privateDebt === 0) {
+      contributeDirect(input.monthlyExcessCash)
+    } else {
+      recyclingPool += input.monthlyExcessCash
     }
 
+    runOrdinaryRecycles(month)
+
     if (debtState.privateDebt === 0 && recyclingPool > 0) {
-      contribute(recyclingPool)
+      contributeDirect(recyclingPool)
       recyclingPool = 0
     }
 
-    const grossDebtBeforePayment =
-      debtState.privateDebt + debtState.deductibleDebt
     let deductibleInterestThisMonth = 0
+    const grossDebtBeforePayment = debtState.privateDebt + debtState.deductibleDebt
     if (grossDebtBeforePayment > 0) {
-      debtState = {
-        ...debtState,
-        offset: commonStartingOffset + recyclingPool,
-      }
-      const mortgageMonth = calculateDebtMortgageMonth(mortgage, debtState)
+      const deductibleBeforePayment = debtState.deductibleDebt
+      const linkedByHolding = currentLadderHoldings.map((holding) => holding.linkedDeductiblePrincipalNominal)
+      const mortgageMonth = calculateDebtMortgageMonth(mortgage, { ...debtState, offset: recyclingPool })
       cumulativeGrossMortgageInterestNominal += mortgageMonth.interest
-      cumulativeDeductibleInterestNominal +=
-        mortgageMonth.deductibleInterest
+      cumulativeDeductibleInterestNominal += mortgageMonth.deductibleInterest
+      cumulativeDeductibleInterestReal += realAtMonth(mortgageMonth.deductibleInterest, month)
       deductibleInterestThisMonth = mortgageMonth.deductibleInterest
       debtState = mortgageMonth.closingDebtState
-      if (mortgageMonth.isRepaid) mortgagePayoffDate = month
-    }
-
-    if (debtState.privateDebt === 0 && recyclingPool > 0) {
-      contribute(recyclingPool)
-      recyclingPool = 0
-      debtState = { ...debtState, offset: commonStartingOffset }
+      recyclingPool = debtState.offset
+      if (deductibleBeforePayment > 0) {
+        currentLadderHoldings = currentLadderHoldings.map((holding, holdingIndex) => ({
+          ...holding,
+          linkedDeductiblePrincipalNominal: Math.max(
+            0,
+            holding.linkedDeductiblePrincipalNominal - mortgageMonth.deductiblePrincipalPaid * (linkedByHolding[holdingIndex]! / deductibleBeforePayment),
+          ),
+        }))
+      }
+      if (mortgageMonth.isRepaid || debtState.privateDebt + debtState.deductibleDebt < 1e-7) {
+        debtState = { ...debtState, privateDebt: 0, deductibleDebt: 0 }
+        mortgagePayoffDate = month
+        contributeDirect(Math.max(0, input.mortgage.scheduledMonthlyRepaymentExcludingFees - mortgageMonth.cashRepaymentExcludingFees))
+      }
+      if (debtState.privateDebt === 0) {
+        if (currentLadderHoldings.length > 0) completeCurrentLadderCycle()
+        if (recyclingPool > 0) {
+          contributeDirect(recyclingPool)
+          recyclingPool = 0
+        }
+      }
     }
 
     const taxByPerson = resolveTaxByPerson(input, month, rules)
-    // A negative decomposed "income" component is an investment loss rather
-    // than distributable strategy cash. Keep it in the portfolio so a
-    // negative-return breakeven trial cannot create a negative cash pool.
-    const routeInvestmentIncomeToPool =
-      debtState.privateDebt > 0 && decomposition.incomeReturnRate >= 0
-    const investmentMonth = applyInvestmentMonth(
-      investmentState,
-      decomposition,
-      input.assumptions.nonSuperNominalReturnAfterFeesBeforeTax,
-      input.assumptions.inflation,
-      taxByPerson,
-      !routeInvestmentIncomeToPool,
-    )
-    investmentState = investmentMonth.state
-    if (routeInvestmentIncomeToPool) {
-      recyclingPool += investmentMonth.afterTaxIncomeReinvestedNominal
-      debtState = {
-        ...debtState,
-        offset: commonStartingOffset + recyclingPool,
-      }
-    }
-
-    if (
-      input.realisationStrategy === 'annual_sell_rebuy' &&
-      isAnnualTaxPoint(month)
-    ) {
-      const realisation = sellAndRebuyInvestment(
-        investmentState,
+    const distributableIncome = decomposition.incomeReturnRate >= 0
+    const applyMonth = (state: AttributedInvestmentState, reinvestIncome: boolean) => {
+      const result = applyInvestmentMonth(
+        state,
+        decomposition,
+        input.assumptions.nonSuperNominalReturnAfterFeesBeforeTax,
+        input.assumptions.inflation,
         taxByPerson,
+        reinvestIncome,
       )
-      investmentState = realisation.state
-      cumulativeRealisedGainNominal += realisation.realisedGainNominal
-      cumulativeRealisedCgtTaxNominal += realisation.cgtTaxNominal
+      cumulativeInvestmentCashIncomeNominal += result.cashIncomeNominal
+      cumulativeInvestmentFrankingCreditsNominal += result.frankingCreditsNominal
+      cumulativeInvestmentIncomeTaxNominal += result.incomeTaxNominal
+      cumulativeInvestmentCapitalGrowthNominal += result.capitalGrowthNominal
+      return result
+    }
+    directInvestments = applyMonth(directInvestments, true).state
+    const recycledMonth = applyMonth(recycledInvestments, !distributableIncome)
+    recycledInvestments = recycledMonth.state
+    let generatedCash = distributableIncome
+      ? recycledMonth.afterTaxIncomeReinvestedNominal
+      : 0
+    currentLadderHoldings = currentLadderHoldings.map((holding) => {
+      const holdingMonth = applyMonth(holding.investmentState, !distributableIncome)
+      generatedCash += distributableIncome ? holdingMonth.afterTaxIncomeReinvestedNominal : 0
+      return { ...holding, investmentState: holdingMonth.state }
+    })
+    if (generatedCash > 0) {
+      if (debtState.privateDebt > 0) {
+        recyclingPool += generatedCash
+        runOrdinaryRecycles(month)
+      } else contributeDirect(generatedCash)
+      if (debtState.privateDebt === 0 && recyclingPool > 0) {
+        contributeDirect(recyclingPool)
+        recyclingPool = 0
+      }
     }
 
     if (deductibleInterestThisMonth > 0) {
-      const taxRules = resolveInvestmentTaxRules(month, rules)
-      const taxBenefit = calculateMonthlyDeductibleInterestTaxBenefit(
+      const resolved = resolveInvestmentTaxRules(month, rules)
+      const benefit = calculateMonthlyDeductibleInterestTaxBenefit(
         input.people,
         input.relationshipStatus,
-        ownership,
+        input.debtRecyclingOwnership,
         deductibleInterestThisMonth,
-        taxRules.taxRules,
-        taxRules.medicareRules,
+        resolved.taxRules,
+        resolved.medicareRules,
       )
-      cumulativeDeductibleInterestTaxBenefitNominal += taxBenefit
+      cumulativeDeductibleInterestTaxBenefitNominal += benefit
+      cumulativeDeductibleInterestTaxBenefitReal += realAtMonth(benefit, month)
       if (debtState.privateDebt > 0) {
-        recyclingPool += taxBenefit
-        debtState = {
-          ...debtState,
-          offset: commonStartingOffset + recyclingPool,
-        }
-      } else {
-        contribute(taxBenefit)
+        recyclingPool += benefit
+        runOrdinaryRecycles(month)
+      } else contributeDirect(benefit)
+      if (debtState.privateDebt === 0 && recyclingPool > 0) {
+        contributeDirect(recyclingPool)
+        recyclingPool = 0
       }
     }
-
-    const closingGrossDebt =
-      debtState.privateDebt + debtState.deductibleDebt
-    if (!Number.isFinite(closingGrossDebt) || closingGrossDebt < 0) {
+    debtState = { ...debtState, offset: recyclingPool }
+    const closingGrossDebt = debtState.privateDebt + debtState.deductibleDebt
+    if (!Number.isFinite(closingGrossDebt) || closingGrossDebt < -1e-7) {
       throw new RangeError('invalid closing gross debt')
+    }
+    if ((index + 1) % 12 === 0 || index === monthsToSimulate - 1) {
+      captureSnapshot(month, index + 1, month)
     }
   }
 
-  if (mortgagePayoffDate === undefined) {
-    throw new RangeError('debt-recycling mortgage did not repay by comparison date')
-  }
-  const finalTaxByPerson = resolveTaxByPerson(input, comparisonDate, rules)
-  const investment = totalInvestmentState(investmentState)
-  const terminalEmbeddedCgtTaxNominal = calculateEmbeddedCgtTax(
-    investmentState,
-    finalTaxByPerson,
-  ).cgtTaxNominal
-  const grossMortgageDebtNominal =
-    debtState.privateDebt + debtState.deductibleDebt
-  const cashOffsetNominal = commonStartingOffset + recyclingPool
-  const afterTaxStrategyWealthNominal =
-    cashOffsetNominal +
-    investment.marketValueNominal -
-    grossMortgageDebtNominal -
-    terminalEmbeddedCgtTaxNominal
-  const yearsFromAsOf =
-    calendarMonthsBetween(
-      firstDayOfMonth(input.asOfDate),
-      firstDayOfMonth(comparisonDate),
-    ) / 12
-  const eventGaps = recyclingEvents.slice(1).map((event, index) =>
-    calendarMonthsBetween(recyclingEvents[index]!.date, event.date),
+  if (mortgagePayoffDate === undefined) throw new RangeError(`debt-recycling mortgage did not repay by comparison date (${debtState.privateDebt} private, ${debtState.deductibleDebt} deductible)`)
+  const allInvestments = mergeInvestmentStates(
+    mergeInvestmentStates(directInvestments, recycledInvestments),
+    ladderInvestmentState(),
   )
-
+  const investment = totalInvestmentState(allInvestments)
+  const terminalEmbeddedCgtTaxNominal = calculateEmbeddedCgtTax(
+    allInvestments,
+    resolveEmbeddedCgtTaxByPerson(input, comparisonDate, rules),
+  ).cgtTaxNominal
+  const grossMortgageDebtNominal = debtState.privateDebt + debtState.deductibleDebt
+  const cashOffsetNominal = recyclingPool
+  const afterTaxStrategyWealthNominal = cashOffsetNominal + investment.marketValueNominal - grossMortgageDebtNominal - terminalEmbeddedCgtTaxNominal
+  const realAtComparison = (amount: number) => toAsOfReal(amount, terminalYearsFromAsOf, input.assumptions.inflation)
+  const eventGaps = recyclingEvents.slice(1).map((event, index) => calendarMonthsBetween(recyclingEvents[index]!.date, event.date))
   return {
-    strategy: 'debt_recycle',
-    comparisonDate,
-    mortgagePayoffDate,
-    monthsSimulated: monthsToSimulate,
-    cashOffsetNominal,
-    commonStartingOffsetNominal: commonStartingOffset,
+    strategy: 'debt_recycle', comparisonDate, mortgagePayoffDate, monthsSimulated: monthsToSimulate,
+    cashOffsetNominal, cashOffsetReal: realAtComparison(cashOffsetNominal),
+    commonStartingOffsetNominal: input.mortgage.currentOffsetBalance,
     remainingRecyclingPoolNominal: recyclingPool,
     investmentMarketValueNominal: investment.marketValueNominal,
-    aggregateInvestmentCostBaseNominal:
-      investment.aggregateCostBaseNominal,
-    terminalEmbeddedCgtTaxNominal,
-    cumulativeRealisedGainNominal,
-    cumulativeRealisedCgtTaxNominal,
-    grossMortgageDebtNominal,
-    privateDebtNominal: debtState.privateDebt,
-    deductibleDebtNominal: debtState.deductibleDebt,
-    cumulativeGrossMortgageInterestNominal,
-    cumulativeDeductibleInterestNominal,
-    cumulativeDeductibleInterestTaxBenefitNominal,
-    totalRecycledNominal,
+    investmentMarketValueReal: realAtComparison(investment.marketValueNominal),
+    aggregateInvestmentCostBaseNominal: investment.aggregateCostBaseNominal,
+    aggregateInvestmentCostBaseReal: realAtComparison(investment.aggregateCostBaseNominal),
+    terminalEmbeddedCgtTaxNominal, terminalEmbeddedCgtTaxReal: realAtComparison(terminalEmbeddedCgtTaxNominal),
+    cumulativeRealisedGainNominal, cumulativeRealisedCgtTaxNominal,
+    cumulativeInvestmentCashIncomeNominal, cumulativeInvestmentFrankingCreditsNominal,
+    cumulativeInvestmentIncomeTaxNominal, cumulativeInvestmentCapitalGrowthNominal,
+    grossMortgageDebtNominal, grossMortgageDebtReal: realAtComparison(grossMortgageDebtNominal),
+    privateDebtNominal: debtState.privateDebt, privateDebtReal: realAtComparison(debtState.privateDebt),
+    deductibleDebtNominal: debtState.deductibleDebt, deductibleDebtReal: realAtComparison(debtState.deductibleDebt),
+    cumulativeGrossMortgageInterestNominal, cumulativeDeductibleInterestNominal,
+    cumulativeDeductibleInterestReal, cumulativeDeductibleInterestTaxBenefitNominal,
+    cumulativeDeductibleInterestTaxBenefitReal, totalRecycledNominal, totalRecycledReal,
     recyclingEventCount: recyclingEvents.length,
-    firstRecyclingDate: recyclingEvents[0]?.date,
-    lastRecyclingDate: recyclingEvents.at(-1)?.date,
-    averageMonthsBetweenRecyclingEvents:
-      eventGaps.length === 0
-        ? null
-        : eventGaps.reduce((sum, gap) => sum + gap, 0) / eventGaps.length,
+    firstRecyclingDate: recyclingEvents[0]?.date, lastRecyclingDate: recyclingEvents.at(-1)?.date,
+    averageMonthsBetweenRecyclingEvents: eventGaps.length === 0 ? null : eventGaps.reduce((sum, gap) => sum + gap, 0) / eventGaps.length,
     recyclingEvents,
-    ownership,
-    realisationStrategy: input.realisationStrategy,
+    directOwnership: input.ownership,
+    debtRecyclingOwnership: input.debtRecyclingOwnership,
     trancheStrategy,
-    mortgageDebtNominal: grossMortgageDebtNominal,
-    afterTaxStrategyWealthNominal,
-    afterTaxStrategyWealthReal: toAsOfReal(
-      afterTaxStrategyWealthNominal,
-      yearsFromAsOf,
-      input.assumptions.inflation,
-    ),
-    totalExternalExcessCashNominal:
-      input.monthlyExcessCash * monthsToSimulate,
+    ladderRolloverCount,
+    mortgageDebtNominal: grossMortgageDebtNominal, mortgageDebtReal: realAtComparison(grossMortgageDebtNominal),
+    afterTaxStrategyWealthNominal, afterTaxStrategyWealthReal: realAtComparison(afterTaxStrategyWealthNominal),
+    totalExternalExcessCashNominal: input.monthlyExcessCash * monthsToSimulate,
     totalInvestmentContributionsNominal,
+    wealthSnapshots,
   }
 }
 

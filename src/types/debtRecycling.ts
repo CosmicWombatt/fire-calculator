@@ -15,10 +15,6 @@ export type InvestmentOwnership =
   | { type: 'person'; personId: string }
   | { type: 'joint50'; personAId: string; personBId: string }
 
-export type InvestmentRealisationStrategy =
-  | 'buy_and_hold'
-  | 'annual_sell_rebuy'
-
 export type FixedRecyclingTrancheNominal =
   | 25_000
   | 50_000
@@ -44,7 +40,6 @@ export interface DebtRecyclingComparisonInput {
   ownership: InvestmentOwnership
   debtRecyclingOwnership: InvestmentOwnership
   recyclingTrancheStrategy: RecyclingTrancheStrategy
-  realisationStrategy: InvestmentRealisationStrategy
   assumptions: Pick<
     ModelAssumptions,
     | 'nonSuperNominalReturnAfterFeesBeforeTax'
@@ -56,22 +51,54 @@ export interface DebtRecyclingComparisonInput {
 
 export type DebtRecyclingBaselineStrategy = 'offset' | 'direct_invest'
 
+export interface DebtRecyclingWealthSnapshot {
+  date: ISODate
+  afterTaxWealthNominal: number
+  afterTaxWealthReal: number
+  /** Component diagnostics used to reconcile baseline strategy checkpoints. */
+  cashOffsetNominal?: number
+  investmentMarketValueNominal?: number
+  aggregateInvestmentCostBaseNominal?: number
+  embeddedCgtTaxNominal?: number
+  mortgageDebtNominal?: number
+  /** Debt diagnostics are populated only for debt-recycling strategies. */
+  privateDebtNominal?: number
+  deductibleDebtNominal?: number
+  recyclingPoolNominal?: number
+  activeLadderRungNominal?: number
+  activeLadderHoldingCount?: number
+  ladderCycleNumber?: number
+  nextLadderTargetNominal?: number
+}
+
+export interface DebtRecyclingStrategyWealthSeries {
+  strategyId: string
+  label: string
+  snapshots: DebtRecyclingWealthSnapshot[]
+}
+
 export interface DebtRecyclingScenarioResult {
   strategy: DebtRecyclingBaselineStrategy
   comparisonDate: ISODate
   mortgagePayoffDate: ISODate
   monthsSimulated: number
   cashOffsetNominal: number
+  cashOffsetReal: number
   investmentMarketValueNominal: number
+  investmentMarketValueReal: number
   aggregateInvestmentCostBaseNominal: number
+  aggregateInvestmentCostBaseReal: number
   terminalEmbeddedCgtTaxNominal: number
+  terminalEmbeddedCgtTaxReal: number
   cumulativeRealisedGainNominal: number
   cumulativeRealisedCgtTaxNominal: number
   mortgageDebtNominal: number
+  mortgageDebtReal: number
   afterTaxStrategyWealthNominal: number
   afterTaxStrategyWealthReal: number
   totalExternalExcessCashNominal: number
   totalInvestmentContributionsNominal: number
+  wealthSnapshots: DebtRecyclingWealthSnapshot[]
 }
 
 export interface DebtRecyclingComparisonResult {
@@ -84,6 +111,19 @@ export interface DebtRecyclingComparisonResult {
 
 export interface RecyclingEventDiagnostic {
   date: ISODate
+  eventType: 'recycle' | 'ladder_rollover'
+  ladderCycleNumber?: number
+  oldRungNominal?: number
+  soldHoldingCount?: number
+  soldRungsNominal?: number[]
+  nextTargetNominal?: number
+  holdingMonths?: number
+  marketValueBeforeSaleNominal?: number
+  costBaseBeforeSaleNominal?: number
+  realisedCgtTaxNominal?: number
+  afterTaxSaleProceedsNominal?: number
+  recyclingPoolContributionNominal?: number
+  linkedDeductiblePrincipalBeforeNominal?: number
   targetTrancheNominal: number
   recycledAmountNominal: number
   privateDebtBeforeNominal: number
@@ -92,6 +132,10 @@ export interface RecyclingEventDiagnostic {
   deductibleDebtAfterNominal: number
   recyclingPoolBeforeNominal: number
   recyclingPoolAfterNominal: number
+  grossDebtBeforeNominal?: number
+  grossDebtAfterNominal?: number
+  completedLadderCycle?: boolean
+  nextLadderTargetNominal?: number
 }
 
 export interface StandaloneDebtRecyclingResult {
@@ -100,34 +144,51 @@ export interface StandaloneDebtRecyclingResult {
   mortgagePayoffDate: ISODate
   monthsSimulated: number
   cashOffsetNominal: number
+  cashOffsetReal: number
   commonStartingOffsetNominal: number
   remainingRecyclingPoolNominal: number
   investmentMarketValueNominal: number
+  investmentMarketValueReal: number
   aggregateInvestmentCostBaseNominal: number
+  aggregateInvestmentCostBaseReal: number
   terminalEmbeddedCgtTaxNominal: number
+  terminalEmbeddedCgtTaxReal: number
   cumulativeRealisedGainNominal: number
   cumulativeRealisedCgtTaxNominal: number
+  cumulativeInvestmentCashIncomeNominal: number
+  cumulativeInvestmentFrankingCreditsNominal: number
+  cumulativeInvestmentIncomeTaxNominal: number
+  cumulativeInvestmentCapitalGrowthNominal: number
   grossMortgageDebtNominal: number
+  grossMortgageDebtReal: number
   privateDebtNominal: number
+  privateDebtReal: number
   deductibleDebtNominal: number
+  deductibleDebtReal: number
   cumulativeGrossMortgageInterestNominal: number
   cumulativeDeductibleInterestNominal: number
+  cumulativeDeductibleInterestReal: number
   cumulativeDeductibleInterestTaxBenefitNominal: number
+  cumulativeDeductibleInterestTaxBenefitReal: number
   totalRecycledNominal: number
+  totalRecycledReal: number
   recyclingEventCount: number
   firstRecyclingDate?: ISODate
   lastRecyclingDate?: ISODate
   /** Mean calendar-month gap between consecutive events; null below 2 events. */
   averageMonthsBetweenRecyclingEvents: number | null
   recyclingEvents: RecyclingEventDiagnostic[]
-  ownership: InvestmentOwnership
-  realisationStrategy: InvestmentRealisationStrategy
+  directOwnership: InvestmentOwnership
+  debtRecyclingOwnership: InvestmentOwnership
   trancheStrategy: RecyclingTrancheStrategy
+  ladderRolloverCount: number
   mortgageDebtNominal: number
+  mortgageDebtReal: number
   afterTaxStrategyWealthNominal: number
   afterTaxStrategyWealthReal: number
   totalExternalExcessCashNominal: number
   totalInvestmentContributionsNominal: number
+  wealthSnapshots: DebtRecyclingWealthSnapshot[]
 }
 
 export interface DebtRecyclingTransition {
@@ -138,16 +199,14 @@ export interface DebtRecyclingTransition {
 
 export interface OffsetScenarioCase {
   id: string
-  ownership: InvestmentOwnership
-  realisationStrategy: InvestmentRealisationStrategy
+  directOwnership: InvestmentOwnership
   result: DebtRecyclingScenarioResult
   isTiedHighestOutcome: boolean
 }
 
 export interface DirectInvestScenarioCase {
   id: string
-  ownership: InvestmentOwnership
-  realisationStrategy: InvestmentRealisationStrategy
+  directOwnership: InvestmentOwnership
   result: DebtRecyclingScenarioResult
   matchedOffsetCaseId: string
   afterTaxWealthDifferenceVsOffsetReal: number
@@ -156,8 +215,8 @@ export interface DirectInvestScenarioCase {
 
 export interface DebtRecycleScenarioCase {
   id: string
-  ownership: InvestmentOwnership
-  realisationStrategy: InvestmentRealisationStrategy
+  directOwnership: InvestmentOwnership
+  debtRecyclingOwnership: InvestmentOwnership
   trancheStrategy: RecyclingTrancheStrategy
   result: StandaloneDebtRecyclingResult
   matchedOffsetCaseId: string
@@ -169,8 +228,8 @@ export interface DebtRecycleScenarioCase {
 
 export interface ScenarioComparisonEntry {
   scenarioId: string
-  ownership: InvestmentOwnership
-  realisationStrategy: InvestmentRealisationStrategy
+  directOwnership: InvestmentOwnership
+  debtRecyclingOwnership?: InvestmentOwnership
   trancheStrategy?: RecyclingTrancheStrategy
   afterTaxStrategyWealthReal: number
   differenceFromHighestOutcomeReal: number
@@ -202,6 +261,7 @@ export interface HighestFamilyOutcome {
 export interface DebtRecyclingScenarioMatrixResult {
   comparisonDate: ISODate
   selected: DebtRecyclingComparisonResult
+  selectedWealthSeries: DebtRecyclingStrategyWealthSeries[]
   offset: {
     cases: OffsetScenarioCase[]
     highestOutcomeCases: OffsetScenarioCase[]
@@ -210,13 +270,12 @@ export interface DebtRecyclingScenarioMatrixResult {
     cases: DirectInvestScenarioCase[]
     highestOutcomeCases: DirectInvestScenarioCase[]
     ownershipComparisons: ScenarioComparisonGroup[]
-    realisationComparisons: ScenarioComparisonGroup[]
   }
   debtRecycle: {
     cases: DebtRecycleScenarioCase[]
     highestOutcomeCases: DebtRecycleScenarioCase[]
-    ownershipComparisons: ScenarioComparisonGroup[]
-    realisationComparisons: ScenarioComparisonGroup[]
+    directOwnershipComparisons: ScenarioComparisonGroup[]
+    debtRecyclingOwnershipComparisons: ScenarioComparisonGroup[]
     trancheComparisons: ScenarioComparisonGroup[]
     highestOutcomeDifferenceVsBestDirectInvestReal: number
   }
@@ -232,13 +291,12 @@ export interface DebtRecyclingScenarioMatrixResult {
 export type BreakevenStrategy =
   | {
       family: 'direct_invest'
-      ownership: InvestmentOwnership
-      realisationStrategy: InvestmentRealisationStrategy
+      directOwnership: InvestmentOwnership
     }
   | {
       family: 'debt_recycle'
-      ownership: InvestmentOwnership
-      realisationStrategy: InvestmentRealisationStrategy
+      directOwnership: InvestmentOwnership
+      debtRecyclingOwnership: InvestmentOwnership
       trancheStrategy: RecyclingTrancheStrategy
     }
 

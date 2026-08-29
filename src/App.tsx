@@ -20,6 +20,7 @@ import { localTodayISODate } from './features/calculator/sessionDate'
 import { SecondaryFireResults } from './features/calculator/SecondaryFireResults'
 import { YourPlanSection } from './features/calculator/YourPlanSection'
 import { clearCalculatorDraft, hasSavedCalculatorDraft, loadCalculatorDraftState, saveCalculatorDraft } from './features/calculator/calculatorPersistence'
+import { DebtRecyclingPage } from './features/debt-recycling/DebtRecyclingPage'
 const sectionGroups = [
   { label: 'Your situation', sections: [
     ['Household', 'Household'],
@@ -32,7 +33,12 @@ const sectionGroups = [
   { label: 'Your plan', sections: [['Plan', 'Your plan']] },
 ] as const
 type ActiveSection = 'Household' | 'People' | 'Investments' | 'Expenses' | 'Mortgage' | 'Assumptions' | 'Plan'
-type ProductView = 'home' | 'fire' | 'about'
+type ProductView = 'home' | 'fire' | 'debt-recycling' | 'about'
+
+function viewFromPath(pathname: string): ProductView {
+  if (pathname === '/debt-recycling') return 'debt-recycling'
+  return 'home'
+}
 
 function formatDate(value: string): string {
   const [year, month, day] = value.split('-').map(Number)
@@ -330,7 +336,7 @@ function futurePolicyLabel(policy?: string | null): string {
 }
 
 function ProductHeader({ view, onNavigate }: { view: ProductView; onNavigate: (view: ProductView) => void }) {
-  const destinations: Array<[ProductView, string]> = [['home', 'Home'], ['fire', 'FIRE Planner'], ['about', 'About']]
+  const destinations: Array<[ProductView, string]> = [['home', 'Home'], ['fire', 'FIRE Planner'], ['debt-recycling', 'Debt Recycling'], ['about', 'About']]
   const links = destinations.map(([destination, label]) => (
     <button key={destination} type="button" aria-current={view === destination ? 'page' : undefined} onClick={() => onNavigate(destination)}>{label}</button>
   ))
@@ -346,7 +352,7 @@ function ProductHeader({ view, onNavigate }: { view: ProductView; onNavigate: (v
   </header>
 }
 
-function HomeView({ onOpenFire }: { onOpenFire: () => void }) {
+function HomeView({ onOpenFire, onOpenDebtRecycling }: { onOpenFire: () => void; onOpenDebtRecycling: () => void }) {
   return <main className="landing-page" id="main-content" tabIndex={-1}>
     <header className="landing-page__intro">
       <p className="eyebrow">Australian retirement modelling</p>
@@ -358,6 +364,10 @@ function HomeView({ onOpenFire }: { onOpenFire: () => void }) {
       <article className="calculator-entry">
         <div><h3>FIRE Planner</h3><p>Estimate when your household could retire using income, spending, investments, super and mortgage.</p></div>
         <div className="calculator-entry__actions"><button type="button" className="primary-action" onClick={onOpenFire}>Open FIRE Planner</button><a href="#fire-methodology">Methodology and assumptions</a></div>
+      </article>
+      <article className="calculator-entry">
+        <div><h3>Debt Recycling</h3><p>Compare offsetting your mortgage, investing directly and debt recycling using the same monthly excess cash.</p></div>
+        <div className="calculator-entry__actions"><button type="button" className="primary-action" onClick={onOpenDebtRecycling}>Open Debt Recycling</button></div>
       </article>
     </section>
     <section className="fire-methodology" id="fire-methodology" aria-labelledby="fire-methodology-heading" tabIndex={-1}>
@@ -396,7 +406,7 @@ function App() {
   )
   const [exampleScenario, setExampleScenario] = useState(() => !hasSavedCalculatorDraft())
   const [activeSection, setActiveSection] = useState<ActiveSection>('Household')
-  const [view, setView] = useState<ProductView>('home')
+  const [view, setView] = useState<ProductView>(() => viewFromPath(window.location.pathname))
   const calculation = useFireCalculation(initialInputs, draft)
   const updateDraft = (nextDraft: HouseholdDraft) => {
     setExampleScenario(false)
@@ -431,9 +441,16 @@ function App() {
   }[activeSection]
 
   const navigate = (nextView: ProductView) => {
+    const path = ({ home: '/', fire: '/fire', 'debt-recycling': '/debt-recycling', about: '/about' } as const)[nextView]
+    if (window.location.pathname !== path) window.history.pushState({}, '', path)
     setView(nextView)
     requestAnimationFrame(() => document.getElementById('main-content')?.focus())
   }
+  useEffect(() => {
+    const handlePopState = () => setView(viewFromPath(window.location.pathname))
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
   const openMethodology = () => {
     setView('home')
     requestAnimationFrame(() => {
@@ -446,8 +463,9 @@ function App() {
   return (
     <div className="app-shell">
       <ProductHeader view={view} onNavigate={navigate} />
-      {view === 'home' && <HomeView onOpenFire={() => navigate('fire')} />}
+      {view === 'home' && <HomeView onOpenFire={() => navigate('fire')} onOpenDebtRecycling={() => navigate('debt-recycling')} />}
       {view === 'about' && <AboutView />}
+      {view === 'debt-recycling' && <DebtRecyclingPage />}
       {view === 'fire' && <>
         <header className="calculator-header" id="main-content" tabIndex={-1}>
           <div><h1>FIRE Planner</h1><p>Estimate when your household could retire.</p></div>

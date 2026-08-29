@@ -1,6 +1,6 @@
 # Australian FIRE Calculator — Model Specification
 
-**Status:** Authoritative calculation contract for the web application — investment-return tax treatment and non-super ownership split revised 25 August 2026; deterministic sequence-of-returns stress testing and reserve-aware retirement strategy added 26 August 2026; debt-recycling FIRE integration contract added 28 August 2026
+**Status:** Authoritative calculation contract for the web application — investment-return tax treatment and non-super ownership split revised 25 August 2026; deterministic sequence-of-returns stress testing and reserve-aware retirement strategy added 26 August 2026; debt-recycling FIRE integration contract added 28 August 2026; standalone debt-recycling allocation/ladder strategy contract revised 28 August 2026
 **Rule reference date:** 18 August 2026
 **Base jurisdiction:** Australia
 **Primary implementation:** Pure TypeScript calculation engine running entirely in the browser
@@ -189,7 +189,7 @@ Unless later added as a dedicated module, v1 does **not** model:
 - downsizer contributions,
 - carry-forward concessional contributions,
 - a separate Division 296 tax/earnings calculation (v1 warning-only treatment applies),
-- detailed CGT parcel accounting, exact tax-lot holding periods, or user-entered historical cost bases in the core FIRE engine; a standalone strategy calculator may maintain aggregate future cost-base state where explicitly specified without introducing parcel-level tax lots into FIRE,
+- detailed CGT parcel accounting, exact tax-lot holding periods, or user-entered historical cost bases in the core FIRE engine; a standalone strategy calculator may maintain aggregate future cost-base state and the limited current-cycle Ladder holding/acquisition-month state explicitly specified in `DEBT_RECYCLING.md` without introducing general parcel-level tax lots into FIRE,
 - tax on capital gains already embedded in the opening non-super balance before the projection start,
 - detailed AMIT/tax-statement component modelling, foreign tax offsets, or parcel-level franking entitlement testing,
 - capital-loss carry-forward / tax-loss harvesting,
@@ -1390,7 +1390,7 @@ excluded items could apply.
 
 Investment tax in the core FIRE engine is modelled as a **return drag**, not as parcel-level tax-return accounting. The purpose is to let one before-tax market assumption behave differently across non-super, super accumulation and retirement-phase super while preserving a deterministic FIRE model.
 
-A standalone strategy calculator may maintain aggregate future cost-base state solely to compare explicit realisation timing such as buy-and-hold versus annual sell/rebuy. That aggregate state is outside the core FIRE PV/solver and does not create parcel-level tax lots in `investmentTax.ts`.
+A standalone debt-recycling strategy calculator may maintain aggregate future cost-base state for buy-and-hold holdings and a narrowly scoped set of current-cycle Ladder holdings solely to implement the cash-cascade and conditional >12-month consolidation-sale rules defined in `DEBT_RECYCLING.md`. That standalone state is outside the core FIRE PV/solver and does not create general parcel-level tax lots in `investmentTax.ts`.
 
 #### 7.9.1 Return decomposition
 
@@ -1605,6 +1605,278 @@ Use the same resident income-tax, offsets and supported Medicare logic as the or
 The resulting monthly tax benefit is strategy-generated household cash. During working accumulation it follows the same surplus-allocation rule as other household cash: while eligible private debt remains and debt recycling is enabled, cash that would otherwise be invested in non-super may itself be recycled.
 
 This is a planning approximation, not a tax-return or audit calculation. It does not validate legal deductibility, reconstruct mixed-purpose accounts, or model transaction-level investment income deductions.
+
+### 7.11 Standalone debt-recycling allocation and Ladder contract
+
+This subsection applies only to the standalone Debt Recycling calculator. It does not change the FIRE offset/Emergency-fund semantics in §§5.5, 12 and 13.
+
+#### 7.11.1 Opening offset cash available to allocate
+
+The standalone calculator's offset input is **allocatable strategy cash currently held in offset**, excluding any emergency/protected cash the user does not want included in the comparison.
+
+At standalone model start, the same opening amount is immediately allocated by strategy:
+
+```text
+Offset
+→ remains offset
+
+Direct Invest
+→ direct non-super investment
+→ ordinary/direct ownership
+
+Debt Recycle
+→ recycling pool / offset
+→ execute as many consecutive strategy targets as the opening cash can fully fund
+→ continue in the same opening boundary until the next target cannot be fully cash-funded or private debt reaches zero
+```
+
+For Ladder, the opening cash is not restricted to the first $25k target. If sufficient cash is already available, the engine must progress through `$25k → $50k → $100k → $200k`, reset to `$25k`, and continue through further targets in the same opening boundary. The >12-month holding rule applies only when an existing Ladder holding must be sold to bridge a funding shortfall; it never delays recycling cash that is already available.
+
+It must not remain common offset cash after being invested or recycled. This standalone input is distinct from FIRE's `currentOffsetBalance`, which includes the Emergency-fund decomposition defined in §5.5.
+
+#### 7.11.1A Standalone Offset useful-cap rule
+
+The standalone Offset strategy does not accumulate cash above the amount that can reduce mortgage interest.
+
+Its useful offset cap is the outstanding mortgage principal in that scenario:
+
+```text
+usefulOffsetCap = max(0, grossMortgageDebt)
+```
+
+At model start and every later monthly boundary:
+
+```text
+cash available to Offset
+→ fill offset only up to usefulOffsetCap
+→ immediately invest any excess using Direct-investment ownership
+```
+
+When scheduled P&I reduces the mortgage while the loan is already fully offset, any offset cash that becomes surplus to the lower outstanding principal is released to direct investment rather than remaining as economically useless offset cash.
+
+Therefore direct investing may begin before legal mortgage payoff. Once the mortgage reaches zero, all remaining and future investable strategy cash continues as direct investment under Direct-investment ownership.
+
+#### 7.11.2 Ownership source follows funding source
+
+Standalone and FIRE ownership semantics are aligned:
+
+```text
+non-borrowed investment purchase
+→ ordinary/direct ownership
+
+purchase funded by recycled borrowing
+→ debt-recycling ownership
+```
+
+Debt-recycling ownership applies only to recycled holdings and deductible-interest attribution. It does not take over later non-borrowed investments merely because they occur inside a Debt Recycle scenario.
+
+Therefore, once private debt reaches zero, later direct investments in the standalone DR scenario use Direct-investment ownership while existing recycled holdings remain attributed to DR ownership.
+
+#### 7.11.3 Fixed standalone DR approaches
+
+Fixed $25k, $50k, $100k and $200k recycling approaches are buy-and-hold. A completed recycled investment is not voluntarily sold merely to accelerate another fixed-tranche event.
+
+#### 7.11.4 Ladder target sequence, cash cascade and conditional consolidation sales
+
+The standalone Ladder uses the repeated target sequence:
+
+```text
+$25k → $50k → $100k → $200k
+→ reset to $25k
+→ $50k → $100k → $200k
+→ ...
+```
+
+while private debt remains.
+
+The next target is a **cash-recycling target**, not a mandatory replacement of the immediately preceding holding.
+
+Whenever the recycling pool contains enough cash to fully fund the next target, execute that target immediately without selling an existing investment and without applying any holding-period restriction.
+
+After each cash-funded event:
+
+1. reduce private debt by the target;
+2. increase deductible debt by the same amount;
+3. buy a new DR-owned investment of the same amount;
+4. advance to the next Ladder target; and
+5. continue the loop in the same model boundary if the remaining pool can fully fund the new next target.
+
+Therefore one inflow may create multiple Ladder splits in the same month. For example:
+
+```text
+pool = $75k
+next targets = $25k then $50k
+
+→ recycle $25k
+→ recycle $50k
+→ pool = $0
+```
+
+Likewise `$375k` of available pool cash can execute `$25k + $50k + $100k + $200k` in the same boundary, after which the sequence resets to `$25k` and continues immediately if more cash remains.
+
+This rule applies equally to:
+
+```text
+opening allocatable offset cash
+monthly external excess cash
+after-tax investment cashflows
+franking-related strategy cash
+deductible-interest tax benefits
+other eligible strategy cash
+```
+
+Cash that is already available must never wait merely because a newly created Ladder holding has not been held for more than 12 months.
+
+Each Ladder purchase is held as a current-cycle Ladder holding until either:
+
+- it remains invested and the cycle completes; or
+- one or more eligible current-cycle holdings are sold only because the recycling pool alone cannot fund the next target.
+
+Current-cycle holdings may track only the narrow state required for this rule:
+
+```text
+rung amount
+acquisition month
+market value
+future aggregate cost base
+remaining linked deductible principal
+DR ownership
+```
+
+This is a limited operational cohort set, not general brokerage tax-lot accounting.
+
+##### Conditional sale to bridge a funding shortfall
+
+Only if:
+
+```text
+recycling pool < next target
+```
+
+may the Ladder consider selling current-cycle holdings.
+
+A holding is sale-eligible only when it has been invested for **more than 12 months**. The >12-month rule applies to this voluntary sale only; it does not apply to a cash-funded recycle.
+
+Use eligible current-cycle holdings in deterministic rung/acquisition order and sell only when their modelled after-tax sale proceeds, together with the recycling pool, allow the next target to be fully established. Do not sell merely because a holding is old enough or because a financial year ends.
+
+If the required funding test is not met:
+
+```text
+no sale
+no realised CGT
+no debt-character change
+no target advance
+```
+
+and the strategy continues accumulating pool cash.
+
+For sold holdings, let:
+
+```text
+L = sum of their remaining linked deductible principal
+P = private debt immediately before reclassification
+T = next replacement target
+```
+
+Apply the project's assumed future CGT treatment, pay realised tax from sale proceeds, and return `L` to private/NDD character for model purposes before establishing `T`.
+
+At the consolidation event:
+
+```text
+private debt after old linked debt returns to NDD = P + L
+private debt after new recycle                    = P + L - T
+deductible debt net change                        = T - L
+gross mortgage debt                               = unchanged
+```
+
+The model does not require or assert a literal lender repayment/reborrow sequence; an equivalent debt-character reclassification is valid if the same balances result.
+
+The amount reported as newly recycled for such a sale-funded event is the **net NDD conversion** `T - L`, not the gross replacement target `T`.
+
+If `P + L` is smaller than the next standard target, the target is reduced to `P + L` so private debt cannot become negative. The funding test still applies.
+
+Scheduled P&I amortisation must reduce each current-cycle holding's linked deductible principal consistently with the shared deductible-debt amortisation mechanics.
+
+The more-than-12-month rule remains an operational sale condition only. It does not invoke the historical individual 50% CGT discount; all projected realised and terminal gains continue to use the future CGT methodology in §7.9.
+
+##### Completing and resetting a cycle
+
+When the `$200k` target is established, the current cycle is complete. All unsold current-cycle holdings become ordinary recycled buy-and-hold holdings and leave the limited Ladder operational state.
+
+If private debt remains:
+
+```text
+next target → $25k
+```
+
+and any recycling-pool cash already available is immediately tested against the reset sequence in the **same model boundary**.
+
+Example:
+
+```text
+$200k target completes
+pool remaining = $75k
+
+→ reset target to $25k
+→ recycle $25k immediately
+→ advance to $50k
+→ recycle $50k immediately
+→ pool = $0
+```
+
+The same rule applies when a later monthly income/tax cash inflow creates `$75k` of available pool cash.
+
+The repeated target sequence continues until private debt is zero. Once private debt reaches zero, any residual recycling-pool cash and all later non-borrowed investable cash are invested directly under Direct-investment ownership.
+
+If opening allocatable cash is enough to recycle all private debt on day one, Ladder must recycle the full available private debt on day one just like the fixed approaches. With identical ownership, no split fees and no sale required, Fixed $25k/$50k/$100k/$200k and Ladder must then have economically equivalent wealth paths.
+
+#### 7.11.5 Standalone embedded-CGT tax context
+
+The standalone calculator distinguishes an **actual projected sale** from the **embedded CGT liability used only to report after-tax wealth**.
+
+For ordinary investment income, franking and deductible-interest tax effects during the standalone projection, continue to use the person's entered baseline taxable-income context under the existing standalone tax approximation.
+
+For an **actual Ladder consolidation sale during the projection**:
+
+```text
+realised gain
+→ use the owner's entered baseline taxable-income context
+→ apply the project's assumed future CGT methodology
+→ pay the modelled realised tax from sale proceeds
+```
+
+This reflects that the modelled sale is an actual accumulation-period strategy event.
+
+For **unrealised embedded CGT used in any standalone wealth snapshot or at the fixed comparison date**, do not assume the person's current employment income continues into the eventual disposal.
+
+Use a retirement-disposal tax context:
+
+```text
+employment / baseline labour income = $0
++
+the modelled taxable capital gain
+→ apply the project's assumed future CGT methodology
+```
+
+The projected gain itself remains taxable. Continue to apply the future-CGT rules specified in §7.9, including the modelled 30% minimum income-tax component and supported Medicare treatment where applicable. Setting employment income to zero does not mean terminal CGT is zero.
+
+This is a reporting assumption about the eventual disposal of buy-and-hold assets. It does not trigger a sale, reduce the gross investment balance, change future compounding, reset cost base, or create strategy cash.
+
+Apply this same retirement-disposal tax context to:
+
+- terminal embedded CGT for Direct Invest;
+- terminal embedded CGT for Offset-mode direct investments;
+- terminal embedded CGT for fixed DR buy-and-hold investments;
+- terminal embedded CGT for unsold Ladder/completed recycled holdings; and
+- embedded CGT used in the standalone wealth-over-time chart or other intermediate after-tax wealth snapshots.
+
+For Joint 50/50 ownership, attribute the unrealised gain 50/50 and calculate each person's embedded liability independently under the same zero-employment-income disposal context.
+
+Do not add a separate user input for retirement income or assumed CGT-sale income in V1.
+
+#### 7.11.6 No generic annual sell/rebuy dimension
+
+The standalone V1 scenario matrix does not contain a generic `annual_sell_rebuy` investment-realisation dimension. Direct Invest, Offset post-payoff investing and fixed DR approaches are buy-and-hold; only the conditional Ladder rollover creates a voluntary projected sale.
 
 ## 8. Employment cash flow
 
@@ -3496,7 +3768,7 @@ tests/
 
 `investmentTax.ts` owns the core FIRE portfolio return decomposition, person-specific non-super tax-rate approximation, franking-credit treatment and simplified future-CGT drag. It must remain independent of React and must not track tax parcels or aggregate cost bases.
 
-`aggregateInvestmentCostBase.ts` is permitted only for standalone strategy comparisons that explicitly model realisation timing. It may track aggregate future market value/cost base but must not track parcels and must not replace the FIRE return-drag methodology.
+`aggregateInvestmentCostBase.ts` is permitted only for standalone strategy comparisons. It may track aggregate future market value/cost base for buy-and-hold holdings. The standalone Ladder may additionally maintain the limited current-cycle holding state defined in §7.11, including acquisition month and linked deductible principal, solely for its cash-cascade and conditional consolidation-sale mechanics; this must not become general parcel selection and must not replace the FIRE return-drag methodology.
 
 `debt.ts` remains the single implementation of shared mortgage interest, offset and P&I amortisation mechanics. `debtRecycling.ts` adds debt-character transitions and deductible-interest attribution; it must not duplicate mortgage formulas.
 
@@ -3590,6 +3862,19 @@ The following must hold for every valid projection:
 74. future debt-recycled additions use the debt-recycling ownership choice; future ordinary/direct additions use the ordinary non-super ownership choice, including after private debt reaches zero.
 75. retirement withdrawals from non-super are pro rata across person-attributed non-super balances and do not optimise owner selection.
 76. debt-recycling deductible-interest tax benefits use the shared person-specific tax rules and never a user-entered or fixed marginal-tax-rate shortcut.
+77. in the standalone Debt Recycling calculator, opening offset cash explicitly available to allocate is applied immediately by strategy and cannot remain simultaneously in offset and in an investment/recycling pool.
+78. standalone non-borrowed investment purchases use Direct-investment ownership even when they occur inside a Debt Recycle scenario; only recycled-borrowing purchases and deductible-interest attribution use DR ownership.
+79. standalone fixed $25k/$50k/$100k/$200k debt-recycling approaches are buy-and-hold and contain no generic annual sell/rebuy operation.
+80. Ladder cash already present in the recycling pool is applied immediately through as many consecutive `$25k→$50k→$100k→$200k` targets and repeated cycles as it can fully fund in the same model boundary; the >12-month rule never delays a cash-funded recycle.
+81. a current-cycle Ladder holding cannot be voluntarily sold until more than 12 months have elapsed from its acquisition month, and eligible holdings are sold only when the pool alone cannot fund the next target and their after-tax proceeds plus pool cash can fully establish that target.
+82. a Ladder consolidation sale extinguishes the sold holdings' linked deductible character by returning their remaining linked principal to private/NDD debt before establishing the replacement target; gross mortgage debt remains unchanged and user-facing newly recycled amount is the net NDD conversion.
+83. a Ladder consolidation sale uses the assumed future CGT treatment and does not use the historical 50% individual discount merely because the holding-period threshold exceeds 12 months.
+84. after each $200k Ladder target is established, unsold current-cycle holdings become buy-and-hold, the target resets to $25k if private debt remains, and any cash already in the pool continues through the reset sequence immediately in the same model boundary.
+85. if opening allocatable cash is sufficient to recycle all private debt, every standalone DR approach, including Ladder, recycles all private debt at model start; absent fees/sales and with identical ownership their wealth paths are economically equivalent.
+86. in standalone Offset mode, offset cash is capped at outstanding mortgage principal and any excess, including cash released as P&I reduces a fully offset loan, is immediately invested using Direct-investment ownership.
+87. standalone embedded CGT used for buy-and-hold wealth reporting assumes zero employment/baseline labour income at eventual disposal while still taxing the projected gain under the future-CGT methodology; actual Ladder sales during the projection continue to use the entered baseline taxable-income context.
+88. calculating standalone embedded CGT is reporting-only and must not reduce gross investment state, alter subsequent compounding, reset cost base or create strategy cash.
+89. the standalone V1 scenario matrix has no generic investment-realisation dimension; voluntary sales occur only through the conditional Ladder consolidation-sale rule.
 
 ## 23. Testing requirements
 
@@ -3648,6 +3933,20 @@ Required dedicated tests:
 - continuous recycling conserving gross debt while moving debt from private to deductible,
 - recycling stopping at zero private debt and later additions reverting to ordinary/direct ownership,
 - deductible-interest tax benefit allocated by debt-recycling ownership and calculated through shared tax rules,
+- standalone allocatable opening offset cash immediately staying in Offset, investing under Direct ownership, or entering the DR recycling pool according to strategy,
+- standalone DR scenario where Direct ownership and DR ownership differ and later non-borrowed investing remains under Direct ownership,
+- standalone fixed $25k/$50k/$100k/$200k approaches remaining buy-and-hold with no generic annual sale,
+- standalone Ladder cash cascading through multiple consecutive targets in one boundary, including opening cash and later income/tax cashflows,
+- Ladder resetting after $200k and immediately consuming any remaining pool cash through the next cycle where possible,
+- a full-opening-cash fixture where Fixed $25k/$50k/$100k/$200k and Ladder all recycle the full private debt at model start and produce equivalent wealth paths when no sale/fee distinction exists,
+- >12-month eligibility applying only to voluntary sales used to bridge a funding shortfall, with no sale when eligible after-tax proceeds plus pool cash cannot fully fund the next target,
+- Ladder consolidation sales returning all sold holdings' linked deductible principal to private/NDD character before establishing the replacement target while conserving gross mortgage debt,
+- Ladder realised gains using the future-CGT methodology rather than the historical 50% discount,
+- completed $200k cycles moving unsold current-cycle holdings to buy-and-hold and resetting the next target to $25k,
+- final-partial Ladder targets where remaining private debt is smaller than the next standard target,
+- standalone Offset capping cash at outstanding mortgage principal and investing all excess under Direct ownership before legal payoff,
+- standalone embedded CGT using zero employment/baseline labour income for hypothetical eventual disposal while actual Ladder sales use entered accumulation-period taxable income,
+- intermediate embedded-CGT snapshots leaving gross investment balances, cost bases and subsequent compounding unchanged,
 - `pay_off + debt recycling` rejected by domain validation,
 - current offset balance versus Emergency-fund decomposition,
 - `currentOffsetBalance >= minimumRingfencedOffsetBalance` validation,

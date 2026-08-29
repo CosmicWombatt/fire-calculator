@@ -41,8 +41,7 @@ export function evaluateBreakevenDifference(
   const scenarioInput = {
     ...input,
     assumptions,
-    ownership: strategy.ownership,
-    realisationStrategy: strategy.realisationStrategy,
+    ownership: strategy.directOwnership,
   }
   const offset = simulateBaselineScenario(
     scenarioInput,
@@ -63,7 +62,7 @@ export function evaluateBreakevenDifference(
       : simulateDebtRecycleScenario(
           {
             ...scenarioInput,
-            debtRecyclingOwnership: strategy.ownership,
+            debtRecyclingOwnership: strategy.debtRecyclingOwnership,
             recyclingTrancheStrategy: strategy.trancheStrategy,
           },
           comparisonDate,

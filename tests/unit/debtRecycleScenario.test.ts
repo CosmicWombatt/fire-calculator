@@ -32,7 +32,6 @@ function input(
     ownership: { type: 'person', personId: 'a' },
     debtRecyclingOwnership: { type: 'person', personId: 'a' },
     recyclingTrancheStrategy: { type: 'fixed', trancheNominal: 25_000 },
-    realisationStrategy: 'buy_and_hold',
     assumptions: {
       nonSuperNominalReturnAfterFeesBeforeTax: 0,
       incomeReturnShare: 0,
@@ -62,7 +61,7 @@ describe('standalone debt-recycle scenario', () => {
     })
   })
 
-  it('keeps common offset separate and never recycles it', () => {
+  it('uses opening allocatable offset cash for immediate fixed recycling', () => {
     const result = calculateDebtRecyclingBaselineComparison(
       input({
         mortgage: { ...input().mortgage, currentOffsetBalance: 40_000 },
@@ -70,8 +69,33 @@ describe('standalone debt-recycle scenario', () => {
     ).debtRecycle
 
     expect(result.commonStartingOffsetNominal).toBe(40_000)
-    expect(result.recyclingEvents[0]?.recyclingPoolBeforeNominal).toBe(30_000)
-    expect(result.cashOffsetNominal).toBeGreaterThanOrEqual(40_000)
+    expect(result.recyclingEvents[0]?.recyclingPoolBeforeNominal).toBe(40_000)
+    expect(result.recyclingEvents[0]?.date).toBe('2026-07-01')
+    expect(result.recyclingEvents[0]?.recycledAmountNominal).toBe(25_000)
+  })
+
+  it('applies opening fixed recycling before first-month interest and return', () => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: {
+        ...input().mortgage,
+        currentPrincipalBalance: 30_000,
+        scheduledMonthlyRepaymentExcludingFees: 30_300,
+        annualInterestRate: 0.12,
+        currentOffsetBalance: 25_000,
+      },
+      monthlyExcessCash: 0,
+      people: [{ personId: 'a', taxableNonInvestmentIncome: 0 }],
+      assumptions: {
+        nonSuperNominalReturnAfterFeesBeforeTax: 1.01 ** 12 - 1,
+        incomeReturnShare: 0,
+        frankingCreditRate: 0,
+        inflation: 0,
+      },
+    })).debtRecycle
+
+    expect(result.firstRecyclingDate).toBe('2026-07-01')
+    expect(result.cumulativeDeductibleInterestNominal).toBeCloseTo(250, 10)
+    expect(result.investmentMarketValueNominal).toBeCloseTo(25_250, 10)
   })
 
   it('conserves debt character at every recycle event', () => {
@@ -144,8 +168,8 @@ describe('standalone debt-recycle scenario', () => {
     expect(result.comparisonDate).toBe('2026-10-01')
     expect(scenario.mortgagePayoffDate).toBe('2026-09-01')
     expect(scenario.monthsSimulated).toBe(4)
-    expect(scenario.investmentMarketValueNominal).toBe(502)
-    expect(scenario.totalInvestmentContributionsNominal).toBe(502)
+    expect(scenario.investmentMarketValueNominal).toBe(503)
+    expect(scenario.totalInvestmentContributionsNominal).toBe(503)
     // Interest is $2 private in July, $2 deductible in August and $1
     // deductible in September. October has no mortgage interest.
     expect(scenario.cumulativeGrossMortgageInterestNominal).toBe(5)
@@ -191,26 +215,389 @@ describe('standalone debt-recycle scenario', () => {
     ])
   })
 
-  it('executes the ladder in order and repeats its last rung', () => {
+  it('accumulates recycling flows in real dollars using each transaction month', () => {
+    const annualInflation = 0.12
     const result = calculateDebtRecyclingBaselineComparison(
       input({
         mortgage: {
           ...input().mortgage,
-          currentPrincipalBalance: 650_000,
-          scheduledMonthlyRepaymentExcludingFees: 25_000,
+          currentPrincipalBalance: 100_000,
+          scheduledMonthlyRepaymentExcludingFees: 50_000,
         },
-        monthlyExcessCash: 650_000,
+        monthlyExcessCash: 25_000,
+        assumptions: {
+          ...input().assumptions,
+          inflation: annualInflation,
+        },
+      }),
+    ).debtRecycle
+
+    expect(result.recyclingEvents.map((event) => ({
+      date: event.date,
+      amount: event.recycledAmountNominal,
+    }))).toEqual([
+      { date: '2026-07-01', amount: 25_000 },
+      { date: '2026-08-01', amount: 25_000 },
+    ])
+    expect(result.totalRecycledNominal).toBe(50_000)
+
+    // July is the as-of month (0/12 years); August is one month later.
+    // These expectations deliberately reproduce the documented formula,
+    // independently of the production conversion helper.
+    const julyReal = 25_000
+    const augustReal = 25_000 / (1 + annualInflation) ** (1 / 12)
+    const expectedRealTotal = julyReal + augustReal
+    const incorrectlyTerminalDeflated =
+      50_000 / (1 + annualInflation) ** (2 / 12)
+
+    expect(julyReal).toBeGreaterThan(augustReal)
+    expect(result.totalRecycledReal).toBeCloseTo(expectedRealTotal, 10)
+    expect(result.totalRecycledReal).not.toBeCloseTo(
+      incorrectlyTerminalDeflated,
+      10,
+    )
+  })
+
+  it('cascades opening Ladder cash across consecutive targets immediately', () => {
+    const result = calculateDebtRecyclingBaselineComparison(
+      input({
+        mortgage: {
+          ...input().mortgage,
+          currentPrincipalBalance: 500_000,
+          scheduledMonthlyRepaymentExcludingFees: 5_000,
+          currentOffsetBalance: 75_000,
+        },
+        monthlyExcessCash: 0,
         recyclingTrancheStrategy: { type: 'ladder' },
       }),
     ).debtRecycle
 
-    expect(
-      result.recyclingEvents
-        .slice(0, 6)
-        .map((event) => event.targetTrancheNominal),
-    ).toEqual([25_000, 50_000, 100_000, 200_000, 200_000, 75_000])
-    expect(result.recyclingEvents.every((event) => event.date === '2026-07-01')).toBe(true)
-    expect(result.averageMonthsBetweenRecyclingEvents).toBe(0)
+    expect(result.recyclingEvents.slice(0, 2).map((event) => ({
+      eventType: event.eventType,
+      target: event.targetTrancheNominal,
+      date: event.date,
+    }))).toEqual([
+      { eventType: 'recycle', target: 25_000, date: '2026-07-01' },
+      { eventType: 'recycle', target: 50_000, date: '2026-07-01' },
+    ])
+    expect(result.wealthSnapshots[0]).toMatchObject({
+      privateDebtNominal: 425_000,
+      deductibleDebtNominal: 75_000,
+      recyclingPoolNominal: 0,
+      activeLadderHoldingCount: 2,
+      nextLadderTargetNominal: 100_000,
+    })
+  })
+
+  it('cascades a later monthly $75k inflow through $25k and $50k in that month', () => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: {
+        ...input().mortgage,
+        currentPrincipalBalance: 500_000,
+        scheduledMonthlyRepaymentExcludingFees: 5_000,
+      },
+      monthlyExcessCash: 75_000,
+      recyclingTrancheStrategy: { type: 'ladder' },
+    })).debtRecycle
+
+    expect(result.recyclingEvents.slice(0, 2).map((event) => ({
+      date: event.date,
+      type: event.eventType,
+      target: event.targetTrancheNominal,
+    }))).toEqual([
+      { date: '2026-07-01', type: 'recycle', target: 25_000 },
+      { date: '2026-07-01', type: 'recycle', target: 50_000 },
+    ])
+  })
+
+  it('uses cash for the next target without selling a young Ladder holding', () => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: {
+        ...input().mortgage,
+        currentPrincipalBalance: 500_000,
+        scheduledMonthlyRepaymentExcludingFees: 5_000,
+        currentOffsetBalance: 25_000,
+      },
+      monthlyExcessCash: 50_000,
+      recyclingTrancheStrategy: { type: 'ladder' },
+    })).debtRecycle
+
+    expect(result.recyclingEvents.slice(0, 2).map((event) => ({
+      date: event.date,
+      type: event.eventType,
+      target: event.targetTrancheNominal,
+    }))).toEqual([
+      { date: '2026-07-01', type: 'recycle', target: 25_000 },
+      { date: '2026-07-01', type: 'recycle', target: 50_000 },
+    ])
+    expect(result.recyclingEvents[1]?.holdingMonths).toBeUndefined()
+    expect(result.ladderRolloverCount).toBeGreaterThanOrEqual(0)
+  })
+
+  it('completes a full Ladder cycle and continues $25k then $50k in the same boundary', () => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: {
+        ...input().mortgage,
+        currentPrincipalBalance: 500_000,
+        scheduledMonthlyRepaymentExcludingFees: 5_000,
+        currentOffsetBalance: 450_000,
+      },
+      monthlyExcessCash: 0,
+      recyclingTrancheStrategy: { type: 'ladder' },
+    })).debtRecycle
+
+    expect(result.recyclingEvents.slice(0, 6).map((event) => ({
+      date: event.date,
+      target: event.targetTrancheNominal,
+      cycle: event.ladderCycleNumber,
+    }))).toEqual([
+      { date: '2026-07-01', target: 25_000, cycle: 1 },
+      { date: '2026-07-01', target: 50_000, cycle: 1 },
+      { date: '2026-07-01', target: 100_000, cycle: 1 },
+      { date: '2026-07-01', target: 200_000, cycle: 1 },
+      { date: '2026-07-01', target: 25_000, cycle: 2 },
+      { date: '2026-07-01', target: 50_000, cycle: 2 },
+    ])
+    expect(result.recyclingEvents[3]).toMatchObject({
+      completedLadderCycle: true,
+      nextLadderTargetNominal: 25_000,
+    })
+    expect(result.recyclingEvents.slice(0, 6).every((event) => event.eventType === 'recycle')).toBe(true)
+    expect(result.wealthSnapshots[0]).toMatchObject({
+      privateDebtNominal: 50_000,
+      deductibleDebtNominal: 450_000,
+      recyclingPoolNominal: 0,
+      activeLadderHoldingCount: 2,
+      nextLadderTargetNominal: 100_000,
+    })
+  })
+
+  it('does not sell an eligible Ladder cohort when after-tax funding is insufficient', () => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: {
+        ...input().mortgage,
+        currentPrincipalBalance: 100_000,
+        scheduledMonthlyRepaymentExcludingFees: 5_000,
+        currentOffsetBalance: 25_000,
+      },
+      monthlyExcessCash: 0,
+      recyclingTrancheStrategy: { type: 'ladder' },
+      assumptions: {
+        ...input().assumptions,
+        nonSuperNominalReturnAfterFeesBeforeTax: -0.9,
+      },
+    })).debtRecycle
+
+    // At month 13 the cohort is old enough, but its loss-depleted proceeds and
+    // the empty pool cannot establish either the $50k rung or a later partial.
+    expect(result.recyclingEvents).toHaveLength(1)
+    expect(result.ladderRolloverCount).toBe(0)
+    expect(result.cumulativeRealisedGainNominal).toBe(0)
+    expect(result.cumulativeRealisedCgtTaxNominal).toBe(0)
+    expect(result.totalRecycledNominal).toBe(25_000)
+    expect(result.investmentMarketValueNominal).toBeCloseTo(
+      25_000 * 0.1 ** (20 / 12),
+      8,
+    )
+    expect(result.aggregateInvestmentCostBaseNominal).toBe(25_000)
+  })
+
+  it('preserves the month-12 Ladder state and rolls only in month 13', () => {
+    const annualInflation = 0.12
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: {
+        ...input().mortgage,
+        currentPrincipalBalance: 500_000,
+        scheduledMonthlyRepaymentExcludingFees: 25_000,
+        currentOffsetBalance: 50_000,
+      },
+      monthlyExcessCash: 0,
+      recyclingTrancheStrategy: { type: 'ladder' },
+      assumptions: { ...input().assumptions, inflation: annualInflation },
+    })).debtRecycle
+    const rollover = result.recyclingEvents[1]!
+
+    // The sale is evaluated before month 13's investment update. These are
+    // therefore the unsold cohort's state after exactly 12 elapsed months.
+    expect(rollover).toMatchObject({
+      eventType: 'ladder_rollover',
+      date: '2027-08-01',
+      holdingMonths: 13,
+      marketValueBeforeSaleNominal: 25_000,
+      linkedDeductiblePrincipalBeforeNominal: 8_750,
+      targetTrancheNominal: 50_000,
+      recycledAmountNominal: 41_250,
+    })
+    expect(rollover.costBaseBeforeSaleNominal).toBeCloseTo(
+      25_000 * (1 + annualInflation) ** (13 / 12),
+      8,
+    )
+    expect(result.recyclingEvents.some((event) => event.date === '2027-07-01')).toBe(false)
+    expect(result.recyclingEvents).toHaveLength(2)
+    expect(result.totalRecycledNominal).toBe(25_000 + 41_250)
+    expect(result.totalRecycledReal).toBeCloseTo(
+      25_000 + 41_250 / (1 + annualInflation) ** (13 / 12),
+      8,
+    )
+  })
+
+  it('sells the minimal eligible Ladder holdings needed to fund the next target', () => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: {
+        ...input().mortgage,
+        currentPrincipalBalance: 500_000,
+        scheduledMonthlyRepaymentExcludingFees: 5_000,
+        currentOffsetBalance: 200_000,
+      },
+      monthlyExcessCash: 0,
+      recyclingTrancheStrategy: { type: 'ladder' },
+    })).debtRecycle
+    const rollover = result.recyclingEvents.find((event) => event.eventType === 'ladder_rollover')!
+
+    expect(rollover).toMatchObject({
+      soldHoldingCount: 3,
+      soldRungsNominal: [25_000, 50_000, 100_000],
+      oldRungNominal: 175_000,
+      targetTrancheNominal: 200_000,
+      completedLadderCycle: true,
+      nextLadderTargetNominal: 25_000,
+      marketValueBeforeSaleNominal: 175_000,
+      costBaseBeforeSaleNominal: 175_000,
+      realisedCgtTaxNominal: 0,
+    })
+    expect(rollover.recycledAmountNominal).toBeCloseTo(
+      rollover.targetTrancheNominal - rollover.linkedDeductiblePrincipalBeforeNominal!,
+      8,
+    )
+    expect(rollover.deductibleDebtAfterNominal - rollover.deductibleDebtBeforeNominal).toBeCloseTo(rollover.recycledAmountNominal, 8)
+    expect(rollover.grossDebtAfterNominal).toBeCloseTo(rollover.grossDebtBeforeNominal!, 8)
+    // All three holdings were necessary: the first two plus the $25k pool
+    // would provide only $100k, short of the $200k target.
+    expect(rollover.recyclingPoolBeforeNominal! + 25_000 + 50_000).toBeLessThan(200_000)
+    expect(result.debtRecyclingOwnership).toEqual({ type: 'person', personId: 'a' })
+  })
+
+  it('funds realised Ladder CGT once from sale proceeds', () => {
+    const monthlyGrowth = 0.01
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: {
+        ...input().mortgage,
+        currentPrincipalBalance: 500_000,
+        scheduledMonthlyRepaymentExcludingFees: 25_000,
+        currentOffsetBalance: 50_000,
+      },
+      monthlyExcessCash: 0,
+      people: [{ personId: 'a', taxableNonInvestmentIncome: 200_000 }],
+      recyclingTrancheStrategy: { type: 'ladder' },
+      assumptions: {
+        ...input().assumptions,
+        nonSuperNominalReturnAfterFeesBeforeTax: (1 + monthlyGrowth) ** 12 - 1,
+      },
+    })).debtRecycle
+    const rollover = result.recyclingEvents.find((event) => event.eventType === 'ladder_rollover')!
+    const lowSalaryResult = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: {
+        ...input().mortgage,
+        currentPrincipalBalance: 500_000,
+        scheduledMonthlyRepaymentExcludingFees: 25_000,
+        currentOffsetBalance: 50_000,
+      },
+      monthlyExcessCash: 0,
+      people: [{ personId: 'a', taxableNonInvestmentIncome: 0 }],
+      recyclingTrancheStrategy: { type: 'ladder' },
+      assumptions: {
+        ...input().assumptions,
+        nonSuperNominalReturnAfterFeesBeforeTax: (1 + monthlyGrowth) ** 12 - 1,
+      },
+    })).debtRecycle
+    const lowSalaryRollover = lowSalaryResult.recyclingEvents.find(
+      (event) => event.eventType === 'ladder_rollover',
+    )!
+    const marketValue = 25_000 * (1 + monthlyGrowth) ** 13
+    const realisedTax = (marketValue - 25_000) * 0.47
+    const proceeds = marketValue - realisedTax
+
+    expect(rollover.marketValueBeforeSaleNominal).toBeCloseTo(marketValue, 8)
+    expect(rollover.realisedCgtTaxNominal).toBeCloseTo(realisedTax, 8)
+    expect(rollover.afterTaxSaleProceedsNominal).toBeCloseTo(proceeds, 8)
+    expect(rollover.recyclingPoolAfterNominal).toBeCloseTo(25_000 + proceeds - 50_000, 8)
+    expect(result.cumulativeRealisedCgtTaxNominal).toBeCloseTo(realisedTax, 8)
+    expect(lowSalaryRollover.marketValueBeforeSaleNominal).toBeCloseTo(
+      rollover.marketValueBeforeSaleNominal!,
+      8,
+    )
+    expect(lowSalaryRollover.costBaseBeforeSaleNominal).toBeCloseTo(
+      rollover.costBaseBeforeSaleNominal!,
+      8,
+    )
+    expect(lowSalaryRollover.realisedCgtTaxNominal).toBeCloseTo(
+      (marketValue - 25_000) * 0.3,
+      8,
+    )
+    expect(rollover.realisedCgtTaxNominal).toBeGreaterThan(
+      lowSalaryRollover.realisedCgtTaxNominal!,
+    )
+    expect(result.afterTaxStrategyWealthNominal).toBeCloseTo(
+      result.cashOffsetNominal + result.investmentMarketValueNominal - result.grossMortgageDebtNominal - result.terminalEmbeddedCgtTaxNominal,
+      8,
+    )
+  })
+
+  it('uses available private debt for a final partial Ladder replacement', () => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: {
+        ...input().mortgage,
+        currentPrincipalBalance: 500_000,
+        scheduledMonthlyRepaymentExcludingFees: 5_000,
+        currentOffsetBalance: 225_000,
+      },
+      monthlyExcessCash: 0,
+      recyclingTrancheStrategy: { type: 'ladder' },
+    })).debtRecycle
+    const final = result.recyclingEvents.at(-1)!
+    const availablePrivate = final.privateDebtBeforeNominal + final.linkedDeductiblePrincipalBeforeNominal!
+
+    expect(final).toMatchObject({
+      eventType: 'ladder_rollover',
+      ladderCycleNumber: 2,
+      nextTargetNominal: 50_000,
+      completedLadderCycle: false,
+      privateDebtAfterNominal: 0,
+    })
+    expect(final.targetTrancheNominal).toBeCloseTo(availablePrivate, 8)
+    expect(final.recycledAmountNominal).toBeCloseTo(final.targetTrancheNominal - final.linkedDeductiblePrincipalBeforeNominal!, 8)
+    expect(result.recyclingEvents.filter((event) => event.date > final.date)).toHaveLength(0)
+  })
+
+  it('starts a new Ladder cycle with a partial first target when that clears private debt', () => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: {
+        ...input().mortgage,
+          currentPrincipalBalance: 390_000,
+          scheduledMonthlyRepaymentExcludingFees: 5_000,
+          currentOffsetBalance: 400_000,
+      },
+      monthlyExcessCash: 0,
+      recyclingTrancheStrategy: { type: 'ladder' },
+    })).debtRecycle
+    const completedIndex = result.recyclingEvents.findIndex((event) => event.completedLadderCycle)
+    const completed = result.recyclingEvents[completedIndex]!
+    const partialFirstRung = result.recyclingEvents[completedIndex + 1]!
+
+    expect(completed).toMatchObject({
+      eventType: 'recycle',
+      targetTrancheNominal: 200_000,
+      nextLadderTargetNominal: 25_000,
+    })
+    expect(partialFirstRung).toMatchObject({
+      date: completed.date,
+      eventType: 'recycle',
+      ladderCycleNumber: 2,
+      privateDebtAfterNominal: 0,
+    })
+    expect(partialFirstRung.targetTrancheNominal).toBeCloseTo(15_000, 8)
+    expect(partialFirstRung.recycledAmountNominal).toBeCloseTo(15_000, 8)
+    expect(result.recyclingEvents).toHaveLength(completedIndex + 2)
   })
 })
 
@@ -303,7 +690,7 @@ describe('deductible-interest tax and internal cash routing', () => {
   })
 })
 
-describe('DR ownership and realisation reuse', () => {
+describe('DR ownership', () => {
   const growthInput = input({
     mortgage: {
       ...input().mortgage,
@@ -325,17 +712,6 @@ describe('DR ownership and realisation reuse', () => {
 
     expect(result.cumulativeRealisedCgtTaxNominal).toBe(0)
     expect(result.terminalEmbeddedCgtTaxNominal).toBeGreaterThan(0)
-  })
-
-  it('reuses Annual Sell/Rebuy without changing recycling debt events', () => {
-    const buyAndHold = calculateDebtRecyclingBaselineComparison(growthInput).debtRecycle
-    const annual = calculateDebtRecyclingBaselineComparison({
-      ...growthInput,
-      realisationStrategy: 'annual_sell_rebuy',
-    }).debtRecycle
-
-    expect(annual.cumulativeRealisedCgtTaxNominal).toBeGreaterThan(0)
-    expect(annual.recyclingEvents).toEqual(buyAndHold.recyclingEvents)
   })
 
   it('uses the supplied DR owner for deductible-interest tax outcomes', () => {
@@ -365,7 +741,7 @@ describe('DR ownership and realisation reuse', () => {
     expect(personA.cumulativeDeductibleInterestTaxBenefitNominal).toBeGreaterThan(
       personB.cumulativeDeductibleInterestTaxBenefitNominal,
     )
-    expect(personA.ownership).toEqual({ type: 'person', personId: 'a' })
-    expect(personB.ownership).toEqual({ type: 'person', personId: 'b' })
+    expect(personA.debtRecyclingOwnership).toEqual({ type: 'person', personId: 'a' })
+    expect(personB.debtRecyclingOwnership).toEqual({ type: 'person', personId: 'b' })
   })
 })

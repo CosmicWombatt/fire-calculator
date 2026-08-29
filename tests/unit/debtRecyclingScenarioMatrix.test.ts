@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   calculateDebtRecyclingScenarioMatrix,
   identifyHighestOutcomeIds,
+  ownershipId,
 } from '../../src/model/debtRecyclingScenarioMatrix'
 import type { DebtRecyclingComparisonInput } from '../../src/types/debtRecycling'
 
@@ -37,7 +38,6 @@ function input(
     ownership: { type: 'person', personId: 'a' },
     debtRecyclingOwnership: { type: 'person', personId: 'a' },
     recyclingTrancheStrategy: { type: 'fixed', trancheNominal: 25_000 },
-    realisationStrategy: 'buy_and_hold',
     assumptions: {
       nonSuperNominalReturnAfterFeesBeforeTax: 0.08,
       incomeReturnShare: 0.4,
@@ -47,7 +47,113 @@ function input(
   }
 }
 
+function fullyFundedInput(): DebtRecyclingComparisonInput {
+  return {
+    ...input('single'),
+    mortgage: {
+      ...input('single').mortgage,
+      currentPrincipalBalance: 900_000,
+      currentOffsetBalance: 900_000,
+      scheduledMonthlyRepaymentExcludingFees: 6_000,
+    },
+    monthlyExcessCash: 0,
+  }
+}
+
 describe('standalone debt-recycling scenario matrix', () => {
+  it('produces three selected-strategy wealth series whose final points reconcile to terminal results', () => {
+    const result = calculateDebtRecyclingScenarioMatrix(fullyFundedInput())
+    const terminalResults = [result.selected.offset, result.selected.directInvest, result.selected.debtRecycle]
+
+    expect(result.selectedWealthSeries.map((item) => item.label)).toEqual([
+      'Offset', 'Invest directly', 'Debt recycle',
+    ])
+    result.selectedWealthSeries.forEach((series, index) => {
+      expect(series.snapshots[0]!.date).toBe(fullyFundedInput().asOfDate)
+      expect(series.snapshots.at(-1)!.date).toBe(result.comparisonDate)
+      expect(series.snapshots.at(-1)!.afterTaxWealthReal).toBeCloseTo(
+        terminalResults[index]!.afterTaxStrategyWealthReal,
+        8,
+      )
+    })
+  })
+
+  it('shows identical paths for every approach when opening cash fully funds the debt', () => {
+    const result = calculateDebtRecyclingScenarioMatrix(fullyFundedInput())
+    const fixed = result.debtRecycle.cases.filter((item) => item.trancheStrategy.type === 'fixed').map((item) => item.result.wealthSnapshots)
+    const ladderResult = result.debtRecycle.cases.find((item) => item.trancheStrategy.type === 'ladder')!.result
+    const ladder = ladderResult.wealthSnapshots
+
+    for (const snapshots of fixed) {
+      expect(snapshots.map((point) => point.afterTaxWealthReal)).toEqual(
+        fixed[0]!.map((point) => point.afterTaxWealthReal),
+      )
+      expect(snapshots[0]).toMatchObject({
+        privateDebtNominal: 0,
+        deductibleDebtNominal: 900_000,
+        recyclingPoolNominal: 0,
+      })
+    }
+    expect(ladder[0]).toMatchObject({
+      privateDebtNominal: 0,
+      deductibleDebtNominal: 900_000,
+      recyclingPoolNominal: 0,
+    })
+    expect(ladder.map((point) => point.afterTaxWealthReal)).toEqual(
+      fixed[0]!.map((point) => point.afterTaxWealthReal),
+    )
+    expect(ladderResult.totalRecycledNominal).toBe(900_000)
+    expect(ladderResult.ladderRolloverCount).toBe(0)
+    expect(ladderResult.recyclingEvents.every((event) => event.date === fullyFundedInput().asOfDate)).toBe(true)
+  })
+
+  it('selects chart cases by current Direct owner, DR owner and DR approach only', () => {
+    const fixture = input()
+    fixture.ownership = { type: 'person', personId: 'b' }
+    fixture.debtRecyclingOwnership = { type: 'person', personId: 'a' }
+    fixture.recyclingTrancheStrategy = { type: 'ladder' }
+    const result = calculateDebtRecyclingScenarioMatrix(fixture)
+    const offset = result.offset.cases.find((item) => ownershipId(item.directOwnership) === ownershipId(fixture.ownership))!
+    const direct = result.directInvest.cases.find((item) => ownershipId(item.directOwnership) === ownershipId(fixture.ownership))!
+    const debtRecycle = result.debtRecycle.cases.find((item) =>
+      ownershipId(item.directOwnership) === ownershipId(fixture.ownership) &&
+      ownershipId(item.debtRecyclingOwnership) === ownershipId(fixture.debtRecyclingOwnership) &&
+      item.trancheStrategy.type === 'ladder',
+    )!
+
+    expect(result.selectedWealthSeries).toHaveLength(3)
+    expect(result.selectedWealthSeries[0]!.snapshots).toBe(offset.result.wealthSnapshots)
+    expect(result.selectedWealthSeries[1]!.snapshots).toBe(direct.result.wealthSnapshots)
+    expect(result.selectedWealthSeries[2]!.snapshots).toBe(debtRecycle.result.wealthSnapshots)
+
+    const fixedResult = calculateDebtRecyclingScenarioMatrix({ ...fixture, recyclingTrancheStrategy: { type: 'fixed', trancheNominal: 25_000 } })
+    expect(fixedResult.selectedWealthSeries[2]!.snapshots).not.toEqual(result.selectedWealthSeries[2]!.snapshots)
+    const partnerOwnedResult = calculateDebtRecyclingScenarioMatrix({ ...fixture, debtRecyclingOwnership: { type: 'person', personId: 'b' } })
+    expect(partnerOwnedResult.selectedWealthSeries[2]!.snapshots).not.toEqual(result.selectedWealthSeries[2]!.snapshots)
+    expect(partnerOwnedResult.selectedWealthSeries.slice(0, 2)).toEqual(result.selectedWealthSeries.slice(0, 2))
+  })
+
+  it('deflates annual and terminal snapshots by their exact elapsed months from the as-of date', () => {
+    const fixture = fullyFundedInput()
+    const result = calculateDebtRecyclingScenarioMatrix(fixture)
+    const fixedResult = result.debtRecycle.cases.find((item) => item.trancheStrategy.type === 'fixed' && item.trancheStrategy.trancheNominal === 25_000)!.result
+    const yearOne = fixedResult.wealthSnapshots[1]!
+    const terminal = fixedResult.wealthSnapshots.at(-1)!
+
+    expect(yearOne.afterTaxWealthReal).toBeCloseTo(
+      yearOne.afterTaxWealthNominal / (1 + fixture.assumptions.inflation),
+      8,
+    )
+    expect(terminal.afterTaxWealthReal).toBeCloseTo(
+      terminal.afterTaxWealthNominal / (1 + fixture.assumptions.inflation) ** (fixedResult.monthsSimulated / 12),
+      8,
+    )
+    expect(terminal.afterTaxWealthReal).not.toBeCloseTo(
+      terminal.afterTaxWealthNominal / (1 + fixture.assumptions.inflation) ** ((fixedResult.monthsSimulated - 1) / 12),
+      4,
+    )
+  })
+
   it('ranks unrounded after-tax wealth and preserves genuine sub-cent differences', () => {
     expect(
       identifyHighestOutcomeIds([
@@ -57,24 +163,24 @@ describe('standalone debt-recycling scenario matrix', () => {
     ).toEqual(['lower-portfolio'])
   })
 
-  it('builds 6 Direct Invest and 30 DR couple configurations', () => {
+  it('builds 3 Direct Invest and 45 DR couple configurations with unique stable IDs', () => {
     const result = calculateDebtRecyclingScenarioMatrix(input())
 
-    expect(result.directInvest.cases).toHaveLength(6)
-    expect(result.debtRecycle.cases).toHaveLength(30)
-    expect(new Set(result.directInvest.cases.map(({ id }) => id)).size).toBe(6)
-    expect(new Set(result.debtRecycle.cases.map(({ id }) => id)).size).toBe(30)
+    expect(result.directInvest.cases).toHaveLength(3)
+    expect(result.debtRecycle.cases).toHaveLength(45)
+    expect(new Set(result.directInvest.cases.map(({ id }) => id)).size).toBe(3)
+    expect(new Set(result.debtRecycle.cases.map(({ id }) => id)).size).toBe(45)
+    expect(result.debtRecycle.cases.some(({ id }) => id.includes('annual_sell'))).toBe(false)
   })
 
-  it('limits a single person to 2 Direct Invest and 10 DR cases', () => {
+  it('limits a single person to 1 Direct Invest and 5 DR cases', () => {
     const result = calculateDebtRecyclingScenarioMatrix(input('single'))
 
-    expect(result.directInvest.cases).toHaveLength(2)
-    expect(result.debtRecycle.cases).toHaveLength(10)
+    expect(result.directInvest.cases).toHaveLength(1)
+    expect(result.debtRecycle.cases).toHaveLength(5)
     expect(
       [...result.directInvest.cases, ...result.debtRecycle.cases].every(
-        ({ ownership }) =>
-          ownership.type === 'person' && ownership.personId === 'a',
+        (scenario) => scenario.directOwnership.type === 'person' && scenario.directOwnership.personId === 'a',
       ),
     ).toBe(true)
   })
@@ -108,8 +214,7 @@ describe('standalone debt-recycling scenario matrix', () => {
 
     for (const scenario of result.directInvest.cases) {
       const offset = offsets.get(scenario.matchedOffsetCaseId)!
-      expect(offset.ownership).toEqual(scenario.ownership)
-      expect(offset.realisationStrategy).toBe(scenario.realisationStrategy)
+      expect(offset.directOwnership).toEqual(scenario.directOwnership)
       expect(scenario.afterTaxWealthDifferenceVsOffsetReal).toBe(
         scenario.result.afterTaxStrategyWealthReal -
           offset.result.afterTaxStrategyWealthReal,
@@ -118,10 +223,8 @@ describe('standalone debt-recycling scenario matrix', () => {
     for (const scenario of result.debtRecycle.cases) {
       const offset = offsets.get(scenario.matchedOffsetCaseId)!
       const direct = directs.get(scenario.matchedDirectInvestCaseId)!
-      expect(offset.ownership).toEqual(scenario.ownership)
-      expect(direct.ownership).toEqual(scenario.ownership)
-      expect(offset.realisationStrategy).toBe(scenario.realisationStrategy)
-      expect(direct.realisationStrategy).toBe(scenario.realisationStrategy)
+      expect(offset.directOwnership).toEqual(scenario.directOwnership)
+      expect(direct.directOwnership).toEqual(scenario.directOwnership)
       expect(
         scenario.afterTaxWealthDifferenceVsMatchedDirectInvestReal,
       ).toBe(
@@ -175,21 +278,19 @@ describe('standalone debt-recycling scenario matrix', () => {
     zeroInput.assumptions.inflation = 0
     const result = calculateDebtRecyclingScenarioMatrix(zeroInput)
 
-    expect(result.directInvest.highestOutcomeCases).toHaveLength(2)
-    expect(result.debtRecycle.highestOutcomeCases).toHaveLength(10)
+    expect(result.directInvest.highestOutcomeCases).toHaveLength(1)
+    expect(result.debtRecycle.highestOutcomeCases).toHaveLength(5)
     expect(result.overall.highestProjectedOutcomes.length).toBeGreaterThan(1)
   })
 
-  it('returns ownership, realisation and five-way tranche comparisons', () => {
+  it('returns both ownership sensitivities and five-way approach comparisons', () => {
     const result = calculateDebtRecyclingScenarioMatrix(input())
 
-    expect(result.directInvest.ownershipComparisons).toHaveLength(2)
+    expect(result.directInvest.ownershipComparisons).toHaveLength(1)
     expect(result.directInvest.ownershipComparisons[0]?.entries).toHaveLength(3)
-    expect(result.directInvest.realisationComparisons).toHaveLength(3)
-    expect(result.directInvest.realisationComparisons[0]?.entries).toHaveLength(2)
-    expect(result.debtRecycle.ownershipComparisons).toHaveLength(10)
-    expect(result.debtRecycle.realisationComparisons).toHaveLength(15)
-    expect(result.debtRecycle.trancheComparisons).toHaveLength(6)
+    expect(result.debtRecycle.directOwnershipComparisons).toHaveLength(15)
+    expect(result.debtRecycle.debtRecyclingOwnershipComparisons).toHaveLength(15)
+    expect(result.debtRecycle.trancheComparisons).toHaveLength(9)
     expect(result.debtRecycle.trancheComparisons[0]?.entries).toHaveLength(5)
     expect(
       result.debtRecycle.trancheComparisons.every((group) =>
@@ -206,22 +307,51 @@ describe('standalone debt-recycling scenario matrix', () => {
       personAId: 'a',
       personBId: 'b',
     }
-    selectedInput.realisationStrategy = 'annual_sell_rebuy'
     selectedInput.recyclingTrancheStrategy = {
       type: 'fixed',
       trancheNominal: 100_000,
     }
     const result = calculateDebtRecyclingScenarioMatrix(selectedInput)
 
-    expect(result.selected.debtRecycle.ownership).toEqual(
+    expect(result.selected.debtRecycle.debtRecyclingOwnership).toEqual(
       selectedInput.debtRecyclingOwnership,
     )
-    expect(result.selected.debtRecycle.realisationStrategy).toBe(
-      'annual_sell_rebuy',
-    )
+    expect(result.selected.debtRecycle.directOwnership).toEqual(selectedInput.ownership)
     expect(result.selected.debtRecycle.trancheStrategy).toEqual({
       type: 'fixed',
       trancheNominal: 100_000,
     })
+  })
+
+  it('changes a DR outcome with Direct ownership once non-borrowed holdings exist', () => {
+    const result = calculateDebtRecyclingScenarioMatrix(input())
+    const cases = result.debtRecycle.cases.filter((scenario) =>
+      scenario.debtRecyclingOwnership.type === 'person' &&
+      scenario.debtRecyclingOwnership.personId === 'a' &&
+      scenario.trancheStrategy.type === 'fixed' &&
+      scenario.trancheStrategy.trancheNominal === 25_000,
+    )
+
+    expect(new Set(cases.map((scenario) => scenario.result.afterTaxStrategyWealthReal)).size).toBeGreaterThan(1)
+  })
+
+  it('allows Direct ownership to have no effect before any direct holding exists', () => {
+    const scenario = input()
+    scenario.mortgage.currentPrincipalBalance = 25_000
+    scenario.mortgage.currentOffsetBalance = 25_000
+    scenario.mortgage.annualInterestRate = 0
+    scenario.mortgage.scheduledMonthlyRepaymentExcludingFees = 25_000
+    scenario.monthlyExcessCash = 0
+    scenario.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.08
+    const result = calculateDebtRecyclingScenarioMatrix(scenario)
+    const cases = result.debtRecycle.cases.filter((item) =>
+      item.debtRecyclingOwnership.type === 'person' &&
+      item.debtRecyclingOwnership.personId === 'a' &&
+      item.trancheStrategy.type === 'fixed' &&
+      item.trancheStrategy.trancheNominal === 25_000,
+    )
+
+    expect(cases).toHaveLength(3)
+    expect(new Set(cases.map((item) => item.result.afterTaxStrategyWealthReal)).size).toBe(1)
   })
 })

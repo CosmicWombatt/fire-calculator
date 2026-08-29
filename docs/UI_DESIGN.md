@@ -1,14 +1,14 @@
 # UI Design
 
-**Status:** Authoritative product/UX specification — investment-return and ownership input revision (25 August 2026); deterministic sequence-risk and reserve-aware retirement strategy added 26 August 2026
+**Status:** Authoritative product/UX specification — investment-return and ownership input revision (25 August 2026); deterministic sequence-risk and reserve-aware retirement strategy added 26 August 2026; standalone Debt Recycling calculator UX added and revised for allocation/ownership/Ladder strategy 28 August 2026
 
 ## 1. Purpose
 
-This document defines the UX, information architecture, interaction model, and visual direction for the FIRE calculator UI.
+This document defines the UX, information architecture, interaction model, and visual direction for the product and its calculator UIs, including FIRE Planner and Debt Recycling.
 
 It is the frontend source of truth for product and design decisions.
 
-The financial model and calculation behaviour remain defined by the engine and `MODEL.md`. This document must not override or duplicate financial logic.
+The financial model and calculation behaviour remain defined by the engine, `MODEL.md`, and calculator-specific model specifications such as `DEBT_RECYCLING.md`. This document must not override or duplicate financial logic.
 
 ---
 
@@ -203,13 +203,21 @@ Recommended product purpose copy:
 
 > **Australian calculators for exploring retirement, debt and investment decisions using your own figures.**
 
-For the current calculator entry:
+For the FIRE calculator entry:
 
 > **FIRE Planner**
 >
 > Estimate when your household could retire using income, spending, investments, super and mortgage.
 >
 > **Open FIRE Planner**
+
+For the standalone debt-recycling calculator entry:
+
+> **Debt Recycling**
+>
+> Compare using cash available in your offset and monthly excess cash for offset, direct investing or debt recycling under the same mortgage and investment assumptions.
+>
+> **Open Debt Recycling**
 
 ### FIRE explanation on Home
 
@@ -318,7 +326,7 @@ Never expose **Model current**, including in screen-reader-only announcements.
 
 Each calculator should own an independent, versioned browser-local draft.
 
-Navigating between calculators must not reset another calculator.
+FIRE Planner and Debt Recycling must use separate draft schemas/keys. Navigating between calculators must not reset, overwrite, or reinterpret another calculator's draft.
 
 Returning to FIRE Planner should restore its saved draft and, where practical, the last active FIRE section.
 
@@ -339,6 +347,446 @@ Keep calculator methodology calculator-specific.
 FIRE Planner should expose a low-prominence **Methodology** or **Methodology and assumptions** link from the calculator heading/Results assumptions area.
 
 Detailed tax, super, Age Pension, projection and rule-source material belongs there or in the existing progressive disclosures, not in the global product header.
+
+## 3A. Debt Recycling Calculator
+
+The standalone Debt Recycling calculator is a separate calculator workspace under the same product shell.
+
+Route:
+
+```text
+/debt-recycling
+```
+
+It must use the existing product header, brand, visual system, form primitives, calculation-state conventions and local-only privacy posture.
+
+Do not make it look like a separate microsite or generic dashboard.
+
+### Calculator purpose
+
+Use a concise working-screen introduction:
+
+> **Debt Recycling**
+>
+> Compare using cash you can allocate now and your monthly excess cash for offset, direct investing or debt recycling.
+
+Where useful:
+
+> Each strategy starts with the same available cash flow and is compared on the same date.
+
+Do not use recommendation language such as **Recommended strategy**, **Best strategy for you**, **You should debt recycle**, or **Maximise your wealth**.
+
+The calculator reports scenario outcomes. It does not determine product suitability or legal tax deductibility.
+
+### Workspace structure
+
+The standalone calculator does not inherit the FIRE-local seven-section navigation.
+
+Preferred order:
+
+```text
+Debt Recycling
+Short purpose statement / Methodology link
+
+Inputs
+  Household
+  Mortgage and cash available now
+  Monthly excess cash
+  Investment assumptions
+  Ownership
+  Debt-recycling approach
+
+Results
+  Comparison date
+  Offset / Invest directly / Debt recycle
+  Selected DR configuration
+  Compare DR approaches
+  Ownership sensitivity — secondary
+  Highest projected outcome — secondary and fully identified
+  Breakeven return — secondary
+  Details
+  Assumptions and limitations
+```
+
+On wide desktop, inputs and results may sit side-by-side. At narrower widths, stack inputs above Results rather than squeezing both.
+
+### Input set
+
+Keep the normal input set deliberately small.
+
+#### Household
+
+Support:
+
+```text
+Single
+Couple
+```
+
+For a single household show **Your taxable income**.
+
+For a couple show:
+
+- **Your taxable income**
+- **Partner taxable income**
+
+Do not add a labour/non-labour income split. Entered taxable income is treated as baseline net labour income where the supported WATO calculation requires labour-income context.
+
+#### Mortgage and cash flow
+
+Show:
+
+- **Current home loan balance**
+- **Interest rate**
+- **Monthly repayment**
+- **Offset cash available to allocate**
+- **Monthly excess cash**
+
+Helper for **Offset cash available to allocate**:
+
+**Cash currently in your offset that you are willing to use in this comparison. Exclude cash you want to keep aside.**
+
+This amount is used immediately according to strategy:
+
+```text
+Offset        → stays in offset only up to the outstanding loan balance; any excess is invested directly
+Invest directly → invested immediately
+Debt recycle  → available to recycle immediately; execute as many selected targets as the available cash can fund
+```
+
+Do not call this field simply **Cash currently in offset** in the standalone calculator because that could imply protected/emergency cash is also being allocated.
+
+Helper for **Monthly excess cash**:
+
+**What you can consistently allocate each month after normal spending and your required mortgage repayment.**
+
+Do not ask for original/remaining loan term, loan end date, interest-only status, physical split identifiers, current deductible debt, or a separate emergency-fund amount in this standalone tool.
+
+If repayment does not amortise the loan, show:
+
+**This repayment is not enough to repay the loan at the entered interest rate.**
+
+#### Investment assumptions
+
+Reuse:
+
+- **Expected investment return**
+- **Income share of investment return**
+- **Franking credits relative to distributions**
+- **Inflation**
+
+Use the same meanings/default methodology as FIRE. Returns remain after investment fees and before personal investment tax.
+
+### Ownership
+
+For couples show exactly two independent controls.
+
+#### Direct investment ownership
+
+```text
+You
+Partner
+Joint 50/50
+```
+
+Helper:
+
+**Applies to investments bought without recycled borrowing, including direct investing and later direct contributions inside a debt-recycling scenario.**
+
+#### Debt-recycled investment ownership
+
+```text
+You
+Partner
+Joint 50/50
+```
+
+Helper:
+
+**Applies only to investments bought with recycled borrowing and the related deductible-interest tax effect.**
+
+For a single household, ownership is implicitly 100% **You** and both selectors are hidden.
+
+Do not add a third ownership control. The distinction is source-of-funds, not another account category.
+
+Changing Direct investment ownership must be capable of changing a Debt Recycle result where that scenario later makes non-borrowed investments.
+
+### Debt-recycling approach
+
+There is no generic **Buy & Hold / Annual Sell-Rebuy** selector.
+
+Show one DR approach control:
+
+```text
+$25k fixed
+$50k fixed
+$100k fixed
+$200k fixed
+Ladder
+```
+
+Fixed approaches are Buy & Hold.
+
+Helper for **Ladder**:
+
+**Cycles through $25k, $50k, $100k and $200k. Available cash can fund several consecutive splits immediately; after $200k it starts again at $25k while private debt remains.**
+
+Provide deeper Ladder detail on demand:
+
+> **How Ladder works**
+>
+> Cash already available is recycled immediately through as many consecutive split sizes as it can fund. For example, $75k can create the $25k and $50k splits in the same month. After the $200k target, the sequence resets to $25k and any remaining cash continues immediately. The more-than-12-month rule applies only if cash alone is not enough for the next split and an existing Ladder holding needs to be sold to help fund it. Eligible sale proceeds are taxed under the calculator's future-CGT assumptions, and the linked deductible debt of any sold holding is treated as non-deductible again before the replacement split is established.
+
+Do not describe the >12-month rule as qualifying for the historical 50% CGT discount. The calculator continues to use its assumed future CGT treatment.
+
+### Calculation lifecycle
+
+Use the same live-recalculation lifecycle and freshness rules as FIRE Planner: current, debouncing, calculating, stale, invalid, error.
+
+A result labelled **Results up to date** must correspond to current visible valid inputs.
+
+Breakeven may be calculated on demand or when the selected configuration changes.
+
+### Common comparison date
+
+Show the derived read-only comparison date near the primary result:
+
+```text
+Compared at              June 2048
+```
+
+Helper:
+
+**All strategies are compared on the scheduled end date of your current mortgage using the same starting loan and repayment assumptions.**
+
+Actual payoff dates are secondary detail.
+
+### Primary result hierarchy
+
+Make the first result block answer the allocation question with as few values as practical:
+
+```text
+Projected after-tax wealth
+Today's dollars
+
+Offset                $X
+Invest directly       $Y
+Debt recycle          $Z
+```
+
+Immediately identify the selected Debt Recycle configuration:
+
+```text
+Debt recycle          $1,284,000
++$74,000 vs Offset
++$18,000 vs matched direct investing
+
+You · $50k fixed
+```
+
+or:
+
+```text
+You · Ladder
+```
+
+Where Direct and DR ownership differ, do not hide the relevant matched comparator if doing so would make the displayed arithmetic inconsistent.
+
+Do not call these values portfolio value or total household net worth.
+
+### Highest projected outcome
+
+This is secondary information, not another anonymous headline number.
+
+If shown, it must identify the full configuration that produced it:
+
+```text
+Highest projected outcome
+
+Debt recycle
+Partner · Ladder
+$1,312,000
+```
+
+Where ownership has two dimensions that matter to the case, identify both clearly, for example:
+
+```text
+Direct: Partner · Recycled: You · $50k fixed
+```
+
+If configurations tie within the model tolerance, show the tie rather than selecting one arbitrary case.
+
+Never render **Highest projected outcome — $X** without the strategy/configuration label.
+
+### Compare debt-recycling approaches
+
+This is the main secondary comparison.
+
+Show:
+
+```text
+$25k fixed
+$50k fixed
+$100k fixed
+$200k fixed
+Ladder
+```
+
+At minimum show:
+
+- projected after-tax wealth; and
+- signed difference from the highest projected DR approach.
+
+Recycling-event count may be optional secondary context, not a primary number.
+
+Use concise copy:
+
+**Fixed split sizes are modelled as buy-and-hold. Ladder applies available cash immediately through consecutive $25k, $50k, $100k and $200k targets; it sells eligible >12-month current-cycle holdings only when cash alone cannot fund the next target. After $200k it resets to $25k and continues immediately if cash remains. Lender split fees and administrative effort are not modelled.**
+
+### Ownership sensitivity
+
+Ownership comparison is secondary/progressively disclosed rather than competing with the primary result.
+
+For couples, allow users to inspect the effect of:
+
+- Direct investment ownership; and
+- Debt-recycled investment ownership.
+
+Hold the selected DR approach constant while comparing ownership cases.
+
+Use actual matrix outputs. Do not approximate using displayed marginal tax rates.
+
+### Breakeven investment return
+
+Keep breakeven low-prominence until the revised economics have been validated.
+
+Suitable presentation:
+
+```text
+Breakeven investment return
+
+Debt recycling matches Offset at      X.X% p.a.
+Your assumed investment return        Y.Y% p.a.
+```
+
+The calculation must come from the model. React must not solve or approximate it.
+
+For `no_crossing`:
+
+**No breakeven was found within the modelled return range.**
+
+For `non_monotonic`:
+
+**A single breakeven return could not be calculated reliably for this setup.**
+
+Do not label it safe, guaranteed or required.
+
+Before this metric is given greater visual weight, a representative large-loan scenario should be economically reconciled so unusually low breakeven values can be explained from deductible borrowing cost, tax benefit, investment tax/CGT and franking.
+
+### Detailed strategy comparison
+
+Reduce default detail. Put explanatory balances behind one **Details** disclosure.
+
+Useful details include:
+
+- investment value;
+- cash / offset;
+- mortgage remaining / payoff date;
+- private debt remaining;
+- deductible debt remaining;
+- amount recycled;
+- deductible interest;
+- modelled deductible-interest tax benefit;
+- estimated embedded/realised projected CGT; and
+- recycling/Ladder event timing.
+
+Do not show every available engine value merely because it exists.
+
+All normal user-facing monetary values remain today's dollars. Nominal diagnostics, if shown, must be explicitly labelled nominal.
+
+Where embedded CGT is shown or explained, use concise wording consistent with:
+
+> **Projected CGT**
+>
+> For investments still held, the calculator estimates CGT assuming they are eventually sold after employment income has ceased. This estimated liability is used only to report after-tax wealth and does not reduce investment returns before a sale. A Ladder sale that actually occurs during the projection uses the taxable income entered for that owner.
+
+Do not add a separate retirement-income or future-sale-income input in V1.
+
+### Assumptions and limitations
+
+Provide **How this comparison works** or **Methodology and assumptions** through progressive disclosure.
+
+Make these material assumptions accessible:
+
+- every strategy starts with the same cash available to allocate and receives the same external monthly excess cash;
+- opening allocatable offset cash is immediately used according to the strategy rather than being left unchanged in every scenario;
+- emergency/protected cash must be excluded from the standalone offset-available input;
+- every strategy uses the same fixed comparison date;
+- results are shown in today's dollars;
+- home value is excluded because it is common across strategies;
+- returns are deterministic assumptions rather than forecasts;
+- projected after-tax wealth includes estimated investment-tax and future-CGT effects;
+- embedded CGT on unsold buy-and-hold investments assumes eventual disposal after employment/baseline labour income has ceased; the projected gain itself remains taxable under the model's future-CGT methodology;
+- an actual Ladder sale during the projection instead uses the entered taxable-income context because that sale is a real modelled accumulation-period event;
+- embedded CGT is a reporting liability only and does not reduce the gross investment balance or future compounding before an actual sale;
+- the assumed future individual CGT treatment is used for all projected gains and the historical individual 50% CGT discount is not used;
+- fixed split strategies and ordinary direct investing are buy-and-hold;
+- Ladder cash already available is recycled immediately through as many consecutive targets and cycle resets as it can fully fund; the >12-month rule never delays a cash-funded split;
+- Ladder is the only supported strategy with a voluntary projected sale, and only when pool cash alone cannot fund the next target and eligible >12-month current-cycle holdings can bridge the shortfall;
+- after the $200k target completes a Ladder cycle, unsold current-cycle holdings become buy-and-hold, the next target resets to $25k, and any remaining pool cash continues immediately;
+- when Ladder holdings are sold to fund a replacement target, their linked deductible principal returns to non-deductible/private character for modelling purposes before the replacement recycled split is established; the calculator does not assert a literal lender transaction sequence;
+- fixed/direct holdings use aggregate future cost-base modelling;
+- Ladder maintains only the limited current-cycle holding state required for holding-period eligibility, linked deductible debt and conditional consolidation sales; it is not general parcel-level tax accounting;
+- in Offset mode, cash is retained only up to the outstanding mortgage balance; once fully offset, additional cash and offset released as scheduled principal falls are invested directly under Direct ownership;
+- Direct investment ownership applies to non-borrowed purchases while Debt-recycled investment ownership applies only to recycled purchases/deductible interest;
+- taxable income is treated as baseline labour income for the supported standalone tax approximation;
+- debt recycling assumes separate investment-purpose loan splits/sub-accounts;
+- the offset reduces private-debt interest only;
+- recycled borrowings are assumed used only for the modelled investments;
+- the calculator does not determine whether actual interest is legally deductible;
+- mixed-purpose audit apportionment is not calculated;
+- blended offset facilities are outside the supported model; and
+- lender split fees, refinancing costs, brokerage and administrative effort are not modelled.
+
+These are methodology disclosures, not warning banners.
+
+### Debt-recycling tax disclosure
+
+Show a low-prominence static disclosure:
+
+> **Tax assumption**
+>
+> The model assumes recycled borrowing is kept separate and used only for the modelled investments. It does not determine whether interest on your actual loan is tax deductible.
+
+### Breakeven negative-return convention
+
+The supported breakeven search may test a negative total investment return. Where the return decomposition would otherwise create artificial negative distributed cash, treat that amount as portfolio loss rather than a negative recycling-pool contribution. Keep this as methodology detail only.
+
+### Validation
+
+Use the engine/domain validation boundary. At minimum handle invalid loan balance, repayment, interest rate, allocatable offset cash, monthly excess cash, taxable income, investment assumptions, and non-amortising repayments.
+
+Do not expose raw internal validation codes.
+
+### Local persistence
+
+Debt Recycling owns its own versioned browser-local draft, separate from FIRE Planner. Persist user-editable standalone state only. Do not store financial values server-side or in the URL.
+
+### Responsive behaviour
+
+Use the shared breakpoints and visual language.
+
+At wide desktop, inputs and Results may remain visible together. At compact desktop/tablet, stack rather than squeeze. At narrow mobile widths use one vertical flow with no document-level horizontal overflow.
+
+The standalone Debt Recycling calculator does not require a calculator-local horizontal section navigator.
+
+### Accessibility
+
+Apply the existing accessibility rules. Ownership and DR approach choices require proper grouped semantics; result meaning must not depend only on colour; methodology/detail must be keyboard accessible; recalculation uses one concise polite status region.
+
+### No FIRE integration in the standalone UI
+
+The standalone Debt Recycling page remains independent of FIRE Planner. Do not alter FIRE inputs merely to support this page. FIRE debt-recycling integration is a separate implementation stage.
 
 ## 4. Input Information Architecture
 
@@ -811,7 +1259,9 @@ Provide deeper methodology on demand:
 
 **The calculator estimates tax on investment income and future capital gains rather than asking you to guess an after-tax return. For couples, it uses your investment ownership split and each person's modelled tax bracket. Future CGT is simplified and does not track purchase parcels or capital gains already embedded in today's balance.**
 
-Expanded methodology should explain that, for simplicity, the calculator uses the **future CGT methodology for all capital growth generated by the projection**, including projected gains before the legislation's 1 July 2027 commencement date. It estimates tax on capital growth above inflation and applies the minimum 30% income-tax rate where relevant. It should make clear that this is a prospective modelling assumption, that actual pre-commencement legal treatment differs, and that actual CGT is normally deferred until sale while the calculator reserves the estimated tax drag as returns accrue.
+Expanded methodology should explain that, for simplicity, the FIRE engine uses the **future CGT methodology for all capital growth generated by the projection**, including projected gains before the legislation's 1 July 2027 commencement date. It estimates tax on capital growth above inflation and applies the minimum 30% income-tax rate where relevant. It should make clear that this is a prospective modelling assumption, that actual pre-commencement legal treatment differs, and that actual CGT is normally deferred until sale while the FIRE engine reserves the estimated tax drag as returns accrue.
+
+The standalone Debt Recycling calculator is different: it keeps gross buy-and-hold investment state and calculates explicit embedded CGT for reporting. For those unsold holdings, assume eventual disposal after employment/baseline labour income has ceased. Actual Ladder sales during the standalone projection use the entered taxable-income context.
 
 Built-in example/default return values may use DHHF as a reference diversified-growth portfolio. Keep those defaults editable and identify them as assumptions, not recommendations. Do not mention DHHF as though the calculator requires or recommends that ETF.
 

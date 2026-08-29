@@ -16,7 +16,7 @@ test('provides a restrained product Home and preserves the FIRE draft across nav
   await expect(page.getByRole('heading', { name: 'Available calculators' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'How the FIRE calculation works' })).toBeVisible()
   await expect(page.getByText('While you are working, any savings left after expenses, tax, super contributions and mortgage commitments are assumed to be invested in liquid, income-producing assets outside super.')).toBeVisible()
-  await expect(page.getByText(/Debt Recycling/)).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Debt Recycling', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
   await expect(page.getByRole('heading', { name: 'How the FIRE calculation works' })).toHaveCount(0)
   await page.getByRole('button', { name: /Investments/ }).click()

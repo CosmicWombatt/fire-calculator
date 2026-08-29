@@ -35,7 +35,6 @@ function input(overrides: Partial<DebtRecyclingComparisonInput> = {}): DebtRecyc
     ownership: { type: 'person', personId: 'a' },
     debtRecyclingOwnership: { type: 'person', personId: 'a' },
     recyclingTrancheStrategy: { type: 'fixed', trancheNominal: 25_000 },
-    realisationStrategy: 'buy_and_hold',
     assumptions: {
       nonSuperNominalReturnAfterFeesBeforeTax: 0.08,
       incomeReturnShare: 0.4,
@@ -48,14 +47,13 @@ function input(overrides: Partial<DebtRecyclingComparisonInput> = {}): DebtRecyc
 
 const directStrategy: BreakevenStrategy = {
   family: 'direct_invest',
-  ownership: { type: 'person', personId: 'a' },
-  realisationStrategy: 'buy_and_hold',
+  directOwnership: { type: 'person', personId: 'a' },
 }
 
 const debtStrategy: BreakevenStrategy = {
   family: 'debt_recycle',
-  ownership: { type: 'person', personId: 'a' },
-  realisationStrategy: 'buy_and_hold',
+  directOwnership: { type: 'person', personId: 'a' },
+  debtRecyclingOwnership: { type: 'person', personId: 'a' },
   trancheStrategy: { type: 'fixed', trancheNominal: 50_000 },
 }
 
@@ -178,34 +176,24 @@ describe('standalone strategy breakeven', () => {
     )
   })
 
-  it('preserves income share, owner, realisation and tranche through trial runs', () => {
+  it('preserves income share, both owners and tranche through trial runs', () => {
     const scenarioInput = input()
     const selected = calculateDebtRecyclingBaselineComparison(scenarioInput)
-    const buyAndHold = evaluateBreakevenDifference(
+    const evaluation = evaluateBreakevenDifference(
       scenarioInput,
       debtStrategy,
       0.1,
       selected.comparisonDate,
       selected.offset.monthsSimulated,
     )
-    const annual = evaluateBreakevenDifference(
-      scenarioInput,
-      { ...debtStrategy, realisationStrategy: 'annual_sell_rebuy' },
-      0.1,
-      selected.comparisonDate,
-      selected.offset.monthsSimulated,
-    )
-
-    expect(buyAndHold.annualNominalReturn).toBe(0.1)
+    expect(evaluation.annualNominalReturn).toBe(0.1)
     expect(scenarioInput.assumptions.incomeReturnShare).toBe(0.4)
     expect(debtStrategy).toEqual({
       family: 'debt_recycle',
-      ownership: { type: 'person', personId: 'a' },
-      realisationStrategy: 'buy_and_hold',
+      directOwnership: { type: 'person', personId: 'a' },
+      debtRecyclingOwnership: { type: 'person', personId: 'a' },
       trancheStrategy: { type: 'fixed', trancheNominal: 50_000 },
     })
-    expect(annual.wealthDifferenceReal).not.toBe(
-      buyAndHold.wealthDifferenceReal,
-    )
+    expect(Number.isFinite(evaluation.wealthDifferenceReal)).toBe(true)
   })
 })

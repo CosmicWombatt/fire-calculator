@@ -568,4 +568,99 @@
 .rule-provenance dd { margin: 0; }
 .rule-provenance small { display: block; color: #697386; }
 .reliance-note { margin: 12px 0 0; }
+
+.dr-workspace { display: grid; grid-template-columns: minmax(420px, .78fr) minmax(620px, 1.22fr); align-items: start; }
+.dr-inputs, .dr-results { min-width: 0; padding: 32px; }
+.dr-inputs { border-right: 1px solid var(--color-border); background: var(--color-surface-subtle); }
+.dr-inputs > header h2, .dr-results h2, .dr-results h3, .dr-input-group > legend { color: var(--brand-navy); }
+.dr-inputs > header > p:last-child { margin-top: 6px; color: var(--color-text-muted); }
+.dr-input-group { margin: 26px 0 0; padding: 0; border: 0; }
+.dr-input-group > legend, .dr-input-disclosure > summary { width: 100%; padding-bottom: 9px; border-bottom: 1px solid var(--color-border); font-size: 16px; font-weight: 700; }
+.dr-input-disclosure > summary { cursor: pointer; color: var(--brand-navy); }
+.dr-choice-group { margin-top: 18px; padding: 0; border: 0; }
+.dr-choice-group > legend { margin-bottom: 8px; font-size: 13px; font-weight: 650; }
+.dr-choice-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.dr-choice-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dr-choice-grid--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.dr-choice-grid label { position: relative; cursor: pointer; }
+.dr-choice-grid input { position: absolute; opacity: 0; }
+.dr-choice-grid span { min-height: 44px; padding: 9px 10px; display: flex; justify-content: center; flex-direction: column; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface); text-align: center; }
+.dr-choice-grid input:checked + span { border-color: var(--brand-navy); box-shadow: inset 0 0 0 1px var(--brand-navy); color: var(--brand-navy); }
+.dr-choice-grid input:focus-visible + span { outline: 3px solid color-mix(in srgb, var(--brand-orange) 35%, transparent); outline-offset: 2px; }
+.dr-choice-grid small { margin-top: 3px; color: var(--color-text-muted); font-weight: 400; }
+.dr-results { min-height: 700px; }
+.dr-results__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.dr-results__header h2 { margin-top: 3px; }
+.dr-results__header > div > p:last-child { color: var(--color-text-muted); }
+.dr-comparison-date { margin-top: 24px; padding: 14px 16px; display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; border-left: 3px solid var(--brand-orange); background: var(--color-surface-subtle); }
+.dr-comparison-date strong { color: var(--brand-navy); }
+.dr-comparison-date small { grid-column: 1 / -1; color: var(--color-text-muted); }
+.dr-outcome-grid { margin-top: 20px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.dr-outcome-grid article { padding: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-control); }
+.dr-outcome-grid h3 { font-size: 14px; }
+.dr-outcome-grid strong { margin-top: 8px; display: block; color: var(--brand-navy); font-size: clamp(20px, 2vw, 27px); }
+.dr-outcome-grid p, .dr-matched-note, .result-note { margin-top: 7px; color: var(--color-text-muted); font-size: 13px; line-height: 1.45; }
+.dr-wealth-chart { margin-top: 28px; }
+.dr-wealth-chart > header { display: block; }
+.dr-wealth-chart__legend { margin-top: 10px; justify-content: flex-start; }
+.dr-wealth-chart > header .dr-wealth-chart__selection { margin-top: 5px; color: var(--color-text); font-weight: 650; }
+.dr-wealth-chart__key, .dr-wealth-chart__line, .dr-wealth-chart__dot { --dr-chart-color: #1b4965; }
+.dr-wealth-chart__key--2, .dr-wealth-chart__line--2, .dr-wealth-chart__dot--2 { --dr-chart-color: #e46c22; }
+.dr-wealth-chart__key--3, .dr-wealth-chart__line--3, .dr-wealth-chart__dot--3 { --dr-chart-color: #2a8c82; }
+.dr-wealth-chart__key { border-color: var(--dr-chart-color); }
+.dr-wealth-chart__key--2, .dr-wealth-chart__line--2 { stroke-dasharray: 8 4; }
+.dr-wealth-chart__line { stroke: var(--dr-chart-color); stroke-width: 2; }
+.dr-wealth-chart__dot { fill: var(--color-surface); stroke: var(--dr-chart-color); stroke-width: 1.75; vector-effect: non-scaling-stroke; }
+.dr-wealth-chart__zero { stroke: var(--color-text-muted); stroke-width: 1; opacity: .45; vector-effect: non-scaling-stroke; }
+.dr-wealth-chart__values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dr-wealth-chart__values strong { grid-column: 1 / -1; }
+.dr-highlight { margin-top: 24px; padding: 20px; border-top: 3px solid var(--brand-orange); background: var(--brand-navy); color: white; }
+.dr-highlight .eyebrow, .dr-highlight h3 { color: white; }
+.dr-highlight > strong { margin-top: 6px; display: block; font-size: 28px; }
+.dr-highlight > p:last-child { margin-top: 7px; opacity: .82; font-size: 13px; }
+.dr-selected-vs-highest, .dr-result-section, .dr-detail, .dr-tax-note, .dr-methodology { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--color-border); }
+.dr-selected-vs-highest dl { margin-top: 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.dr-selected-vs-highest dl div { padding: 12px; background: var(--color-surface-subtle); }
+.dr-selected-vs-highest dt { color: var(--color-text-muted); font-size: 12px; }
+.dr-selected-vs-highest dd { margin: 5px 0 0; color: var(--brand-navy); font-weight: 700; }
+.dr-selected-vs-highest > p, .dr-result-section > p { margin-top: 9px; color: var(--color-text-muted); }
+.dr-tied-setups { margin-top: 10px; color: var(--color-text-muted); }
+.dr-tied-setups summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; color: var(--brand-navy); font-weight: 650; }
+.dr-tied-setups ul { margin: 4px 0 0; padding-left: 20px; }
+.dr-dual-comparison { margin-top: 12px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+.dr-comparison-list { margin-top: 7px; border-top: 1px solid var(--color-border); }
+.dr-comparison-row { padding: 9px 0; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; border-bottom: 1px solid var(--color-border); }
+.dr-comparison-row small { grid-column: 1 / -1; color: var(--color-text-muted); }
+.dr-breakeven-result { margin-top: 12px; padding: 16px; background: var(--color-surface-subtle); }
+.dr-breakeven-result > strong { display: block; color: var(--brand-navy); font-size: 26px; }
+.dr-detail > summary, .dr-methodology > summary { min-height: 44px; cursor: pointer; color: var(--brand-navy); font-weight: 700; }
+.dr-detail > p { color: var(--color-text-muted); font-size: 13px; }
+.dr-table-wrap { margin-top: 12px; overflow-x: auto; }
+.dr-table-wrap table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.dr-table-wrap th, .dr-table-wrap td { padding: 9px; border-bottom: 1px solid var(--color-border); text-align: right; white-space: nowrap; }
+.dr-table-wrap th:first-child { text-align: left; }
+.dr-tax-note { padding: 16px; border: 1px solid var(--color-border); border-left: 3px solid var(--brand-orange); }
+.dr-tax-note p, .dr-methodology li { color: var(--color-text-muted); line-height: 1.5; }
+.dr-methodology ul { padding-left: 20px; }
+.dr-methodology li + li { margin-top: 6px; }
+.dr-results--unavailable { min-height: 500px; }
+.dr-results--unavailable h2 { margin-top: 5px; }
+.dr-results--unavailable > p { margin-top: 8px; }
+
+@media (max-width: 1100px) {
+  .dr-workspace { display: block; }
+  .dr-inputs { border-right: 0; border-bottom: 1px solid var(--color-border); }
+}
+
+@media (max-width: 650px) {
+  .dr-inputs, .dr-results { padding: 24px 16px; }
+  .dr-results__header { display: block; }
+  .dr-results__header .calculation-status { margin-top: 10px; }
+  .dr-choice-grid, .dr-choice-grid--5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dr-outcome-grid, .dr-selected-vs-highest dl, .dr-dual-comparison { grid-template-columns: 1fr; }
+  .dr-wealth-chart__values { grid-template-columns: 1fr; }
+  .dr-wealth-chart .chart-axis { font-size: 18px; }
+  .dr-outcome-grid strong { font-size: 24px; }
+  .app-footer { align-items: flex-start; flex-direction: column; }
+}
 @media print { .product-header, .calculator-header, .example-scenario, .section-nav, .input-panel, .app-footer, .calculation-status, .chart-inspector { display: none !important; } .workspace { display: block !important; } .results-panel { position: static !important; max-height: none !important; overflow: visible !important; } }
