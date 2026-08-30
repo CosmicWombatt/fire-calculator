@@ -38,12 +38,12 @@ describe('fixed recycling tranche strategies', () => {
 })
 
 describe('ladder recycling tranche strategy', () => {
-  it('uses 25k, 50k, 100k, then repeats 200k', () => {
+  it('doubles every established target without resetting or capping at 200k', () => {
     expect(
       [0, 1, 2, 3, 4, 5].map((completed) =>
         standardRecyclingTrancheTarget({ type: 'ladder' }, completed),
       ),
-    ).toEqual([25_000, 50_000, 100_000, 200_000, 200_000, 200_000])
+    ).toEqual([25_000, 50_000, 100_000, 200_000, 400_000, 800_000])
   })
 
   it('depends on completed events rather than elapsed time', () => {

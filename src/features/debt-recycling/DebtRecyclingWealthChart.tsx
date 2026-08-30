@@ -18,11 +18,13 @@ function formatDate(value: string, includeDay = false): string {
   }).format(new Date(Date.UTC(year!, month! - 1, day!)))
 }
 
-export function DebtRecyclingWealthChart({ series, selectedDebtRecycleConfiguration }: { series: DebtRecyclingStrategyWealthSeries[]; selectedDebtRecycleConfiguration: string }) {
+export function DebtRecyclingWealthChart({ series }: { series: DebtRecyclingStrategyWealthSeries[] }) {
   const titleId = useId()
   const summaryId = useId()
+  const svgTitleId = useId()
+  const svgDescriptionId = useId()
   const pointCount = series[0]?.snapshots.length ?? 0
-  const [selected, setSelected] = useState(Math.max(0, pointCount - 1))
+  const [selected, setSelected] = useState(0)
   const selectedIndex = Math.min(selected, Math.max(0, pointCount - 1))
   if (series.length === 0 || pointCount === 0) return null
 
@@ -44,10 +46,12 @@ export function DebtRecyclingWealthChart({ series, selectedDebtRecycleConfigurat
   const selectedDate = series[0]!.snapshots[selectedIndex]!.date
 
   return <section className="dr-wealth-chart result-chart" aria-labelledby={titleId}>
-    <header><div><h3 id={titleId}>Projected wealth over time</h3><p>After-tax strategy wealth in today&apos;s dollars using your selected ownership settings.</p><p className="dr-wealth-chart__selection">Debt recycle: {selectedDebtRecycleConfiguration}</p></div>
+    <header><div><h3 id={titleId}>Projected after-tax wealth over time</h3><p>Home value is excluded, so wealth may start below zero while mortgage debt remains.</p></div>
       <ul className="chart-legend dr-wealth-chart__legend" aria-label="Strategy series">{series.map((item, index) => <li key={item.strategyId}><span className={`chart-key dr-wealth-chart__key dr-wealth-chart__key--${index + 1}`} />{item.label}</li>)}</ul>
     </header>
-    <div className="chart-frame"><svg viewBox={`0 0 ${width} ${height}`} role="img" aria-describedby={summaryId} onPointerMove={inspectPointer}>
+    <div className="chart-frame"><svg viewBox={`0 0 ${width} ${height}`} role="img" aria-labelledby={`${svgTitleId} ${svgDescriptionId}`} onPointerMove={inspectPointer}>
+      <title id={svgTitleId}>Projected after-tax wealth over time</title>
+      <desc id={svgDescriptionId}>Prioritise offset, Invest directly and Debt recycle in today&apos;s dollars from {formatDate(series[0]!.snapshots[0]!.date)} to {formatDate(series[0]!.snapshots.at(-1)!.date)}.</desc>
       {[min, (min + max) / 2, max].map((tick) => <g key={tick}><line className="chart-grid" x1={plot.left} x2={width - plot.right} y1={y(tick)} y2={y(tick)} /><text className="chart-axis" x={plot.left - 9} y={y(tick) + 4}>{compactMoney(tick)}</text></g>)}
       {min < 0 && max > 0 && <line className="dr-wealth-chart__zero" x1={plot.left} x2={width - plot.right} y1={y(0)} y2={y(0)} />}
       {series.map((item, index) => <path key={item.strategyId} className={`chart-line dr-wealth-chart__line dr-wealth-chart__line--${index + 1}`} d={path(item)} />)}

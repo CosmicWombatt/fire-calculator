@@ -11,6 +11,7 @@ import type {
   DebtRecyclingScenarioResult,
   DebtRecyclingWealthSnapshot,
   InvestmentOwnership,
+  PlannedLoanSplit,
   StandaloneDebtRecyclingResult,
 } from '../types/debtRecycling'
 import type { ISODate, MortgageInput } from '../types/inputs'
@@ -26,6 +27,7 @@ import {
 } from './aggregateInvestmentCostBase'
 import { calculateDebtMortgageMonth, calculateMortgageMonth } from './debt'
 import { recycleDebtFromPool } from './debtRecycling'
+import { buildPlannedLoanSplits } from './debtRecyclingLoanSplits'
 import {
   addCalendarMonths,
   calendarMonthsBetween,
@@ -455,14 +457,17 @@ export function simulateBaselineScenario(
 }
 
 interface LadderHoldingState {
-  cycleNumber: number
+  splitId: string
   rungNominal: number
   acquisitionMonth: ISODate
   investmentState: AttributedInvestmentState
   linkedDeductiblePrincipalNominal: number
 }
 
-const LADDER_TARGETS = [25_000, 50_000, 100_000, 200_000] as const
+interface PlannedLoanSplitState extends PlannedLoanSplit {
+  remainingPrincipalNominal: number
+  purpose: 'private' | 'deductible'
+}
 
 function mergeInvestmentStates(
   first: AttributedInvestmentState,
@@ -510,9 +515,20 @@ export function simulateDebtRecycleScenario(
   let recyclingPool = input.mortgage.currentOffsetBalance
   let directInvestments = emptyAttributedInvestmentState(input.ownership)
   let recycledInvestments = emptyAttributedInvestmentState(input.debtRecyclingOwnership)
+  const plannedLoanSplits = buildPlannedLoanSplits(
+    input.mortgage.currentPrincipalBalance,
+    trancheStrategy,
+  )
+  let plannedLoanSplitStates: PlannedLoanSplitState[] = plannedLoanSplits.map(
+    (split) => ({
+      ...split,
+      remainingPrincipalNominal: split.openingNominal,
+      purpose: 'private',
+    }),
+  )
   let currentLadderHoldings: LadderHoldingState[] = []
-  let currentLadderCycleNumber = 1
-  let ladderTargetIndex = 0
+  let activeInvestmentLoanSplits = 0
+  let maximumInvestmentLoanSplits = 0
   let mortgagePayoffDate: ISODate | undefined
   let cumulativeGrossMortgageInterestNominal = 0
   let cumulativeDeductibleInterestNominal = 0
@@ -540,17 +556,21 @@ export function simulateDebtRecycleScenario(
   const recordRecycle = (
     month: ISODate,
     target: number,
-    standardTarget: number,
     before: typeof debtState,
     poolBefore: number,
-    ladderCycleNumber?: number,
+    plannedSplit?: PlannedLoanSplitState,
   ) => {
+    const activeInvestmentLoanSplitsBefore = activeInvestmentLoanSplits
+    activeInvestmentLoanSplits += 1
+    maximumInvestmentLoanSplits = Math.max(
+      maximumInvestmentLoanSplits,
+      activeInvestmentLoanSplits,
+    )
     totalRecycledNominal += target
     totalRecycledReal += realAtMonth(target, month)
     recyclingEvents.push({
       date: month,
       eventType: 'recycle',
-      ladderCycleNumber,
       targetTrancheNominal: target,
       recycledAmountNominal: target,
       privateDebtBeforeNominal: before.privateDebt,
@@ -561,68 +581,110 @@ export function simulateDebtRecycleScenario(
       recyclingPoolAfterNominal: recyclingPool,
       grossDebtBeforeNominal: before.privateDebt + before.deductibleDebt,
       grossDebtAfterNominal: debtState.privateDebt + debtState.deductibleDebt,
-      completedLadderCycle:
-        trancheStrategy.type === 'ladder' && standardTarget === 200_000,
       nextLadderTargetNominal:
-        trancheStrategy.type === 'ladder' &&
-        standardTarget === 200_000 &&
-        debtState.privateDebt > 0
-          ? 25_000
+        trancheStrategy.type === 'ladder' && debtState.privateDebt > 0
+          ? nextPrivateSteppedSplit()?.openingNominal
           : undefined,
+      activeInvestmentLoanSplitsBefore,
+      activeInvestmentLoanSplitsAfter: activeInvestmentLoanSplits,
+      plannedSplitId: plannedSplit?.splitId,
+      activeStandardRungsAfterNominal: activeStandardRungsNominal(),
     })
   }
+  const activeStandardRungsNominal = () => plannedLoanSplitStates
+    .filter((split) => split.standardRungNominal !== undefined && split.purpose === 'deductible')
+    .map((split) => split.standardRungNominal!)
+    .sort((left, right) => right - left)
+  const nextPrivateSteppedSplit = () => plannedLoanSplitStates.find(
+    (split) => split.purpose === 'private' &&
+      split.remainingPrincipalNominal > 1e-7 &&
+      split.standardRungNominal !== undefined,
+  ) ?? plannedLoanSplitStates.find(
+    (split) => split.purpose === 'private' &&
+      split.remainingPrincipalNominal > 1e-7 &&
+      split.isFinalResidual,
+  )
   const ladderInvestmentState = () => currentLadderHoldings.reduce(
     (combined, holding) => mergeInvestmentStates(combined, holding.investmentState),
     emptyAttributedInvestmentState(input.debtRecyclingOwnership),
   )
-  const completeCurrentLadderCycle = () => {
+  const releaseLadderHoldings = () => {
     for (const holding of currentLadderHoldings) {
       recycledInvestments = mergeInvestmentStates(recycledInvestments, holding.investmentState)
     }
     currentLadderHoldings = []
-    ladderTargetIndex = 0
-    if (debtState.privateDebt > 0) currentLadderCycleNumber += 1
   }
-  const advanceLadderTarget = (standardTarget: number) => {
-    if (standardTarget === 200_000 || debtState.privateDebt === 0) {
-      completeCurrentLadderCycle()
-    } else {
-      ladderTargetIndex += 1
-    }
-  }
-  const attemptLadderConsolidation = (month: ISODate): boolean => {
-    if (trancheStrategy.type !== 'ladder' || currentLadderHoldings.length === 0) return false
-    const standardTarget = LADDER_TARGETS[ladderTargetIndex]!
-    const privateBefore = debtState.privateDebt
-    const taxByPerson = resolveTaxByPerson(input, month, rules)
-    const eligible = currentLadderHoldings
-      .filter((holding) => calendarMonthsBetween(holding.acquisitionMonth, month) > 12)
-      .sort((left, right) => left.rungNominal - right.rungNominal || left.acquisitionMonth.localeCompare(right.acquisitionMonth))
-    const selected: Array<{ holding: LadderHoldingState; sale: ReturnType<typeof sellAndRebuyInvestment>; proceeds: number; holdingMonths: number }> = []
-    let selectedProceeds = 0
-    let selectedLinkedPrincipal = 0
-    let target = Math.min(standardTarget, privateBefore)
+  const attemptLadderCarry = (
+    month: ISODate,
+    targetSplit: PlannedLoanSplitState,
+  ): boolean => {
+    if (
+      trancheStrategy.type !== 'ladder' ||
+      targetSplit.standardRungNominal === undefined
+    ) return false
+    const requiredSplits = plannedLoanSplitStates.filter(
+      (split) => split.standardRungNominal !== undefined &&
+        split.standardRungNominal < targetSplit.standardRungNominal! &&
+        split.purpose === 'deductible',
+    )
+    const allLowerSplits = plannedLoanSplitStates.filter(
+      (split) => split.standardRungNominal !== undefined &&
+        split.standardRungNominal < targetSplit.standardRungNominal!,
+    )
+    if (
+      requiredSplits.length === 0 ||
+      requiredSplits.length !== allLowerSplits.length
+    ) return false
+    const requiredHoldings = requiredSplits.map((split) =>
+      currentLadderHoldings.find((holding) => holding.splitId === split.splitId),
+    )
+    if (
+      requiredHoldings.some((holding) => holding === undefined) ||
+      requiredHoldings.some(
+        (holding) => calendarMonthsBetween(holding!.acquisitionMonth, month) <= 12,
+      )
+    ) return false
 
-    for (const holding of eligible) {
-      const sale = sellAndRebuyInvestment(holding.investmentState, taxByPerson)
+    const taxByPerson = resolveTaxByPerson(input, month, rules)
+    const selected = requiredHoldings.map((holding) => {
+      const requiredHolding = holding!
+      const sale = sellAndRebuyInvestment(requiredHolding.investmentState, taxByPerson)
       const proceeds = totalInvestmentState(sale.state).marketValueNominal
-      selected.push({ holding, sale, proceeds, holdingMonths: calendarMonthsBetween(holding.acquisitionMonth, month) })
-      selectedProceeds += proceeds
-      selectedLinkedPrincipal += holding.linkedDeductiblePrincipalNominal
-      target = Math.min(standardTarget, privateBefore + selectedLinkedPrincipal)
-      if (recyclingPool + selectedProceeds >= target) break
-    }
-    if (selected.length === 0 || recyclingPool + selectedProceeds < target) return false
+      return {
+        holding: requiredHolding,
+        sale,
+        proceeds,
+        holdingMonths: calendarMonthsBetween(requiredHolding.acquisitionMonth, month),
+      }
+    })
+    const selectedProceeds = selected.reduce((sum, item) => sum + item.proceeds, 0)
+    const selectedLinkedPrincipal = selected.reduce(
+      (sum, item) => sum + item.holding.linkedDeductiblePrincipalNominal,
+      0,
+    )
+    const target = Math.min(
+      targetSplit.remainingPrincipalNominal,
+      debtState.privateDebt + selectedLinkedPrincipal,
+    )
+    if (recyclingPool + selectedProceeds < target) return false
 
     const selectedHoldings = new Set(selected.map((item) => item.holding))
     const before = { ...debtState }
     const poolBefore = recyclingPool
-    const cycleNumber = currentLadderCycleNumber
     const marketValueBeforeSale = selected.reduce((sum, item) => sum + totalInvestmentState(item.holding.investmentState).marketValueNominal, 0)
     const costBaseBeforeSale = selected.reduce((sum, item) => sum + totalInvestmentState(item.holding.investmentState).aggregateCostBaseNominal, 0)
     const realisedGain = selected.reduce((sum, item) => sum + item.sale.realisedGainNominal, 0)
     const realisedTax = selected.reduce((sum, item) => sum + item.sale.cgtTaxNominal, 0)
     currentLadderHoldings = currentLadderHoldings.filter((holding) => !selectedHoldings.has(holding))
+    plannedLoanSplitStates = plannedLoanSplitStates.map((split) => {
+      if (requiredSplits.some((required) => required.splitId === split.splitId)) {
+        return { ...split, purpose: 'private' }
+      }
+      if (split.splitId === targetSplit.splitId) {
+        return { ...split, purpose: 'deductible' }
+      }
+      return split
+    })
     debtState = {
       ...debtState,
       privateDebt: debtState.privateDebt + selectedLinkedPrincipal - target,
@@ -630,8 +692,8 @@ export function simulateDebtRecycleScenario(
     }
     recyclingPool = recyclingPool + selectedProceeds - target
     currentLadderHoldings.push({
-      cycleNumber,
-      rungNominal: target,
+      splitId: targetSplit.splitId,
+      rungNominal: targetSplit.openingNominal,
       acquisitionMonth: month,
       investmentState: contributeToInvestment(emptyAttributedInvestmentState(input.debtRecyclingOwnership), target, input.debtRecyclingOwnership),
       linkedDeductiblePrincipalNominal: target,
@@ -639,19 +701,23 @@ export function simulateDebtRecycleScenario(
     cumulativeRealisedGainNominal += realisedGain
     cumulativeRealisedCgtTaxNominal += realisedTax
     ladderRolloverCount += 1
+    const activeInvestmentLoanSplitsBefore = activeInvestmentLoanSplits
+    activeInvestmentLoanSplits += 1 - selected.length
+    maximumInvestmentLoanSplits = Math.max(
+      maximumInvestmentLoanSplits,
+      activeInvestmentLoanSplits,
+    )
     const newlyRecycled = target - selectedLinkedPrincipal
     totalRecycledNominal += newlyRecycled
     totalRecycledReal += realAtMonth(newlyRecycled, month)
     totalInvestmentContributionsNominal += target
-    const completedCycle = standardTarget === 200_000
     recyclingEvents.push({
       date: month,
       eventType: 'ladder_rollover',
-      ladderCycleNumber: cycleNumber,
       oldRungNominal: selected.reduce((sum, item) => sum + item.holding.rungNominal, 0),
       soldHoldingCount: selected.length,
       soldRungsNominal: selected.map((item) => item.holding.rungNominal),
-      nextTargetNominal: standardTarget,
+      nextTargetNominal: targetSplit.openingNominal,
       holdingMonths: Math.min(...selected.map((item) => item.holdingMonths)),
       marketValueBeforeSaleNominal: marketValueBeforeSale,
       costBaseBeforeSaleNominal: costBaseBeforeSale,
@@ -669,30 +735,62 @@ export function simulateDebtRecycleScenario(
       recyclingPoolAfterNominal: recyclingPool,
       grossDebtBeforeNominal: before.privateDebt + before.deductibleDebt,
       grossDebtAfterNominal: debtState.privateDebt + debtState.deductibleDebt,
-      completedLadderCycle: completedCycle,
-      nextLadderTargetNominal: completedCycle && debtState.privateDebt > 0 ? 25_000 : undefined,
+      nextLadderTargetNominal: debtState.privateDebt > 0
+        ? nextPrivateSteppedSplit()?.openingNominal
+        : undefined,
+      activeInvestmentLoanSplitsBefore,
+      activeInvestmentLoanSplitsAfter: activeInvestmentLoanSplits,
+      plannedSplitId: targetSplit.splitId,
+      activeStandardRungsAfterNominal: activeStandardRungsNominal(),
     })
-    advanceLadderTarget(standardTarget)
+    if (debtState.privateDebt === 0) releaseLadderHoldings()
     return true
   }
-  const runOrdinaryRecycles = (month: ISODate) => {
+  const activateSteppedSplit = (
+    month: ISODate,
+    split: PlannedLoanSplitState,
+  ): boolean => {
+    const target = Math.min(split.remainingPrincipalNominal, debtState.privateDebt)
+    if (recyclingPool < target) return false
+    const before = { ...debtState }
+    const poolBefore = recyclingPool
+    const transition = recycleDebtFromPool(
+      { ...debtState, offset: recyclingPool },
+      recyclingPool,
+      target,
+    )
+    debtState = transition.debtState
+    recyclingPool -= target
+    totalInvestmentContributionsNominal += target
+    plannedLoanSplitStates = plannedLoanSplitStates.map((item) =>
+      item.splitId === split.splitId
+        ? { ...item, purpose: 'deductible' }
+        : item,
+    )
+    currentLadderHoldings.push({
+      splitId: split.splitId,
+      rungNominal: split.openingNominal,
+      acquisitionMonth: month,
+      investmentState: contributeToInvestment(
+        emptyAttributedInvestmentState(input.debtRecyclingOwnership),
+        target,
+        input.debtRecyclingOwnership,
+      ),
+      linkedDeductiblePrincipalNominal: target,
+    })
+    recordRecycle(month, target, before, poolBefore, split)
+    if (debtState.privateDebt === 0) releaseLadderHoldings()
+    return true
+  }
+  const runFixedRecycles = (month: ISODate) => {
     let count = 0
     while (debtState.privateDebt > 0) {
-      const standardTarget = trancheStrategy.type === 'fixed'
-        ? trancheStrategy.trancheNominal
-        : LADDER_TARGETS[ladderTargetIndex]!
+      if (trancheStrategy.type !== 'fixed') return
+      const standardTarget = trancheStrategy.trancheNominal
       const target = Math.min(standardTarget, debtState.privateDebt)
-      if (recyclingPool < target) {
-        if (attemptLadderConsolidation(month)) {
-          count += 1
-          if (count > 100_000) throw new RangeError('too many recycling events in one month')
-          continue
-        }
-        break
-      }
+      if (recyclingPool < target) break
       const before = { ...debtState }
       const poolBefore = recyclingPool
-      const cycleNumber = trancheStrategy.type === 'ladder' ? currentLadderCycleNumber : undefined
       const transition = recycleDebtFromPool(
         { ...debtState, offset: recyclingPool },
         recyclingPool,
@@ -701,30 +799,37 @@ export function simulateDebtRecycleScenario(
       debtState = transition.debtState
       recyclingPool -= target
       totalInvestmentContributionsNominal += target
-      if (trancheStrategy.type === 'fixed') {
-        recycledInvestments = contributeToInvestment(
-          recycledInvestments,
-          target,
-          input.debtRecyclingOwnership,
-        )
-      } else {
-        currentLadderHoldings.push({
-          cycleNumber: currentLadderCycleNumber,
-          rungNominal: target,
-          acquisitionMonth: month,
-          investmentState: contributeToInvestment(
-            emptyAttributedInvestmentState(input.debtRecyclingOwnership),
-            target,
-            input.debtRecyclingOwnership,
-          ),
-          linkedDeductiblePrincipalNominal: target,
-        })
-      }
-      recordRecycle(month, target, standardTarget, before, poolBefore, cycleNumber)
-      if (trancheStrategy.type === 'ladder') advanceLadderTarget(standardTarget)
+      recycledInvestments = contributeToInvestment(
+        recycledInvestments,
+        target,
+        input.debtRecyclingOwnership,
+      )
+      recordRecycle(month, target, before, poolBefore)
       count += 1
       if (count > 100_000) throw new RangeError('too many recycling events in one month')
     }
+  }
+  const runSteppedRecycles = (month: ISODate) => {
+    let count = 0
+    while (debtState.privateDebt > 0) {
+      const nextSplit = nextPrivateSteppedSplit()
+      if (nextSplit === undefined) break
+      if (activateSteppedSplit(month, nextSplit)) {
+        count += 1
+      } else if (
+        nextSplit.standardRungNominal !== undefined &&
+        attemptLadderCarry(month, nextSplit)
+      ) {
+        count += 1
+      } else {
+        break
+      }
+      if (count > 100_000) throw new RangeError('too many recycling events in one month')
+    }
+  }
+  const runOrdinaryRecycles = (month: ISODate) => {
+    if (trancheStrategy.type === 'fixed') runFixedRecycles(month)
+    else runSteppedRecycles(month)
   }
 
   // Opening allocatable offset cash is strategy capital and can recycle before
@@ -756,8 +861,9 @@ export function simulateDebtRecycleScenario(
       embeddedCgtTaxNominal: embeddedCgt,
       activeLadderRungNominal: currentLadderHoldings.at(-1)?.rungNominal,
       activeLadderHoldingCount: currentLadderHoldings.length,
-      ladderCycleNumber: currentLadderHoldings.length > 0 ? currentLadderCycleNumber : undefined,
-      nextLadderTargetNominal: trancheStrategy.type === 'ladder' && debtState.privateDebt > 0 ? LADDER_TARGETS[ladderTargetIndex] : undefined,
+      nextLadderTargetNominal: trancheStrategy.type === 'ladder' && debtState.privateDebt > 0
+        ? nextPrivateSteppedSplit()?.openingNominal
+        : undefined,
     })
   }
 
@@ -784,8 +890,8 @@ export function simulateDebtRecycleScenario(
     let deductibleInterestThisMonth = 0
     const grossDebtBeforePayment = debtState.privateDebt + debtState.deductibleDebt
     if (grossDebtBeforePayment > 0) {
+      const privateBeforePayment = debtState.privateDebt
       const deductibleBeforePayment = debtState.deductibleDebt
-      const linkedByHolding = currentLadderHoldings.map((holding) => holding.linkedDeductiblePrincipalNominal)
       const mortgageMonth = calculateDebtMortgageMonth(mortgage, { ...debtState, offset: recyclingPool })
       cumulativeGrossMortgageInterestNominal += mortgageMonth.interest
       cumulativeDeductibleInterestNominal += mortgageMonth.deductibleInterest
@@ -793,22 +899,37 @@ export function simulateDebtRecycleScenario(
       deductibleInterestThisMonth = mortgageMonth.deductibleInterest
       debtState = mortgageMonth.closingDebtState
       recyclingPool = debtState.offset
-      if (deductibleBeforePayment > 0) {
-        currentLadderHoldings = currentLadderHoldings.map((holding, holdingIndex) => ({
-          ...holding,
-          linkedDeductiblePrincipalNominal: Math.max(
-            0,
-            holding.linkedDeductiblePrincipalNominal - mortgageMonth.deductiblePrincipalPaid * (linkedByHolding[holdingIndex]! / deductibleBeforePayment),
-          ),
-        }))
-      }
+      plannedLoanSplitStates = plannedLoanSplitStates.map((split) => {
+        const purposeBalance = split.purpose === 'private'
+          ? privateBeforePayment
+          : deductibleBeforePayment
+        const purposePrincipalPaid = split.purpose === 'private'
+          ? mortgageMonth.privatePrincipalPaid
+          : mortgageMonth.deductiblePrincipalPaid
+        return {
+          ...split,
+          remainingPrincipalNominal: purposeBalance > 0
+            ? Math.max(
+                0,
+                split.remainingPrincipalNominal -
+                  purposePrincipalPaid * (split.remainingPrincipalNominal / purposeBalance),
+              )
+            : split.remainingPrincipalNominal,
+        }
+      })
+      currentLadderHoldings = currentLadderHoldings.map((holding) => ({
+        ...holding,
+        linkedDeductiblePrincipalNominal:
+          plannedLoanSplitStates.find((split) => split.splitId === holding.splitId)
+            ?.remainingPrincipalNominal ?? holding.linkedDeductiblePrincipalNominal,
+      }))
       if (mortgageMonth.isRepaid || debtState.privateDebt + debtState.deductibleDebt < 1e-7) {
         debtState = { ...debtState, privateDebt: 0, deductibleDebt: 0 }
         mortgagePayoffDate = month
         contributeDirect(Math.max(0, input.mortgage.scheduledMonthlyRepaymentExcludingFees - mortgageMonth.cashRepaymentExcludingFees))
       }
       if (debtState.privateDebt === 0) {
-        if (currentLadderHoldings.length > 0) completeCurrentLadderCycle()
+        if (currentLadderHoldings.length > 0) releaseLadderHoldings()
         if (recyclingPool > 0) {
           contributeDirect(recyclingPool)
           recyclingPool = 0
@@ -928,6 +1049,9 @@ export function simulateDebtRecycleScenario(
     debtRecyclingOwnership: input.debtRecyclingOwnership,
     trancheStrategy,
     ladderRolloverCount,
+    plannedLoanSplits,
+    loanSplitsRequired: plannedLoanSplits.length,
+    maximumInvestmentLoanSplits,
     mortgageDebtNominal: grossMortgageDebtNominal, mortgageDebtReal: realAtComparison(grossMortgageDebtNominal),
     afterTaxStrategyWealthNominal, afterTaxStrategyWealthReal: realAtComparison(afterTaxStrategyWealthNominal),
     totalExternalExcessCashNominal: input.monthlyExcessCash * monthsToSimulate,

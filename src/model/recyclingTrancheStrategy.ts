@@ -1,6 +1,6 @@
 import type { RecyclingTrancheStrategy } from '../types/debtRecycling'
 
-const LADDER_TRANCHES = [25_000, 50_000, 100_000, 200_000] as const
+const INITIAL_LADDER_TRANCHE_NOMINAL = 25_000
 
 export function standardRecyclingTrancheTarget(
   strategy: RecyclingTrancheStrategy,
@@ -10,7 +10,7 @@ export function standardRecyclingTrancheTarget(
     throw new RangeError('completedEvents must be a non-negative safe integer')
   }
   if (strategy.type === 'fixed') return strategy.trancheNominal
-  return LADDER_TRANCHES[Math.min(completedEvents, LADDER_TRANCHES.length - 1)]!
+  return INITIAL_LADDER_TRANCHE_NOMINAL * 2 ** completedEvents
 }
 
 export function currentRecyclingTarget(

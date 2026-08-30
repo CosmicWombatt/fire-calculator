@@ -53,7 +53,7 @@ describe('standalone Debt Recycling economics audit fixture', () => {
     expect(result.debtRecycle.afterTaxStrategyWealthNominal).toBeCloseTo(result.debtRecycle.cashOffsetNominal + result.debtRecycle.investmentMarketValueNominal - result.debtRecycle.grossMortgageDebtNominal - result.debtRecycle.terminalEmbeddedCgtTaxNominal, 8)
   })
 
-  it('reconciles the large-loan approaches and Ladder debt conservation', () => {
+  it('reconciles the large-loan approaches and Stepped debt conservation', () => {
     const baseline = calculateDebtRecyclingBaselineComparison(largeLoanInput)
     const rows = approaches.map((strategy) => {
       const result = calculateDebtRecyclingBaselineComparison({ ...largeLoanInput, recyclingTrancheStrategy: strategy }).debtRecycle
@@ -63,9 +63,8 @@ describe('standalone Debt Recycling economics audit fixture', () => {
         expect(event.deductibleDebtAfterNominal).toBeGreaterThanOrEqual(-1e-8)
       }
       if (strategy.type === 'ladder') {
-        const completedCycles = result.recyclingEvents.filter((event) => event.completedLadderCycle)
-        expect(completedCycles.length).toBeGreaterThanOrEqual(2)
-        expect(new Set(completedCycles.map((event) => event.ladderCycleNumber)).size).toBe(completedCycles.length)
+        expect(result.recyclingEvents.every((event) => event.completedLadderCycle === undefined)).toBe(true)
+        expect(result.maximumInvestmentLoanSplits).toBeGreaterThan(0)
         expect(result.recyclingEvents.some((event) => event.linkedDeductiblePrincipalBeforeNominal !== undefined && event.linkedDeductiblePrincipalBeforeNominal < event.oldRungNominal!)).toBe(true)
         const netDebtConverted = result.recyclingEvents.reduce(
           (total, event) => total + event.deductibleDebtAfterNominal - event.deductibleDebtBeforeNominal,
@@ -112,18 +111,26 @@ describe('standalone Debt Recycling economics audit fixture', () => {
       const breakevenStrategy = { family: 'debt_recycle' as const, directOwnership: configured.ownership, debtRecyclingOwnership: configured.debtRecyclingOwnership, trancheStrategy: strategy }
       const root = calculateBreakevenReturn(configured, breakevenStrategy)
       const baseline = calculateDebtRecyclingBaselineComparison(configured)
-      console.log('DEBT_RECYCLING_BREAKEVEN_SAMPLES', JSON.stringify({ approach: strategy.type === 'ladder' ? 'Ladder' : '$25k fixed', status: root.status, samples: [-0.2, -0.1, 0, 0.1, 0.2].map((rate) => ({ rate, difference: evaluateBreakevenDifference(configured, breakevenStrategy, rate, baseline.comparisonDate, baseline.offset.monthsSimulated).wealthDifferenceReal })) }))
+      console.log('DEBT_RECYCLING_BREAKEVEN_SAMPLES', JSON.stringify({ approach: strategy.type === 'ladder' ? 'Stepped' : '$25k fixed', status: root.status, samples: [-0.2, -0.1, 0, 0.1, 0.2].map((rate) => ({ rate, difference: evaluateBreakevenDifference(configured, breakevenStrategy, rate, baseline.comparisonDate, baseline.offset.monthsSimulated).wealthDifferenceReal })) }))
       expect(['found', 'non_monotonic']).toContain(root.status)
       const positiveCrossing = solveBreakevenDifference(
         (rate) => evaluateBreakevenDifference(configured, breakevenStrategy, rate, baseline.comparisonDate, baseline.offset.monthsSimulated).wealthDifferenceReal,
         baseline.comparisonDate,
         0,
-        0.1,
+        strategy.type === 'ladder' ? 0.2 : 0.1,
       )
+      if (strategy.type === 'ladder') {
+        // Binary-carry timing can move discontinuously as returns change sale
+        // proceeds and the month in which a carry becomes fully fundable.
+        expect(positiveCrossing.status).toBe('non_monotonic')
+        expect(evaluateBreakevenDifference(configured, breakevenStrategy, 0.1, baseline.comparisonDate, baseline.offset.monthsSimulated).wealthDifferenceReal).toBeLessThan(0)
+        expect(evaluateBreakevenDifference(configured, breakevenStrategy, 0.2, baseline.comparisonDate, baseline.offset.monthsSimulated).wealthDifferenceReal).toBeGreaterThan(0)
+        continue
+      }
       expect(positiveCrossing.status).toBe('found')
       if (positiveCrossing.status !== 'found') continue
       const evaluation = evaluateBreakevenDifference(configured, breakevenStrategy, positiveCrossing.breakevenAnnualNominalReturn, baseline.comparisonDate, baseline.offset.monthsSimulated)
-      console.log('DEBT_RECYCLING_BREAKEVEN_AUDIT', JSON.stringify({ approach: strategy.type === 'ladder' ? 'Ladder' : '$25k fixed', fullRangeStatus: root.status, positiveBracketCrossing: positiveCrossing.breakevenAnnualNominalReturn, differenceReal: evaluation.wealthDifferenceReal }))
+      console.log('DEBT_RECYCLING_BREAKEVEN_AUDIT', JSON.stringify({ approach: '$25k fixed', fullRangeStatus: root.status, positiveBracketCrossing: positiveCrossing.breakevenAnnualNominalReturn, differenceReal: evaluation.wealthDifferenceReal }))
       expect(Math.abs(evaluation.wealthDifferenceReal)).toBeLessThanOrEqual(10)
     }
   })

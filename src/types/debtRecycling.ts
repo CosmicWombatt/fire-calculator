@@ -25,6 +25,13 @@ export type RecyclingTrancheStrategy =
   | { type: 'fixed'; trancheNominal: FixedRecyclingTrancheNominal }
   | { type: 'ladder' }
 
+export interface PlannedLoanSplit {
+  splitId: string
+  openingNominal: number
+  standardRungNominal?: number
+  isFinalResidual: boolean
+}
+
 export interface StandalonePersonTaxInput {
   personId: string
   /** V1 standalone simplification: treated as baseline net labour income. */
@@ -136,6 +143,10 @@ export interface RecyclingEventDiagnostic {
   grossDebtAfterNominal?: number
   completedLadderCycle?: boolean
   nextLadderTargetNominal?: number
+  activeInvestmentLoanSplitsBefore?: number
+  activeInvestmentLoanSplitsAfter?: number
+  plannedSplitId?: string
+  activeStandardRungsAfterNominal?: number[]
 }
 
 export interface StandaloneDebtRecyclingResult {
@@ -182,6 +193,10 @@ export interface StandaloneDebtRecyclingResult {
   debtRecyclingOwnership: InvestmentOwnership
   trancheStrategy: RecyclingTrancheStrategy
   ladderRolloverCount: number
+  plannedLoanSplits: PlannedLoanSplit[]
+  loanSplitsRequired: number
+  /** @deprecated Internal active-deductible-split diagnostic; use loanSplitsRequired for lender complexity. */
+  maximumInvestmentLoanSplits: number
   mortgageDebtNominal: number
   mortgageDebtReal: number
   afterTaxStrategyWealthNominal: number
@@ -239,6 +254,9 @@ export interface ScenarioComparisonEntry {
   firstRecyclingDate?: ISODate
   lastRecyclingDate?: ISODate
   averageMonthsBetweenRecyclingEvents?: number | null
+  loanSplitsRequired?: number
+  /** @deprecated Internal active-deductible-split diagnostic; use loanSplitsRequired. */
+  maximumInvestmentLoanSplits?: number
 }
 
 export interface ScenarioComparisonGroup {

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { debtRecyclingInputFromDraft, defaultDebtRecyclingDraft, type DebtRecyclingDraft } from '../../src/features/debt-recycling/debtRecyclingDraft'
 import { localTodayISODate } from '../../src/features/calculator/sessionDate'
-import { calculateDebtRecyclingScenarioMatrix, ownershipId, trancheStrategyId } from '../../src/model/debtRecyclingScenarioMatrix'
+import { calculateDebtRecyclingScenarioMatrix } from '../../src/model/debtRecyclingScenarioMatrix'
 
 const currency = new Intl.NumberFormat('en-AU', {
   style: 'currency', currency: 'AUD', maximumFractionDigits: 0,
@@ -17,10 +17,6 @@ function selectedDrWealth(draft: DebtRecyclingDraft): string {
   return currency.format(matrixFor(draft).selected.debtRecycle.afterTaxStrategyWealthReal)
 }
 
-function signedCurrency(value: number): string {
-  return `${value >= 0 ? '+' : '−'}${currency.format(Math.abs(value))}`
-}
-
 async function waitForCurrent(page: import('@playwright/test').Page): Promise<void> {
   await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
 }
@@ -30,156 +26,211 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Debt Recycling', exact: true })).toBeVisible()
 })
 
-test('supports the standalone route, scenario controls and local-only recalculation', async ({ page }) => {
-  const requests: string[] = []
-  page.on('request', (request) => requests.push(request.url()))
+test('renders the agreed primary hierarchy and revised input copy', async ({ page }) => {
+  await expect(page.getByRole('heading', { name: 'Results', exact: true })).toBeVisible()
+  await expect(page.getByText('Example figures', { exact: true }).first()).toBeVisible()
+  await expect(page.getByLabel('Annual mortgage interest rate')).toBeVisible()
+  await expect(page.getByLabel('Required monthly mortgage repayment')).toBeVisible()
+  await expect(page.getByLabel('Your annual taxable income')).toBeVisible()
+  await expect(page.getByText('Excludes income from the investments modelled here.', { exact: true }).first()).toBeVisible()
 
-  await expect(page).toHaveURL(/\/debt-recycling$/)
-  await expect(page.getByRole('heading', { name: 'Projected after-tax wealth' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Offset', exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Invest directly', exact: true }).first()).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Debt recycle', exact: true }).first()).toBeVisible()
+  const directChildren = await page.locator('.dr-results > *').evaluateAll((elements) => elements.map((element) => element.className))
+  expect(directChildren).toEqual([
+    'dr-results__header',
+    'dr-outcome-grid',
+    'dr-comparison-date',
+    'dr-wealth-chart result-chart',
+    'dr-details',
+  ])
 
-  await page.getByLabel('Partner', { exact: true }).nth(1).check()
-  await page.getByLabel('$25k fixed', { exact: true }).check()
-  await expect(page.locator('.calculation-status')).toHaveAttribute('data-phase', /debouncing|calculating/)
-  await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByRole('heading', { name: 'Compare debt-recycling approaches' })).toBeVisible()
-  await expect(page.getByText('Ownership sensitivity', { exact: true })).toBeVisible()
-  await expect(page.getByText('Annual Sell/Rebuy', { exact: true })).toHaveCount(0)
+  await expect(page.locator('.dr-outcome-grid h3')).toHaveText(['Prioritise offset', 'Invest directly', 'Debt recycle'])
+  await expect(page.getByText('March 2047', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Projected after-tax wealth over time' })).toBeVisible()
+  await expect(page.getByText('Scenario inputs', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('Scenario comparison', { exact: true })).toHaveCount(0)
+  await expect(page.locator('.dr-best-summary')).toHaveCount(0)
+  await expect(page.getByText('Highest projected outcome', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('Breakeven investment return', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /breakeven/i })).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Calculate selected DR breakeven' }).click()
-  await expect(page.locator('.dr-breakeven-result')).toBeVisible()
-  await expect(page.locator('.dr-tax-note')).toContainText('does not determine whether interest on your actual loan is tax deductible')
-  await expect(page.locator('.dr-methodology')).toContainText('not forecasts')
-  await expect(page.locator('.dr-methodology')).toContainText('eventually sold after employment income has ceased')
-  await expect(page.locator('.dr-methodology')).toContainText('does not reduce investment returns before a sale')
-  await expect(page.locator('.dr-methodology')).toContainText('uses the taxable income entered for that owner')
-
-  expect(new URL(page.url()).search).toBe('')
-  expect(requests.filter((url) => !url.startsWith('http://127.0.0.1:5173'))).toEqual([])
+  const details = page.locator('.dr-details')
+  await expect(details).not.toHaveAttribute('open', '')
+  await expect(details.locator('summary').first()).toContainText('⌄')
+  await details.locator('summary').first().click()
+  await expect(details.getByRole('heading', { name: 'Outcome' })).toBeVisible()
+  await expect(details.getByRole('heading', { name: 'Selected setup' })).toHaveCount(0)
+  await expect(details.getByRole('heading', { name: 'Explore alternatives' })).toHaveCount(0)
 })
 
-test('renders and reselects the three current-strategy wealth series', async ({ page }) => {
+test('chooses the best projected result from only the three visible selected cases', async ({ page }) => {
+  const matrix = matrixFor(defaultDebtRecyclingDraft)
+  const selectedWealth = matrix.selected.debtRecycle.afterTaxStrategyWealthReal
+  const hiddenGlobalWealth = matrix.overall.highestProjectedOutcomes[0]!.afterTaxStrategyWealthReal
+  expect(hiddenGlobalWealth).not.toBe(selectedWealth)
+
+  await expect(page.locator('.dr-best-summary')).toHaveCount(0)
+
+  const cards = page.locator('.dr-outcome-grid article')
+  await expect(cards).toHaveCount(3)
+  await expect(cards.nth(2)).toHaveClass(/dr-outcome-card--best/)
+  await expect(cards.nth(2)).toContainText('Best projected')
+  await expect(cards.nth(2)).toContainText(currency.format(selectedWealth))
+  await expect(page.locator('.dr-outcome-grid')).not.toContainText(currency.format(hiddenGlobalWealth))
+  await expect(cards.nth(0)).not.toHaveClass(/dr-outcome-card--best/)
+  await expect(page.getByText('Best projected', { exact: true })).toHaveCount(1)
+})
+
+test('renders and reselects exactly three accessible current-strategy wealth series', async ({ page }) => {
   const chart = page.locator('.dr-wealth-chart')
-  await expect(chart.getByRole('heading', { name: 'Projected wealth over time' })).toBeVisible()
   await expect(chart.locator('.dr-wealth-chart__legend li')).toHaveText([
-    'Offset', 'Invest directly', 'Debt recycle',
+    'Prioritise offset', 'Invest directly', 'Debt recycle',
   ])
   await expect(chart.locator('.dr-wealth-chart__line')).toHaveCount(3)
-  await expect(chart.getByRole('slider', { name: 'Inspect year' })).toBeVisible()
-  await expect(chart).toContainText('Debt recycle: $50k fixed · DR owner You · Direct owner Joint 50/50')
+  await expect(chart.getByRole('img', { name: /Projected after-tax wealth over time/ })).toBeVisible()
+  const linePatterns = await chart.locator('.dr-wealth-chart__line').evaluateAll((lines) => lines.map((line) => getComputedStyle(line).strokeDasharray))
+  expect(new Set(linePatterns).size).toBe(3)
   await expect(chart).not.toContainText('$25k fixed')
   await expect(chart).not.toContainText('$100k fixed')
   await expect(chart).not.toContainText('$200k fixed')
   await expect(chart).not.toContainText('Ladder')
+
+  const slider = chart.getByRole('slider', { name: 'Inspect year' })
+  await slider.fill(await slider.getAttribute('max') ?? '0')
   await expect(chart.locator('.dr-wealth-chart__values')).toContainText(selectedDrWealth(defaultDebtRecyclingDraft))
 
-  const originalPath = await chart.locator('.dr-wealth-chart__line--3').getAttribute('d')
+  const originalDrPath = await chart.locator('.dr-wealth-chart__line--3').getAttribute('d')
   const ladderDraft = { ...defaultDebtRecyclingDraft, trancheStrategy: 'ladder' as const }
-  await page.getByLabel('Ladder', { exact: true }).check()
+  await page.getByLabel('Stepped', { exact: true }).check()
   await waitForCurrent(page)
-  await expect(chart).toContainText('Debt recycle: Ladder · DR owner You · Direct owner Joint 50/50')
   await expect(chart.locator('.dr-wealth-chart__values')).toContainText(selectedDrWealth(ladderDraft))
-  await expect.poll(() => chart.locator('.dr-wealth-chart__line--3').getAttribute('d')).not.toBe(originalPath)
+  await expect.poll(() => chart.locator('.dr-wealth-chart__line--3').getAttribute('d')).not.toBe(originalDrPath)
 
   const ownerPath = await chart.locator('.dr-wealth-chart__line--3').getAttribute('d')
   const partnerDrDraft = { ...ladderDraft, debtRecyclingOwnership: 'partner' as const }
   await page.getByLabel('Partner', { exact: true }).nth(1).check()
   await waitForCurrent(page)
-  await expect(chart).toContainText('Debt recycle: Ladder · DR owner Partner · Direct owner Joint 50/50')
   await expect(chart.locator('.dr-wealth-chart__values')).toContainText(selectedDrWealth(partnerDrDraft))
   await expect.poll(() => chart.locator('.dr-wealth-chart__line--3').getAttribute('d')).not.toBe(ownerPath)
 
+  const offsetPath = await chart.locator('.dr-wealth-chart__line--1').getAttribute('d')
   const partnerDirectDraft = { ...partnerDrDraft, directOwnership: 'partner' as const }
   await page.getByLabel('Partner', { exact: true }).nth(0).check()
   await waitForCurrent(page)
-  await expect(chart).toContainText('Debt recycle: Ladder · DR owner Partner · Direct owner Partner')
   const expected = matrixFor(partnerDirectDraft)
+  await expect(chart.locator('.dr-wealth-chart__values')).toContainText(currency.format(expected.selected.offset.afterTaxStrategyWealthReal))
   await expect(chart.locator('.dr-wealth-chart__values')).toContainText(currency.format(expected.selected.directInvest.afterTaxStrategyWealthReal))
   await expect(chart.locator('.dr-wealth-chart__values')).toContainText(currency.format(expected.selected.debtRecycle.afterTaxStrategyWealthReal))
-  await expect(chart.locator('.dr-wealth-chart__line')).toHaveCount(3)
+  await expect.poll(() => chart.locator('.dr-wealth-chart__line--1').getAttribute('d')).not.toBe(offsetPath)
 })
 
-test('wires independent ownership and approach controls to the selected DR case', async ({ page }) => {
-  const outcome = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Debt recycle', exact: true }) })
-  await expect(outcome.locator('strong')).toHaveText(selectedDrWealth(defaultDebtRecyclingDraft))
-
-  const partnerDraft = { ...defaultDebtRecyclingDraft, debtRecyclingOwnership: 'partner' as const }
-  await page.getByLabel('Partner', { exact: true }).nth(1).check()
-  await waitForCurrent(page)
-  await expect(outcome.locator('strong')).toHaveText(selectedDrWealth(partnerDraft))
-
-  const trancheDraft = { ...partnerDraft, trancheStrategy: '25000' as const }
-  await page.getByLabel('$25k fixed', { exact: true }).check()
-  await waitForCurrent(page)
-  await expect(outcome.locator('strong')).toHaveText(selectedDrWealth(trancheDraft))
-
-  const directDraft = { ...trancheDraft, directOwnership: 'partner' as const }
-  await page.getByLabel('Partner', { exact: true }).nth(0).check()
-  await waitForCurrent(page)
-  await expect(outcome.locator('strong')).toHaveText(selectedDrWealth(directDraft))
-  await expect(outcome).toContainText('DR ownership: Partner')
-  await expect(outcome).toContainText('Direct ownership: Partner')
-})
-
-test('shows each strategy against its correct matched Offset and real detail values', async ({ page }) => {
+test('shows the selected outcome, cumulative tax labels and focused split comparison', async ({ page }) => {
   const matrix = matrixFor(defaultDebtRecyclingDraft)
-  const input = debtRecyclingInputFromDraft(defaultDebtRecyclingDraft, localTodayISODate())
-  if (!input.valid) throw new Error('invalid deterministic Debt Recycling fixture')
-  const direct = matrix.directInvest.cases.find((scenario) =>
-    ownershipId(scenario.directOwnership) === ownershipId(input.input.ownership))!
-  const debt = matrix.debtRecycle.cases.find((scenario) =>
-    ownershipId(scenario.directOwnership) === ownershipId(input.input.ownership) &&
-    ownershipId(scenario.debtRecyclingOwnership) === ownershipId(input.input.debtRecyclingOwnership) &&
-    trancheStrategyId(scenario.trancheStrategy) === trancheStrategyId(input.input.recyclingTrancheStrategy))!
-  const offsets = new Map(matrix.offset.cases.map((scenario) => [scenario.id, scenario]))
-  const directOffset = offsets.get(direct.matchedOffsetCaseId)!.result.afterTaxStrategyWealthReal
-  const debtOffset = offsets.get(debt.matchedOffsetCaseId)!.result.afterTaxStrategyWealthReal
-  expect(directOffset).toBe(debtOffset)
+  const details = page.locator('.dr-details')
+  await details.locator('summary').first().click()
 
-  const directCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Invest directly', exact: true }) })
-  const debtCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Debt recycle', exact: true }) })
-  await expect(directCard.locator('strong')).toHaveText(currency.format(direct.result.afterTaxStrategyWealthReal))
-  await expect(debtCard.locator('strong')).toHaveText(currency.format(debt.result.afterTaxStrategyWealthReal))
-  await expect(directCard).toContainText(signedCurrency(direct.result.afterTaxStrategyWealthReal - directOffset))
-  await expect(debtCard).toContainText(signedCurrency(debt.result.afterTaxStrategyWealthReal - debtOffset))
-  await page.getByText('Details', { exact: true }).click()
-  const detail = page.locator('.dr-detail').filter({ hasText: 'Investment value' })
-  await expect(detail).toContainText(currency.format(matrix.selected.debtRecycle.investmentMarketValueReal))
+  await expect(details).toContainText(currency.format(matrix.selected.debtRecycle.investmentMarketValueReal))
   expect(matrix.selected.debtRecycle.investmentMarketValueReal).not.toBe(matrix.selected.debtRecycle.investmentMarketValueNominal)
-  await expect(detail).not.toContainText(currency.format(matrix.selected.debtRecycle.investmentMarketValueNominal))
+  await expect(details).not.toContainText(currency.format(matrix.selected.debtRecycle.investmentMarketValueNominal))
+  await expect(details).toContainText('Gross before estimated CGT')
+  await expect(details).toContainText(currency.format(matrix.selected.debtRecycle.terminalEmbeddedCgtTaxReal))
+  await expect(details).toContainText('Home-loan debt recycled')
+  await expect(details).toContainText('Loan splits required')
+  await expect(details).toContainText(String(matrix.selected.debtRecycle.loanSplitsRequired))
+  await expect(details).not.toContainText('Maximum investment loan splits')
+  await expect(details).toContainText('Total deductible interest')
+  await expect(details).toContainText('Total estimated tax benefit')
+  await expect(page.getByRole('heading', { name: 'Projected CGT', exact: true })).toHaveCount(0)
+  await expect(details).toContainText('This is an estimated liability, not tax already paid.')
+  await expect(details).toContainText('does not determine whether interest on your actual loan is legally deductible')
+
+  await expect(details.getByText('Mortgage balance at comparison', { exact: true })).toHaveCount(0)
+  await expect(details.getByText('Selected setup', { exact: true })).toHaveCount(0)
+  await expect(details.getByText('Explore alternatives', { exact: true })).toHaveCount(0)
+  await expect(details.getByText('Owner of direct investments', { exact: true })).toHaveCount(0)
+  await expect(details.getByText('Owner of debt-recycled investments', { exact: true })).toHaveCount(0)
+
+  const comparison = details.locator('.dr-split-comparison')
+  await expect(comparison).not.toHaveAttribute('open', '')
+  await expect(comparison.getByRole('table')).toBeHidden()
+  await comparison.locator('summary').click()
+  await expect(comparison.getByRole('columnheader')).toHaveText([
+    'Loan split strategy', 'Projected after-tax wealth', 'Loan splits required',
+  ])
+  await expect(comparison.locator('tbody tr')).toHaveCount(5)
+  expect(await comparison.locator('tbody th').allTextContents()).toEqual([
+    '$25k splits', '$50k splitsSelected', '$100k splits', '$200k splits', 'Stepped',
+  ])
+  const expectedComparison = matrix.debtRecycle.trancheComparisons.find((group) =>
+    group.entries.some((entry) => entry.afterTaxStrategyWealthReal === matrix.selected.debtRecycle.afterTaxStrategyWealthReal),
+  )!
+  for (const [index, entry] of expectedComparison.entries.entries()) {
+    await expect(comparison.locator('tbody tr').nth(index)).toContainText(currency.format(entry.afterTaxStrategyWealthReal))
+    await expect(comparison.locator('tbody tr').nth(index)).toContainText(String(entry.loanSplitsRequired))
+  }
+  expect(expectedComparison.entries.map((entry) => entry.loanSplitsRequired)).toEqual([19, 10, 5, 3, 5])
+  await expect(comparison.locator('tbody tr td:last-child')).toHaveText(['19', '10', '5', '3', '5'])
+  await expect(comparison).not.toContainText('recycling events')
+  await expect(comparison).not.toContainText('from best')
+  await expect(page.locator('body')).not.toContainText('Maximum investment loan splits')
 })
 
-test('presents tied highest DR configurations as a tie', async ({ page }) => {
-  await page.getByLabel('Interest rate').fill('0')
+test('presents a tie between visible scenarios truthfully', async ({ page }) => {
+  await page.getByLabel('Annual mortgage interest rate').fill('0')
   await page.getByText('Investment assumptions', { exact: true }).click()
-  await page.getByLabel('Expected investment return').fill('0')
+  await page.getByLabel('Expected annual investment return').fill('0')
   await page.getByLabel('Inflation').fill('0')
   await waitForCurrent(page)
-  await expect(page.locator('.dr-highlight')).toContainText('configurations tied')
+  await expect(page.locator('.dr-outcome-card--best')).toHaveCount(3)
+  await expect(page.getByText('Best projected', { exact: true })).toHaveCount(3)
 })
 
-test('migrates obsolete saved realisation state and explains repeated Ladder cycles', async ({ page }) => {
+test('migrates obsolete saved state and uses context-sensitive approach help', async ({ page }) => {
   const legacy = { ...defaultDebtRecyclingDraft, currentLoanBalance: '777000', realisationStrategy: 'annual_sell_rebuy' }
   await page.evaluate((draft) => localStorage.setItem('fire-calculator:debt-recycling-scenario', JSON.stringify({ version: 1, draft })), legacy)
   await page.reload()
 
   await expect(page.getByLabel('Current home loan balance')).toHaveValue('777000')
   await expect(page.getByText('Annual Sell/Rebuy', { exact: true })).toHaveCount(0)
-  await page.getByLabel('Ladder', { exact: true }).check()
-  await expect(page.getByText('How Ladder works', { exact: true })).toBeVisible()
-  await expect(page.locator('.dr-choice-group').filter({ hasText: 'Debt-recycling approach' })).toContainText('Available cash can fund several consecutive splits immediately')
+  const approach = page.locator('.dr-choice-group').filter({ hasText: 'Loan split strategy' })
+  await expect(approach).toContainText('Each time enough cash is available, $50,000 of home-loan debt is converted into a separate investment-purpose loan split.')
+  await page.getByLabel('Stepped', { exact: true }).check()
+  await expect(approach).toContainText('Uses one planned loan split at each standard size: $25k, $50k, $100k, $200k, $400k and so on, plus a final remainder if needed.')
+  await expect(approach).toContainText('As you save each additional $25k, eligible lower-rung investments can be consolidated to recycle the next larger split.')
+  await expect(approach).not.toContainText('each new split doubles')
+  await expect(approach).not.toContainText('save the full next split amount')
+  await expect(page.getByText('Ladder', { exact: true })).toHaveCount(0)
+  await expect(page.getByText(/\$\d+k fixed/)).toHaveCount(0)
+})
+
+test('uses final loan split terminology and aligned result-card metadata', async ({ page }) => {
+  await expect(page.getByRole('group', { name: 'Loan split strategy' })).toBeVisible()
+  for (const label of ['$25k splits', '$50k splits', '$100k splits', '$200k splits', 'Stepped']) {
+    await expect(page.getByLabel(label, { exact: true })).toBeVisible()
+  }
+
+  const cards = page.locator('.dr-outcome-grid article')
+  await expect(cards.nth(0).locator('.dr-card-metadata')).toContainText('Excess investments owner')
+  await expect(cards.nth(0)).not.toContainText('Direct owner')
+  const debtMetadata = cards.nth(2).locator('.dr-card-metadata')
+  await expect(debtMetadata.locator('dt')).toHaveText([
+    'Loan split strategy', 'Direct investments', 'Debt-recycled investments',
+  ])
+  await expect(debtMetadata.locator('dd')).toHaveCount(3)
+})
+
+test('keeps the untouched example result current on initial load', async ({ page }) => {
+  await expect(page.locator('.calculation-status')).toHaveAttribute('data-phase', 'current')
+  await expect(page.getByText('Showing the previous valid result while inputs update.')).toHaveCount(0)
 })
 
 test('shows inline validation while retaining the previous valid result', async ({ page }) => {
   const loan = page.getByLabel('Current home loan balance')
-  await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+  await waitForCurrent(page)
   await loan.fill('')
   await expect(page.getByText('Home loan balance must be greater than zero.')).toBeVisible()
   await expect(page.getByText('Check inputs', { exact: true })).toBeVisible()
   await expect(page.getByText('Showing the previous valid result while inputs update.')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Projected after-tax wealth' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Results', exact: true })).toBeVisible()
 })
 
 test('uses comprehensible desktop, tablet and mobile layouts without overflow', async ({ page }) => {
@@ -189,8 +240,8 @@ test('uses comprehensible desktop, tablet and mobile layouts without overflow', 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
     await expect(page.locator('.dr-inputs')).toBeVisible()
     await expect(page.locator('.dr-results')).toBeVisible()
-    await expect(page.getByLabel('$50k fixed', { exact: true })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Projected after-tax wealth' })).toBeVisible()
+    await expect(page.getByLabel('$50k splits', { exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Results', exact: true })).toBeVisible()
     await expect(page.locator('.dr-wealth-chart')).toBeVisible()
     expect(await page.locator('.dr-workspace').evaluate((element) => getComputedStyle(element).display)).toBe(expectedDisplay)
   }

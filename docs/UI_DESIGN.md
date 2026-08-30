@@ -1,6 +1,6 @@
 # UI Design
 
-**Status:** Authoritative product/UX specification — investment-return and ownership input revision (25 August 2026); deterministic sequence-risk and reserve-aware retirement strategy added 26 August 2026; standalone Debt Recycling calculator UX added and revised for allocation/ownership/Ladder strategy 28 August 2026
+**Status:** Authoritative product/UX specification — investment-return and ownership input revision (25 August 2026); deterministic sequence-risk and reserve-aware retirement strategy added 26 August 2026; standalone Debt Recycling calculator UX revised through 30 August 2026
 
 ## 1. Purpose
 
@@ -358,61 +358,65 @@ Route:
 /debt-recycling
 ```
 
-It must use the existing product header, brand, visual system, form primitives, calculation-state conventions and local-only privacy posture.
+It must use the existing brand, visual system, form primitives, calculation-state conventions and local-only privacy posture.
 
 Do not make it look like a separate microsite or generic dashboard.
 
 ### Calculator purpose
 
-Use a concise working-screen introduction:
+Use one concise introduction:
 
 > **Debt Recycling**
 >
-> Compare using cash you can allocate now and your monthly excess cash for offset, direct investing or debt recycling.
+> Compare prioritising your offset, investing directly, and debt recycling using cash available now and each month.
 
-Where useful:
+Do not repeat the comparison date or methodology here.
 
-> Each strategy starts with the same available cash flow and is compared on the same date.
+If the page opens with prefilled defaults, identify them unobtrusively as **Example figures**.
 
-Do not use recommendation language such as **Recommended strategy**, **Best strategy for you**, **You should debt recycle**, or **Maximise your wealth**.
-
-The calculator reports scenario outcomes. It does not determine product suitability or legal tax deductibility.
+Do not use recommendation language such as **Recommended strategy**, **Best strategy for you**, or **You should debt recycle**.
 
 ### Workspace structure
 
-The standalone calculator does not inherit the FIRE-local seven-section navigation.
+Do not show redundant eyebrow labels such as **SCENARIO INPUTS** or **SCENARIO COMPARISON** above already-clear headings.
 
-Preferred order:
+Preferred structure:
 
 ```text
 Debt Recycling
-Short purpose statement / Methodology link
 
-Inputs
-  Household
-  Mortgage and cash available now
-  Monthly excess cash
-  Investment assumptions
-  Ownership
-  Debt-recycling approach
+Inputs and strategy settings
 
 Results
-  Comparison date
-  Offset / Invest directly / Debt recycle
-  Selected DR configuration
-  Compare DR approaches
-  Ownership sensitivity — secondary
-  Highest projected outcome — secondary and fully identified
-  Breakeven return — secondary
-  Details
-  Assumptions and limitations
+  Prioritise offset
+  Invest directly
+  Debt recycle
+  Compared at
+  Projected after-tax wealth over time
+  Details ▾
+    Outcome
+    Tax effects
+    Compare loan split strategies ▸
+    Assumptions and limitations
 ```
 
-On wide desktop, inputs and results may sit side-by-side. At narrower widths, stack inputs above Results rather than squeezing both.
+On wide desktop, inputs and Results may sit side-by-side. At narrower widths, stack inputs above Results.
 
-### Input set
+### Strategy names
 
-Keep the normal input set deliberately small.
+Use:
+
+```text
+Prioritise offset
+Invest directly
+Debt recycle
+```
+
+Use **Debt recycling** for the calculator/concept and **offset account** for the actual account.
+
+Use **Projected after-tax wealth** for the main metric when a full label is needed.
+
+### Inputs
 
 #### Household
 
@@ -423,65 +427,66 @@ Single
 Couple
 ```
 
-For a single household show **Your taxable income**.
+For a single household show **Your annual taxable income**.
 
-For a couple show:
+For a couple also show **Partner annual taxable income**.
 
-- **Your taxable income**
-- **Partner taxable income**
+Helper:
 
-Do not add a labour/non-labour income split. Entered taxable income is treated as baseline net labour income where the supported WATO calculation requires labour-income context.
+**Excludes income from the investments modelled here.**
 
-#### Mortgage and cash flow
+#### Mortgage and cash available now
 
 Show:
 
 - **Current home loan balance**
-- **Interest rate**
-- **Monthly repayment**
+- **Annual mortgage interest rate**
+- **Required monthly mortgage repayment**
 - **Offset cash available to allocate**
 - **Monthly excess cash**
 
 Helper for **Offset cash available to allocate**:
 
-**Cash currently in your offset that you are willing to use in this comparison. Exclude cash you want to keep aside.**
-
-This amount is used immediately according to strategy:
-
-```text
-Offset        → stays in offset only up to the outstanding loan balance; any excess is invested directly
-Invest directly → invested immediately
-Debt recycle  → available to recycle immediately; execute as many selected targets as the available cash can fund
-```
-
-Do not call this field simply **Cash currently in offset** in the standalone calculator because that could imply protected/emergency cash is also being allocated.
+**Cash in your offset that you are willing to use in this comparison. Exclude cash you want to keep aside.**
 
 Helper for **Monthly excess cash**:
 
 **What you can consistently allocate each month after normal spending and your required mortgage repayment.**
 
-Do not ask for original/remaining loan term, loan end date, interest-only status, physical split identifiers, current deductible debt, or a separate emergency-fund amount in this standalone tool.
-
-If repayment does not amortise the loan, show:
-
-**This repayment is not enough to repay the loan at the entered interest rate.**
+Do not ask for original/remaining loan term, loan end date, interest-only status, physical lender account IDs, current deductible debt or a separate emergency-fund amount in this standalone tool.
 
 #### Investment assumptions
 
-Reuse:
+Show:
 
-- **Expected investment return**
-- **Income share of investment return**
-- **Franking credits relative to distributions**
+- **Expected annual investment return**
+- **Return paid as income**
+- **Franking credits as a percentage of distributions**
 - **Inflation**
 
-Use the same meanings/default methodology as FIRE. Returns remain after investment fees and before personal investment tax.
+Helper for expected return:
+
+**After investment fees and before personal tax.**
 
 ### Ownership
 
-For couples show exactly two independent controls.
+For couples show:
 
-#### Direct investment ownership
+#### Owner of direct investments
+
+```text
+You
+Partner
+Joint 50/50
+```
+
+Keep helper concise:
+
+**Used for direct and other non-borrowed investments.**
+
+This includes Invest directly, excess cash invested under Prioritise offset, and later non-borrowed investments.
+
+#### Owner of debt-recycled investments
 
 ```text
 You
@@ -491,276 +496,299 @@ Joint 50/50
 
 Helper:
 
-**Applies to investments bought without recycled borrowing, including direct investing and later direct contributions inside a debt-recycling scenario.**
+**Used for investments bought with recycled borrowing and their deductible-interest tax effect.**
 
-#### Debt-recycled investment ownership
+For singles, ownership is implicitly 100% You and selectors are hidden.
 
-```text
-You
-Partner
-Joint 50/50
-```
+### Loan split strategy
 
-Helper:
+This input must make clear that the amounts refer to **investment-purpose loan split sizes**, not investment parcel sizes or arbitrary transaction amounts.
 
-**Applies only to investments bought with recycled borrowing and the related deductible-interest tax effect.**
+Use heading:
 
-For a single household, ownership is implicitly 100% **You** and both selectors are hidden.
+> **Loan split strategy**
 
-Do not add a third ownership control. The distinction is source-of-funds, not another account category.
-
-Changing Direct investment ownership must be capable of changing a Debt Recycle result where that scenario later makes non-borrowed investments.
-
-### Debt-recycling approach
-
-There is no generic **Buy & Hold / Annual Sell-Rebuy** selector.
-
-Show one DR approach control:
+Use user-facing choices:
 
 ```text
-$25k fixed
-$50k fixed
-$100k fixed
-$200k fixed
-Ladder
+$25k splits
+$50k splits
+$100k splits
+$200k splits
+Stepped
 ```
 
-Fixed approaches are Buy & Hold.
+Do not show `fixed` or `Ladder` in the user-facing UI.
 
-Helper for **Ladder**:
+For a fixed option, context-sensitive helper text should be consistent with:
 
-**Cycles through $25k, $50k, $100k and $200k. Available cash can fund several consecutive splits immediately; after $200k it starts again at $25k while private debt remains.**
+> **Each time enough cash is available, $25,000 of home-loan debt is converted into a separate investment-purpose loan split.**
 
-Provide deeper Ladder detail on demand:
+Substitute the selected amount.
 
-> **How Ladder works**
->
-> Cash already available is recycled immediately through as many consecutive split sizes as it can fund. For example, $75k can create the $25k and $50k splits in the same month. After the $200k target, the sequence resets to $25k and any remaining cash continues immediately. The more-than-12-month rule applies only if cash alone is not enough for the next split and an existing Ladder holding needs to be sold to help fund it. Eligible sale proceeds are taxed under the calculator's future-CGT assumptions, and the linked deductible debt of any sold holding is treated as non-deductible again before the replacement split is established.
+For **Stepped**:
 
-Do not describe the >12-month rule as qualifying for the historical 50% CGT discount. The calculator continues to use its assumed future CGT treatment.
+> **Uses one planned loan split at each standard size: $25k, $50k, $100k, $200k, $400k and so on, plus a final remainder if needed. As you save each additional $25k, eligible lower-rung investments can be consolidated to recycle the next larger split.**
+
+The final remainder is an edge-case cleanup split used to make the planned loan structure equal the actual loan balance without duplicate standard split sizes or artificial `$1` debt. It may require more than `$25k` of fresh cash at the end of the strategy.
+
+There is no reset after `$200k`.
+
+If more detailed Stepped sale behaviour is explained, keep it inside **Details → Assumptions and limitations**, not beside the input.
 
 ### Calculation lifecycle
 
-Use the same live-recalculation lifecycle and freshness rules as FIRE Planner: current, debouncing, calculating, stale, invalid, error.
+Use the same current/debouncing/calculating/stale/invalid/error lifecycle as FIRE Planner.
 
-A result labelled **Results up to date** must correspond to current visible valid inputs.
+If the page already has a valid result for untouched example inputs, initial mount must remain current. Do not show **Showing the previous valid result while inputs update** merely because the component mounted.
 
-Breakeven may be calculated on demand or when the selected configuration changes.
+Normal recalculation starts after a genuine input change or other real recalculation trigger.
 
-### Common comparison date
+The standalone UI does not show Breakeven investment return.
 
-Show the derived read-only comparison date near the primary result:
+### Results
 
-```text
-Compared at              June 2048
-```
+Under **Results**, one concise subtitle may establish the measure:
 
-Helper:
+> **Projected after-tax wealth in today's dollars.**
 
-**All strategies are compared on the scheduled end date of your current mortgage using the same starting loan and repayment assumptions.**
+Do not render a separate **Highest projected outcome** or **Best projected** summary block.
 
-Actual payoff dates are secondary detail.
-
-### Primary result hierarchy
-
-Make the first result block answer the allocation question with as few values as practical:
+Show the three scenario cards immediately in this fixed order:
 
 ```text
-Projected after-tax wealth
-Today's dollars
-
-Offset                $X
-Invest directly       $Y
-Debt recycle          $Z
-```
-
-Immediately identify the selected Debt Recycle configuration:
-
-```text
-Debt recycle          $1,284,000
-+$74,000 vs Offset
-+$18,000 vs matched direct investing
-
-You · $50k fixed
-```
-
-or:
-
-```text
-You · Ladder
-```
-
-Where Direct and DR ownership differ, do not hide the relevant matched comparator if doing so would make the displayed arithmetic inconsistent.
-
-Do not call these values portfolio value or total household net worth.
-
-### Highest projected outcome
-
-This is secondary information, not another anonymous headline number.
-
-If shown, it must identify the full configuration that produced it:
-
-```text
-Highest projected outcome
-
+Prioritise offset
+Invest directly
 Debt recycle
-Partner · Ladder
-$1,312,000
 ```
 
-Where ownership has two dimensions that matter to the case, identify both clearly, for example:
+Never dynamically reorder them.
+
+Highlight the highest projected of these three currently displayed scenarios by adding a restrained **Best projected** badge to the winning card.
+
+Do not use hidden ownership or loan-split configurations to determine this badge.
+
+If scenarios tie within the existing tolerance, show the tie truthfully rather than forcing one winner.
+
+Winner status must not rely on colour alone.
+
+#### Prioritise offset card
+
+Prioritise:
+
+- strategy name;
+- projected after-tax wealth;
+- difference from Prioritise offset is omitted because it is the baseline; and
+- where ownership is relevant, use:
 
 ```text
-Direct: Partner · Recycled: You · $50k fixed
+Excess investments owner    Joint 50/50
 ```
 
-If configurations tie within the model tolerance, show the tie rather than selecting one arbitrary case.
+Do not show **Direct owner** on this card.
 
-Never render **Highest projected outcome — $X** without the strategy/configuration label.
+#### Invest directly card
 
-### Compare debt-recycling approaches
-
-This is the main secondary comparison.
-
-Show:
+Use concise configuration wording such as:
 
 ```text
-$25k fixed
-$50k fixed
-$100k fixed
-$200k fixed
-Ladder
+Owner                       Joint 50/50
 ```
 
-At minimum show:
+#### Debt recycle card
 
-- projected after-tax wealth; and
-- signed difference from the highest projected DR approach.
+Do not compress the configuration into one dense sentence.
 
-Recycling-event count may be optional secondary context, not a primary number.
-
-Use concise copy:
-
-**Fixed split sizes are modelled as buy-and-hold. Ladder applies available cash immediately through consecutive $25k, $50k, $100k and $200k targets; it sells eligible >12-month current-cycle holdings only when cash alone cannot fund the next target. After $200k it resets to $25k and continues immediately if cash remains. Lender split fees and administrative effort are not modelled.**
-
-### Ownership sensitivity
-
-Ownership comparison is secondary/progressively disclosed rather than competing with the primary result.
-
-For couples, allow users to inspect the effect of:
-
-- Direct investment ownership; and
-- Debt-recycled investment ownership.
-
-Hold the selected DR approach constant while comparing ownership cases.
-
-Use actual matrix outputs. Do not approximate using displayed marginal tax rates.
-
-### Breakeven investment return
-
-Keep breakeven low-prominence until the revised economics have been validated.
-
-Suitable presentation:
+Use a vertically aligned label/value layout with three rows:
 
 ```text
-Breakeven investment return
-
-Debt recycling matches Offset at      X.X% p.a.
-Your assumed investment return        Y.Y% p.a.
+Loan split strategy         $25k splits
+Direct investments          Joint 50/50
+Debt-recycled investments   Joint 50/50
 ```
 
-The calculation must come from the model. React must not solve or approximate it.
+For Stepped:
 
-For `no_crossing`:
+```text
+Loan split strategy         Stepped
+```
 
-**No breakeven was found within the modelled return range.**
+Keep these rows visually subordinate to the projected wealth amount.
 
-For `non_monotonic`:
+For Invest directly and Debt recycle, show a signed difference versus **Prioritise offset** where useful.
 
-**A single breakeven return could not be calculated reliably for this setup.**
+Do not use **matched Offset**, **matched direct investing**, `DR ownership`, `NDD`, or `DD` in primary Results.
 
-Do not label it safe, guaranteed or required.
+### Compared at
 
-Before this metric is given greater visual weight, a representative large-loan scenario should be economically reconciled so unusually low breakeven values can be explained from deductible borrowing cost, tax benefit, investment tax/CGT and franking.
+Place immediately after the three cards:
 
-### Detailed strategy comparison
+```text
+Compared at
+February 2056
+```
 
-Reduce default detail. Put explanatory balances behind one **Details** disclosure.
+One concise helper may explain that all three strategies use the scheduled end date of the current mortgage and the same starting loan/repayment assumptions.
 
-Useful details include:
+Do not repeat the explanation elsewhere.
 
-- investment value;
-- cash / offset;
-- mortgage remaining / payoff date;
-- private debt remaining;
-- deductible debt remaining;
-- amount recycled;
-- deductible interest;
-- modelled deductible-interest tax benefit;
-- estimated embedded/realised projected CGT; and
-- recycling/Ladder event timing.
+### Projected after-tax wealth over time
 
-Do not show every available engine value merely because it exists.
+Place immediately after **Compared at**.
 
-All normal user-facing monetary values remain today's dollars. Nominal diagnostics, if shown, must be explicitly labelled nominal.
+Show exactly:
 
-Where embedded CGT is shown or explained, use concise wording consistent with:
+```text
+Prioritise offset
+Invest directly
+Debt recycle
+```
 
-> **Projected CGT**
->
-> For investments still held, the calculator estimates CGT assuming they are eventually sold after employment income has ceased. This estimated liability is used only to report after-tax wealth and does not reduce investment returns before a sale. A Ladder sale that actually occurs during the projection uses the taxable income entered for that owner.
+using the selected Debt recycle configuration.
 
-Do not add a separate retirement-income or future-sale-income input in V1.
+Title:
 
-### Assumptions and limitations
+> **Projected after-tax wealth over time**
 
-Provide **How this comparison works** or **Methodology and assumptions** through progressive disclosure.
+Because Results already establishes today's-dollar treatment, chart helper copy should focus only on the non-obvious interpretation:
 
-Make these material assumptions accessible:
+> **Home value is excluded, so wealth may start below zero while mortgage debt remains.**
 
-- every strategy starts with the same cash available to allocate and receives the same external monthly excess cash;
-- opening allocatable offset cash is immediately used according to the strategy rather than being left unchanged in every scenario;
-- emergency/protected cash must be excluded from the standalone offset-available input;
-- every strategy uses the same fixed comparison date;
-- results are shown in today's dollars;
-- home value is excluded because it is common across strategies;
-- returns are deterministic assumptions rather than forecasts;
-- projected after-tax wealth includes estimated investment-tax and future-CGT effects;
-- embedded CGT on unsold buy-and-hold investments assumes eventual disposal after employment/baseline labour income has ceased; the projected gain itself remains taxable under the model's future-CGT methodology;
-- an actual Ladder sale during the projection instead uses the entered taxable-income context because that sale is a real modelled accumulation-period event;
-- embedded CGT is a reporting liability only and does not reduce the gross investment balance or future compounding before an actual sale;
-- the assumed future individual CGT treatment is used for all projected gains and the historical individual 50% CGT discount is not used;
-- fixed split strategies and ordinary direct investing are buy-and-hold;
-- Ladder cash already available is recycled immediately through as many consecutive targets and cycle resets as it can fully fund; the >12-month rule never delays a cash-funded split;
-- Ladder is the only supported strategy with a voluntary projected sale, and only when pool cash alone cannot fund the next target and eligible >12-month current-cycle holdings can bridge the shortfall;
-- after the $200k target completes a Ladder cycle, unsold current-cycle holdings become buy-and-hold, the next target resets to $25k, and any remaining pool cash continues immediately;
-- when Ladder holdings are sold to fund a replacement target, their linked deductible principal returns to non-deductible/private character for modelling purposes before the replacement recycled split is established; the calculator does not assert a literal lender transaction sequence;
-- fixed/direct holdings use aggregate future cost-base modelling;
-- Ladder maintains only the limited current-cycle holding state required for holding-period eligibility, linked deductible debt and conditional consolidation sales; it is not general parcel-level tax accounting;
-- in Offset mode, cash is retained only up to the outstanding mortgage balance; once fully offset, additional cash and offset released as scheduled principal falls are invested directly under Direct ownership;
-- Direct investment ownership applies to non-borrowed purchases while Debt-recycled investment ownership applies only to recycled purchases/deductible interest;
-- taxable income is treated as baseline labour income for the supported standalone tax approximation;
-- debt recycling assumes separate investment-purpose loan splits/sub-accounts;
-- the offset reduces private-debt interest only;
-- recycled borrowings are assumed used only for the modelled investments;
-- the calculator does not determine whether actual interest is legally deductible;
-- mixed-purpose audit apportionment is not calculated;
-- blended offset facilities are outside the supported model; and
-- lender split fees, refinancing costs, brokerage and administrative effort are not modelled.
+Do not repeat full ownership/configuration around the chart.
 
-These are methodology disclosures, not warning banners.
+Retain exact-value inspection, mobile usability, accessible chart naming/description and non-colour line differentiation.
 
-### Debt-recycling tax disclosure
+The final chart point must reconcile to each terminal scenario result.
 
-Show a low-prominence static disclosure:
+### Details disclosure
 
-> **Tax assumption**
->
-> The model assumes recycled borrowing is kept separate and used only for the modelled investments. It does not determine whether interest on your actual loan is tax deductible.
+Use one collapsed **Details** disclosure after the chart.
 
-### Breakeven negative-return convention
+It must look unmistakably interactive rather than like an ordinary section heading.
 
-The supported breakeven search may test a negative total investment return. Where the return decomposition would otherwise create artificial negative distributed cash, treat that amount as portfolio loss rather than a negative recycling-pool contribution. Keep this as methodology detail only.
+Use a full-width clickable summary row with:
+
+- visible chevron/caret;
+- clear hover/focus treatment;
+- suitable top/bottom boundary or equivalent visual affordance; and
+- chevron rotation/state change when expanded.
+
+Do not create a separate **Selected setup** group. The controls and Debt recycle card already show those settings.
+
+#### Outcome
+
+Show only useful selected Debt recycle outcome information.
+
+Preferred rows:
+
+- **Projected investment balance**
+  - helper/secondary text: **Gross before estimated CGT**
+- **Home-loan debt recycled**
+- **Loan splits required**
+
+Do not repeat the comparison date here unless a later UX need clearly requires it.
+
+Do not show **Mortgage balance at comparison: $0** when zero is structurally implied by the scheduled mortgage-end comparison date.
+
+**Loan splits required** means the number of modelled purpose-specific loan splits implied by the selected strategy for the opening home-loan balance.
+
+Provide concise explanatory text where appropriate:
+
+> **A modelled loan-structure count only. Actual lender limits, minimum split sizes, fees and account administration vary.**
+
+This split-count result is important and must not be replaced with a generic recycling-event count.
+
+#### Tax effects
+
+Use:
+
+- **Total deductible interest**
+- **Total estimated tax benefit**
+- **Estimated CGT on investments still held**
+
+Use `Total` where the amount is cumulative across the full projection.
+
+Do not use a large warning-style CGT callout.
+
+Immediately under the estimated CGT row, use muted helper text consistent with:
+
+> **Assumes these investments are eventually sold after employment income has ceased. This is an estimated liability, not tax already paid.**
+
+The distinct tax treatment of an actual Stepped sale may be explained in Assumptions and limitations instead of repeating it here.
+
+#### Compare loan split strategies
+
+Do not show the previous broad **Explore alternatives** dashboard or ownership-sensitivity matrices in the normal standalone Results UI.
+
+Users can change ownership controls directly and observe the selected result.
+
+Instead provide one secondary nested disclosure:
+
+> **Compare loan split strategies**
+
+Its purpose is to make the practical trade-off clear:
+
+> **Smaller fixed splits can recycle cash sooner but may require many lender splits. Stepped uses one split at each standard rung and normally progresses with each additional $25k of fresh cash.**
+
+Compare exactly:
+
+```text
+$25k splits
+$50k splits
+$100k splits
+$200k splits
+Stepped
+```
+
+For each show:
+
+- **Projected after-tax wealth**
+- **Loan splits required**
+
+Mark the currently selected strategy clearly.
+
+Optionally identify the highest projected wealth in this comparison, but do not turn it into another headline winner section.
+
+Do not show generic recycling-event counts or `from best` sublines unless a later user test demonstrates they materially improve comprehension.
+
+#### Assumptions and limitations
+
+Keep this materially shorter than the previous methodology dump.
+
+A concise set should cover:
+
+- all three strategies start with the same allocatable cash and monthly excess cash and use the same comparison date;
+- returns are deterministic assumptions, home value is excluded, and lender split fees/brokerage/admin effort are not modelled;
+- Debt recycling assumes separate investment-purpose loan splits and does not determine whether interest on the user's actual loan is legally deductible;
+- fixed strategies partition the loan into repeated equal-sized splits; Stepped uses at most one `$25k`, `$50k`, `$100k`, `$200k`, `$400k`, etc. split plus a final remainder where needed;
+- normal Stepped progression uses another `$25k` of fresh cash plus eligible lower-rung sale proceeds to carry into the next higher planned split; if required holdings are not more than 12 months old or funding is insufficient, cash waits rather than creating a duplicate split;
+- projected CGT on investments still held assumes eventual sale after employment income has ceased, while an actual Stepped sale during the projection uses the entered taxable income for that owner; and
+- loan splits required is a structural model indicator, not a guarantee of lender product limits, minimum split sizes or account administration.
+
+Do not repeat the exact target sequence in multiple places if it is already clear from the input/strategy comparison.
+
+### Breakeven
+
+Do not show **Breakeven investment return** anywhere in the standalone Debt Recycling UI.
+
+The underlying model solver may remain.
+
+### Repetition and copy discipline
+
+Review the final page against these rules:
+
+- no separate Best projected summary;
+- no redundant scenario eyebrow labels;
+- today's-dollar treatment established once near Results;
+- comparison timing explained once beside Compared at;
+- Debt recycle configuration shown as aligned rows, not a dense sentence;
+- Prioritise offset uses **Excess investments owner** where ownership is shown;
+- loan-split terminology is explicit whenever split-size options/results are shown, and Stepped copy makes clear there is only one split at each standard rung;
+- no user-facing `fixed`/`Ladder` terminology;
+- no generic recycling-event count in the main UI;
+- no duplicated Selected setup section;
+- CGT explanation remains low prominence;
+- secondary loan-split comparison remains collapsed until requested.
 
 ### Validation
 
@@ -1261,7 +1289,7 @@ Provide deeper methodology on demand:
 
 Expanded methodology should explain that, for simplicity, the FIRE engine uses the **future CGT methodology for all capital growth generated by the projection**, including projected gains before the legislation's 1 July 2027 commencement date. It estimates tax on capital growth above inflation and applies the minimum 30% income-tax rate where relevant. It should make clear that this is a prospective modelling assumption, that actual pre-commencement legal treatment differs, and that actual CGT is normally deferred until sale while the FIRE engine reserves the estimated tax drag as returns accrue.
 
-The standalone Debt Recycling calculator is different: it keeps gross buy-and-hold investment state and calculates explicit embedded CGT for reporting. For those unsold holdings, assume eventual disposal after employment/baseline labour income has ceased. Actual Ladder sales during the standalone projection use the entered taxable-income context.
+The standalone Debt Recycling calculator is different: it keeps gross buy-and-hold investment state and calculates explicit embedded CGT for reporting. For those unsold holdings, assume eventual disposal after employment/baseline labour income has ceased. Actual Stepped sales during the standalone projection use the entered taxable-income context.
 
 Built-in example/default return values may use DHHF as a reference diversified-growth portfolio. Keep those defaults editable and identify them as assumptions, not recommendations. Do not mention DHHF as though the calculator requires or recommends that ETF.
 

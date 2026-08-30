@@ -1,6 +1,6 @@
 # Australian FIRE Calculator — Model Specification
 
-**Status:** Authoritative calculation contract for the web application — investment-return tax treatment and non-super ownership split revised 25 August 2026; deterministic sequence-of-returns stress testing and reserve-aware retirement strategy added 26 August 2026; debt-recycling FIRE integration contract added 28 August 2026; standalone debt-recycling allocation/ladder strategy contract revised 28 August 2026
+**Status:** Authoritative calculation contract for the web application — investment-return tax treatment and non-super ownership split revised 25 August 2026; deterministic sequence-of-returns stress testing and reserve-aware retirement strategy added 26 August 2026; debt-recycling FIRE integration contract added 28 August 2026; standalone debt-recycling split strategy revised 30 August 2026
 **Rule reference date:** 18 August 2026
 **Base jurisdiction:** Australia
 **Primary implementation:** Pure TypeScript calculation engine running entirely in the browser
@@ -189,7 +189,7 @@ Unless later added as a dedicated module, v1 does **not** model:
 - downsizer contributions,
 - carry-forward concessional contributions,
 - a separate Division 296 tax/earnings calculation (v1 warning-only treatment applies),
-- detailed CGT parcel accounting, exact tax-lot holding periods, or user-entered historical cost bases in the core FIRE engine; a standalone strategy calculator may maintain aggregate future cost-base state and the limited current-cycle Ladder holding/acquisition-month state explicitly specified in `DEBT_RECYCLING.md` without introducing general parcel-level tax lots into FIRE,
+- detailed CGT parcel accounting, exact tax-lot holding periods, or user-entered historical cost bases in the core FIRE engine; a standalone strategy calculator may maintain aggregate future cost-base state and the limited Stepped-strategy holding/acquisition-month state explicitly specified in `DEBT_RECYCLING.md` without introducing general parcel-level tax lots into FIRE,
 - tax on capital gains already embedded in the opening non-super balance before the projection start,
 - detailed AMIT/tax-statement component modelling, foreign tax offsets, or parcel-level franking entitlement testing,
 - capital-loss carry-forward / tax-loss harvesting,
@@ -1390,7 +1390,7 @@ excluded items could apply.
 
 Investment tax in the core FIRE engine is modelled as a **return drag**, not as parcel-level tax-return accounting. The purpose is to let one before-tax market assumption behave differently across non-super, super accumulation and retirement-phase super while preserving a deterministic FIRE model.
 
-A standalone debt-recycling strategy calculator may maintain aggregate future cost-base state for buy-and-hold holdings and a narrowly scoped set of current-cycle Ladder holdings solely to implement the cash-cascade and conditional >12-month consolidation-sale rules defined in `DEBT_RECYCLING.md`. That standalone state is outside the core FIRE PV/solver and does not create general parcel-level tax lots in `investmentTax.ts`.
+A standalone debt-recycling strategy calculator may maintain aggregate future cost-base state for buy-and-hold holdings and a narrowly scoped set of Stepped-strategy holdings solely to implement the cash-cascade and conditional >12-month consolidation-sale rules defined in `DEBT_RECYCLING.md`. Because Stepped uses one planned split per standard rung plus at most one residual split, this operational holding set remains deliberately small. That standalone state is outside the core FIRE PV/solver and does not create general parcel-level tax lots in `investmentTax.ts`.
 
 #### 7.9.1 Return decomposition
 
@@ -1606,7 +1606,7 @@ The resulting monthly tax benefit is strategy-generated household cash. During w
 
 This is a planning approximation, not a tax-return or audit calculation. It does not validate legal deductibility, reconstruct mixed-purpose accounts, or model transaction-level investment income deductions.
 
-### 7.11 Standalone debt-recycling allocation and Ladder contract
+### 7.11 Standalone debt-recycling allocation and loan-split strategy contract
 
 This subsection applies only to the standalone Debt Recycling calculator. It does not change the FIRE offset/Emergency-fund semantics in §§5.5, 12 and 13.
 
@@ -1626,11 +1626,23 @@ Direct Invest
 
 Debt Recycle
 → recycling pool / offset
-→ execute as many consecutive strategy targets as the opening cash can fully fund
-→ continue in the same opening boundary until the next target cannot be fully cash-funded or private debt reaches zero
+→ apply the selected strategy's planned-split rules immediately
+→ for fixed strategies, recycle each planned split that opening cash can fully fund
+→ for Stepped, recycle directly fundable planned splits without manufacturing a carry sale at model start
+→ continue in the same opening boundary while another permitted direct recycling action can be fully funded or private debt reaches zero
 ```
 
-For Ladder, the opening cash is not restricted to the first $25k target. If sufficient cash is already available, the engine must progress through `$25k → $50k → $100k → $200k`, reset to `$25k`, and continue through further targets in the same opening boundary. The >12-month holding rule applies only when an existing Ladder holding must be sold to bridge a funding shortfall; it never delays recycling cash that is already available.
+For the user-facing **Stepped** approach (the implementation may retain an internal `ladder` identifier), the loan is first represented by a planned set of purpose-specific loan splits. There is at most one standard Stepped split of each size:
+
+```text
+$25k, $50k, $100k, $200k, $400k, $800k, ...
+```
+
+plus at most one final residual split required to make the split structure sum exactly to the opening loan balance.
+
+The Stepped strategy is not "save the whole next doubled target". Its normal cadence is a `$25k` fresh-cash increment. Existing lower-rung recycled investments may be sold and their linked debt returned to private character so that, together with the new cash, the next higher existing loan split can be recycled. This produces binary-counter-like active rung states such as `$50k + $25k`, then `$100k`, rather than duplicate `$25k` splits.
+
+If an existing lower-rung investment needed for a carry is not yet eligible under the strict >12-month sale condition, new cash remains in the recycling pool until the carry can be executed. The model must never create a second physical `$25k`, `$50k`, `$100k`, etc. Stepped loan split.
 
 It must not remain common offset cash after being invested or recycled. This standalone input is distinct from FIRE's `currentOffsetBalance`, which includes the Emergency-fund decomposition defined in §5.5.
 
@@ -1672,70 +1684,331 @@ Debt-recycling ownership applies only to recycled holdings and deductible-intere
 
 Therefore, once private debt reaches zero, later direct investments in the standalone DR scenario use Direct-investment ownership while existing recycled holdings remain attributed to DR ownership.
 
-#### 7.11.3 Fixed standalone DR approaches
+#### 7.11.3 Fixed standalone DR approaches and loan-split structure
 
-Fixed $25k, $50k, $100k and $200k recycling approaches are buy-and-hold. A completed recycled investment is not voluntarily sold merely to accelerate another fixed-tranche event.
+Fixed `$25k`, `$50k`, `$100k` and `$200k` approaches are buy-and-hold.
 
-#### 7.11.4 Ladder target sequence, cash cascade and conditional consolidation sales
+The selected fixed size describes the **physical/modelled loan split structure**, not merely the amount of the next recycling event.
 
-The standalone Ladder uses the repeated target sequence:
+For opening loan balance `L` and fixed split size `F`, construct:
 
 ```text
-$25k → $50k → $100k → $200k
-→ reset to $25k
-→ $50k → $100k → $200k
-→ ...
+floor(L / F) standard splits of size F
++
+one final residual split if L mod F > 0
 ```
 
-while private debt remains.
-
-The next target is a **cash-recycling target**, not a mandatory replacement of the immediately preceding holding.
-
-Whenever the recycling pool contains enough cash to fully fund the next target, execute that target immediately without selling an existing investment and without applying any holding-period restriction.
-
-After each cash-funded event:
-
-1. reduce private debt by the target;
-2. increase deductible debt by the same amount;
-3. buy a new DR-owned investment of the same amount;
-4. advance to the next Ladder target; and
-5. continue the loop in the same model boundary if the remaining pool can fully fund the new next target.
-
-Therefore one inflow may create multiple Ladder splits in the same month. For example:
+Therefore:
 
 ```text
-pool = $75k
-next targets = $25k then $50k
+loanSplitsRequired = ceil(L / F)
+```
 
-→ recycle $25k
-→ recycle $50k
+Examples:
+
+```text
+$460k loan with $50k splits
+→ 9 × $50k + $10k final
+→ 10 loan splits required
+
+$900k loan with $200k splits
+→ 4 × $200k + $100k final
+→ 5 loan splits required
+```
+
+The final residual split is a real modelled split for the strategy comparison even when it is smaller than the selected standard size.
+
+The standalone result must expose:
+
+```text
+loanSplitsRequired
+```
+
+meaning the number of modelled physical/purpose-specific loan splits implied by the selected strategy for the opening home-loan balance.
+
+This is the lender-complexity metric. It is **not** the maximum number of currently deductible/investment-purpose splits and is **not** a recycling-event count.
+
+The count is structural and must not rise or fall as investments are sold, debt purpose changes, or the simulation progresses.
+
+Product-specific lender limits, fees, minimum split sizes, account-closing mechanics and administration remain outside the model.
+
+#### 7.11.4 Stepped loan structure and $25k carry/consolidation mechanics
+
+The user-facing name is **Stepped**. Existing internal enum/type identifiers containing `ladder` may remain implementation details and must not leak into the UI.
+
+##### Planned Stepped loan split structure
+
+Stepped starts from the standard sizes:
+
+```text
+$25k
+$50k
+$100k
+$200k
+$400k
+$800k
+...
+```
+
+There may be **at most one physical/modelled split of each standard size**.
+
+Do not create duplicate standard Stepped splits such as:
+
+```text
+$25k + $25k
+$50k + $50k
+```
+
+The split structure must sum exactly to the opening home-loan balance without adding artificial debt.
+
+Do **not** add `$1` or any other artificial amount to avoid a boundary case.
+
+Build the structure greedily from the smallest standard split upward, with at most one final residual split.
+
+Before adding a standard split `S`, let:
+
+```text
+R = loan balance still unallocated to planned splits
+remainderAfterS = R - S
+```
+
+If `R <= S`, make `R` the final split and stop.
+
+Otherwise, if adding `S` would leave `remainderAfterS` equal to a standard split size already included in the structure or equal to `S` itself, do **not** add `S`; make the full current `R` the final residual split and stop.
+
+Otherwise add `S`, reduce `R`, double `S`, and continue.
+
+This avoids duplicate standard split sizes while keeping the loan balance exact.
+
+Required examples:
+
+```text
+$200k loan
+→ $25k + $50k + $125k final
+→ 3 loan splits required
+
+$400k loan
+→ $25k + $50k + $100k + $225k final
+→ 4 loan splits required
+
+$423k loan
+→ $25k + $50k + $100k + $200k + $48k final
+→ 5 loan splits required
+
+$900k loan
+→ $25k + $50k + $100k + $200k + $400k + $125k final
+→ 6 loan splits required
+
+$929k loan
+→ $25k + $50k + $100k + $200k + $400k + $154k final
+→ 6 loan splits required
+```
+
+A final residual split may be non-standard and may be smaller than an earlier standard split. It exists only to make the planned loan structure sum exactly to the opening loan balance.
+
+##### Structural split count
+
+For Stepped:
+
+```text
+loanSplitsRequired = number of planned Stepped loan splits
+```
+
+This number is fixed from model start.
+
+Changing a split's debt purpose from private to deductible, selling a linked investment, or carrying recycled debt into a higher rung does not create or destroy the underlying modelled lender split.
+
+The operational simulation may separately know which planned splits are currently private or deductible, but the user-facing lender-complexity metric remains the structural `loanSplitsRequired`.
+
+##### Direct cash-funded recycling and normal $25k carry cadence
+
+While standard Stepped rungs remain available, the normal fresh-cash unit of progress is:
+
+```text
+$25k
+```
+
+Cash that can directly fund the next private planned split in Stepped order does not need a sale and is not subject to the >12-month holding rule.
+
+At each supported strategy boundary, process the planned Stepped structure in deterministic ladder order rather than optimising across arbitrary subsets. Directly recycle the next private planned split when pool cash can fully fund it. Continue while the next permitted planned split can be directly funded.
+
+Do not skip ahead merely because a larger private split also fits the pool; the Stepped strategy is a defined sequence, not a cash-allocation optimiser.
+
+After immediately permitted cash-funded actions, the normal incremental Stepped mechanism uses the remaining pool cash and the binary carry rules below.
+
+The active deductible standard rungs behave like a binary counter when progression is being funded in ordinary `$25k` increments.
+
+Examples, ignoring investment gain/loss and tax for illustration:
+
+```text
+fresh recycled amount    active deductible standard rungs
+
+$25k                      $25k
+$50k                      $50k
+$75k                      $50k + $25k
+$100k                     $100k
+$125k                     $100k + $25k
+$150k                     $100k + $50k
+$175k                     $100k + $50k + $25k
+$200k                     $200k
+```
+
+There is never more than one active physical split of a given standard size because only one such split exists in the planned loan structure.
+
+When the `$25k` split is the next private planned rung and pool cash can fund it, recycle it directly without a sale.
+
+When the `$25k` split is already deductible, progressing by another `$25k` requires a **carry** into the first higher standard rung that is currently private.
+
+To carry into target standard rung `T`:
+
+1. all lower standard rungs required by the binary carry are already deductible;
+2. their linked recycled investments must all satisfy the strict >12-month sale condition;
+3. sell those required lower-rung investments;
+4. pay modelled realised CGT from proceeds;
+5. return the sold holdings' remaining linked deductible principal to private/NDD character;
+6. combine after-tax sale proceeds with recycling-pool cash; and
+7. recycle the existing planned target split `T`.
+
+Example:
+
+```text
+active deductible splits:
+$50k + $25k
+
+new pool cash:
+$25k
+
+target:
+$100k
+```
+
+If both linked holdings are eligible and after-tax proceeds plus pool cash can fully fund the `$100k` target:
+
+```text
+sell $50k and $25k investments
+return their linked deductible principal to private character
+recycle the existing $100k loan split
+
+active deductible standard rungs:
+$100k
+```
+
+This is why the strategy can normally progress after another `$25k` of fresh cash without requiring dozens of permanent `$25k` loan splits.
+
+Actual required pool cash may differ from exactly `$25k` because investment returns and realised tax affect sale proceeds. The funding test uses actual after-tax proceeds.
+
+##### Carry blocked by holding age or funding
+
+The model must never create a duplicate standard split merely to keep investing.
+
+If the next `$25k` increment would require a carry but any required lower-rung holding is not more than 12 months old:
+
+```text
+no sale
+no duplicate standard split
+no debt-character change
+pool cash waits
+```
+
+Likewise, before a carry, prove:
+
+```text
+pool
++ after-tax proceeds of all required lower-rung holdings
+>= target planned split balance
+```
+
+If the funding test fails:
+
+```text
+no sale
+no realised CGT
+no debt-character change
+pool cash waits
+```
+
+Do not sell an arbitrary subset or choose parcels to optimise tax.
+
+The carry set is determined by the occupied lower standard rungs required to reach the first available higher standard rung.
+
+##### Carry debt accounting
+
+For the lower-rung holdings sold in a successful carry let:
+
+```text
+L = sum of remaining linked deductible principal
+P = private debt immediately before reclassification
+T = amount recycled into the target planned split
+```
+
+Apply:
+
+```text
+private debt after sold linked debt returns to NDD = P + L
+private debt after target recycle                  = P + L - T
+deductible debt net change                         = T - L
+gross mortgage debt                                = unchanged
+```
+
+The newly recycled private debt attributable to the carry is:
+
+```text
+T - L
+```
+
+not gross target `T`.
+
+Under the ideal principal-only illustration, `T - L` is normally the next `$25k` increment. Scheduled P&I and the final residual case may make the actual amount differ.
+
+##### Final residual split
+
+The optional final residual split is a terminal edge-case split, not another standard binary rung.
+
+Once no further standard rung in the planned structure can accept a normal `$25k` carry, the residual split is recycled only when the strategy can fully fund its remaining private balance under the existing cash/debt rules.
+
+Do not create a duplicate standard split to avoid waiting.
+
+Because the final residual exists specifically to avoid duplicate physical split sizes and artificial `$1` debt, this terminal step may require more than `$25k` of fresh pool cash.
+
+This is an accepted edge-case trade-off.
+
+##### Opening cash
+
+Opening allocatable cash uses the same planned split structure.
+
+Apply opening cash in deterministic Stepped ladder order. Directly recycle each next private planned split that the pool can fully fund, without manufacturing a sale/CGT event merely to mimic a later carry.
+
+Example:
+
+```text
+planned standard splits include $25k, $50k, $100k, ...
+
+opening pool = $75k
+→ directly recycle $25k
+→ directly recycle $50k
 → pool = $0
 ```
 
-Likewise `$375k` of available pool cash can execute `$25k + $50k + $100k + $200k` in the same boundary, after which the sequence resets to `$25k` and continues immediately if more cash remains.
+If the next planned split cannot be directly funded, residual opening cash remains in the pool and follows the normal carry/waiting rules.
 
-This rule applies equally to:
+If opening allocatable cash equals the full private loan balance, recycle every planned split immediately in the opening boundary.
+
+For a `$900k` loan the planned Stepped structure is:
 
 ```text
-opening allocatable offset cash
-monthly external excess cash
-after-tax investment cashflows
-franking-related strategy cash
-deductible-interest tax benefits
-other eligible strategy cash
+$25k + $50k + $100k + $200k + $400k + $125k final
 ```
 
-Cash that is already available must never wait merely because a newly created Ladder holding has not been held for more than 12 months.
+and all six splits become deductible immediately when `$900k` opening allocatable cash is available.
 
-Each Ladder purchase is held as a current-cycle Ladder holding until either:
+With identical ownership and no fees, this full-opening case must remain economically equivalent across fixed and Stepped approaches even though the physical loan-split structures differ.
 
-- it remains invested and the cycle completes; or
-- one or more eligible current-cycle holdings are sold only because the recycling pool alone cannot fund the next target.
+##### Operational holding state
 
-Current-cycle holdings may track only the narrow state required for this rule:
+Stepped may maintain narrowly scoped state for the recycled investment linked to each currently deductible planned split:
 
 ```text
-rung amount
+planned split identifier / size
 acquisition month
 market value
 future aggregate cost base
@@ -1743,92 +2016,11 @@ remaining linked deductible principal
 DR ownership
 ```
 
-This is a limited operational cohort set, not general brokerage tax-lot accounting.
+This is strategy-operational state only, not arbitrary brokerage tax-lot accounting.
 
-##### Conditional sale to bridge a funding shortfall
+The physical planned split structure persists even when its debt purpose changes between private and deductible.
 
-Only if:
-
-```text
-recycling pool < next target
-```
-
-may the Ladder consider selling current-cycle holdings.
-
-A holding is sale-eligible only when it has been invested for **more than 12 months**. The >12-month rule applies to this voluntary sale only; it does not apply to a cash-funded recycle.
-
-Use eligible current-cycle holdings in deterministic rung/acquisition order and sell only when their modelled after-tax sale proceeds, together with the recycling pool, allow the next target to be fully established. Do not sell merely because a holding is old enough or because a financial year ends.
-
-If the required funding test is not met:
-
-```text
-no sale
-no realised CGT
-no debt-character change
-no target advance
-```
-
-and the strategy continues accumulating pool cash.
-
-For sold holdings, let:
-
-```text
-L = sum of their remaining linked deductible principal
-P = private debt immediately before reclassification
-T = next replacement target
-```
-
-Apply the project's assumed future CGT treatment, pay realised tax from sale proceeds, and return `L` to private/NDD character for model purposes before establishing `T`.
-
-At the consolidation event:
-
-```text
-private debt after old linked debt returns to NDD = P + L
-private debt after new recycle                    = P + L - T
-deductible debt net change                        = T - L
-gross mortgage debt                               = unchanged
-```
-
-The model does not require or assert a literal lender repayment/reborrow sequence; an equivalent debt-character reclassification is valid if the same balances result.
-
-The amount reported as newly recycled for such a sale-funded event is the **net NDD conversion** `T - L`, not the gross replacement target `T`.
-
-If `P + L` is smaller than the next standard target, the target is reduced to `P + L` so private debt cannot become negative. The funding test still applies.
-
-Scheduled P&I amortisation must reduce each current-cycle holding's linked deductible principal consistently with the shared deductible-debt amortisation mechanics.
-
-The more-than-12-month rule remains an operational sale condition only. It does not invoke the historical individual 50% CGT discount; all projected realised and terminal gains continue to use the future CGT methodology in §7.9.
-
-##### Completing and resetting a cycle
-
-When the `$200k` target is established, the current cycle is complete. All unsold current-cycle holdings become ordinary recycled buy-and-hold holdings and leave the limited Ladder operational state.
-
-If private debt remains:
-
-```text
-next target → $25k
-```
-
-and any recycling-pool cash already available is immediately tested against the reset sequence in the **same model boundary**.
-
-Example:
-
-```text
-$200k target completes
-pool remaining = $75k
-
-→ reset target to $25k
-→ recycle $25k immediately
-→ advance to $50k
-→ recycle $50k immediately
-→ pool = $0
-```
-
-The same rule applies when a later monthly income/tax cash inflow creates `$75k` of available pool cash.
-
-The repeated target sequence continues until private debt is zero. Once private debt reaches zero, any residual recycling-pool cash and all later non-borrowed investable cash are invested directly under Direct-investment ownership.
-
-If opening allocatable cash is enough to recycle all private debt on day one, Ladder must recycle the full available private debt on day one just like the fixed approaches. With identical ownership, no split fees and no sale required, Fixed $25k/$50k/$100k/$200k and Ladder must then have economically equivalent wealth paths.
+When all private debt reaches zero, ordinary aggregate investment state may be used for future compounding/reporting where safe, but doing so must not change `loanSplitsRequired`.
 
 #### 7.11.5 Standalone embedded-CGT tax context
 
@@ -1836,7 +2028,7 @@ The standalone calculator distinguishes an **actual projected sale** from the **
 
 For ordinary investment income, franking and deductible-interest tax effects during the standalone projection, continue to use the person's entered baseline taxable-income context under the existing standalone tax approximation.
 
-For an **actual Ladder consolidation sale during the projection**:
+For an **actual Stepped consolidation sale during the projection**:
 
 ```text
 realised gain
@@ -1867,7 +2059,7 @@ Apply this same retirement-disposal tax context to:
 - terminal embedded CGT for Direct Invest;
 - terminal embedded CGT for Offset-mode direct investments;
 - terminal embedded CGT for fixed DR buy-and-hold investments;
-- terminal embedded CGT for unsold Ladder/completed recycled holdings; and
+- terminal embedded CGT for unsold Stepped/recycled holdings; and
 - embedded CGT used in the standalone wealth-over-time chart or other intermediate after-tax wealth snapshots.
 
 For Joint 50/50 ownership, attribute the unrealised gain 50/50 and calculate each person's embedded liability independently under the same zero-employment-income disposal context.
@@ -1876,7 +2068,7 @@ Do not add a separate user input for retirement income or assumed CGT-sale incom
 
 #### 7.11.6 No generic annual sell/rebuy dimension
 
-The standalone V1 scenario matrix does not contain a generic `annual_sell_rebuy` investment-realisation dimension. Direct Invest, Offset post-payoff investing and fixed DR approaches are buy-and-hold; only the conditional Ladder rollover creates a voluntary projected sale.
+The standalone V1 scenario matrix does not contain a generic `annual_sell_rebuy` investment-realisation dimension. Direct Invest, Offset post-payoff investing and fixed DR approaches are buy-and-hold; only the conditional Stepped consolidation rule creates a voluntary projected sale.
 
 ## 8. Employment cash flow
 
@@ -3768,7 +3960,7 @@ tests/
 
 `investmentTax.ts` owns the core FIRE portfolio return decomposition, person-specific non-super tax-rate approximation, franking-credit treatment and simplified future-CGT drag. It must remain independent of React and must not track tax parcels or aggregate cost bases.
 
-`aggregateInvestmentCostBase.ts` is permitted only for standalone strategy comparisons. It may track aggregate future market value/cost base for buy-and-hold holdings. The standalone Ladder may additionally maintain the limited current-cycle holding state defined in §7.11, including acquisition month and linked deductible principal, solely for its cash-cascade and conditional consolidation-sale mechanics; this must not become general parcel selection and must not replace the FIRE return-drag methodology.
+`aggregateInvestmentCostBase.ts` is permitted only for standalone strategy comparisons. It may track aggregate future market value/cost base for buy-and-hold holdings. The standalone Stepped strategy may additionally maintain the limited planned-split/operational holding state defined in §7.11, including split identity, acquisition month and linked deductible principal, solely for its binary carry and conditional consolidation-sale mechanics; this must not become general parcel selection and must not replace the FIRE return-drag methodology.
 
 `debt.ts` remains the single implementation of shared mortgage interest, offset and P&I amortisation mechanics. `debtRecycling.ts` adds debt-character transitions and deductible-interest attribution; it must not duplicate mortgage formulas.
 
@@ -3865,16 +4057,18 @@ The following must hold for every valid projection:
 77. in the standalone Debt Recycling calculator, opening offset cash explicitly available to allocate is applied immediately by strategy and cannot remain simultaneously in offset and in an investment/recycling pool.
 78. standalone non-borrowed investment purchases use Direct-investment ownership even when they occur inside a Debt Recycle scenario; only recycled-borrowing purchases and deductible-interest attribution use DR ownership.
 79. standalone fixed $25k/$50k/$100k/$200k debt-recycling approaches are buy-and-hold and contain no generic annual sell/rebuy operation.
-80. Ladder cash already present in the recycling pool is applied immediately through as many consecutive `$25k→$50k→$100k→$200k` targets and repeated cycles as it can fully fund in the same model boundary; the >12-month rule never delays a cash-funded recycle.
-81. a current-cycle Ladder holding cannot be voluntarily sold until more than 12 months have elapsed from its acquisition month, and eligible holdings are sold only when the pool alone cannot fund the next target and their after-tax proceeds plus pool cash can fully establish that target.
-82. a Ladder consolidation sale extinguishes the sold holdings' linked deductible character by returning their remaining linked principal to private/NDD debt before establishing the replacement target; gross mortgage debt remains unchanged and user-facing newly recycled amount is the net NDD conversion.
-83. a Ladder consolidation sale uses the assumed future CGT treatment and does not use the historical 50% individual discount merely because the holding-period threshold exceeds 12 months.
-84. after each $200k Ladder target is established, unsold current-cycle holdings become buy-and-hold, the target resets to $25k if private debt remains, and any cash already in the pool continues through the reset sequence immediately in the same model boundary.
-85. if opening allocatable cash is sufficient to recycle all private debt, every standalone DR approach, including Ladder, recycles all private debt at model start; absent fees/sales and with identical ownership their wealth paths are economically equivalent.
-86. in standalone Offset mode, offset cash is capped at outstanding mortgage principal and any excess, including cash released as P&I reduces a fully offset loan, is immediately invested using Direct-investment ownership.
-87. standalone embedded CGT used for buy-and-hold wealth reporting assumes zero employment/baseline labour income at eventual disposal while still taxing the projected gain under the future-CGT methodology; actual Ladder sales during the projection continue to use the entered baseline taxable-income context.
-88. calculating standalone embedded CGT is reporting-only and must not reduce gross investment state, alter subsequent compounding, reset cost base or create strategy cash.
-89. the standalone V1 scenario matrix has no generic investment-realisation dimension; voluntary sales occur only through the conditional Ladder consolidation-sale rule.
+80. fixed-strategy loan split count is structural: `ceil(openingLoanBalance / selectedFixedSplitSize)` and does not depend on how many splits have become deductible by the comparison date.
+81. Stepped has at most one planned physical split of each standard size `$25k,$50k,$100k,$200k,$400k,...`, plus at most one final residual split; duplicate standard Stepped split sizes are forbidden.
+82. Stepped loan structure sums exactly to the opening loan balance; artificial `$1` loan adjustments are forbidden.
+83. Stepped boundary examples are fixed: `$200k→25+50+125`, `$400k→25+50+100+225`, `$423k→25+50+100+200+48`, `$900k→25+50+100+200+400+125`, `$929k→25+50+100+200+400+154`.
+84. `loanSplitsRequired` is the number of planned physical/modelled loan splits implied by the selected strategy, not maximum simultaneously deductible splits and not recycling-event count.
+85. while standard Stepped rungs remain, the normal fresh-cash cadence is `$25k`; active deductible standard rungs behave like a binary counter and there is never more than one active physical split of a standard size.
+86. a Stepped carry into a higher standard rung sells all required occupied lower-rung recycled holdings, returns their linked deductible principal to private/NDD character, and recycles the existing higher planned split; user-facing newly recycled amount is the net NDD conversion `T−L`.
+87. every lower-rung holding required for a Stepped carry must be more than 12 months old and actual after-tax sale proceeds plus pool cash must fully fund the target; otherwise there is no sale, no duplicate split and pool cash waits.
+88. the optional final residual Stepped split is terminal cleanup and may require more than `$25k` of fresh pool cash; this is preferred to duplicate standard split sizes or artificial debt.
+89. cash-funded Stepped actions follow deterministic ladder order; the next private planned split may be recycled directly without a sale/holding-age test when the pool can fully fund it, and full-opening cash equal to the loan recycles the entire planned structure immediately.
+90. standalone embedded CGT used for buy-and-hold wealth reporting assumes zero employment/baseline labour income for hypothetical eventual disposal, while actual Stepped carry sales use entered accumulation-period taxable income.
+91. the standalone V1 scenario matrix has no generic investment-realisation dimension; voluntary sales occur only through Stepped carry/consolidation mechanics.
 
 ## 23. Testing requirements
 
@@ -3936,16 +4130,17 @@ Required dedicated tests:
 - standalone allocatable opening offset cash immediately staying in Offset, investing under Direct ownership, or entering the DR recycling pool according to strategy,
 - standalone DR scenario where Direct ownership and DR ownership differ and later non-borrowed investing remains under Direct ownership,
 - standalone fixed $25k/$50k/$100k/$200k approaches remaining buy-and-hold with no generic annual sale,
-- standalone Ladder cash cascading through multiple consecutive targets in one boundary, including opening cash and later income/tax cashflows,
-- Ladder resetting after $200k and immediately consuming any remaining pool cash through the next cycle where possible,
-- a full-opening-cash fixture where Fixed $25k/$50k/$100k/$200k and Ladder all recycle the full private debt at model start and produce equivalent wealth paths when no sale/fee distinction exists,
-- >12-month eligibility applying only to voluntary sales used to bridge a funding shortfall, with no sale when eligible after-tax proceeds plus pool cash cannot fully fund the next target,
-- Ladder consolidation sales returning all sold holdings' linked deductible principal to private/NDD character before establishing the replacement target while conserving gross mortgage debt,
-- Ladder realised gains using the future-CGT methodology rather than the historical 50% discount,
-- completed $200k cycles moving unsold current-cycle holdings to buy-and-hold and resetting the next target to $25k,
-- final-partial Ladder targets where remaining private debt is smaller than the next standard target,
+- standalone Stepped planned-split construction preserving exact loan balance with no duplicate standard rung sizes and no artificial `$1` debt,
+- Stepped boundary layouts for `$200k`, `$400k`, `$423k`, `$900k` and `$929k`,
+- Stepped normal `$25k` binary-carry progression across the existing planned rungs,
+- a full-opening-cash fixture where Fixed $25k/$50k/$100k/$200k and Stepped all recycle the full private debt at model start and produce equivalent wealth paths when no sale/fee distinction exists,
+- >12-month eligibility applying to every lower-rung holding required by a Stepped carry, with no sale or duplicate split when age/funding conditions fail,
+- Stepped carry sales returning all sold holdings' linked deductible principal to private/NDD character before recycling the higher planned split while conserving gross mortgage debt,
+- Stepped realised gains using the future-CGT methodology rather than the historical 50% discount,
+- structural `loanSplitsRequired` remaining fixed through purpose changes, carry sales and investment aggregation,
+- final residual Stepped splits acting as terminal cleanup and being allowed to require more than `$25k` fresh pool cash,
 - standalone Offset capping cash at outstanding mortgage principal and investing all excess under Direct ownership before legal payoff,
-- standalone embedded CGT using zero employment/baseline labour income for hypothetical eventual disposal while actual Ladder sales use entered accumulation-period taxable income,
+- standalone embedded CGT using zero employment/baseline labour income for hypothetical eventual disposal while actual Stepped carry sales use entered accumulation-period taxable income,
 - intermediate embedded-CGT snapshots leaving gross investment balances, cost bases and subsequent compounding unchanged,
 - `pay_off + debt recycling` rejected by domain validation,
 - current offset balance versus Emergency-fund decomposition,

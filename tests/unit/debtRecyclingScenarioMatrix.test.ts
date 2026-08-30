@@ -78,9 +78,10 @@ describe('standalone debt-recycling scenario matrix', () => {
     })
   })
 
-  it('shows identical paths for every approach when opening cash fully funds the debt', () => {
+  it('shows identical paths and the expected split counts when opening cash fully funds $900k of debt', () => {
     const result = calculateDebtRecyclingScenarioMatrix(fullyFundedInput())
-    const fixed = result.debtRecycle.cases.filter((item) => item.trancheStrategy.type === 'fixed').map((item) => item.result.wealthSnapshots)
+    const fixedCases = result.debtRecycle.cases.filter((item) => item.trancheStrategy.type === 'fixed')
+    const fixed = fixedCases.map((item) => item.result.wealthSnapshots)
     const ladderResult = result.debtRecycle.cases.find((item) => item.trancheStrategy.type === 'ladder')!.result
     const ladder = ladderResult.wealthSnapshots
 
@@ -98,13 +99,57 @@ describe('standalone debt-recycling scenario matrix', () => {
       privateDebtNominal: 0,
       deductibleDebtNominal: 900_000,
       recyclingPoolNominal: 0,
+      investmentMarketValueNominal: 900_000,
+      aggregateInvestmentCostBaseNominal: 900_000,
     })
     expect(ladder.map((point) => point.afterTaxWealthReal)).toEqual(
       fixed[0]!.map((point) => point.afterTaxWealthReal),
     )
     expect(ladderResult.totalRecycledNominal).toBe(900_000)
+    expect(ladderResult.investmentMarketValueNominal).toBeGreaterThanOrEqual(900_000)
     expect(ladderResult.ladderRolloverCount).toBe(0)
     expect(ladderResult.recyclingEvents.every((event) => event.date === fullyFundedInput().asOfDate)).toBe(true)
+    expect(ladderResult.recyclingEvents.map((event) => event.targetTrancheNominal)).toEqual([
+      25_000, 50_000, 100_000, 200_000, 400_000, 125_000,
+    ])
+    expect(ladderResult.maximumInvestmentLoanSplits).toBe(6)
+    expect(ladderResult.loanSplitsRequired).toBe(6)
+    expect(Object.fromEntries(fixedCases.map((item) => [
+      item.trancheStrategy.type === 'fixed' ? item.trancheStrategy.trancheNominal : 0,
+      item.result.maximumInvestmentLoanSplits,
+    ]))).toEqual({
+      25000: 36,
+      50000: 18,
+      100000: 9,
+      200000: 5,
+    })
+    expect(new Set(result.debtRecycle.cases.map((item) => item.result.afterTaxStrategyWealthReal)).size).toBe(1)
+    expect(result.debtRecycle.trancheComparisons[0]!.entries.map((entry) => entry.maximumInvestmentLoanSplits)).toEqual([
+      36, 18, 9, 5, 6,
+    ])
+    expect(result.debtRecycle.trancheComparisons[0]!.entries.map((entry) => entry.loanSplitsRequired)).toEqual([
+      36, 18, 9, 5, 6,
+    ])
+  })
+
+  it('exposes the structural $460k split counts independently of recycling events', () => {
+    const fixture = input('single')
+    fixture.mortgage = {
+      ...fixture.mortgage,
+      currentPrincipalBalance: 460_000,
+      scheduledMonthlyRepaymentExcludingFees: 3_200,
+      annualInterestRate: 0.058,
+      currentOffsetBalance: 30_000,
+    }
+    fixture.monthlyExcessCash = 2_000
+    const result = calculateDebtRecyclingScenarioMatrix(fixture)
+
+    expect(result.debtRecycle.trancheComparisons[0]!.entries.map((entry) => entry.loanSplitsRequired)).toEqual([
+      19, 10, 5, 3, 5,
+    ])
+    expect(result.debtRecycle.trancheComparisons[0]!.entries.map((entry) => entry.recyclingEventCount)).not.toEqual([
+      19, 10, 5, 3, 5,
+    ])
   })
 
   it('selects chart cases by current Direct owner, DR owner and DR approach only', () => {
