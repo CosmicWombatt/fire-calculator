@@ -397,6 +397,11 @@ describe('standalone debt-recycling scenario matrix', () => {
     )
 
     expect(cases).toHaveLength(3)
-    expect(new Set(cases.map((item) => item.result.afterTaxStrategyWealthReal)).size).toBe(1)
+    for (const item of cases.slice(1)) {
+      expect(item.result.afterTaxStrategyWealthReal).toBeCloseTo(
+        cases[0]!.result.afterTaxStrategyWealthReal,
+        10,
+      )
+    }
   })
 })

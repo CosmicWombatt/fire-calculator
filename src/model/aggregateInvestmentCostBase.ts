@@ -25,6 +25,16 @@ export interface InvestmentMonthResult {
   capitalGrowthNominal: number
 }
 
+export interface GrossInvestmentMonthResult {
+  state: AttributedInvestmentState
+  cashIncomeByPersonNominal: Readonly<Record<string, number>>
+  frankingCreditsByPersonNominal: Readonly<Record<string, number>>
+  capitalGrowthByPersonNominal: Readonly<Record<string, number>>
+  cashIncomeNominal: number
+  frankingCreditsNominal: number
+  capitalGrowthNominal: number
+}
+
 export interface InvestmentRealisationResult {
   state: AttributedInvestmentState
   realisedGainNominal: number
@@ -109,6 +119,95 @@ function monthlyComponentRate(
     annualEffectiveRateToMonthly(annualTotalReturn) *
     (annualComponent / annualTotalReturn)
   )
+}
+
+/**
+ * Applies only gross market return and cost-base indexation. Ordinary income
+ * remains outside the returned state so the standalone Debt Recycling model
+ * can settle it through its owner-level progressive financial-year tax state.
+ */
+export function applyGrossInvestmentMonth(
+  state: AttributedInvestmentState,
+  decomposition: ReturnDecomposition,
+  annualTotalReturn: number,
+  annualInflation: number,
+): GrossInvestmentMonthResult {
+  validateState(state)
+  const monthlyIncomeRate = monthlyComponentRate(
+    decomposition.incomeReturnRate,
+    annualTotalReturn,
+  )
+  const monthlyCapitalGrowthRate = monthlyComponentRate(
+    decomposition.capitalGrowthRate,
+    annualTotalReturn,
+  )
+  const monthlyFrankingRate = monthlyComponentRate(
+    decomposition.frankingCreditRateOnBalance,
+    annualTotalReturn,
+  )
+  const monthlyInflationRate = annualEffectiveRateToMonthly(annualInflation)
+  const result: Record<string, AggregateInvestmentState> = {}
+  const cashIncomeByPersonNominal: Record<string, number> = {}
+  const frankingCreditsByPersonNominal: Record<string, number> = {}
+  const capitalGrowthByPersonNominal: Record<string, number> = {}
+
+  for (const [personId, personState] of Object.entries(state)) {
+    const openingMarketValue = personState.marketValueNominal
+    const cashIncome = openingMarketValue * monthlyIncomeRate
+    const frankingCredits = openingMarketValue * monthlyFrankingRate
+    const capitalGrowth = openingMarketValue * monthlyCapitalGrowthRate
+    result[personId] = {
+      marketValueNominal: openingMarketValue + capitalGrowth,
+      aggregateCostBaseNominal:
+        personState.aggregateCostBaseNominal * (1 + monthlyInflationRate),
+    }
+    cashIncomeByPersonNominal[personId] = cashIncome
+    frankingCreditsByPersonNominal[personId] = frankingCredits
+    capitalGrowthByPersonNominal[personId] = capitalGrowth
+  }
+
+  validateState(result)
+  return {
+    state: result,
+    cashIncomeByPersonNominal,
+    frankingCreditsByPersonNominal,
+    capitalGrowthByPersonNominal,
+    cashIncomeNominal: Object.values(cashIncomeByPersonNominal).reduce(
+      (sum, amount) => sum + amount,
+      0,
+    ),
+    frankingCreditsNominal: Object.values(
+      frankingCreditsByPersonNominal,
+    ).reduce((sum, amount) => sum + amount, 0),
+    capitalGrowthNominal: Object.values(capitalGrowthByPersonNominal).reduce(
+      (sum, amount) => sum + amount,
+      0,
+    ),
+  }
+}
+
+export function applyInvestmentCashByPerson(
+  state: AttributedInvestmentState,
+  cashByPersonNominal: Readonly<Record<string, number>>,
+): AttributedInvestmentState {
+  validateState(state)
+  const result: Record<string, AggregateInvestmentState> = { ...state }
+  for (const [personId, cash] of Object.entries(cashByPersonNominal)) {
+    if (!Number.isFinite(cash)) {
+      throw new RangeError(`${personId}.investmentCash must be finite`)
+    }
+    const current = result[personId]
+    if (current === undefined) {
+      if (cash === 0) continue
+      throw new RangeError(`Missing investment state for ${personId}`)
+    }
+    result[personId] = {
+      marketValueNominal: current.marketValueNominal + cash,
+      aggregateCostBaseNominal: current.aggregateCostBaseNominal + cash,
+    }
+  }
+  validateState(result)
+  return result
 }
 
 export function applyInvestmentMonth(

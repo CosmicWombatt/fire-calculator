@@ -2,11 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import {
   calculateDebtRecyclingBaselineComparison,
-  calculateMonthlyDeductibleInterestTaxBenefit,
 } from '../../src/model/debtRecyclingComparison'
 import { DEBT_BALANCE_EPSILON } from '../../src/model/debtRecycling'
-import { medicareRules2026_27 } from '../../src/rules/medicare/2026-27'
-import { residentIncomeTaxRules2026_27 } from '../../src/rules/tax/2026-27'
 import type { DebtRecyclingComparisonInput } from '../../src/types/debtRecycling'
 
 function input(
@@ -215,7 +212,7 @@ describe('standalone debt-recycle scenario', () => {
     expect(result.recyclingEvents[1]!.privateDebtAfterNominal).toBe(0)
   })
 
-  it('normalizes the audited Stepped residual and removes the false ownership crossover', () => {
+  it('normalizes the audited Stepped residual after progressive tax settlement', () => {
     const caseA = calculateDebtRecyclingBaselineComparison(
       auditedOwnershipInput('you'),
     )
@@ -233,7 +230,7 @@ describe('standalone debt-recycle scenario', () => {
       plannedSplitId: 'stepped-residual',
       privateDebtAfterNominal: 0,
     })
-    expect(rawResidual).toBeGreaterThan(0)
+    expect(rawResidual).toBeGreaterThanOrEqual(0)
     expect(rawResidual).toBeLessThan(DEBT_BALANCE_EPSILON)
     expect(finalResidual.recyclingPoolAfterNominal).toBeGreaterThan(0)
 
@@ -262,13 +259,75 @@ describe('standalone debt-recycle scenario', () => {
     expect(caseA.debtRecycle.afterTaxStrategyWealthReal).toBeGreaterThan(
       caseA.directInvest.afterTaxStrategyWealthReal,
     )
-    expect(caseB.debtRecycle.afterTaxStrategyWealthReal).toBeGreaterThan(
-      caseA.debtRecycle.afterTaxStrategyWealthReal,
-    )
     expect(
-      caseB.debtRecycle.afterTaxStrategyWealthReal -
-        caseA.debtRecycle.afterTaxStrategyWealthReal,
+      Math.abs(
+        caseB.debtRecycle.afterTaxStrategyWealthReal -
+          caseA.debtRecycle.afterTaxStrategyWealthReal,
+      ),
     ).toBeLessThan(100_000)
+
+    for (const result of [caseA.debtRecycle, caseB.debtRecycle]) {
+      expect(
+        result.strategyTaxCheckpoints.reduce(
+          (sum, checkpoint) =>
+            sum + Object.values(checkpoint.byPerson).reduce(
+              (personSum, person) =>
+                personSum + person.investmentIncomeTaxNominal,
+              0,
+            ),
+          0,
+        ),
+      ).toBeCloseTo(result.cumulativeInvestmentIncomeTaxNominal, 8)
+      expect(
+        result.strategyTaxCheckpoints.reduce(
+          (sum, checkpoint) =>
+            sum + Object.values(checkpoint.byPerson).reduce(
+              (personSum, person) =>
+                personSum + person.deductibleInterestTaxBenefitNominal,
+              0,
+            ),
+          0,
+        ),
+      ).toBeCloseTo(
+        result.cumulativeDeductibleInterestTaxBenefitNominal,
+        8,
+      )
+    }
+
+    const partnerBefore135kCrossing =
+      caseB.debtRecycle.strategyTaxCheckpoints.find(
+        (checkpoint) => checkpoint.financialYearEnding === 2031,
+      )!.byPerson.partner!
+    const partnerAfter135kCrossing =
+      caseB.debtRecycle.strategyTaxCheckpoints.find(
+        (checkpoint) => checkpoint.financialYearEnding === 2032,
+      )!.byPerson.partner!
+    const partnerBefore190kCrossing =
+      caseB.debtRecycle.strategyTaxCheckpoints.find(
+        (checkpoint) => checkpoint.financialYearEnding === 2043,
+      )!.byPerson.partner!
+    const partnerAfter190kCrossing =
+      caseB.debtRecycle.strategyTaxCheckpoints.find(
+        (checkpoint) => checkpoint.financialYearEnding === 2044,
+      )!.byPerson.partner!
+    const effectiveRate = (person: typeof partnerBefore135kCrossing) =>
+      person.investmentIncomeTaxNominal /
+      person.grossedUpInvestmentIncomeNominal
+
+    expect(120_000 + partnerBefore135kCrossing.grossedUpInvestmentIncomeNominal)
+      .toBeLessThan(135_000)
+    expect(120_000 + partnerAfter135kCrossing.grossedUpInvestmentIncomeNominal)
+      .toBeGreaterThan(135_000)
+    expect(effectiveRate(partnerAfter135kCrossing)).toBeGreaterThan(
+      effectiveRate(partnerBefore135kCrossing),
+    )
+    expect(120_000 + partnerBefore190kCrossing.grossedUpInvestmentIncomeNominal)
+      .toBeLessThan(190_000)
+    expect(120_000 + partnerAfter190kCrossing.grossedUpInvestmentIncomeNominal)
+      .toBeGreaterThan(190_000)
+    expect(effectiveRate(partnerAfter190kCrossing)).toBeGreaterThan(
+      effectiveRate(partnerBefore190kCrossing),
+    )
   })
 
   it('moves every recycled dollar into investment value and cost base', () => {
@@ -701,48 +760,6 @@ describe('standalone debt-recycle scenario', () => {
 })
 
 describe('deductible-interest tax and internal cash routing', () => {
-  it('calculates the incremental resident-tax and Medicare benefit', () => {
-    // At $200k, a $1,200 annual deduction saves 45% income tax plus 2%
-    // Medicare: $564 annually, or $47 for the modelled month.
-    expect(
-      calculateMonthlyDeductibleInterestTaxBenefit(
-        [{ personId: 'a', taxableNonInvestmentIncome: 200_000 }],
-        'single',
-        { type: 'person', personId: 'a' },
-        100,
-        residentIncomeTaxRules2026_27,
-        medicareRules2026_27,
-      ),
-    ).toBeCloseTo(47, 10)
-  })
-
-  it('allocates joint deductible interest exactly 50/50', () => {
-    const joint = calculateMonthlyDeductibleInterestTaxBenefit(
-      [
-        { personId: 'a', taxableNonInvestmentIncome: 200_000 },
-        { personId: 'b', taxableNonInvestmentIncome: 200_000 },
-      ],
-      'couple',
-      { type: 'joint50', personAId: 'a', personBId: 'b' },
-      100,
-      residentIncomeTaxRules2026_27,
-      medicareRules2026_27,
-    )
-    const personA = calculateMonthlyDeductibleInterestTaxBenefit(
-      [
-        { personId: 'a', taxableNonInvestmentIncome: 200_000 },
-        { personId: 'b', taxableNonInvestmentIncome: 200_000 },
-      ],
-      'couple',
-      { type: 'person', personId: 'a' },
-      100,
-      residentIncomeTaxRules2026_27,
-      medicareRules2026_27,
-    )
-
-    expect(joint).toBeCloseTo(personA, 10)
-  })
-
   it('routes deductible-interest benefit into the next recycling pool', () => {
     const scenario = calculateDebtRecyclingBaselineComparison(
       input({
@@ -786,6 +803,45 @@ describe('deductible-interest tax and internal cash routing', () => {
     // Month-one $25k holding distributes $250. It is removed from portfolio
     // return and appears once in month two's recyclable pool.
     expect(scenario.recyclingEvents[1]!.recyclingPoolBeforeNominal).toBe(25_250)
+  })
+
+  it('reconciles progressive investment tax and deduction benefit to net strategy tax', () => {
+    const common = input({
+      relationshipStatus: 'couple',
+      people: [
+        { personId: 'a', taxableNonInvestmentIncome: 130_000 },
+        { personId: 'b', taxableNonInvestmentIncome: 40_000 },
+      ],
+      ownership: { type: 'person', personId: 'b' },
+      mortgage: {
+        ...input().mortgage,
+        annualInterestRate: 0.08,
+        scheduledMonthlyRepaymentExcludingFees: 1_100,
+      },
+      monthlyExcessCash: 25_000,
+      assumptions: {
+        nonSuperNominalReturnAfterFeesBeforeTax: 0.08,
+        incomeReturnShare: 0.35,
+        frankingCreditRate: 0.17,
+        inflation: 0.025,
+      },
+    })
+    const owners = [
+      { type: 'person', personId: 'a' },
+      { type: 'person', personId: 'b' },
+      { type: 'joint50', personAId: 'a', personBId: 'b' },
+    ] as const
+
+    for (const debtRecyclingOwnership of owners) {
+      const result = calculateDebtRecyclingBaselineComparison({
+        ...common,
+        debtRecyclingOwnership,
+      }).debtRecycle
+      expect(
+        result.cumulativeInvestmentIncomeTaxNominal -
+          result.cumulativeDeductibleInterestTaxBenefitNominal,
+      ).toBeCloseTo(result.cumulativeNetOrdinaryStrategyTaxNominal, 8)
+    }
   })
 })
 

@@ -99,6 +99,10 @@ export interface DebtRecyclingScenarioResult {
   terminalEmbeddedCgtTaxReal: number
   cumulativeRealisedGainNominal: number
   cumulativeRealisedCgtTaxNominal: number
+  cumulativeInvestmentCashIncomeNominal: number
+  cumulativeInvestmentFrankingCreditsNominal: number
+  cumulativeInvestmentIncomeTaxNominal: number
+  cumulativeInvestmentCapitalGrowthNominal: number
   mortgageDebtNominal: number
   mortgageDebtReal: number
   afterTaxStrategyWealthNominal: number
@@ -149,6 +153,22 @@ export interface RecyclingEventDiagnostic {
   activeStandardRungsAfterNominal?: number[]
 }
 
+export interface StandaloneStrategyTaxCheckpointPerson {
+  grossedUpInvestmentIncomeNominal: number
+  frankingCreditsNominal: number
+  investmentIncomeTaxNominal: number
+  deductibleInterestNominal: number
+  deductibleInterestTaxBenefitNominal: number
+  netOrdinaryStrategyTaxNominal: number
+}
+
+export interface StandaloneStrategyTaxCheckpoint {
+  financialYearEnding: number
+  throughMonth: ISODate
+  debtRecycledInvestmentMarketValueNominal: number
+  byPerson: Readonly<Record<string, StandaloneStrategyTaxCheckpointPerson>>
+}
+
 export interface StandaloneDebtRecyclingResult {
   strategy: 'debt_recycle'
   comparisonDate: ISODate
@@ -169,7 +189,9 @@ export interface StandaloneDebtRecyclingResult {
   cumulativeInvestmentCashIncomeNominal: number
   cumulativeInvestmentFrankingCreditsNominal: number
   cumulativeInvestmentIncomeTaxNominal: number
+  cumulativeNetOrdinaryStrategyTaxNominal: number
   cumulativeInvestmentCapitalGrowthNominal: number
+  strategyTaxCheckpoints: StandaloneStrategyTaxCheckpoint[]
   grossMortgageDebtNominal: number
   grossMortgageDebtReal: number
   privateDebtNominal: number

@@ -1,6 +1,6 @@
 # UI Design
 
-**Status:** Authoritative product/UX specification — investment-return and ownership input revision (25 August 2026); deterministic sequence-risk and reserve-aware retirement strategy added 26 August 2026; standalone Debt Recycling calculator UX revised through 30 August 2026
+**Status:** Authoritative product/UX specification — investment-return and ownership input revision (25 August 2026); deterministic sequence-risk and reserve-aware retirement strategy added 26 August 2026; standalone Debt Recycling calculator UX revised through 30 August 2026; standalone ownership-tax assumptions clarified 31 August 2026
 
 ## 1. Purpose
 
@@ -762,6 +762,7 @@ A concise set should cover:
 - Debt recycling assumes separate investment-purpose loan splits and does not determine whether interest on the user's actual loan is legally deductible;
 - fixed strategies partition the loan into repeated equal-sized splits; Stepped uses at most one `$25k`, `$50k`, `$100k`, `$200k`, `$400k`, etc. split plus a final remainder where needed;
 - normal Stepped progression uses another `$25k` of fresh cash plus eligible lower-rung sale proceeds to carry into the next higher planned split; if required holdings are not more than 12 months old or funding is insufficient, cash waits rather than creating a duplicate split;
+- ordinary investment income and deductible-interest effects use the entered annual taxable income and progressive tax rules, so a growing portfolio can move an owner through supported tax thresholds; fund tax composition is still simplified to the entered income share and franking assumption rather than separate FITO, distributed fund gains or AMIT adjustments;
 - projected CGT on investments still held assumes eventual sale after employment income has ceased, while an actual Stepped sale during the projection uses the entered taxable income for that owner; and
 - loan splits required is a structural model indicator, not a guarantee of lender product limits, minimum split sizes or account administration.
 

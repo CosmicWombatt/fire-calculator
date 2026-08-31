@@ -6,6 +6,10 @@ import {
 } from '../../src/model/debtRecyclingComparison'
 import type { DebtRecyclingComparisonInput } from '../../src/types/debtRecycling'
 import type { MortgageInput } from '../../src/types/inputs'
+import { medicareRules2026_27 } from '../../src/rules/medicare/2026-27'
+import { residentIncomeTaxRules2026_27 } from '../../src/rules/tax/2026-27'
+import { calculateResidentIncomeTax } from '../../src/tax/calculateIncomeTax'
+import { calculateIndividualMedicareLevy } from '../../src/tax/calculateMedicareLevy'
 
 function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
   return {
@@ -70,6 +74,53 @@ describe('baseline comparison horizon', () => {
 })
 
 describe('offset and direct-invest baseline comparison', () => {
+  it('uses balance-dependent progressive tax when investment income crosses a threshold', () => {
+    const scenario = (openingInvestment: number) =>
+      calculateDebtRecyclingBaselineComparison(input({
+        mortgage: mortgage({
+          currentPrincipalBalance: 1,
+          scheduledMonthlyRepaymentExcludingFees: 1,
+          annualInterestRate: 0,
+          currentOffsetBalance: openingInvestment,
+        }),
+        monthlyExcessCash: 0,
+        people: [{ personId: 'a', taxableNonInvestmentIncome: 130_000 }],
+        assumptions: {
+          nonSuperNominalReturnAfterFeesBeforeTax: 1.01 ** 12 - 1,
+          incomeReturnShare: 1,
+          frankingCreditRate: 0,
+          inflation: 0,
+        },
+      })).directInvest
+    const annualTax = (income: number) =>
+      calculateResidentIncomeTax(income, residentIncomeTaxRules2026_27, {
+        netLabourIncome: 130_000,
+        medicareLevy: calculateIndividualMedicareLevy(
+          income,
+          medicareRules2026_27,
+        ),
+      }).totalTax
+    const baselineTax = annualTax(130_000)
+    const small = scenario(100_000)
+    const large = scenario(1_000_000)
+
+    expect(small.cumulativeInvestmentCashIncomeNominal).toBeCloseTo(1_000, 10)
+    expect(large.cumulativeInvestmentCashIncomeNominal).toBeCloseTo(10_000, 10)
+    expect(small.cumulativeInvestmentIncomeTaxNominal).toBeCloseTo(
+      annualTax(131_000) - baselineTax,
+      10,
+    )
+    expect(large.cumulativeInvestmentIncomeTaxNominal).toBeCloseTo(
+      annualTax(140_000) - baselineTax,
+      10,
+    )
+    expect(
+      large.cumulativeInvestmentIncomeTaxNominal / 10_000,
+    ).toBeGreaterThan(
+      small.cumulativeInvestmentIncomeTaxNominal / 1_000,
+    )
+  })
+
   it('uses one fixed horizon and continues after an early offset payoff', () => {
     const result = calculateDebtRecyclingBaselineComparison(input())
 

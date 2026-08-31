@@ -16,7 +16,8 @@ import type {
 } from '../types/debtRecycling'
 import type { ISODate, MortgageInput } from '../types/inputs'
 import {
-  applyInvestmentMonth,
+  applyGrossInvestmentMonth,
+  applyInvestmentCashByPerson,
   calculateEmbeddedCgtTax,
   contributeToInvestment,
   emptyAttributedInvestmentState,
@@ -48,8 +49,10 @@ import {
   type MarginalInvestmentTaxRate,
 } from './investmentTax'
 import { toAsOfReal } from './money'
-import { calculateMedicareLevy } from '../tax/calculateMedicareLevy'
-import { calculateResidentIncomeTax } from '../tax/calculateIncomeTax'
+import {
+  settleStandaloneStrategyTaxMonth,
+  type StandaloneStrategyTaxState,
+} from './standaloneStrategyTax'
 
 export interface DebtRecyclingComparisonRuleResolver {
   resolveTax?(date: ISODate): RuleResolution<ResidentIncomeTaxRuleSet>
@@ -225,68 +228,41 @@ function resolveInvestmentTaxRules(
   }
 }
 
-export function calculateMonthlyDeductibleInterestTaxBenefit(
-  people: readonly { personId: string; taxableNonInvestmentIncome: number }[],
-  relationshipStatus: 'single' | 'couple',
-  ownership: InvestmentOwnership,
-  monthlyDeductibleInterest: number,
-  taxRules: ResidentIncomeTaxRuleSet,
-  medicareRules: MedicareRuleSet,
-): number {
-  requireNonNegativeFinite(
-    monthlyDeductibleInterest,
-    'monthlyDeductibleInterest',
-  )
-  if (monthlyDeductibleInterest === 0) return 0
-  const shares = ownershipShares(ownership)
-  const householdIncome = people.reduce(
-    (sum, person) => sum + person.taxableNonInvestmentIncome,
-    0,
-  )
+type PersonAmounts = Readonly<Record<string, number>>
 
-  return people.reduce((totalBenefit, person) => {
-    const annualDeduction =
-      monthlyDeductibleInterest * 12 * (shares[person.personId] ?? 0)
-    if (annualDeduction === 0) return totalBenefit
-    const incomeAfterDeduction = Math.max(
-      0,
-      person.taxableNonInvestmentIncome - annualDeduction,
-    )
-    const householdIncomeAfterDeduction = Math.max(
-      0,
-      householdIncome - annualDeduction,
-    )
-    const baseMedicare = calculateMedicareLevy(
-      person.taxableNonInvestmentIncome,
-      { relationshipStatus, householdTaxableIncome: householdIncome },
-      medicareRules,
-    )
-    const deductedMedicare = calculateMedicareLevy(
-      incomeAfterDeduction,
-      {
-        relationshipStatus,
-        householdTaxableIncome: householdIncomeAfterDeduction,
-      },
-      medicareRules,
-    )
-    const taxWithoutDeduction = calculateResidentIncomeTax(
-      person.taxableNonInvestmentIncome,
-      taxRules,
-      // Standalone inputs expose only baseline taxable income, not its labour
-      // component. Preserve the shared helper's default full-income labour
-      // context until the specification supplies a separate split.
-      { medicareLevy: baseMedicare },
-    ).totalTax
-    const taxWithDeduction = calculateResidentIncomeTax(
-      incomeAfterDeduction,
-      taxRules,
-      { medicareLevy: deductedMedicare },
-    ).totalTax
-    return (
-      totalBenefit +
-      Math.max(0, taxWithoutDeduction - taxWithDeduction) / 12
-    )
-  }, 0)
+function addPersonAmounts(...values: readonly PersonAmounts[]): PersonAmounts {
+  const result: Record<string, number> = {}
+  for (const value of values) {
+    for (const [personId, amount] of Object.entries(value)) {
+      result[personId] = (result[personId] ?? 0) + amount
+    }
+  }
+  return result
+}
+
+function allocateByOwnership(
+  amount: number,
+  ownership: InvestmentOwnership,
+): PersonAmounts {
+  return Object.fromEntries(
+    Object.entries(ownershipShares(ownership)).map(([personId, share]) => [
+      personId,
+      amount * share,
+    ]),
+  )
+}
+
+function subtractPersonAmounts(
+  first: PersonAmounts,
+  second: PersonAmounts,
+): PersonAmounts {
+  const personIds = new Set([...Object.keys(first), ...Object.keys(second)])
+  return Object.fromEntries(
+    [...personIds].map((personId) => [
+      personId,
+      (first[personId] ?? 0) - (second[personId] ?? 0),
+    ]),
+  )
 }
 
 export function simulateBaselineScenario(
@@ -310,10 +286,15 @@ export function simulateBaselineScenario(
   let mortgagePayoffDate: ISODate | undefined
   let cumulativeRealisedGainNominal = 0
   let cumulativeRealisedCgtTaxNominal = 0
+  let cumulativeInvestmentCashIncomeNominal = 0
+  let cumulativeInvestmentFrankingCreditsNominal = 0
+  let cumulativeInvestmentIncomeTaxNominal = 0
+  let cumulativeInvestmentCapitalGrowthNominal = 0
   let totalInvestmentContributionsNominal = 0
   const projectionStart = getProjectionStartMonth(input.asOfDate)
   const terminalYearsFromAsOf = monthsToSimulate / 12
   const wealthSnapshots: DebtRecyclingWealthSnapshot[] = []
+  let strategyTaxState: StandaloneStrategyTaxState | undefined
 
   const contributeInvestment = (amount: number) => {
     if (amount <= 0) return
@@ -397,14 +378,44 @@ export function simulateBaselineScenario(
       releaseOffsetAboveUsefulCap()
     }
 
-    const taxByPerson = resolveTaxByPerson(input, month, rules)
-    investmentState = applyInvestmentMonth(
+    const investmentMonth = applyGrossInvestmentMonth(
       investmentState,
       decomposition,
       input.assumptions.nonSuperNominalReturnAfterFeesBeforeTax,
       input.assumptions.inflation,
-      taxByPerson,
-    ).state
+    )
+    investmentState = investmentMonth.state
+    const resolved = resolveInvestmentTaxRules(month, rules)
+    const settlement = settleStandaloneStrategyTaxMonth({
+      month,
+      people: input.people,
+      relationshipStatus: input.relationshipStatus,
+      grossedUpInvestmentIncomeByPersonNominal: addPersonAmounts(
+        investmentMonth.cashIncomeByPersonNominal,
+        investmentMonth.frankingCreditsByPersonNominal,
+      ),
+      frankingCreditsByPersonNominal:
+        investmentMonth.frankingCreditsByPersonNominal,
+      deductibleInterestByPersonNominal: {},
+      previousState: strategyTaxState,
+      taxRules: resolved.taxRules,
+      medicareRules: resolved.medicareRules,
+    })
+    strategyTaxState = settlement.state
+    cumulativeInvestmentCashIncomeNominal += investmentMonth.cashIncomeNominal
+    cumulativeInvestmentFrankingCreditsNominal +=
+      investmentMonth.frankingCreditsNominal
+    cumulativeInvestmentIncomeTaxNominal +=
+      settlement.investmentIncomeTaxNominal
+    cumulativeInvestmentCapitalGrowthNominal +=
+      investmentMonth.capitalGrowthNominal
+    investmentState = applyInvestmentCashByPerson(
+      investmentState,
+      subtractPersonAmounts(
+        investmentMonth.cashIncomeByPersonNominal,
+        settlement.investmentIncomeTaxByPersonNominal,
+      ),
+    )
 
     if ((index + 1) % 12 === 0 || index === monthsToSimulate - 1) {
       captureSnapshot(month, index + 1, month)
@@ -452,6 +463,10 @@ export function simulateBaselineScenario(
     ),
     cumulativeRealisedGainNominal,
     cumulativeRealisedCgtTaxNominal,
+    cumulativeInvestmentCashIncomeNominal,
+    cumulativeInvestmentFrankingCreditsNominal,
+    cumulativeInvestmentIncomeTaxNominal,
+    cumulativeInvestmentCapitalGrowthNominal,
     mortgageDebtNominal: mortgageDebt,
     mortgageDebtReal: realAtComparison(mortgageDebt),
     afterTaxStrategyWealthNominal,
@@ -551,9 +566,12 @@ export function simulateDebtRecycleScenario(
   let cumulativeInvestmentCashIncomeNominal = 0
   let cumulativeInvestmentFrankingCreditsNominal = 0
   let cumulativeInvestmentIncomeTaxNominal = 0
+  let cumulativeNetOrdinaryStrategyTaxNominal = 0
   let cumulativeInvestmentCapitalGrowthNominal = 0
   const recyclingEvents: StandaloneDebtRecyclingResult['recyclingEvents'] = []
   const wealthSnapshots: DebtRecyclingWealthSnapshot[] = []
+  const strategyTaxCheckpoints: StandaloneDebtRecyclingResult['strategyTaxCheckpoints'] = []
+  let strategyTaxState: StandaloneStrategyTaxState | undefined
 
   const contributeDirect = (amount: number) => {
     if (amount <= 0) return
@@ -947,34 +965,153 @@ export function simulateDebtRecycleScenario(
       }
     }
 
-    const taxByPerson = resolveTaxByPerson(input, month, rules)
     const distributableIncome = decomposition.incomeReturnRate >= 0
-    const applyMonth = (state: AttributedInvestmentState, reinvestIncome: boolean) => {
-      const result = applyInvestmentMonth(
+    const applyMonth = (state: AttributedInvestmentState) => {
+      const result = applyGrossInvestmentMonth(
         state,
         decomposition,
         input.assumptions.nonSuperNominalReturnAfterFeesBeforeTax,
         input.assumptions.inflation,
-        taxByPerson,
-        reinvestIncome,
       )
       cumulativeInvestmentCashIncomeNominal += result.cashIncomeNominal
       cumulativeInvestmentFrankingCreditsNominal += result.frankingCreditsNominal
-      cumulativeInvestmentIncomeTaxNominal += result.incomeTaxNominal
       cumulativeInvestmentCapitalGrowthNominal += result.capitalGrowthNominal
       return result
     }
-    directInvestments = applyMonth(directInvestments, true).state
-    const recycledMonth = applyMonth(recycledInvestments, !distributableIncome)
+    const directMonth = applyMonth(directInvestments)
+    directInvestments = directMonth.state
+    const recycledMonth = applyMonth(recycledInvestments)
     recycledInvestments = recycledMonth.state
-    let generatedCash = distributableIncome
-      ? recycledMonth.afterTaxIncomeReinvestedNominal
-      : 0
-    currentLadderHoldings = currentLadderHoldings.map((holding) => {
-      const holdingMonth = applyMonth(holding.investmentState, !distributableIncome)
-      generatedCash += distributableIncome ? holdingMonth.afterTaxIncomeReinvestedNominal : 0
-      return { ...holding, investmentState: holdingMonth.state }
+    const ladderMonths = currentLadderHoldings.map((holding) => ({
+      holding,
+      month: applyMonth(holding.investmentState),
+    }))
+    currentLadderHoldings = ladderMonths.map(({ holding, month: holdingMonth }) => ({
+      ...holding,
+      investmentState: holdingMonth.state,
+    }))
+    const recycledCashByPerson = addPersonAmounts(
+      recycledMonth.cashIncomeByPersonNominal,
+      ...ladderMonths.map(({ month: holdingMonth }) =>
+        holdingMonth.cashIncomeByPersonNominal),
+    )
+    const recycledFrankingByPerson = addPersonAmounts(
+      recycledMonth.frankingCreditsByPersonNominal,
+      ...ladderMonths.map(({ month: holdingMonth }) =>
+        holdingMonth.frankingCreditsByPersonNominal),
+    )
+    const totalCashByPerson = addPersonAmounts(
+      directMonth.cashIncomeByPersonNominal,
+      recycledCashByPerson,
+    )
+    const totalFrankingByPerson = addPersonAmounts(
+      directMonth.frankingCreditsByPersonNominal,
+      recycledFrankingByPerson,
+    )
+    const totalGrossedUpIncomeByPerson = addPersonAmounts(
+      totalCashByPerson,
+      totalFrankingByPerson,
+    )
+    const directGrossedUpIncomeByPerson = addPersonAmounts(
+      directMonth.cashIncomeByPersonNominal,
+      directMonth.frankingCreditsByPersonNominal,
+    )
+    const resolved = resolveInvestmentTaxRules(month, rules)
+    const settlement = settleStandaloneStrategyTaxMonth({
+      month,
+      people: input.people,
+      relationshipStatus: input.relationshipStatus,
+      grossedUpInvestmentIncomeByPersonNominal:
+        totalGrossedUpIncomeByPerson,
+      frankingCreditsByPersonNominal: totalFrankingByPerson,
+      deductibleInterestByPersonNominal: allocateByOwnership(
+        deductibleInterestThisMonth,
+        input.debtRecyclingOwnership,
+      ),
+      previousState: strategyTaxState,
+      taxRules: resolved.taxRules,
+      medicareRules: resolved.medicareRules,
     })
+    strategyTaxState = settlement.state
+    cumulativeInvestmentIncomeTaxNominal +=
+      settlement.investmentIncomeTaxNominal
+    cumulativeDeductibleInterestTaxBenefitNominal +=
+      settlement.deductibleInterestTaxBenefitNominal
+    cumulativeDeductibleInterestTaxBenefitReal += realAtMonth(
+      settlement.deductibleInterestTaxBenefitNominal,
+      month,
+    )
+    cumulativeNetOrdinaryStrategyTaxNominal +=
+      settlement.netOrdinaryStrategyTaxNominal
+
+    const directInvestmentTaxByPerson = Object.fromEntries(
+      input.people.map((person) => {
+        const personId = person.personId
+        const totalGrossedUp = totalGrossedUpIncomeByPerson[personId] ?? 0
+        const directShare = totalGrossedUp === 0
+          ? 0
+          : (directGrossedUpIncomeByPerson[personId] ?? 0) / totalGrossedUp
+        return [
+          personId,
+          (settlement.investmentIncomeTaxByPersonNominal[personId] ?? 0) *
+            directShare,
+        ]
+      }),
+    )
+    const recycledInvestmentTaxByPerson = subtractPersonAmounts(
+      settlement.investmentIncomeTaxByPersonNominal,
+      directInvestmentTaxByPerson,
+    )
+    directInvestments = applyInvestmentCashByPerson(
+      directInvestments,
+      subtractPersonAmounts(
+        directMonth.cashIncomeByPersonNominal,
+        directInvestmentTaxByPerson,
+      ),
+    )
+    const recycledAfterTaxCashByPerson = subtractPersonAmounts(
+      recycledCashByPerson,
+      recycledInvestmentTaxByPerson,
+    )
+
+    if (!distributableIncome) {
+      const applyRetainedCash = (
+        state: AttributedInvestmentState,
+        sourceCash: PersonAmounts,
+      ) => applyInvestmentCashByPerson(
+        state,
+        Object.fromEntries(input.people.map((person) => {
+          const personId = person.personId
+          const totalCash = recycledCashByPerson[personId] ?? 0
+          const sourceShare = totalCash === 0
+            ? 0
+            : (sourceCash[personId] ?? 0) / totalCash
+          return [
+            personId,
+            (recycledAfterTaxCashByPerson[personId] ?? 0) * sourceShare,
+          ]
+        })),
+      )
+      recycledInvestments = applyRetainedCash(
+        recycledInvestments,
+        recycledMonth.cashIncomeByPersonNominal,
+      )
+      currentLadderHoldings = currentLadderHoldings.map((holding, index) => ({
+        ...holding,
+        investmentState: applyRetainedCash(
+          holding.investmentState,
+          ladderMonths[index]!.month.cashIncomeByPersonNominal,
+        ),
+      }))
+    }
+
+    const generatedCash =
+      (distributableIncome
+        ? Object.values(recycledAfterTaxCashByPerson).reduce(
+            (sum, amount) => sum + amount,
+            0,
+          )
+        : 0) + settlement.deductibleInterestTaxBenefitNominal
     if (generatedCash > 0) {
       if (hasMeaningfulDebt(debtState.privateDebt)) {
         recyclingPool += generatedCash
@@ -985,29 +1122,27 @@ export function simulateDebtRecycleScenario(
         recyclingPool = 0
       }
     }
-
-    if (deductibleInterestThisMonth > 0) {
-      const resolved = resolveInvestmentTaxRules(month, rules)
-      const benefit = calculateMonthlyDeductibleInterestTaxBenefit(
-        input.people,
-        input.relationshipStatus,
-        input.debtRecyclingOwnership,
-        deductibleInterestThisMonth,
-        resolved.taxRules,
-        resolved.medicareRules,
-      )
-      cumulativeDeductibleInterestTaxBenefitNominal += benefit
-      cumulativeDeductibleInterestTaxBenefitReal += realAtMonth(benefit, month)
-      if (hasMeaningfulDebt(debtState.privateDebt)) {
-        recyclingPool += benefit
-        runOrdinaryRecycles(month)
-      } else contributeDirect(benefit)
-      if (!hasMeaningfulDebt(debtState.privateDebt) && recyclingPool > 0) {
-        contributeDirect(recyclingPool)
-        recyclingPool = 0
-      }
-    }
     debtState = { ...debtState, offset: recyclingPool }
+    if (
+      strategyTaxState !== undefined &&
+      (month.slice(5, 7) === '06' || index === monthsToSimulate - 1)
+    ) {
+      strategyTaxCheckpoints.push({
+        financialYearEnding: strategyTaxState.financialYearEnding,
+        throughMonth: month,
+        debtRecycledInvestmentMarketValueNominal: totalInvestmentState(
+          mergeInvestmentStates(
+            recycledInvestments,
+            ladderInvestmentState(),
+          ),
+        ).marketValueNominal,
+        byPerson: Object.fromEntries(
+          Object.entries(strategyTaxState.byPerson).map(
+            ([personId, person]) => [personId, { ...person }],
+          ),
+        ),
+      })
+    }
     const closingGrossDebt = debtState.privateDebt + debtState.deductibleDebt
     if (
       !Number.isFinite(closingGrossDebt) ||
@@ -1047,7 +1182,9 @@ export function simulateDebtRecycleScenario(
     terminalEmbeddedCgtTaxNominal, terminalEmbeddedCgtTaxReal: realAtComparison(terminalEmbeddedCgtTaxNominal),
     cumulativeRealisedGainNominal, cumulativeRealisedCgtTaxNominal,
     cumulativeInvestmentCashIncomeNominal, cumulativeInvestmentFrankingCreditsNominal,
-    cumulativeInvestmentIncomeTaxNominal, cumulativeInvestmentCapitalGrowthNominal,
+    cumulativeInvestmentIncomeTaxNominal, cumulativeNetOrdinaryStrategyTaxNominal,
+    cumulativeInvestmentCapitalGrowthNominal,
+    strategyTaxCheckpoints,
     grossMortgageDebtNominal, grossMortgageDebtReal: realAtComparison(grossMortgageDebtNominal),
     privateDebtNominal: debtState.privateDebt, privateDebtReal: realAtComparison(debtState.privateDebt),
     deductibleDebtNominal: debtState.deductibleDebt, deductibleDebtReal: realAtComparison(debtState.deductibleDebt),

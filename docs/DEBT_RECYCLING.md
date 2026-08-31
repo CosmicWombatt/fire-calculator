@@ -442,14 +442,14 @@ The conceptual monthly order is:
 8. Apply the scheduled mortgage repayment.
 9. If P&I has reduced a fully offset loan, release any newly excess offset cash to direct investment rather than leaving offset above the new mortgage balance.
 10. Apply investment returns using the shared investment model.
-11. Accumulate taxable investment income, franking, deductible interest and CGT state.
-12. Apply tax effects using the existing tax engine/conventions.
+11. Accumulate owner-attributed taxable investment income, franking credits, deductible interest and CGT state.
+12. For ordinary investment income and deductible interest, update the standalone owner-level financial-year accumulators and apply the change in progressive YTD tax liability using the shared annual tax engine; actual Stepped sale CGT remains a separate sale-proceeds calculation.
 13. Route resulting strategy cash according to the scenario and ownership source; any DR pool cash created at this point is eligible for the same planned-split/carry rules at the next supported strategy boundary.
 14. Store closing balances.
 
 A Stepped holding is not sold merely because a tax year ends or because it has become old enough. A sale occurs only when that holding is part of the lower-rung set required for a permitted carry and the full carry funding test passes.
 
-Exact tax-settlement timing should follow the existing shared tax engine rather than introducing a debt-recycling-only convention.
+For ordinary investment income and deductible interest, the standalone calculator uses the progressive YTD accrual convention in §15.3A. This is an internal long-range modelling convention rather than an attempt to reproduce ATO assessment/payment timing. Actual Stepped CGT continues to be paid from sale proceeds at the sale boundary.
 
 ## 8. Mortgage state
 
@@ -1116,6 +1116,46 @@ Person B = 50%
 ```
 
 The calculator does not validate who is legally a borrower, who owns the security property, how a lender documents the split, whether funds passed through contaminating accounts, or whether an actual interest deduction is supportable.
+
+### 15.3A Progressive ordinary investment tax and deductible-interest benefit
+
+The standalone calculator must use the shared progressive annual tax engine for ordinary investment income and deductible-interest effects. It must not apply one balance-independent marginal investment-tax rate to every dollar of distributions.
+
+For each owner and financial year, maintain internal cumulative:
+
+```text
+grossed-up taxable investment income
+franking credits
+deductible interest
+```
+
+The person's entered annual taxable income is the baseline non-investment income context. No user-facing YTD tax fields are required.
+
+After each month, calculate the cumulative tax effect using the shared annual tax engine:
+
+```text
+baseline tax
+→ tax on baseline + cumulative grossed-up investment income
+→ subtract cumulative franking credits
+→ calculate the deduction benefit by comparing tax before and after cumulative deductible interest
+```
+
+Apply only the change since the previous month as the current month's strategy tax cashflow. Reset these internal accumulators at the Australian financial-year boundary.
+
+This must allow sufficiently large investment income to move an owner through supported progressive tax and Medicare thresholds. It also ensures the model captures the interaction between investment income and the value of the interest deduction instead of calculating both from unrelated fixed marginal rates.
+
+For reporting, retain separate cumulative:
+
+- tax/refund attributable to ordinary investment income and franking; and
+- estimated tax benefit attributable to deductible interest.
+
+Those two reported components must reconcile to the net ordinary strategy-tax cashflow.
+
+Joint 50/50 ownership is calculated person-by-person before household aggregation.
+
+Actual Stepped consolidation gains are excluded from this ordinary accumulator and remain governed by §15.4.
+
+The investment-distribution model remains intentionally generic. The user supplies **Return paid as income** and **Franking credits as a percentage of distributions**. V1 does not separately model foreign-income tax offsets, fund-distributed capital gains, or AMIT tax-statement cost-base adjustments. These omissions are accepted simplifications, not additional hidden inputs. Because ownership results can be sensitive to the income/franking assumptions, the calculator must not present the selected owner as universally tax-optimal for a specific ETF or fund.
 
 ### 15.4 CGT tax context: actual Stepped sales vs embedded buy-and-hold liability
 
@@ -1885,7 +1925,9 @@ An offset balance must not reduce interest on deductible debt.
 
 Debt-recycling results must use the shared tax calculation.
 
-There must be no separate fixed-MTR shortcut in production calculations.
+There must be no separate fixed-MTR shortcut in production calculations. Standalone ordinary investment income must be tested through the progressive YTD method in §15.3A, including bracket-crossing cases where the effective incremental rate changes as the investment balance grows.
+
+The core FIRE return-drag approximation remains separate and must not be changed merely to support this standalone calculation.
 
 ### 26.15 Future CGT treatment
 
@@ -1907,6 +1949,20 @@ and demonstrate that:
 - recycled purchases/tax effects remain Person A;
 - non-borrowed purchases remain Person B; and
 - changing Direct ownership can change the DR outcome when direct investments occur.
+
+### 26.16AA Standalone progressive ownership-tax settlement
+
+Tests must cover:
+
+- an owner whose investment income remains within the baseline bracket;
+- an owner whose modelled investment income crosses at least one supported progressive threshold;
+- increasing the investment balance changing standalone incremental investment tax where a threshold is crossed;
+- deductible interest being valued against the same cumulative investment-income context rather than an unrelated fixed marginal rate;
+- refundable franking producing a valid negative investment-income tax amount where supported;
+- Joint 50/50 attribution being calculated independently by person;
+- financial-year accumulator reset without user-entered YTD fields;
+- reported investment-income tax plus deductible-interest benefit reconciling to net ordinary strategy-tax cashflow; and
+- the controlled ownership comparison being rerun after the progressive-tax change rather than preserving any prior winner as a hard-coded expectation.
 
 ### 26.16A Embedded-CGT tax context and side-effect isolation
 

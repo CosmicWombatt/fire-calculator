@@ -92,6 +92,31 @@ describe('calculateFirePlan', () => {
     )
   })
 
+  it('keeps core FIRE investment returns balance-independent after standalone progressive settlement', () => {
+    const smallInputs = inputs()
+    smallInputs.people[0]!.dateOfBirth = '1990-01-15'
+    smallInputs.people[0]!.annualSalaryExcludingSuper = 130_000
+    smallInputs.nonSuper.balance = 100_000
+    smallInputs.assumptions.targetAge = 61
+    smallInputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.08
+    smallInputs.assumptions.incomeReturnShare = 0.35
+    smallInputs.assumptions.frankingCreditRate = 0.17
+    smallInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 200_000 }]
+    const largeInputs = structuredClone(smallInputs)
+    largeInputs.nonSuper.balance = 1_000_000
+
+    const smallMonth = calculateFirePlan(smallInputs).projection[0]!
+    const largeMonth = calculateFirePlan(largeInputs).projection[0]!
+    expect(
+      largeMonth.nonSuperInvestmentTaxDragReal /
+        smallMonth.nonSuperInvestmentTaxDragReal,
+    ).toBeCloseTo(10, 10)
+    expect(
+      largeMonth.estimatedFutureCgtDragReal /
+        smallMonth.estimatedFutureCgtDragReal,
+    ).toBeCloseTo(10, 10)
+  })
+
   it('reports accumulation-super tax drag already embedded in the applied return', () => {
     const modelInputs = inputs()
     modelInputs.people[0]!.dateOfBirth = '1990-01-15'
