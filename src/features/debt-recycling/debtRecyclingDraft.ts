@@ -4,6 +4,10 @@ import type {
   RecyclingTrancheStrategy,
 } from '../../types/debtRecycling'
 import type { ISODate } from '../../types/inputs'
+import {
+  calculateMortgageRepaymentForTerm,
+  deriveMortgageAmortisationTermMonths,
+} from '../../model/debt'
 import { parseMoneyDraft, parsePercentDraft } from '../calculator/numericDraft'
 
 export interface DebtRecyclingDraft {
@@ -49,6 +53,84 @@ export const defaultDebtRecyclingDraft: DebtRecyclingDraft = {
   directOwnership: 'joint50',
   debtRecyclingOwnership: 'you',
   trancheStrategy: '50000',
+}
+
+export interface DebtRecyclingMortgageDraftUpdate {
+  draft: DebtRecyclingDraft
+  amortisationTermMonths: number | null
+}
+
+function mortgageDraftValues(draft: DebtRecyclingDraft): {
+  principal: number
+  annualInterestRate: number
+  monthlyRepayment: number
+} | null {
+  const principal = parseMoneyDraft(draft.currentLoanBalance)
+  const ratePercent = parsePercentDraft(draft.annualInterestRatePercent)
+  const repayment = parseMoneyDraft(draft.monthlyRepayment, null)
+  if (!principal.valid || !ratePercent.valid || !repayment.valid) return null
+  return {
+    principal: principal.value,
+    annualInterestRate: ratePercent.value / 100,
+    monthlyRepayment: repayment.value,
+  }
+}
+
+export function deriveDebtRecyclingAmortisationTermMonths(
+  draft: DebtRecyclingDraft,
+): number | null {
+  const values = mortgageDraftValues(draft)
+  if (values === null) return null
+  try {
+    return deriveMortgageAmortisationTermMonths(
+      values.principal,
+      values.annualInterestRate,
+      values.monthlyRepayment,
+    )
+  } catch {
+    return null
+  }
+}
+
+export function updateDebtRecyclingMortgageDraft(
+  draft: DebtRecyclingDraft,
+  amortisationTermMonths: number | null,
+  field: 'currentLoanBalance' | 'annualInterestRatePercent' | 'monthlyRepayment',
+  value: string,
+): DebtRecyclingMortgageDraftUpdate {
+  const updatedDraft = { ...draft, [field]: value }
+  if (field !== 'annualInterestRatePercent') {
+    return {
+      draft: updatedDraft,
+      amortisationTermMonths:
+        deriveDebtRecyclingAmortisationTermMonths(updatedDraft),
+    }
+  }
+
+  const principal = parseMoneyDraft(updatedDraft.currentLoanBalance)
+  const ratePercent = parsePercentDraft(value)
+  if (
+    amortisationTermMonths === null ||
+    !principal.valid ||
+    principal.value <= 0 ||
+    !ratePercent.valid ||
+    ratePercent.value < 0
+  ) {
+    return { draft: updatedDraft, amortisationTermMonths }
+  }
+  try {
+    const repayment = calculateMortgageRepaymentForTerm(
+      principal.value,
+      ratePercent.value / 100,
+      amortisationTermMonths,
+    )
+    return {
+      draft: { ...updatedDraft, monthlyRepayment: String(repayment) },
+      amortisationTermMonths,
+    }
+  } catch {
+    return { draft: updatedDraft, amortisationTermMonths }
+  }
 }
 
 function ownership(
@@ -112,7 +194,16 @@ export function debtRecyclingInputFromDraft(
     ? money('partnerTaxableIncome', 0, 'Partner taxable income')
     : 0
   const loan = money('currentLoanBalance', Number.MIN_VALUE, 'Home loan balance')
-  const repayment = money('monthlyRepayment', Number.MIN_VALUE, 'Monthly repayment')
+  const repaymentDraft = parseMoneyDraft(draft.monthlyRepayment, null)
+  const repayment = repaymentDraft.valid && repaymentDraft.value > 0
+    ? repaymentDraft.value
+    : null
+  if (repayment === null) {
+    errors.push({
+      field: 'monthlyRepayment',
+      message: 'Monthly repayment must be greater than zero.',
+    })
+  }
   const offset = money('currentOffsetBalance', 0, 'Offset balance')
   const excess = money('monthlyExcessCash', 0, 'Monthly excess cash')
   const rate = percent('annualInterestRatePercent', 0, null, 'Interest rate')
@@ -131,6 +222,21 @@ export function debtRecyclingInputFromDraft(
       field: 'monthlyRepayment',
       message: 'This repayment is not enough to repay the loan at the entered interest rate.',
     })
+  }
+  if (
+    loan !== null &&
+    repayment !== null &&
+    rate !== null &&
+    repayment > loan * (rate / 12)
+  ) {
+    try {
+      deriveMortgageAmortisationTermMonths(loan, rate, repayment)
+    } catch {
+      errors.push({
+        field: 'monthlyRepayment',
+        message: 'A finite mortgage term cannot be derived from these values.',
+      })
+    }
   }
   if (errors.length > 0) return { valid: false, errors }
 

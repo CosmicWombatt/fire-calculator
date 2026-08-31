@@ -71,7 +71,12 @@ function mortgageWithoutConfiguredOffset(mortgage: MortgageInput): MortgageInput
 export function calculateBaselineMortgagePayoff(
   mortgage: MortgageInput,
   asOfDate: ISODate,
-): { comparisonDate: ISODate; monthsUntilPayoff: number } {
+): {
+  baselinePayoffDate: ISODate
+  comparisonDate: ISODate
+  monthsUntilPayoff: number
+  comparisonMonths: number
+} {
   if (
     !Number.isFinite(mortgage.annualInterestRate) ||
     mortgage.annualInterestRate < 0
@@ -97,12 +102,16 @@ export function calculateBaselineMortgagePayoff(
     monthsUntilPayoff += 1
   }
 
+  const projectionStart = getProjectionStartMonth(asOfDate)
+  const comparisonMonths = Math.ceil(monthsUntilPayoff / 12) * 12
   return {
-    comparisonDate: addCalendarMonths(
-      getProjectionStartMonth(asOfDate),
+    baselinePayoffDate: addCalendarMonths(
+      projectionStart,
       monthsUntilPayoff - 1,
     ),
+    comparisonDate: addCalendarMonths(projectionStart, comparisonMonths),
     monthsUntilPayoff,
+    comparisonMonths,
   }
 }
 
@@ -334,7 +343,7 @@ export function simulateBaselineScenario(
     })
   }
 
-  captureSnapshot(input.asOfDate, 0, projectionStart)
+  captureSnapshot(projectionStart, 0, projectionStart)
 
   for (let index = 0; index < monthsToSimulate; index += 1) {
     const month = addCalendarMonths(projectionStart, index)
@@ -417,8 +426,9 @@ export function simulateBaselineScenario(
       ),
     )
 
-    if ((index + 1) % 12 === 0 || index === monthsToSimulate - 1) {
-      captureSnapshot(month, index + 1, month)
+    if ((index + 1) % 12 === 0) {
+      const checkpointDate = addCalendarMonths(projectionStart, index + 1)
+      captureSnapshot(checkpointDate, index + 1, checkpointDate)
     }
 
   }
@@ -892,7 +902,7 @@ export function simulateDebtRecycleScenario(
     })
   }
 
-  captureSnapshot(input.asOfDate, 0, projectionStart)
+  captureSnapshot(projectionStart, 0, projectionStart)
 
   for (let index = 0; index < monthsToSimulate; index += 1) {
     const month = addCalendarMonths(projectionStart, index)
@@ -1150,8 +1160,9 @@ export function simulateDebtRecycleScenario(
     ) {
       throw new RangeError('invalid closing gross debt')
     }
-    if ((index + 1) % 12 === 0 || index === monthsToSimulate - 1) {
-      captureSnapshot(month, index + 1, month)
+    if ((index + 1) % 12 === 0) {
+      const checkpointDate = addCalendarMonths(projectionStart, index + 1)
+      captureSnapshot(checkpointDate, index + 1, checkpointDate)
     }
   }
 
@@ -1222,25 +1233,25 @@ export function calculateDebtRecyclingBaselineComparison(
 
   return {
     comparisonDate: baseline.comparisonDate,
-    baselineMortgagePayoffDate: baseline.comparisonDate,
+    baselineMortgagePayoffDate: baseline.baselinePayoffDate,
     offset: simulateBaselineScenario(
       input,
       'offset',
       baseline.comparisonDate,
-      baseline.monthsUntilPayoff,
+      baseline.comparisonMonths,
       rules,
     ),
     directInvest: simulateBaselineScenario(
       input,
       'direct_invest',
       baseline.comparisonDate,
-      baseline.monthsUntilPayoff,
+      baseline.comparisonMonths,
       rules,
     ),
     debtRecycle: simulateDebtRecycleScenario(
       input,
       baseline.comparisonDate,
-      baseline.monthsUntilPayoff,
+      baseline.comparisonMonths,
       rules,
     ),
   }

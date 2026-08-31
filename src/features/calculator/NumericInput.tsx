@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import {
   cleanNumericEditDraft,
@@ -15,6 +15,7 @@ export interface NumericInputProps {
   maximumFractionDigits?: number
   min?: number
   step?: number
+  syncExternalValue?: boolean
 }
 
 function NumericInput({
@@ -27,12 +28,19 @@ function NumericInput({
   maximumFractionDigits = 2,
   min,
   step,
+  syncExternalValue = false,
 }: NumericInputProps) {
   const kind = unit === '$' ? 'money' : unit === '%' ? 'percent' : 'plain'
   const [focused, setFocused] = useState(false)
   const [editValue, setEditValue] = useState(() =>
     cleanNumericEditDraft(value, kind),
   )
+  useEffect(() => {
+    if (!syncExternalValue) return
+    setEditValue((current) =>
+      current === value ? current : cleanNumericEditDraft(value, kind),
+    )
+  }, [kind, syncExternalValue, value])
   return (
     <span className="numeric-control" data-unit={unit} data-focused={focused || undefined}>
       {unit === '$' && <span className="numeric-control__prefix" aria-hidden="true">$</span>}

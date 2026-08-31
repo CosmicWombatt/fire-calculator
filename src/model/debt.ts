@@ -55,6 +55,70 @@ function requireNonNegative(value: number, name: string): void {
   }
 }
 
+/**
+ * Derives the remaining continuous amortisation term used by the standalone
+ * Debt Recycling rate-sensitivity interaction. The mortgage engine itself
+ * remains driven by the entered balance, rate and repayment.
+ */
+export function deriveMortgageAmortisationTermMonths(
+  principal: number,
+  annualInterestRate: number,
+  monthlyRepayment: number,
+): number {
+  requireFinite(principal, 'principal')
+  requireFinite(annualInterestRate, 'annualInterestRate')
+  requireFinite(monthlyRepayment, 'monthlyRepayment')
+  if (principal <= 0) throw new RangeError('principal must be greater than zero')
+  if (annualInterestRate < 0) {
+    throw new RangeError('annualInterestRate must not be negative')
+  }
+  if (monthlyRepayment <= 0) {
+    throw new RangeError('monthlyRepayment must be greater than zero')
+  }
+
+  const monthlyRate = annualInterestRate / 12
+  if (monthlyRepayment <= principal * monthlyRate) {
+    throw new RangeError('monthlyRepayment must amortise the mortgage')
+  }
+  const termMonths = monthlyRate === 0
+    ? principal / monthlyRepayment
+    : -Math.log1p(-(principal * monthlyRate) / monthlyRepayment) /
+      Math.log1p(monthlyRate)
+  if (!Number.isFinite(termMonths) || termMonths <= 0) {
+    throw new RangeError('mortgage amortisation term must be finite and positive')
+  }
+  return termMonths
+}
+
+export function calculateMortgageRepaymentForTerm(
+  principal: number,
+  annualInterestRate: number,
+  termMonths: number,
+): number {
+  requireFinite(principal, 'principal')
+  requireFinite(annualInterestRate, 'annualInterestRate')
+  requireFinite(termMonths, 'termMonths')
+  if (principal <= 0) throw new RangeError('principal must be greater than zero')
+  if (annualInterestRate < 0) {
+    throw new RangeError('annualInterestRate must not be negative')
+  }
+  if (termMonths <= 0) throw new RangeError('termMonths must be greater than zero')
+
+  const monthlyRate = annualInterestRate / 12
+  const calculatedRepayment = monthlyRate === 0
+    ? principal / termMonths
+    : principal * monthlyRate /
+      -Math.expm1(-termMonths * Math.log1p(monthlyRate))
+  // Bias an algebraically exact payment upward by one floating-point step so
+  // iterative month-boundary amortisation cannot leave a microscopic balance
+  // and move an otherwise exact payoff into the following month.
+  const repayment = calculatedRepayment * (1 + Number.EPSILON)
+  if (!Number.isFinite(repayment) || repayment <= principal * monthlyRate) {
+    throw new RangeError('calculated repayment must amortise the mortgage')
+  }
+  return repayment
+}
+
 function validateMortgage(
   mortgage: MortgageInput,
   openingPrincipalBalance: number,

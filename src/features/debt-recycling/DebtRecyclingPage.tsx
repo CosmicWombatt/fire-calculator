@@ -18,8 +18,10 @@ import { localTodayISODate } from '../calculator/sessionDate'
 import {
   debtRecyclingInputFromDraft,
   defaultDebtRecyclingDraft,
+  deriveDebtRecyclingAmortisationTermMonths,
   type DebtRecyclingDraft,
   type DebtRecyclingDraftError,
+  updateDebtRecyclingMortgageDraft,
 } from './debtRecyclingDraft'
 import {
   clearDebtRecyclingDraft,
@@ -147,6 +149,7 @@ function DraftField({
   onChange,
   kind = 'money',
   help,
+  syncExternalValue = false,
 }: {
   field: keyof DebtRecyclingDraft
   label: string
@@ -155,10 +158,11 @@ function DraftField({
   onChange: (field: keyof DebtRecyclingDraft, value: string) => void
   kind?: 'money' | 'percent'
   help?: string
+  syncExternalValue?: boolean
 }) {
   const id = `dr-${field}`
   const describedBy = [help && `${id}-help`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
-  const props = { id, value: String(draft[field]), onChange: (value: string) => onChange(field, value), invalid: error !== undefined, describedBy }
+  const props = { id, value: String(draft[field]), onChange: (value: string) => onChange(field, value), invalid: error !== undefined, describedBy, syncExternalValue }
   return <div className="field-row">
     <label htmlFor={id}>{label}</label>
     <div className="field-control">
@@ -191,7 +195,7 @@ function Results({ result, phase, input }: { result: DebtRecyclingScenarioMatrix
       <article className={winningIds.has('direct') ? 'dr-outcome-card--best' : undefined}><div className="dr-outcome-card__heading"><h3>Invest directly</h3>{winningIds.has('direct') && <span>Best projected</span>}</div><strong>{money.format(selectedDirect.result.afterTaxStrategyWealthReal)}</strong><p>{formatSignedMoney(selectedDirect.afterTaxWealthDifferenceVsOffsetReal)} vs Prioritise offset</p><small>Owner: {ownershipLabel(selectedDirect.directOwnership)}</small></article>
       <article className={winningIds.has('debt-recycle') ? 'dr-outcome-card--best' : undefined}><div className="dr-outcome-card__heading"><h3>Debt recycle</h3>{winningIds.has('debt-recycle') && <span>Best projected</span>}</div><strong>{money.format(selectedDr.result.afterTaxStrategyWealthReal)}</strong><p>{formatSignedMoney(selectedDr.afterTaxWealthDifferenceVsOffsetReal)} vs Prioritise offset</p><dl className="dr-card-metadata"><div><dt>Loan split strategy</dt><dd>{selectedApproach}</dd></div><div><dt>Direct investments</dt><dd>{ownershipLabel(selectedDr.directOwnership)}</dd></div><div><dt>Debt-recycled investments</dt><dd>{ownershipLabel(selectedDr.debtRecyclingOwnership)}</dd></div></dl></article>
     </div>
-    <div className="dr-comparison-date"><span>Compared at</span><strong>{formatMonth(result.comparisonDate)}</strong><small>All three strategies are compared on the scheduled end date of your current mortgage using the same starting loan and repayment assumptions.</small></div>
+    <div className="dr-comparison-date"><span>Compared at</span><strong>{formatMonth(result.comparisonDate)}</strong><small>All three strategies use the same comparison date: the first 12-month anniversary on or after the baseline scheduled mortgage payoff month.</small></div>
     <DebtRecyclingWealthChart series={chartSeries} />
     <details className="dr-details">
       <summary><span>Details</span><span className="dr-disclosure-chevron" aria-hidden="true">⌄</span></summary>
@@ -216,6 +220,9 @@ function Results({ result, phase, input }: { result: DebtRecyclingScenarioMatrix
 
 export function DebtRecyclingPage() {
   const [draft, setDraft] = useState(loadDebtRecyclingDraft)
+  const [amortisationTermMonths, setAmortisationTermMonths] = useState(() =>
+    deriveDebtRecyclingAmortisationTermMonths(draft),
+  )
   const [formVersion, setFormVersion] = useState(0)
   const [persistenceEnabled, setPersistenceEnabled] = useState(hasSavedDebtRecyclingDraft)
   const calculation = useDebtRecyclingCalculation(draft)
@@ -227,12 +234,32 @@ export function DebtRecyclingPage() {
     setPersistenceEnabled(true)
     setDraft(updater)
   }
-  const update = (field: keyof DebtRecyclingDraft, value: string) => changeDraft((current) => ({ ...current, [field]: value }))
+  const update = (field: keyof DebtRecyclingDraft, value: string) => {
+    if (
+      field === 'currentLoanBalance' ||
+      field === 'annualInterestRatePercent' ||
+      field === 'monthlyRepayment'
+    ) {
+      const updated = updateDebtRecyclingMortgageDraft(
+        draft,
+        amortisationTermMonths,
+        field,
+        value,
+      )
+      setAmortisationTermMonths(updated.amortisationTermMonths)
+      changeDraft(() => updated.draft)
+      return
+    }
+    changeDraft((current) => ({ ...current, [field]: value }))
+  }
   const reset = () => {
     if (!window.confirm('Reset the Debt Recycling calculator to the example figures?')) return
     clearDebtRecyclingDraft()
     setPersistenceEnabled(false)
     setDraft(defaultDebtRecyclingDraft)
+    setAmortisationTermMonths(
+      deriveDebtRecyclingAmortisationTermMonths(defaultDebtRecyclingDraft),
+    )
     setFormVersion((value) => value + 1)
   }
   const ownershipOptions = [{ value: 'you', label: 'You' }, { value: 'partner', label: 'Partner' }, { value: 'joint50', label: 'Joint 50/50' }] as const
@@ -247,7 +274,7 @@ export function DebtRecyclingPage() {
         <header><div className="dr-inputs__title"><div><h2 id="dr-input-heading">Inputs and strategy settings</h2></div>{!persistenceEnabled && <span className="dr-example-label">Example figures</span>}</div></header>
         <form onChange={() => setPersistenceEnabled(true)}>
           <fieldset className="dr-input-group"><legend>Household</legend><ChoiceGroup legend="Household type" name="dr-household" value={draft.relationshipStatus} options={[{ value: 'single', label: 'Single' }, { value: 'couple', label: 'Couple' }]} onChange={(value) => setDraft((current) => ({ ...current, relationshipStatus: value }))} /><DraftField field="yourTaxableIncome" label="Your annual taxable income" draft={draft} error={errorFor('yourTaxableIncome')} onChange={update} help="Excludes income from the investments modelled here." />{draft.relationshipStatus === 'couple' && <DraftField field="partnerTaxableIncome" label="Partner annual taxable income" draft={draft} error={errorFor('partnerTaxableIncome')} onChange={update} help="Excludes income from the investments modelled here." />}</fieldset>
-          <fieldset className="dr-input-group"><legend>Mortgage and cash available now</legend><DraftField field="currentLoanBalance" label="Current home loan balance" draft={draft} error={errorFor('currentLoanBalance')} onChange={update} /><DraftField field="annualInterestRatePercent" label="Annual mortgage interest rate" kind="percent" draft={draft} error={errorFor('annualInterestRatePercent')} onChange={update} /><DraftField field="monthlyRepayment" label="Required monthly mortgage repayment" draft={draft} error={errorFor('monthlyRepayment')} onChange={update} /><DraftField field="currentOffsetBalance" label="Offset cash available to allocate" draft={draft} error={errorFor('currentOffsetBalance')} onChange={update} help="Cash in your offset that you are willing to use in this comparison. Exclude cash you want to keep aside." /><DraftField field="monthlyExcessCash" label="Monthly excess cash" draft={draft} error={errorFor('monthlyExcessCash')} onChange={update} help="What you can consistently allocate each month after normal spending and your required mortgage repayment." /></fieldset>
+          <fieldset className="dr-input-group"><legend>Mortgage and cash available now</legend><DraftField field="currentLoanBalance" label="Current home loan balance" draft={draft} error={errorFor('currentLoanBalance')} onChange={update} /><DraftField field="annualInterestRatePercent" label="Annual mortgage interest rate" kind="percent" draft={draft} error={errorFor('annualInterestRatePercent')} onChange={update} /><DraftField field="monthlyRepayment" label="Required monthly mortgage repayment" draft={draft} error={errorFor('monthlyRepayment')} onChange={update} help="Changing the interest rate updates this repayment to keep the scheduled loan end month the same. Editing the repayment sets a new end month." syncExternalValue /><DraftField field="currentOffsetBalance" label="Offset cash available to allocate" draft={draft} error={errorFor('currentOffsetBalance')} onChange={update} help="Cash in your offset that you are willing to use in this comparison. Exclude cash you want to keep aside." /><DraftField field="monthlyExcessCash" label="Monthly excess cash" draft={draft} error={errorFor('monthlyExcessCash')} onChange={update} help="What you can consistently allocate each month after normal spending and your required mortgage repayment." /></fieldset>
           <details className="dr-input-group dr-input-disclosure"><summary>Investment assumptions</summary><DraftField field="expectedInvestmentReturnPercent" label="Expected annual investment return" kind="percent" draft={draft} error={errorFor('expectedInvestmentReturnPercent')} onChange={update} help="After investment fees and before personal tax." /><DraftField field="incomeReturnSharePercent" label="Return paid as income" kind="percent" draft={draft} error={errorFor('incomeReturnSharePercent')} onChange={update} /><DraftField field="frankingCreditRatePercent" label="Franking credits as a percentage of distributions" kind="percent" draft={draft} error={errorFor('frankingCreditRatePercent')} onChange={update} /><DraftField field="inflationPercent" label="Inflation" kind="percent" draft={draft} error={errorFor('inflationPercent')} onChange={update} /></details>
           <fieldset className="dr-input-group"><legend>Strategy settings</legend>{draft.relationshipStatus === 'couple' && <><ChoiceGroup legend="Owner of direct investments" name="direct-owner" value={draft.directOwnership} options={ownershipOptions} onChange={(value) => setDraft((current) => ({ ...current, directOwnership: value }))} help="Used for direct and other non-borrowed investments." /><ChoiceGroup legend="Owner of debt-recycled investments" name="dr-owner" value={draft.debtRecyclingOwnership} options={ownershipOptions} onChange={(value) => setDraft((current) => ({ ...current, debtRecyclingOwnership: value }))} help="Used for investments bought with recycled borrowing and their deductible-interest tax effect." /></>}<ChoiceGroup legend="Loan split strategy" name="tranche" value={draft.trancheStrategy} options={[{ value: '25000', label: '$25k splits' }, { value: '50000', label: '$50k splits' }, { value: '100000', label: '$100k splits' }, { value: '200000', label: '$200k splits' }, { value: 'ladder', label: 'Stepped' }]} onChange={(value) => setDraft((current) => ({ ...current, trancheStrategy: value }))} help={approachHelp} /></fieldset>
         </form>

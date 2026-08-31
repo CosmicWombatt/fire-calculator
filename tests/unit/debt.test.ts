@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { calculateMortgageMonth } from '../../src/model/debt'
+import {
+  calculateMortgageMonth,
+  calculateMortgageRepaymentForTerm,
+  deriveMortgageAmortisationTermMonths,
+} from '../../src/model/debt'
 import type { MortgageInput } from '../../src/types/inputs'
 
 function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
@@ -175,5 +179,42 @@ describe('offset-driven early repayment', () => {
         minimumRingfencedOffsetBalance: 100,
       }),
     ).toBe(3)
+  })
+})
+
+describe('standalone mortgage amortisation sensitivity helpers', () => {
+  it('derives a positive-rate continuous term from independent worked values', () => {
+    expect(
+      deriveMortgageAmortisationTermMonths(1_000, 0.12, 100),
+    ).toBeCloseTo(10.588644459423223, 12)
+  })
+
+  it.each([
+    ['higher rate', 500_000, 0.07, 360, 3_326.512475895912],
+    ['lower rate', 500_000, 0.03, 360, 2_108.02016864728],
+    ['zero rate', 500_000, 0, 360, 1_388.888888888889],
+    ['short mortgage', 1_000, 0.12, 12, 88.84878867834168],
+  ])('calculates repayment for a %s fixture', (_, principal, rate, term, expected) => {
+    expect(
+      calculateMortgageRepaymentForTerm(principal, rate, term),
+    ).toBeCloseTo(expected, 10)
+  })
+
+  it('round-trips a long mortgage at its starting rate', () => {
+    const term = deriveMortgageAmortisationTermMonths(460_000, 0.058, 3_200)
+
+    expect(term).toBeCloseTo(246.12959495988494, 11)
+    expect(
+      calculateMortgageRepaymentForTerm(460_000, 0.058, term),
+    ).toBeCloseTo(3_200, 11)
+  })
+
+  it('rejects non-amortising and invalid terms', () => {
+    expect(() =>
+      deriveMortgageAmortisationTermMonths(1_000, 0.12, 10),
+    ).toThrow('monthlyRepayment must amortise the mortgage')
+    expect(() =>
+      calculateMortgageRepaymentForTerm(1_000, 0.05, 0),
+    ).toThrow('termMonths must be greater than zero')
   })
 })

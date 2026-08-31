@@ -1,6 +1,6 @@
 # Debt Recycling Model
 
-Status: **Standalone V1 model specification — revised 30 August 2026 for unique Stepped loan-split structure, $25k binary-carry progression, structural lender split count, opening-offset allocation, ownership separation and embedded-CGT treatment; FIRE integration contract remains subject to validation against `MODEL.md` during integration**
+Status: **Standalone V1 model specification — revised 31 August 2026 for unique Stepped loan-split structure, $25k binary-carry progression, structural lender split count, opening-offset allocation, progressive ordinary investment taxation, annual-anniversary comparison horizon and interest-rate sensitivity repayment anchoring; FIRE integration contract remains subject to validation against `MODEL.md` during integration**
 
 This document is the source of truth for the standalone debt recycling calculator and the later simplified integration into the FIRE calculator.
 
@@ -222,8 +222,13 @@ Rules:
 
 - scheduled monthly repayment must exceed first-month interest;
 - loan is treated as P&I;
-- the baseline loan end date is derived from the current balance, rate and scheduled repayment;
-- no remaining-term or loan-end-date input is required.
+- the baseline scheduled payoff month count is derived from the current balance, rate and scheduled repayment;
+- no remaining-term or loan-end-date input is required;
+- internally derive the continuous amortisation term from the current balance, rate and scheduled repayment for interest-rate sensitivity;
+- when the user changes only the mortgage interest rate in the standalone UI, automatically recalculate the scheduled repayment using that same internal amortisation term so the scheduled payoff month stays unchanged;
+- when the user manually changes the mortgage balance or scheduled repayment, derive a new internal amortisation-term anchor from those current mortgage facts, and use that for later interest-rate-only changes.
+
+The interest-rate sensitivity repayment must use the same mortgage convention as the model (`annualInterestRate / 12`) and the shared model term/repayment helpers defined in `MODEL.md`. React must not duplicate the mortgage formula. An interest-rate round trip should restore the original repayment up to normal floating-point precision. Changing the interest rate does not automatically change `monthly excess cash`; that remains the user's independent after-repayment strategy-cash assumption.
 
 ### 5.2 Excess cash
 
@@ -369,15 +374,22 @@ Tax and investment cashflows generated **by the strategy itself** may differ and
 
 All scenarios are measured on the same date.
 
-The default comparison date is:
+First derive the baseline scheduled mortgage payoff month count implied by the starting loan balance, mortgage rate and scheduled monthly repayment, ignoring future strategy cash and offset benefits.
 
-> **the baseline scheduled mortgage payoff date implied by the starting loan balance, mortgage rate and scheduled monthly repayment, ignoring future strategy cash and offset benefits.**
+Then round the common comparison horizon **up to the first 12-month anniversary of the model start that is on or after that baseline payoff month**:
 
-This date is calculated once before the scenario comparison.
+```text
+comparisonMonths = 12 × ceil(baselinePayoffMonths / 12)
+comparisonDate = modelStartDate + comparisonMonths
+```
 
-It does not change by strategy.
+If the baseline payoff already lands exactly on a 12-month anniversary, use that date; do not add another year.
 
-If the offset strategy repays the mortgage early, the offset scenario continues running until the same comparison date.
+This comparison date is calculated once before the scenario comparison and does not change by strategy.
+
+The purpose of the rounding is to keep the projection and annual wealth chart on complete 12-month intervals instead of adding a shorter final chart interval solely because the scheduled mortgage payoff falls between anniversaries.
+
+If any strategy repays the mortgage before the comparison date, that scenario continues running until the same comparison date under the post-payoff investment rules.
 
 ### 6.3 What happens after early mortgage repayment
 
@@ -1458,7 +1470,7 @@ Useful selected Debt recycle details include:
 - loan splits required; and
 - modelled Stepped sale count/date diagnostics only where genuinely useful.
 
-Do not show a structurally zero mortgage balance merely because the fixed comparison date is the scheduled mortgage end date.
+Do not show a structurally zero mortgage balance merely because the baseline scheduled mortgage payoff occurs on or before the fixed comparison date.
 
 Do not present internal event counts or engine state with equal prominence to user-facing outcomes.
 
@@ -2106,7 +2118,7 @@ For a single-person household both are 100% that person.
 
 Taxable income inputs must satisfy the existing tax model's validation rules.
 
-If the model cannot calculate a finite baseline payoff date from the loan inputs, block calculation and explain that the entered repayment does not amortise the loan.
+If the model cannot calculate a finite baseline payoff month count from the loan inputs, block calculation and explain that the entered repayment does not amortise the loan.
 
 ---
 

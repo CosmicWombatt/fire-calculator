@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test'
-import { debtRecyclingInputFromDraft, defaultDebtRecyclingDraft, type DebtRecyclingDraft } from '../../src/features/debt-recycling/debtRecyclingDraft'
+import {
+  debtRecyclingInputFromDraft,
+  defaultDebtRecyclingDraft,
+  deriveDebtRecyclingAmortisationTermMonths,
+  type DebtRecyclingDraft,
+  updateDebtRecyclingMortgageDraft,
+} from '../../src/features/debt-recycling/debtRecyclingDraft'
 import { localTodayISODate } from '../../src/features/calculator/sessionDate'
 import { calculateDebtRecyclingScenarioMatrix } from '../../src/model/debtRecyclingScenarioMatrix'
 
@@ -44,7 +50,9 @@ test('renders the agreed primary hierarchy and revised input copy', async ({ pag
   ])
 
   await expect(page.locator('.dr-outcome-grid h3')).toHaveText(['Prioritise offset', 'Invest directly', 'Debt recycle'])
-  await expect(page.getByText('March 2047', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('September 2047', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('Changing the interest rate updates this repayment to keep the scheduled loan end month the same. Editing the repayment sets a new end month.', { exact: true })).toBeVisible()
+  await expect(page.locator('.dr-comparison-date')).toContainText('the first 12-month anniversary on or after the baseline scheduled mortgage payoff month')
   await expect(page.getByRole('heading', { name: 'Projected after-tax wealth over time' })).toBeVisible()
   await expect(page.getByText('Scenario inputs', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Scenario comparison', { exact: true })).toHaveCount(0)
@@ -52,6 +60,7 @@ test('renders the agreed primary hierarchy and revised input copy', async ({ pag
   await expect(page.getByText('Highest projected outcome', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Breakeven investment return', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /breakeven/i })).toHaveCount(0)
+  await expect(page.getByText(/Ownership outcomes depend on income, distributions and franking/)).toHaveCount(0)
 
   const details = page.locator('.dr-details')
   await expect(details).not.toHaveAttribute('open', '')
@@ -221,6 +230,89 @@ test('uses final loan split terminology and aligned result-card metadata', async
 test('keeps the untouched example result current on initial load', async ({ page }) => {
   await expect(page.locator('.calculation-status')).toHaveAttribute('data-phase', 'current')
   await expect(page.getByText('Showing the previous valid result while inputs update.')).toHaveCount(0)
+})
+
+test('updates repayment atomically while preserving payoff horizon and excess cash', async ({ page }) => {
+  const repayment = page.getByLabel('Required monthly mortgage repayment')
+  const rate = page.getByLabel('Annual mortgage interest rate')
+  const excessCash = page.getByLabel('Monthly excess cash')
+  const comparisonDate = page.locator('.dr-comparison-date strong')
+  const initialTerm = deriveDebtRecyclingAmortisationTermMonths(defaultDebtRecyclingDraft)!
+  const initialPayoff = matrixFor(defaultDebtRecyclingDraft).selected.baselineMortgagePayoffDate
+  const initialComparison = await comparisonDate.textContent()
+  const initialExcess = await excessCash.inputValue()
+  let expected = {
+    draft: defaultDebtRecyclingDraft,
+    amortisationTermMonths: initialTerm,
+  }
+
+  for (const nextRate of ['6', '6.5', '5.8']) {
+    expected = updateDebtRecyclingMortgageDraft(
+      expected.draft,
+      expected.amortisationTermMonths,
+      'annualInterestRatePercent',
+      nextRate,
+    ) as typeof expected
+    await rate.fill(nextRate)
+    await waitForCurrent(page)
+    expect(Number(await repayment.inputValue())).toBeCloseTo(
+      Number(expected.draft.monthlyRepayment),
+      10,
+    )
+    expect(matrixFor(expected.draft).selected.baselineMortgagePayoffDate).toBe(initialPayoff)
+    await expect(comparisonDate).toHaveText(initialComparison!)
+    await expect(excessCash).toHaveValue(initialExcess)
+    await expect(page.getByText('This repayment is not enough to repay the loan at the entered interest rate.')).toHaveCount(0)
+  }
+
+  expect(Number(await repayment.inputValue())).toBeCloseTo(3_200, 10)
+})
+
+test('manual repayment and balance edits establish new rate-sensitivity anchors', async ({ page }) => {
+  const repayment = page.getByLabel('Required monthly mortgage repayment')
+  const rate = page.getByLabel('Annual mortgage interest rate')
+  const balance = page.getByLabel('Current home loan balance')
+  const comparisonDate = page.locator('.dr-comparison-date strong')
+
+  await repayment.fill('3500')
+  await waitForCurrent(page)
+  const repaymentScheduleDate = await comparisonDate.textContent()
+  const repaymentAnchor = deriveDebtRecyclingAmortisationTermMonths({
+    ...defaultDebtRecyclingDraft,
+    monthlyRepayment: '3500',
+  })!
+  const expectedAfterRepayment = updateDebtRecyclingMortgageDraft(
+    { ...defaultDebtRecyclingDraft, monthlyRepayment: '3500' },
+    repaymentAnchor,
+    'annualInterestRatePercent',
+    '6.5',
+  )
+  await rate.fill('6.5')
+  await waitForCurrent(page)
+  expect(Number(await repayment.inputValue())).toBeCloseTo(
+    Number(expectedAfterRepayment.draft.monthlyRepayment),
+    10,
+  )
+  await expect(comparisonDate).toHaveText(repaymentScheduleDate!)
+
+  await balance.fill('500000')
+  await waitForCurrent(page)
+  const balanceScheduleDate = await comparisonDate.textContent()
+  const balanceDraft = { ...expectedAfterRepayment.draft, currentLoanBalance: '500000' }
+  const balanceAnchor = deriveDebtRecyclingAmortisationTermMonths(balanceDraft)!
+  const expectedAfterBalance = updateDebtRecyclingMortgageDraft(
+    balanceDraft,
+    balanceAnchor,
+    'annualInterestRatePercent',
+    '5',
+  )
+  await rate.fill('5')
+  await waitForCurrent(page)
+  expect(Number(await repayment.inputValue())).toBeCloseTo(
+    Number(expectedAfterBalance.draft.monthlyRepayment),
+    10,
+  )
+  await expect(comparisonDate).toHaveText(balanceScheduleDate!)
 })
 
 test('shows inline validation while retaining the previous valid result', async ({ page }) => {

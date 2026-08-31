@@ -50,8 +50,15 @@ function parseDecoratedNumericDraft(
   return Number.isFinite(number) ? { valid: true, value: number } : { valid: false }
 }
 
-export function parseMoneyDraft(draft: string): ParsedNumericDraft {
-  return parseDecoratedNumericDraft(draft, 'money', 2)
+export function parseMoneyDraft(
+  draft: string,
+  maximumFractionDigits: number | null = 2,
+): ParsedNumericDraft {
+  return parseDecoratedNumericDraft(
+    draft,
+    'money',
+    maximumFractionDigits ?? undefined,
+  )
 }
 
 export function parsePercentDraft(draft: string): ParsedNumericDraft {
@@ -106,7 +113,7 @@ export function formatNumericDraft(
   kind: NumericDraftKind = 'plain',
 ): string {
   const parsed = kind === 'money'
-    ? parseMoneyDraft(draft)
+    ? parseMoneyDraft(draft, null)
     : kind === 'percent'
       ? parsePercentDraft(draft)
       : parseNumericDraft(draft)

@@ -71,6 +71,13 @@ describe('standalone debt-recycling scenario matrix', () => {
     result.selectedWealthSeries.forEach((series, index) => {
       expect(series.snapshots[0]!.date).toBe(fullyFundedInput().asOfDate)
       expect(series.snapshots.at(-1)!.date).toBe(result.comparisonDate)
+      for (let point = 1; point < series.snapshots.length; point += 1) {
+        const previous = series.snapshots[point - 1]!.date
+        const current = series.snapshots[point]!.date
+        const monthIndex = (value: string) =>
+          Number(value.slice(0, 4)) * 12 + Number(value.slice(5, 7)) - 1
+        expect(monthIndex(current) - monthIndex(previous)).toBe(12)
+      }
       expect(series.snapshots.at(-1)!.afterTaxWealthReal).toBeCloseTo(
         terminalResults[index]!.afterTaxStrategyWealthReal,
         8,
@@ -382,12 +389,13 @@ describe('standalone debt-recycling scenario matrix', () => {
 
   it('allows Direct ownership to have no effect before any direct holding exists', () => {
     const scenario = input()
-    scenario.mortgage.currentPrincipalBalance = 25_000
+    scenario.mortgage.currentPrincipalBalance = 25_200
     scenario.mortgage.currentOffsetBalance = 25_000
     scenario.mortgage.annualInterestRate = 0
-    scenario.mortgage.scheduledMonthlyRepaymentExcludingFees = 25_000
+    scenario.mortgage.scheduledMonthlyRepaymentExcludingFees = 2_100
     scenario.monthlyExcessCash = 0
     scenario.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.08
+    scenario.assumptions.incomeReturnShare = 0
     const result = calculateDebtRecyclingScenarioMatrix(scenario)
     const cases = result.debtRecycle.cases.filter((item) =>
       item.debtRecyclingOwnership.type === 'person' &&

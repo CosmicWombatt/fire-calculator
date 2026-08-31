@@ -1,6 +1,6 @@
 # Australian FIRE Calculator — Model Specification
 
-**Status:** Authoritative calculation contract for the web application — investment-return tax treatment and non-super ownership split revised 25 August 2026; deterministic sequence-of-returns stress testing and reserve-aware retirement strategy added 26 August 2026; debt-recycling FIRE integration contract added 28 August 2026; standalone debt-recycling split strategy revised 30 August 2026; standalone debt-recycling progressive investment-tax settlement revised 31 August 2026
+**Status:** Authoritative calculation contract for the web application — investment-return tax treatment and non-super ownership split revised 25 August 2026; deterministic sequence-of-returns stress testing and reserve-aware retirement strategy added 26 August 2026; debt-recycling FIRE integration contract added 28 August 2026; standalone debt-recycling split strategy revised 30 August 2026; standalone debt-recycling progressive investment-tax settlement, annual-anniversary comparison horizon and rate-sensitivity repayment anchoring revised 31 August 2026
 **Rule reference date:** 18 August 2026
 **Base jurisdiction:** Australia
 **Primary implementation:** Pure TypeScript calculation engine running entirely in the browser
@@ -1667,6 +1667,60 @@ cash available to Offset
 When scheduled P&I reduces the mortgage while the loan is already fully offset, any offset cash that becomes surplus to the lower outstanding principal is released to direct investment rather than remaining as economically useless offset cash.
 
 Therefore direct investing may begin before legal mortgage payoff. Once the mortgage reaches zero, all remaining and future investable strategy cash continues as direct investment under Direct-investment ownership.
+
+#### 7.11.1B Standalone comparison horizon and interest-rate sensitivity anchor
+
+The standalone comparison must use whole 12-month intervals from the model start rather than append a partial final year solely because the baseline mortgage would finish part-way through an annual chart interval.
+
+First derive the baseline scheduled mortgage payoff month count from the opening mortgage balance, annual interest rate and scheduled monthly repayment, ignoring offset benefits and all strategy effects:
+
+```text
+baselinePayoffMonths = whole monthly repayment boundaries until scheduled payoff
+```
+
+Then define the common standalone comparison horizon as:
+
+```text
+comparisonMonths = 12 × ceil(baselinePayoffMonths / 12)
+comparisonDate = modelStartDate + comparisonMonths
+```
+
+If the baseline payoff already falls exactly on a 12-month anniversary, do not extend it by another year.
+
+All standalone strategies continue to this same comparison date. If a mortgage is repaid before that date, the released scheduled repayment and other eligible cash follow the post-payoff direct-investment rules. Rounding the comparison horizon must not change mortgage amortisation before payoff or create synthetic mortgage payments after payoff.
+
+The annual wealth chart may therefore use model-start and 12-month-anniversary checkpoints through `comparisonDate` without a partial-year terminal point, and its final point must reconcile to the terminal scenario result.
+
+For standalone interest-rate sensitivity, preserve the mortgage's internally derived **amortisation term**, rather than forcing the user to calculate a new repayment manually.
+
+From the current opening balance `P`, scheduled repayment `A` and monthly mortgage rate `r = annualInterestRate / 12`, derive an internal remaining term in months:
+
+```text
+if r = 0:
+  baselineAmortisationTermMonths = P / A
+else:
+  baselineAmortisationTermMonths =
+    -ln(1 - (P × r / A)) / ln(1 + r)
+```
+
+This requires `A > P × r`, consistent with the existing amortising-loan validation.
+
+When the user changes only the mortgage interest rate, keep `baselineAmortisationTermMonths` fixed and recalculate the scheduled repayment:
+
+```text
+newMonthlyRate = newAnnualInterestRate / 12
+
+if newMonthlyRate = 0:
+  repayment = P / baselineAmortisationTermMonths
+else:
+  repayment =
+    P × newMonthlyRate
+    / (1 - (1 + newMonthlyRate)^(-baselineAmortisationTermMonths))
+```
+
+Preserving the continuous amortisation term makes an interest-rate round trip return to the original repayment up to floating-point precision, while preserving the same scheduled payoff month. Use full numeric precision for the scenario calculation. Any display rounding must not cause the derived payoff month to move. A shared pure model helper should own the term/repayment calculation; React must not implement independent mortgage algebra.
+
+This term anchor is an interaction convenience, not a new engine input. The calculation engine remains deterministic from the mortgage balance, rate and repayment it receives. When the user manually changes the balance or scheduled repayment, the UI establishes a new `baselineAmortisationTermMonths` from those current mortgage facts. Subsequent interest-rate-only changes preserve that new term. The separate monthly-excess-cash assumption is not automatically changed by an interest-rate edit; it remains the user's stated amount available after the recalculated scheduled repayment.
 
 #### 7.11.2 Ownership source follows funding source
 

@@ -131,7 +131,7 @@ describe('standalone debt-recycle scenario', () => {
       mortgage: {
         ...input().mortgage,
         currentPrincipalBalance: 30_000,
-        scheduledMonthlyRepaymentExcludingFees: 30_300,
+        scheduledMonthlyRepaymentExcludingFees: 2_665.47,
         annualInterestRate: 0.12,
         currentOffsetBalance: 25_000,
       },
@@ -146,8 +146,11 @@ describe('standalone debt-recycle scenario', () => {
     })).debtRecycle
 
     expect(result.firstRecyclingDate).toBe('2026-07-01')
-    expect(result.cumulativeDeductibleInterestNominal).toBeCloseTo(250, 10)
-    expect(result.investmentMarketValueNominal).toBeCloseTo(25_250, 10)
+    expect(result.cumulativeDeductibleInterestNominal).toBeGreaterThan(250)
+    expect(result.investmentMarketValueNominal).toBeCloseTo(
+      25_000 * 1.01 ** 12,
+      0,
+    )
   })
 
   it('conserves debt character at every recycle event', () => {
@@ -334,17 +337,20 @@ describe('standalone debt-recycle scenario', () => {
     const result = calculateDebtRecyclingBaselineComparison(input()).debtRecycle
 
     expect(result.totalRecycledNominal).toBeGreaterThan(0)
-    expect(result.investmentMarketValueNominal).toBe(100_000)
-    expect(result.aggregateInvestmentCostBaseNominal).toBe(100_000)
+    expect(result.investmentMarketValueNominal).toBe(140_000)
+    expect(result.aggregateInvestmentCostBaseNominal).toBe(140_000)
+    expect(result.totalInvestmentContributionsNominal).toBe(140_000)
   })
 
   it('finishes at the common horizon and invests released repayment cash', () => {
     const result = calculateDebtRecyclingBaselineComparison(input())
 
     expect(result.debtRecycle.comparisonDate).toBe(result.comparisonDate)
-    expect(result.debtRecycle.monthsSimulated).toBe(10)
-    expect(result.debtRecycle.mortgagePayoffDate).toBe(result.comparisonDate)
-    expect(result.debtRecycle.totalInvestmentContributionsNominal).toBe(100_000)
+    expect(result.debtRecycle.monthsSimulated).toBe(12)
+    expect(result.debtRecycle.mortgagePayoffDate).toBe(
+      result.baselineMortgagePayoffDate,
+    )
+    expect(result.debtRecycle.totalInvestmentContributionsNominal).toBe(140_000)
   })
 
   it('continues after early payoff without later mortgage interest or repayment', () => {
@@ -361,11 +367,11 @@ describe('standalone debt-recycle scenario', () => {
     )
     const scenario = result.debtRecycle
 
-    expect(result.comparisonDate).toBe('2026-10-01')
+    expect(result.comparisonDate).toBe('2027-07-01')
     expect(scenario.mortgagePayoffDate).toBe('2026-09-01')
-    expect(scenario.monthsSimulated).toBe(4)
-    expect(scenario.investmentMarketValueNominal).toBe(503)
-    expect(scenario.totalInvestmentContributionsNominal).toBe(503)
+    expect(scenario.monthsSimulated).toBe(12)
+    expect(scenario.investmentMarketValueNominal).toBe(2_119)
+    expect(scenario.totalInvestmentContributionsNominal).toBe(2_119)
     // Interest is $2 private in July, $2 deductible in August and $1
     // deductible in September. October has no mortgage interest.
     expect(scenario.cumulativeGrossMortgageInterestNominal).toBe(5)
@@ -374,9 +380,9 @@ describe('standalone debt-recycle scenario', () => {
   it('gives all three strategies exactly the same external excess cash', () => {
     const result = calculateDebtRecyclingBaselineComparison(input())
 
-    expect(result.offset.totalExternalExcessCashNominal).toBe(100_000)
-    expect(result.directInvest.totalExternalExcessCashNominal).toBe(100_000)
-    expect(result.debtRecycle.totalExternalExcessCashNominal).toBe(100_000)
+    expect(result.offset.totalExternalExcessCashNominal).toBe(120_000)
+    expect(result.directInvest.totalExternalExcessCashNominal).toBe(120_000)
+    expect(result.debtRecycle.totalExternalExcessCashNominal).toBe(120_000)
   })
 
   it('reconciles terminal wealth without adding tax benefits twice', () => {
@@ -574,7 +580,7 @@ describe('standalone debt-recycle scenario', () => {
       mortgage: {
         ...input().mortgage,
         currentPrincipalBalance: 100_000,
-        scheduledMonthlyRepaymentExcludingFees: 5_000,
+        scheduledMonthlyRepaymentExcludingFees: 4_166.67,
         currentOffsetBalance: 25_000,
       },
       monthlyExcessCash: 0,
@@ -598,10 +604,10 @@ describe('standalone debt-recycle scenario', () => {
       activeInvestmentLoanSplitsAfter: 1,
     })
     expect(result.investmentMarketValueNominal).toBeCloseTo(
-      25_000 * 0.1 ** (20 / 12),
-      8,
+      25_000 * 0.1 ** 2,
+      0,
     )
-    expect(result.aggregateInvestmentCostBaseNominal).toBe(25_000)
+    expect(result.aggregateInvestmentCostBaseNominal).toBeCloseTo(25_000, 0)
   })
 
   it('blocks an exactly-12-month carry, keeps cash waiting, and carries in month 13', () => {

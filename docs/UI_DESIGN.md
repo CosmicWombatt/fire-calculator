@@ -1,6 +1,6 @@
 # UI Design
 
-**Status:** Authoritative product/UX specification — investment-return and ownership input revision (25 August 2026); deterministic sequence-risk and reserve-aware retirement strategy added 26 August 2026; standalone Debt Recycling calculator UX revised through 30 August 2026; standalone ownership-tax assumptions clarified 31 August 2026
+**Status:** Authoritative product/UX specification — investment-return and ownership input revision (25 August 2026); deterministic sequence-risk and reserve-aware retirement strategy added 26 August 2026; standalone Debt Recycling calculator UX revised through 30 August 2026; standalone ownership-tax assumptions, annual-anniversary comparison horizon and interest-rate sensitivity interaction clarified 31 August 2026
 
 ## 1. Purpose
 
@@ -453,6 +453,19 @@ Helper for **Monthly excess cash**:
 
 **What you can consistently allocate each month after normal spending and your required mortgage repayment.**
 
+Interest-rate sensitivity behaviour:
+
+- derive an internal amortisation-term anchor from **Current home loan balance**, **Annual mortgage interest rate** and **Required monthly mortgage repayment**;
+- when the user changes only **Annual mortgage interest rate**, automatically update **Required monthly mortgage repayment** using that same term so the scheduled payoff month stays unchanged;
+- keep that term anchor unchanged through repeated interest-rate edits, so returning to the original rate also returns to the original repayment up to normal numeric precision;
+- do not automatically change **Monthly excess cash** when the interest rate changes; it remains the user's stated amount available after the recalculated repayment;
+- if the user manually edits **Current home loan balance** or **Required monthly mortgage repayment**, derive a new amortisation-term anchor from the current values;
+- use the shared model term/repayment helpers rather than implementing mortgage algebra in React.
+
+Show concise helper copy with the repayment field:
+
+**Changing the interest rate updates this repayment to keep the scheduled loan end month the same. Editing the repayment sets a new end month.**
+
 Do not ask for original/remaining loan term, loan end date, interest-only status, physical lender account IDs, current deductible debt or a separate emergency-fund amount in this standalone tool.
 
 #### Investment assumptions
@@ -625,10 +638,10 @@ Place immediately after the three cards:
 
 ```text
 Compared at
-February 2056
+August 2056
 ```
 
-One concise helper may explain that all three strategies use the scheduled end date of the current mortgage and the same starting loan/repayment assumptions.
+One concise helper may explain that all three strategies use the same comparison date: the first 12-month anniversary on or after the baseline scheduled mortgage payoff month. This avoids a partial final year in the annual chart.
 
 Do not repeat the explanation elsewhere.
 
@@ -658,7 +671,7 @@ Do not repeat full ownership/configuration around the chart.
 
 Retain exact-value inspection, mobile usability, accessible chart naming/description and non-colour line differentiation.
 
-The final chart point must reconcile to each terminal scenario result.
+Plot the annual series at 12-month anniversaries from the model start through the common comparison date. Do not append a shorter partial-year terminal interval. The final chart point must reconcile to each terminal scenario result.
 
 ### Details disclosure
 
@@ -688,7 +701,7 @@ Preferred rows:
 
 Do not repeat the comparison date here unless a later UX need clearly requires it.
 
-Do not show **Mortgage balance at comparison: $0** when zero is structurally implied by the scheduled mortgage-end comparison date.
+Do not show **Mortgage balance at comparison: $0** when zero is structurally implied because the baseline scheduled mortgage payoff occurs on or before the comparison date.
 
 **Loan splits required** means the number of modelled purpose-specific loan splits implied by the selected strategy for the opening home-loan balance.
 

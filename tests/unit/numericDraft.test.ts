@@ -42,6 +42,7 @@ describe('numeric draft behaviour', () => {
     expect(formatNumericDraft('$928,804.1', 0, 'money')).toBe('928,804')
     expect(formatNumericDraft('$5,421.49', 0, 'money')).toBe('5,421')
     expect(formatNumericDraft('$5,421.50', 0, 'money')).toBe('5,422')
+    expect(formatNumericDraft('3388.095661549686', 0, 'money')).toBe('3,388')
     expect(parseMoneyDraft('$5,421.50')).toEqual({ valid: true, value: 5_421.5 })
   })
 
