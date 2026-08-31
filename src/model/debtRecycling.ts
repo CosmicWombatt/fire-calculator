@@ -3,6 +3,31 @@ import type {
   MortgageDebtState,
 } from '../types/debtRecycling'
 
+/** Absolute nominal tolerance used only to remove floating-point debt residue. */
+export const DEBT_BALANCE_EPSILON = 1e-7
+
+export function isEffectivelyZeroDebt(value: number): boolean {
+  return Math.abs(value) <= DEBT_BALANCE_EPSILON
+}
+
+export function hasMeaningfulDebt(value: number): boolean {
+  return value > DEBT_BALANCE_EPSILON
+}
+
+export function normalizeDebtBalance(value: number): number {
+  return isEffectivelyZeroDebt(value) ? 0 : value
+}
+
+export function normalizeMortgageDebtState(
+  state: MortgageDebtState,
+): MortgageDebtState {
+  return {
+    ...state,
+    privateDebt: normalizeDebtBalance(state.privateDebt),
+    deductibleDebt: normalizeDebtBalance(state.deductibleDebt),
+  }
+}
+
 function validateState(state: MortgageDebtState): void {
   for (const [name, value] of Object.entries(state)) {
     if (!Number.isFinite(value) || value < 0) {
@@ -25,11 +50,11 @@ export function recycleDebt(
   }
 
   return {
-    debtState: {
+    debtState: normalizeMortgageDebtState({
       privateDebt: debtState.privateDebt - recyclingAmount,
       deductibleDebt: debtState.deductibleDebt + recyclingAmount,
       offset: debtState.offset,
-    },
+    }),
     recyclingAmount,
     investmentAmount: recyclingAmount,
   }

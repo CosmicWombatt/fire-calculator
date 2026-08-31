@@ -5,6 +5,8 @@ import {
   calculateMortgageMonth,
 } from '../../src/model/debt'
 import {
+  DEBT_BALANCE_EPSILON,
+  hasMeaningfulDebt,
   recycleDebt,
   recycleDebtFromPool,
 } from '../../src/model/debtRecycling'
@@ -165,6 +167,43 @@ describe('debt-component mortgage amortisation', () => {
 })
 
 describe('debt recycling transitions', () => {
+  it('normalizes a floating-point final residual without changing meaningful gross debt', () => {
+    const privateDebtBefore = 116_780.53056677306
+    const recyclingAmount = 116_780.53056677288
+    const deductibleDebtBefore = 631_922.1715764812
+    const rawResidual = privateDebtBefore - recyclingAmount
+    const openingGrossDebt = privateDebtBefore + deductibleDebtBefore
+    const result = recycleDebt(
+      {
+        privateDebt: privateDebtBefore,
+        deductibleDebt: deductibleDebtBefore,
+        offset: recyclingAmount,
+      },
+      recyclingAmount,
+    )
+    const closingGrossDebt =
+      result.debtState.privateDebt + result.debtState.deductibleDebt
+
+    expect(rawResidual).toBeGreaterThan(0)
+    expect(rawResidual).toBeLessThanOrEqual(DEBT_BALANCE_EPSILON)
+    expect(result.debtState.privateDebt).toBe(0)
+    expect(Math.abs(closingGrossDebt - openingGrossDebt)).toBeLessThanOrEqual(
+      DEBT_BALANCE_EPSILON,
+    )
+  })
+
+  it('preserves genuinely positive small private-debt balances', () => {
+    for (const privateDebt of [0.01, 1, 10]) {
+      expect(hasMeaningfulDebt(privateDebt)).toBe(true)
+      expect(
+        recycleDebt(
+          { privateDebt, deductibleDebt: 1_000, offset: 0 },
+          0,
+        ).debtState.privateDebt,
+      ).toBe(privateDebt)
+    }
+  })
+
   it('converts private debt to deductible debt without changing gross debt', () => {
     const result = recycleDebt(
       { privateDebt: 700, deductibleDebt: 300, offset: 250 },

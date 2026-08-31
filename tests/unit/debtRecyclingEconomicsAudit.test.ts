@@ -119,18 +119,10 @@ describe('standalone Debt Recycling economics audit fixture', () => {
         0,
         strategy.type === 'ladder' ? 0.2 : 0.1,
       )
-      if (strategy.type === 'ladder') {
-        // Binary-carry timing can move discontinuously as returns change sale
-        // proceeds and the month in which a carry becomes fully fundable.
-        expect(positiveCrossing.status).toBe('non_monotonic')
-        expect(evaluateBreakevenDifference(configured, breakevenStrategy, 0.1, baseline.comparisonDate, baseline.offset.monthsSimulated).wealthDifferenceReal).toBeLessThan(0)
-        expect(evaluateBreakevenDifference(configured, breakevenStrategy, 0.2, baseline.comparisonDate, baseline.offset.monthsSimulated).wealthDifferenceReal).toBeGreaterThan(0)
-        continue
-      }
       expect(positiveCrossing.status).toBe('found')
       if (positiveCrossing.status !== 'found') continue
       const evaluation = evaluateBreakevenDifference(configured, breakevenStrategy, positiveCrossing.breakevenAnnualNominalReturn, baseline.comparisonDate, baseline.offset.monthsSimulated)
-      console.log('DEBT_RECYCLING_BREAKEVEN_AUDIT', JSON.stringify({ approach: '$25k fixed', fullRangeStatus: root.status, positiveBracketCrossing: positiveCrossing.breakevenAnnualNominalReturn, differenceReal: evaluation.wealthDifferenceReal }))
+      console.log('DEBT_RECYCLING_BREAKEVEN_AUDIT', JSON.stringify({ approach: strategy.type === 'ladder' ? 'Stepped' : '$25k fixed', fullRangeStatus: root.status, positiveBracketCrossing: positiveCrossing.breakevenAnnualNominalReturn, differenceReal: evaluation.wealthDifferenceReal }))
       expect(Math.abs(evaluation.wealthDifferenceReal)).toBeLessThanOrEqual(10)
     }
   })

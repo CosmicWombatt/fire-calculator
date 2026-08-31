@@ -26,7 +26,14 @@ import {
   type AttributedInvestmentState,
 } from './aggregateInvestmentCostBase'
 import { calculateDebtMortgageMonth, calculateMortgageMonth } from './debt'
-import { recycleDebtFromPool } from './debtRecycling'
+import {
+  DEBT_BALANCE_EPSILON,
+  hasMeaningfulDebt,
+  isEffectivelyZeroDebt,
+  normalizeDebtBalance,
+  normalizeMortgageDebtState,
+  recycleDebtFromPool,
+} from './debtRecycling'
 import { buildPlannedLoanSplits } from './debtRecyclingLoanSplits'
 import {
   addCalendarMonths,
@@ -582,7 +589,7 @@ export function simulateDebtRecycleScenario(
       grossDebtBeforeNominal: before.privateDebt + before.deductibleDebt,
       grossDebtAfterNominal: debtState.privateDebt + debtState.deductibleDebt,
       nextLadderTargetNominal:
-        trancheStrategy.type === 'ladder' && debtState.privateDebt > 0
+        trancheStrategy.type === 'ladder' && hasMeaningfulDebt(debtState.privateDebt)
           ? nextPrivateSteppedSplit()?.openingNominal
           : undefined,
       activeInvestmentLoanSplitsBefore,
@@ -597,11 +604,11 @@ export function simulateDebtRecycleScenario(
     .sort((left, right) => right - left)
   const nextPrivateSteppedSplit = () => plannedLoanSplitStates.find(
     (split) => split.purpose === 'private' &&
-      split.remainingPrincipalNominal > 1e-7 &&
+      hasMeaningfulDebt(split.remainingPrincipalNominal) &&
       split.standardRungNominal !== undefined,
   ) ?? plannedLoanSplitStates.find(
     (split) => split.purpose === 'private' &&
-      split.remainingPrincipalNominal > 1e-7 &&
+      hasMeaningfulDebt(split.remainingPrincipalNominal) &&
       split.isFinalResidual,
   )
   const ladderInvestmentState = () => currentLadderHoldings.reduce(
@@ -685,11 +692,11 @@ export function simulateDebtRecycleScenario(
       }
       return split
     })
-    debtState = {
+    debtState = normalizeMortgageDebtState({
       ...debtState,
       privateDebt: debtState.privateDebt + selectedLinkedPrincipal - target,
       deductibleDebt: debtState.deductibleDebt - selectedLinkedPrincipal + target,
-    }
+    })
     recyclingPool = recyclingPool + selectedProceeds - target
     currentLadderHoldings.push({
       splitId: targetSplit.splitId,
@@ -735,7 +742,7 @@ export function simulateDebtRecycleScenario(
       recyclingPoolAfterNominal: recyclingPool,
       grossDebtBeforeNominal: before.privateDebt + before.deductibleDebt,
       grossDebtAfterNominal: debtState.privateDebt + debtState.deductibleDebt,
-      nextLadderTargetNominal: debtState.privateDebt > 0
+      nextLadderTargetNominal: hasMeaningfulDebt(debtState.privateDebt)
         ? nextPrivateSteppedSplit()?.openingNominal
         : undefined,
       activeInvestmentLoanSplitsBefore,
@@ -743,7 +750,7 @@ export function simulateDebtRecycleScenario(
       plannedSplitId: targetSplit.splitId,
       activeStandardRungsAfterNominal: activeStandardRungsNominal(),
     })
-    if (debtState.privateDebt === 0) releaseLadderHoldings()
+    if (!hasMeaningfulDebt(debtState.privateDebt)) releaseLadderHoldings()
     return true
   }
   const activateSteppedSplit = (
@@ -779,12 +786,12 @@ export function simulateDebtRecycleScenario(
       linkedDeductiblePrincipalNominal: target,
     })
     recordRecycle(month, target, before, poolBefore, split)
-    if (debtState.privateDebt === 0) releaseLadderHoldings()
+    if (!hasMeaningfulDebt(debtState.privateDebt)) releaseLadderHoldings()
     return true
   }
   const runFixedRecycles = (month: ISODate) => {
     let count = 0
-    while (debtState.privateDebt > 0) {
+    while (hasMeaningfulDebt(debtState.privateDebt)) {
       if (trancheStrategy.type !== 'fixed') return
       const standardTarget = trancheStrategy.trancheNominal
       const target = Math.min(standardTarget, debtState.privateDebt)
@@ -811,7 +818,7 @@ export function simulateDebtRecycleScenario(
   }
   const runSteppedRecycles = (month: ISODate) => {
     let count = 0
-    while (debtState.privateDebt > 0) {
+    while (hasMeaningfulDebt(debtState.privateDebt)) {
       const nextSplit = nextPrivateSteppedSplit()
       if (nextSplit === undefined) break
       if (activateSteppedSplit(month, nextSplit)) {
@@ -861,7 +868,7 @@ export function simulateDebtRecycleScenario(
       embeddedCgtTaxNominal: embeddedCgt,
       activeLadderRungNominal: currentLadderHoldings.at(-1)?.rungNominal,
       activeLadderHoldingCount: currentLadderHoldings.length,
-      nextLadderTargetNominal: trancheStrategy.type === 'ladder' && debtState.privateDebt > 0
+      nextLadderTargetNominal: trancheStrategy.type === 'ladder' && hasMeaningfulDebt(debtState.privateDebt)
         ? nextPrivateSteppedSplit()?.openingNominal
         : undefined,
     })
@@ -872,9 +879,9 @@ export function simulateDebtRecycleScenario(
   for (let index = 0; index < monthsToSimulate; index += 1) {
     const month = addCalendarMonths(projectionStart, index)
     const openingGrossDebt = debtState.privateDebt + debtState.deductibleDebt
-    if (openingGrossDebt === 0) {
+    if (!hasMeaningfulDebt(openingGrossDebt)) {
       contributeDirect(input.monthlyExcessCash + input.mortgage.scheduledMonthlyRepaymentExcludingFees)
-    } else if (debtState.privateDebt === 0) {
+    } else if (!hasMeaningfulDebt(debtState.privateDebt)) {
       contributeDirect(input.monthlyExcessCash)
     } else {
       recyclingPool += input.monthlyExcessCash
@@ -882,14 +889,14 @@ export function simulateDebtRecycleScenario(
 
     runOrdinaryRecycles(month)
 
-    if (debtState.privateDebt === 0 && recyclingPool > 0) {
+    if (!hasMeaningfulDebt(debtState.privateDebt) && recyclingPool > 0) {
       contributeDirect(recyclingPool)
       recyclingPool = 0
     }
 
     let deductibleInterestThisMonth = 0
     const grossDebtBeforePayment = debtState.privateDebt + debtState.deductibleDebt
-    if (grossDebtBeforePayment > 0) {
+    if (hasMeaningfulDebt(grossDebtBeforePayment)) {
       const privateBeforePayment = debtState.privateDebt
       const deductibleBeforePayment = debtState.deductibleDebt
       const mortgageMonth = calculateDebtMortgageMonth(mortgage, { ...debtState, offset: recyclingPool })
@@ -897,7 +904,7 @@ export function simulateDebtRecycleScenario(
       cumulativeDeductibleInterestNominal += mortgageMonth.deductibleInterest
       cumulativeDeductibleInterestReal += realAtMonth(mortgageMonth.deductibleInterest, month)
       deductibleInterestThisMonth = mortgageMonth.deductibleInterest
-      debtState = mortgageMonth.closingDebtState
+      debtState = normalizeMortgageDebtState(mortgageMonth.closingDebtState)
       recyclingPool = debtState.offset
       plannedLoanSplitStates = plannedLoanSplitStates.map((split) => {
         const purposeBalance = split.purpose === 'private'
@@ -908,12 +915,12 @@ export function simulateDebtRecycleScenario(
           : mortgageMonth.deductiblePrincipalPaid
         return {
           ...split,
-          remainingPrincipalNominal: purposeBalance > 0
-            ? Math.max(
+          remainingPrincipalNominal: hasMeaningfulDebt(purposeBalance)
+            ? normalizeDebtBalance(Math.max(
                 0,
                 split.remainingPrincipalNominal -
                   purposePrincipalPaid * (split.remainingPrincipalNominal / purposeBalance),
-              )
+              ))
             : split.remainingPrincipalNominal,
         }
       })
@@ -923,12 +930,15 @@ export function simulateDebtRecycleScenario(
           plannedLoanSplitStates.find((split) => split.splitId === holding.splitId)
             ?.remainingPrincipalNominal ?? holding.linkedDeductiblePrincipalNominal,
       }))
-      if (mortgageMonth.isRepaid || debtState.privateDebt + debtState.deductibleDebt < 1e-7) {
+      if (
+        mortgageMonth.isRepaid ||
+        isEffectivelyZeroDebt(debtState.privateDebt + debtState.deductibleDebt)
+      ) {
         debtState = { ...debtState, privateDebt: 0, deductibleDebt: 0 }
         mortgagePayoffDate = month
         contributeDirect(Math.max(0, input.mortgage.scheduledMonthlyRepaymentExcludingFees - mortgageMonth.cashRepaymentExcludingFees))
       }
-      if (debtState.privateDebt === 0) {
+      if (!hasMeaningfulDebt(debtState.privateDebt)) {
         if (currentLadderHoldings.length > 0) releaseLadderHoldings()
         if (recyclingPool > 0) {
           contributeDirect(recyclingPool)
@@ -966,11 +976,11 @@ export function simulateDebtRecycleScenario(
       return { ...holding, investmentState: holdingMonth.state }
     })
     if (generatedCash > 0) {
-      if (debtState.privateDebt > 0) {
+      if (hasMeaningfulDebt(debtState.privateDebt)) {
         recyclingPool += generatedCash
         runOrdinaryRecycles(month)
       } else contributeDirect(generatedCash)
-      if (debtState.privateDebt === 0 && recyclingPool > 0) {
+      if (!hasMeaningfulDebt(debtState.privateDebt) && recyclingPool > 0) {
         contributeDirect(recyclingPool)
         recyclingPool = 0
       }
@@ -988,18 +998,21 @@ export function simulateDebtRecycleScenario(
       )
       cumulativeDeductibleInterestTaxBenefitNominal += benefit
       cumulativeDeductibleInterestTaxBenefitReal += realAtMonth(benefit, month)
-      if (debtState.privateDebt > 0) {
+      if (hasMeaningfulDebt(debtState.privateDebt)) {
         recyclingPool += benefit
         runOrdinaryRecycles(month)
       } else contributeDirect(benefit)
-      if (debtState.privateDebt === 0 && recyclingPool > 0) {
+      if (!hasMeaningfulDebt(debtState.privateDebt) && recyclingPool > 0) {
         contributeDirect(recyclingPool)
         recyclingPool = 0
       }
     }
     debtState = { ...debtState, offset: recyclingPool }
     const closingGrossDebt = debtState.privateDebt + debtState.deductibleDebt
-    if (!Number.isFinite(closingGrossDebt) || closingGrossDebt < -1e-7) {
+    if (
+      !Number.isFinite(closingGrossDebt) ||
+      closingGrossDebt < -DEBT_BALANCE_EPSILON
+    ) {
       throw new RangeError('invalid closing gross debt')
     }
     if ((index + 1) % 12 === 0 || index === monthsToSimulate - 1) {

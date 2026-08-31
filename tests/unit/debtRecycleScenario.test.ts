@@ -4,6 +4,7 @@ import {
   calculateDebtRecyclingBaselineComparison,
   calculateMonthlyDeductibleInterestTaxBenefit,
 } from '../../src/model/debtRecyclingComparison'
+import { DEBT_BALANCE_EPSILON } from '../../src/model/debtRecycling'
 import { medicareRules2026_27 } from '../../src/rules/medicare/2026-27'
 import { residentIncomeTaxRules2026_27 } from '../../src/rules/tax/2026-27'
 import type { DebtRecyclingComparisonInput } from '../../src/types/debtRecycling'
@@ -59,6 +60,39 @@ function controlledBinaryCarryInput(): DebtRecyclingComparisonInput {
       incomeReturnShare: 0,
       frankingCreditRate: 0,
       inflation: 0,
+    },
+  })
+}
+
+function auditedOwnershipInput(
+  debtRecyclingOwner: 'you' | 'partner',
+): DebtRecyclingComparisonInput {
+  return input({
+    asOfDate: '2026-07-31',
+    relationshipStatus: 'couple',
+    mortgage: {
+      ...input().mortgage,
+      currentPrincipalBalance: 929_000,
+      scheduledMonthlyRepaymentExcludingFees: 5_450,
+      annualInterestRate: 0.0574,
+      currentOffsetBalance: 188_000,
+    },
+    monthlyExcessCash: 3_320,
+    people: [
+      { personId: 'you', taxableNonInvestmentIncome: 221_548 },
+      { personId: 'partner', taxableNonInvestmentIncome: 120_000 },
+    ],
+    ownership: { type: 'person', personId: 'partner' },
+    debtRecyclingOwnership: {
+      type: 'person',
+      personId: debtRecyclingOwner,
+    },
+    recyclingTrancheStrategy: { type: 'ladder' },
+    assumptions: {
+      nonSuperNominalReturnAfterFeesBeforeTax: 0.08,
+      incomeReturnShare: 0.35,
+      frankingCreditRate: 0.17,
+      inflation: 0.0252,
     },
   })
 }
@@ -153,6 +187,88 @@ describe('standalone debt-recycle scenario', () => {
         (event) => event.date > finalEvent.date,
       ),
     ).toHaveLength(0)
+  })
+
+  it('keeps a real one-cent private balance on the recycling path', () => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: {
+        ...input().mortgage,
+        currentPrincipalBalance: 25_000.01,
+        scheduledMonthlyRepaymentExcludingFees: 1_000,
+        currentOffsetBalance: 25_000,
+      },
+      monthlyExcessCash: 0.005,
+    })).debtRecycle
+
+    expect(result.recyclingEvents[0]).toMatchObject({
+      date: '2026-07-01',
+      recycledAmountNominal: 25_000,
+    })
+    expect(result.recyclingEvents[0]!.privateDebtAfterNominal).toBeCloseTo(
+      0.01,
+      10,
+    )
+    expect(result.recyclingEvents[1]!.date).toBe('2026-08-01')
+    expect(result.recyclingEvents[1]!.recycledAmountNominal).toBeGreaterThan(
+      0.001,
+    )
+    expect(result.recyclingEvents[1]!.privateDebtAfterNominal).toBe(0)
+  })
+
+  it('normalizes the audited Stepped residual and removes the false ownership crossover', () => {
+    const caseA = calculateDebtRecyclingBaselineComparison(
+      auditedOwnershipInput('you'),
+    )
+    const caseB = calculateDebtRecyclingBaselineComparison(
+      auditedOwnershipInput('partner'),
+    )
+    const finalResidual = caseA.debtRecycle.recyclingEvents.at(-1)!
+    const rawResidual =
+      finalResidual.privateDebtBeforeNominal -
+      finalResidual.recycledAmountNominal
+
+    expect(finalResidual).toMatchObject({
+      date: '2036-01-01',
+      eventType: 'recycle',
+      plannedSplitId: 'stepped-residual',
+      privateDebtAfterNominal: 0,
+    })
+    expect(rawResidual).toBeGreaterThan(0)
+    expect(rawResidual).toBeLessThan(DEBT_BALANCE_EPSILON)
+    expect(finalResidual.recyclingPoolAfterNominal).toBeGreaterThan(0)
+
+    const snapshotsAfterFinalResidual = caseA.debtRecycle.wealthSnapshots.filter(
+      (snapshot) => snapshot.date > finalResidual.date,
+    )
+    expect(snapshotsAfterFinalResidual.length).toBeGreaterThan(10)
+    for (const snapshot of snapshotsAfterFinalResidual) {
+      expect(snapshot.privateDebtNominal).toBe(0)
+      expect(snapshot.recyclingPoolNominal).toBe(0)
+    }
+
+    const caseACrossovers = caseA.debtRecycle.wealthSnapshots.filter(
+      (snapshot, index) =>
+        snapshot.afterTaxWealthReal <
+        caseA.directInvest.wealthSnapshots[index]!.afterTaxWealthReal,
+    )
+    const caseBCrossovers = caseB.debtRecycle.wealthSnapshots.filter(
+      (snapshot, index) =>
+        snapshot.afterTaxWealthReal <
+        caseB.directInvest.wealthSnapshots[index]!.afterTaxWealthReal,
+    )
+
+    expect(caseACrossovers).toHaveLength(0)
+    expect(caseBCrossovers).toHaveLength(0)
+    expect(caseA.debtRecycle.afterTaxStrategyWealthReal).toBeGreaterThan(
+      caseA.directInvest.afterTaxStrategyWealthReal,
+    )
+    expect(caseB.debtRecycle.afterTaxStrategyWealthReal).toBeGreaterThan(
+      caseA.debtRecycle.afterTaxStrategyWealthReal,
+    )
+    expect(
+      caseB.debtRecycle.afterTaxStrategyWealthReal -
+        caseA.debtRecycle.afterTaxStrategyWealthReal,
+    ).toBeLessThan(100_000)
   })
 
   it('moves every recycled dollar into investment value and cost base', () => {
