@@ -7,8 +7,13 @@ import type {
 } from './accumulate'
 import {
   calculateFireCapitalRequirement,
+  reconcileFireCapitalRequirement,
   type FireCapitalRequirementCalculation,
 } from './fireCapitalRequirement'
+import {
+  solveAuthoritativeCapitalRequirement,
+  type AuthoritativeCapitalRequirementResult,
+} from './authoritativeCapitalRequirement'
 import {
   simulateRetirement,
   type RetirementRuleResolver,
@@ -16,6 +21,9 @@ import {
   type RetirementStartingState,
 } from './retirementSimulation'
 import { SOLVER_MONETARY_TOLERANCE } from './solver'
+import { sumNonSuperLedger } from './nonSuperLedger'
+import { calendarMonthsBetween, firstDayOfMonth } from './dates'
+import { toAsOfReal } from './money'
 
 export interface ValidateFireDateInput {
   inputs: FireInputs
@@ -27,18 +35,21 @@ export interface ValidateFireDateInput {
   rules?: RetirementRuleResolver
   assessableIncomePerFortnightExcludingDeemingNominal?: number
   reserveAware?: boolean
+  /** Candidate consistency checks can skip the expensive reporting solve. */
+  calculateCapitalRequirement?: boolean
 }
 
 export interface FireDateValidationResult {
   fireDate: ISODate
   validation: FireResult['validation']
   capitalRequirement?: FireCapitalRequirementCalculation
+  authoritativeCapitalRequirement?: AuthoritativeCapitalRequirementResult
   retirementSimulation?: RetirementSimulationResult
   accessibleNonSuperAtFireNominal: number
   capitalSurplusAtFireNominal?: number
   productionCandidateFeasible: boolean
-  exactCapitalRequirementFeasible?: boolean
-  exactRequirementAgreesWithProduction: boolean
+  authoritativeCapitalRequirementFeasible?: boolean
+  authoritativeRequirementAgreesWithProduction: boolean
   forwardSimulationFeasible?: boolean
   warnings: readonly ModelWarning[]
 }
@@ -55,14 +66,48 @@ export function validateFireDate(
 
   const startingState = toRetirementOpeningState(candidate)
   const accessibleNonSuperAtFireNominal =
-    startingState.nonSuperInvestmentsBalanceNominal
+    sumNonSuperLedger(startingState.nonSuperBalanceByPersonNominal!)
   const productionCandidateFeasible =
     input.productionCandidateFeasible ?? true
   const warnings: ModelWarning[] = []
-  let capitalRequirement: FireCapitalRequirementCalculation
+  const retirementSimulation = simulateRetirement({
+    inputs: input.inputs,
+    retirementStartDate: input.fireDate,
+    projectionEndDate: input.projectionEndDate,
+    startingState,
+    nonSuperTaxation: 'person_progressive_ytd',
+    ...(input.reserveAware === true
+      ? { requireFullRetirementCashReserve: true }
+      : {}),
+    ...(input.rules === undefined ? {} : { rules: input.rules }),
+    ...(input.assessableIncomePerFortnightExcludingDeemingNominal === undefined
+      ? {}
+      : {
+          assessableIncomePerFortnightExcludingDeemingNominal:
+            input.assessableIncomePerFortnightExcludingDeemingNominal,
+        }),
+  })
+  const forwardSimulationFeasible = retirementSimulation.feasible
+  const progressiveCandidateValidated =
+    productionCandidateFeasible && forwardSimulationFeasible
+  if (!progressiveCandidateValidated) {
+    warnings.push({
+      code: 'PV_SIMULATION_MISMATCH',
+      message: buildAuthoritativeValidationMessage(
+        productionCandidateFeasible,
+        retirementSimulation,
+      ),
+    })
+  }
 
-  try {
-    capitalRequirement = calculateFireCapitalRequirement({
+  let capitalRequirement: FireCapitalRequirementCalculation | undefined
+  let authoritativeCapitalRequirement:
+    | AuthoritativeCapitalRequirementResult
+    | undefined
+  let solverError: string | undefined
+
+  if (input.calculateCapitalRequirement !== false) try {
+    const analyticalCapitalRequirement = calculateFireCapitalRequirement({
       inputs: input.inputs,
       candidateRetirementMonth: input.fireDate,
       projectionEndDate: input.projectionEndDate,
@@ -75,90 +120,85 @@ export function validateFireDate(
               input.assessableIncomePerFortnightExcludingDeemingNominal,
           }),
     })
+    authoritativeCapitalRequirement = solveAuthoritativeCapitalRequirement({
+      inputs: input.inputs,
+      retirementStartDate: input.fireDate,
+      projectionEndDate: input.projectionEndDate,
+      retirementStartingState: startingState,
+      ...(input.rules === undefined ? {} : { rules: input.rules }),
+      ...(input.assessableIncomePerFortnightExcludingDeemingNominal === undefined
+        ? {}
+        : {
+            assessableIncomePerFortnightExcludingDeemingNominal:
+              input.assessableIncomePerFortnightExcludingDeemingNominal,
+          }),
+    })
+    const yearsFromAsOf = calendarMonthsBetween(
+      firstDayOfMonth(input.inputs.asOfDate),
+      input.fireDate,
+    ) / 12
+    const authoritativeTotalReal = toAsOfReal(
+      authoritativeCapitalRequirement.requiredAccessibleCapitalAtRetirementNominal,
+      yearsFromAsOf,
+      input.inputs.assumptions.inflation,
+    )
+    capitalRequirement = reconcileFireCapitalRequirement(
+      analyticalCapitalRequirement,
+      authoritativeCapitalRequirement.requiredAccessibleCapitalAtRetirementNominal,
+      authoritativeTotalReal,
+    )
   } catch (error) {
-    const solverError = error instanceof Error ? error.message : String(error)
+    solverError = error instanceof Error ? error.message : String(error)
     warnings.push({
-      code: 'PV_SIMULATION_MISMATCH',
-      message: `Exact FIRE capital requirement could not be calculated: ${solverError}`,
-    })
-    return {
-      fireDate: input.fireDate,
-      validation: {
-        pvDefinedFireDateValidated: false,
-        solverError,
-      },
-      accessibleNonSuperAtFireNominal,
-      productionCandidateFeasible,
-      exactRequirementAgreesWithProduction: false,
-      warnings,
-    }
-  }
-
-  const capitalSurplusAtFireNominal =
-    accessibleNonSuperAtFireNominal -
-    capitalRequirement.totalRequiredAccessibleCapitalAtFireNominal
-  const exactCapitalRequirementFeasible =
-    capitalSurplusAtFireNominal >= -SOLVER_MONETARY_TOLERANCE
-  const exactRequirementAgreesWithProduction =
-    exactCapitalRequirementFeasible === productionCandidateFeasible
-  const retirementSimulation = simulateRetirement({
-    inputs: input.inputs,
-    retirementStartDate: input.fireDate,
-    projectionEndDate: input.projectionEndDate,
-    startingState,
-    ...(input.reserveAware === true
-      ? { requireFullRetirementCashReserve: true }
-      : {}),
-    ...(input.rules === undefined ? {} : { rules: input.rules }),
-    ...(input.assessableIncomePerFortnightExcludingDeemingNominal === undefined
-      ? {}
-      : {
-          assessableIncomePerFortnightExcludingDeemingNominal:
-            input.assessableIncomePerFortnightExcludingDeemingNominal,
-        }),
-  })
-  const forwardSimulationFeasible =
-    retirementSimulation.feasible
-  const pvDefinedFireDateValidated =
-    exactRequirementAgreesWithProduction && forwardSimulationFeasible
-
-  if (!pvDefinedFireDateValidated) {
-    warnings.push({
-      code: 'PV_SIMULATION_MISMATCH',
-      message: buildMismatchMessage(
-        exactRequirementAgreesWithProduction,
-        retirementSimulation,
-      ),
+      code: 'SOLVER_FAILED_TO_BRACKET',
+      message: `FIRE capital requirement could not be calculated: ${solverError}`,
     })
   }
+
+  const capitalSurplusAtFireNominal = capitalRequirement === undefined
+    ? undefined
+    : accessibleNonSuperAtFireNominal -
+      capitalRequirement.totalRequiredAccessibleCapitalAtFireNominal
+  const authoritativeCapitalRequirementFeasible = capitalSurplusAtFireNominal === undefined
+    ? undefined
+    : capitalSurplusAtFireNominal >= -SOLVER_MONETARY_TOLERANCE
+  const authoritativeRequirementAgreesWithProduction =
+    authoritativeCapitalRequirementFeasible !== undefined &&
+    authoritativeCapitalRequirementFeasible === productionCandidateFeasible
 
   return {
     fireDate: input.fireDate,
     validation: {
-      pvDefinedFireDateValidated,
+      authoritativeRetirementSimulationValidated: progressiveCandidateValidated,
       ...(retirementSimulation.firstUnfundedMonth === undefined
         ? {}
         : { firstUnfundedMonth: retirementSimulation.firstUnfundedMonth }),
+      ...(solverError === undefined ? {} : { solverError }),
     },
     capitalRequirement,
+    authoritativeCapitalRequirement,
     retirementSimulation,
     accessibleNonSuperAtFireNominal,
-    capitalSurplusAtFireNominal,
+    ...(capitalSurplusAtFireNominal === undefined
+      ? {}
+      : { capitalSurplusAtFireNominal }),
     productionCandidateFeasible,
-    exactCapitalRequirementFeasible,
-    exactRequirementAgreesWithProduction,
+    ...(authoritativeCapitalRequirementFeasible === undefined
+      ? {}
+      : { authoritativeCapitalRequirementFeasible }),
+    authoritativeRequirementAgreesWithProduction,
     forwardSimulationFeasible,
     warnings,
   }
 }
 
-function buildMismatchMessage(
-  exactRequirementAgreesWithProduction: boolean,
+function buildAuthoritativeValidationMessage(
+  productionCandidateFeasible: boolean,
   simulation: RetirementSimulationResult,
 ): string {
   const reasons: string[] = []
-  if (!exactRequirementAgreesWithProduction) {
-    reasons.push('production candidate result disagrees with exact capital requirement')
+  if (!productionCandidateFeasible) {
+    reasons.push('production search did not identify the date as feasible')
   }
   if (!simulation.allRequiredCashFlowsFunded) {
     reasons.push(
@@ -172,7 +212,7 @@ function buildMismatchMessage(
   if (!simulation.targetEndingBalanceMet) {
     reasons.push('retirement simulation does not meet target ending balance')
   }
-  return `PV/retirement validation mismatch: ${reasons.join('; ')}`
+  return `Authoritative retirement candidate validation failed: ${reasons.join('; ')}`
 }
 
 function toRetirementOpeningState(
@@ -181,6 +221,9 @@ function toRetirementOpeningState(
   return {
     nonSuperInvestmentsBalanceNominal:
       candidate.openingNonSuperBalanceNominal,
+    nonSuperBalanceByPersonNominal: {
+      ...candidate.openingNonSuperBalanceByPersonNominal,
+    },
     people: candidate.people.map((person) => ({
       personId: person.id,
       accumulationSuperBalanceNominal: person.openingSuperBalanceNominal,

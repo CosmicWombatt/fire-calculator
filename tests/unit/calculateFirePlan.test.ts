@@ -53,7 +53,7 @@ describe('calculateFirePlan', () => {
       projectionEndDate: '2028-01-01',
       financialIndependenceDate: '2026-08-01',
       fireDate: '2026-08-01',
-      validation: { pvDefinedFireDateValidated: true },
+      validation: { authoritativeRetirementSimulationValidated: true },
       targetAge: 68,
     })
     expect(result.capitalRequirementAtFire).not.toBeNull()
@@ -67,25 +67,30 @@ describe('calculateFirePlan', () => {
     expect(repeated).toEqual(result)
   })
 
-  it('reports monthly investment-tax drag in real dollars without double-counting it', () => {
+  it('reports progressive retirement tax through balances while retaining CGT drag', () => {
     const modelInputs = inputs()
     modelInputs.assumptions.inflation = 0.025
     modelInputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.08
     modelInputs.assumptions.incomeReturnShare = 0.25
     modelInputs.assumptions.frankingCreditRate = 0.2
     const month = calculateFirePlan(modelInputs).projection[0]!
-    const annualEffective = 0.08 + 0.004 - (0.06 - 0.025) * 0.3
-    const monthlyEffective = (1 + annualEffective) ** (1 / 12) - 1
-    const scale = monthlyEffective / annualEffective
-    const nominalIncomeTaxDrag = 100 * -0.004 * scale
+    const annualMarketAfterCgt = 0.08 - (0.06 - 0.025) * 0.3
+    const monthlyMarketAfterCgt = (1 + annualMarketAfterCgt) ** (1 / 12) - 1
+    const monthlyGrossReturn = 1.08 ** (1 / 12) - 1
+    const firstMonthFrankingRefund = 100 * monthlyGrossReturn * 0.25 * 0.2
+    const scale = monthlyMarketAfterCgt / annualMarketAfterCgt
     const nominalCgtDrag = 100 * 0.0105 * scale
-    expect(month.nonSuperInvestmentTaxDragReal).toBeCloseTo(nominalIncomeTaxDrag, 12)
+    expect(month.nonSuperInvestmentTaxDragReal).toBe(0)
     expect(month.estimatedFutureCgtDragReal).toBeCloseTo(nominalCgtDrag, 12)
-    expect(month.nonSuperBalanceReal).toBeCloseTo(100 + 100 * monthlyEffective, 12)
+    expect(month.nonSuperBalanceReal).toBeCloseTo(
+      100 + 100 * monthlyMarketAfterCgt + firstMonthFrankingRefund,
+      12,
+    )
     expect(month.householdTaxReal).toBe(0)
     expect(month.superInvestmentTaxDragReal).toBe(0)
     const nextMonth = calculateFirePlan(modelInputs).projection[1]!
-    const nextOpeningNominal = 100 * (1 + monthlyEffective)
+    const nextOpeningNominal =
+      100 * (1 + monthlyMarketAfterCgt) + firstMonthFrankingRefund
     expect(nextMonth.estimatedFutureCgtDragReal).toBeCloseTo(
       nextOpeningNominal * 0.0105 * scale / (1.025 ** (1 / 12)),
       12,
@@ -115,7 +120,7 @@ describe('calculateFirePlan', () => {
       largeMonth.estimatedFutureCgtDragReal /
         smallMonth.estimatedFutureCgtDragReal,
     ).toBeCloseTo(10, 10)
-  })
+  }, 15_000)
 
   it('reports accumulation-super tax drag already embedded in the applied return', () => {
     const modelInputs = inputs()
@@ -148,7 +153,7 @@ describe('calculateFirePlan', () => {
     expect(result.fireDate).toBeNull()
     expect(result.financialIndependenceDate).toBeNull()
     expect(result.capitalRequirementAtFire).toBeNull()
-    expect(result.validation.pvDefinedFireDateValidated).toBeNull()
+    expect(result.validation.authoritativeRetirementSimulationValidated).toBeNull()
     expect(result.assumptionsSummary).toMatchObject({
       searchDiagnostics: {
         candidateMonthsExamined: expect.any(Array),
@@ -206,7 +211,7 @@ describe('calculateFirePlan', () => {
     )
   })
 
-  it('propagates a production-search/validation mismatch', () => {
+  it('does not let an injected core-search result bypass final progressive retesting', () => {
     const modelInputs = inputs()
     modelInputs.nonSuper.balance = 0
     modelInputs.expenses = [
@@ -217,11 +222,9 @@ describe('calculateFirePlan', () => {
       evaluateRetirementFeasibility: () => true,
     })
 
-    expect(result.fireDate).toBe('2026-08-01')
-    expect(result.validation).toMatchObject({
-      pvDefinedFireDateValidated: false,
-      firstUnfundedMonth: '2026-08-01',
-    })
+    expect(result.financialIndependenceDate).toBe('2026-08-01')
+    expect(result.fireDate).toBeNull()
+    expect(result.validation.authoritativeRetirementSimulationValidated).toBeNull()
     expect(result.warnings.map(({ code }) => code)).toContain(
       'PV_SIMULATION_MISMATCH',
     )

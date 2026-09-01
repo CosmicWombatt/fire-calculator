@@ -4,6 +4,7 @@ import type {
   WorkingAccumulationPath,
 } from './accumulate'
 import { compareISODates } from './dates'
+import { memoizeRetirementRuleResolver } from './retirementRuleCache'
 import {
   simulateRetirement,
   type RetirementRuleResolver,
@@ -29,6 +30,8 @@ export interface ReserveAwareRetirementSearchInput {
   projectionEndDate: ISODate
   startDate: ISODate
   rules?: RetirementRuleResolver
+  /** Defaults true for strategy-readiness callers; false supports final zero-reserve retesting. */
+  requireFullRetirementCashReserve?: boolean
 }
 
 /** Sequentially searches the unchanged working path for full reserve readiness. */
@@ -36,11 +39,20 @@ export function searchReserveAwareRetirementDate(
   input: ReserveAwareRetirementSearchInput,
 ): ReserveAwareRetirementSearchResult {
   const candidateMonthsExamined: ISODate[] = []
+  const candidateRules = input.rules === undefined
+    ? undefined
+    : memoizeRetirementRuleResolver(input.rules)
   for (const candidate of input.accumulationPath.months) {
     if (compareISODates(candidate.month, input.startDate) < 0) continue
     if (compareISODates(candidate.month, input.projectionEndDate) > 0) break
     candidateMonthsExamined.push(candidate.month)
-    const result = evaluateReserveAwareCandidate(input, candidate)
+    const result = evaluateReserveAwareCandidate(
+      {
+        ...input,
+        ...(candidateRules === undefined ? {} : { rules: candidateRules }),
+      },
+      candidate,
+    )
     if (result.feasible) {
       return {
         retirementDate: candidate.month,
@@ -66,7 +78,9 @@ export function evaluateReserveAwareCandidate(
     projectionEndDate: input.projectionEndDate,
     startingState: toRetirementOpeningState(candidate),
     ...(input.rules === undefined ? {} : { rules: input.rules }),
-    requireFullRetirementCashReserve: true,
+    requireFullRetirementCashReserve:
+      input.requireFullRetirementCashReserve ?? true,
+    nonSuperTaxation: 'person_progressive_ytd',
   })
   return {
     candidateDate: candidate.month,
@@ -80,6 +94,9 @@ function toRetirementOpeningState(
 ): RetirementStartingState {
   return {
     nonSuperInvestmentsBalanceNominal: candidate.openingNonSuperBalanceNominal,
+    nonSuperBalanceByPersonNominal: {
+      ...candidate.openingNonSuperBalanceByPersonNominal,
+    },
     people: candidate.people.map((person) => ({
       personId: person.id,
       accumulationSuperBalanceNominal: person.openingSuperBalanceNominal,

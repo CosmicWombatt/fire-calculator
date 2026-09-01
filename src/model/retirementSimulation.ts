@@ -29,7 +29,23 @@ import { calculateHouseholdExpensesForMonth } from './expenses'
 import { toNominalAtDate } from './money'
 import { annualEffectiveRateToMonthly } from './returns'
 import { calculateSuperEffectiveReturns, decomposeInvestmentReturn } from './investmentTax'
-import { annualRateComponentToMonthly, resolveRetiredNonSuperMonthlyReturn } from './nonSuperReturnSchedule'
+import { annualRateComponentToMonthly, resolveRetiredInvestmentTaxRules, resolveRetiredNonSuperMonthlyReturn } from './nonSuperReturnSchedule'
+import {
+  addToNonSuperLedger,
+  applyHouseholdReturnToNonSuperLedger,
+  applyPersonReturnsToNonSuperLedger,
+  cloneNonSuperLedger,
+  createNonSuperLedger,
+  reconcileNonSuperLedger,
+  sumNonSuperLedger,
+  withdrawFromNonSuperLedgerProRata,
+  type NonSuperBalanceByPersonNominal,
+} from './nonSuperLedger'
+import {
+  settleRetirementInvestmentTaxMonth,
+  type RetirementInvestmentTaxMonth,
+  type RetirementInvestmentTaxState,
+} from './retirementInvestmentTax'
 import {
   advanceReferenceMarketState,
   createReferenceMarketState,
@@ -57,6 +73,7 @@ export interface RetirementStartingDebtState {
 
 export interface RetirementStartingState {
   nonSuperInvestmentsBalanceNominal: number
+  nonSuperBalanceByPersonNominal?: NonSuperBalanceByPersonNominal
   people: readonly RetirementStartingPersonState[]
   debts: readonly RetirementStartingDebtState[]
 }
@@ -84,12 +101,33 @@ export interface RetirementSimulationOptions {
   sequenceOfReturnsScenario?: SequenceOfReturnsScenarioId
   /** Splits the selected reserve at retirement and rejects partial funding. */
   requireFullRetirementCashReserve?: boolean
+  /** Internal seam for keeping the legacy signed-gap solver shadow-free. */
+  enableProgressiveInvestmentTaxShadow?: boolean
+  /** Legacy remains the explicit default for analytical/SOR compatibility callers. */
+  nonSuperTaxation?: RetirementNonSuperTaxation
   /** Normal-return schedule seam; production omits this and uses derived model returns. */
   resolveNormalMonthlyReturn?: (
     environment: 'non_super' | 'super_accumulation' | 'super_retirement',
     month: ISODate,
     derivedMonthlyReturn: number,
   ) => number
+}
+
+export type RetirementNonSuperTaxation =
+  | 'legacy_effective_return'
+  | 'person_progressive_ytd'
+
+export interface RetirementProgressiveTaxPersonApplication {
+  /** Positive is tax payable; negative is a refundable credit. */
+  monthlySettlementNominal: number
+  /** Positive liability consumed directly from this owner's non-super. */
+  fundedByOwnerNonSuperNominal: number
+  /** Remaining positive liability funded through the normal household withdrawal order. */
+  fundedByHouseholdWithdrawalNominal: number
+  /** Positive liability that no accessible household asset could fund. */
+  unfundedNominal: number
+  /** Signed change made directly to this owner's non-super: tax is negative, refund positive. */
+  ownerNonSuperBalanceChangeNominal: number
 }
 
 export interface RetirementPersonMonthState {
@@ -123,9 +161,18 @@ export interface RetirementSimulationMonth {
   month: ISODate
   transactionDate: ISODate
   openingNonSuperBalanceNominal: number
+  openingNonSuperBalanceByPersonNominal: NonSuperBalanceByPersonNominal
+  returnBearingOpeningNonSuperBalanceByPersonNominal: NonSuperBalanceByPersonNominal
   openingRetirementCashReserveNominal: number
   nonSuperInvestmentReturnNominal: number
+  nonSuperInvestmentReturnByPersonNominal: NonSuperBalanceByPersonNominal
   nonSuperInvestmentTaxDragNominal: number
+  progressiveInvestmentTaxShadow: RetirementInvestmentTaxMonth | null
+  progressiveInvestmentTax: RetirementInvestmentTaxMonth | null
+  progressiveTaxApplicationByPerson: Readonly<
+    Record<string, RetirementProgressiveTaxPersonApplication>
+  >
+  progressiveTaxFundingWithdrawals: readonly AccountWithdrawal[]
   estimatedFutureCgtDragNominal: number
   superInvestmentTaxDragNominal: number
   people: readonly RetirementPersonMonthState[]
@@ -147,6 +194,7 @@ export interface RetirementSimulationMonth {
   reserveProtectionActive: boolean
   unfundedCashFlowNominal: number
   closingNonSuperBalanceNominal: number
+  closingNonSuperBalanceByPersonNominal: NonSuperBalanceByPersonNominal
   closingRetirementCashReserveNominal: number
   closingInvestableAssetsNominal: number
   warnings: readonly ModelWarning[]
@@ -217,6 +265,18 @@ export function simulateRetirement(
   const excessOffsets = new Map(options.startingState.debts.map((debt) => [debt.debtId, debt.mortgageExcessOffsetNominal ?? 0]))
   let nonSuperBalanceNominal =
     options.startingState.nonSuperInvestmentsBalanceNominal
+  const nonSuperPersonIds = inputs.people.map(({ id }) => id)
+  let nonSuperBalanceByPersonNominal = options.startingState.nonSuperBalanceByPersonNominal === undefined
+    ? createNonSuperLedger(
+        nonSuperBalanceNominal,
+        inputs.nonSuper.ownershipShareByPerson,
+        nonSuperPersonIds,
+      )
+    : reconcileNonSuperLedger(
+        cloneNonSuperLedger(options.startingState.nonSuperBalanceByPersonNominal),
+        nonSuperBalanceNominal,
+        nonSuperPersonIds,
+      )
   let retirementCashReserveNominal = 0
   let targetRetirementCashReserveAtFireNominal = 0
   let openingRetirementCashReserveAtFireNominal = 0
@@ -228,6 +288,8 @@ export function simulateRetirement(
   const monthlyAccumulationReturn = annualEffectiveRateToMonthly(superEffectiveReturns.accumulation)
   const monthlyRetirementReturn = annualEffectiveRateToMonthly(superEffectiveReturns.retirement)
   const sequenceScenarioId = options.sequenceOfReturnsScenario
+  const nonSuperTaxation =
+    options.nonSuperTaxation ?? 'legacy_effective_return'
   const resolveNormalMonthlyReturn = (
     environment: 'non_super' | 'super_accumulation' | 'super_retirement',
     month: ISODate,
@@ -247,6 +309,7 @@ export function simulateRetirement(
   const months: RetirementSimulationMonth[] = []
   const resultWarnings: ModelWarning[] = []
   let firstUnfundedMonth: ISODate | undefined
+  let progressiveInvestmentTaxState: RetirementInvestmentTaxState | undefined
 
   for (
     let month = simulationStartDate;
@@ -273,9 +336,22 @@ export function simulateRetirement(
     addRuleWarnings(warnings, pensionResolution)
 
     const openingNonSuperBalanceNominal = nonSuperBalanceNominal
+    const openingNonSuperBalanceByPersonNominal = cloneNonSuperLedger(
+      nonSuperBalanceByPersonNominal,
+    )
     let openingRetirementCashReserveNominal = retirementCashReserveNominal
     const nonSuperReturn = resolveRetiredNonSuperMonthlyReturn(inputs, month, rules)
     const normalNonSuperMonthlyReturn = resolveNormalMonthlyReturn('non_super', month, nonSuperReturn.monthlyEffectiveReturn)
+    const progressiveMarketMonthlyReturnByPerson = Object.fromEntries(
+      nonSuperPersonIds.map((personId) => [
+        personId,
+        resolveNormalMonthlyReturn(
+          'non_super',
+          month,
+          nonSuperReturn.monthlyProgressiveMarketReturnByPerson[personId]!,
+        ),
+      ]),
+    )
     const normalAccumulationMonthlyReturn = resolveNormalMonthlyReturn('super_accumulation', month, monthlyAccumulationReturn)
     const normalRetirementMonthlyReturn = resolveNormalMonthlyReturn('super_retirement', month, monthlyRetirementReturn)
     const openingPeople = people.map((person) => ({ ...person }))
@@ -314,6 +390,7 @@ export function simulateRetirement(
         const payoff = allocateRetirementWithdrawal(
           toWithdrawalState(
             nonSuperBalanceNominal,
+            nonSuperBalanceByPersonNominal,
             ringfencedOffsetEmergencyCashNominal,
             people,
             month,
@@ -323,6 +400,9 @@ export function simulateRetirement(
         applyWithdrawalState(payoff.updatedBalances, people)
         nonSuperBalanceNominal =
           payoff.updatedBalances.nonSuperInvestmentsBalance
+        nonSuperBalanceByPersonNominal = cloneNonSuperLedger(
+          payoff.updatedBalances.nonSuperBalanceByPersonNominal!,
+        )
         openingMortgagePayoffFundedNominal = payoff.amountSuccessfullyFunded
         openingMortgagePayoffUnfundedNominal = payoff.unfundedAmount
 
@@ -354,10 +434,22 @@ export function simulateRetirement(
         openingRetirementCashReserveAtFireNominal = retirementCashReserveNominal
         openingRetirementCashReserveNominal = retirementCashReserveNominal
         nonSuperBalanceNominal -= retirementCashReserveNominal
+        nonSuperBalanceByPersonNominal = withdrawFromNonSuperLedgerProRata(
+          nonSuperBalanceByPersonNominal,
+          retirementCashReserveNominal,
+        ).balances
+        nonSuperBalanceByPersonNominal = reconcileNonSuperLedger(
+          nonSuperBalanceByPersonNominal,
+          nonSuperBalanceNominal,
+          nonSuperPersonIds,
+        )
       }
     }
 
     const nonSuperReturnOpeningBalanceNominal = nonSuperBalanceNominal
+    const nonSuperReturnOpeningBalanceByPersonNominal = cloneNonSuperLedger(
+      nonSuperBalanceByPersonNominal,
+    )
     const retirementMonthIndex = calendarMonthsBetween(retirementStartDate, month)
     const scenarioId = sequenceScenarioId
     const scenarioNonSuperMonthlyReturn = scenarioId === undefined
@@ -368,21 +460,76 @@ export function simulateRetirement(
           normalNonSuperMonthlyReturn,
           normalNonSuperFirstTenYears,
         )
-    const nonSuperInvestmentReturnNominal = finite(
-      resumesBeforeEndOfMonthCashFlows
-        ? 0
-        : nonSuperReturnOpeningBalanceNominal * scenarioNonSuperMonthlyReturn,
-      'nonSuperInvestmentReturnNominal',
+    let nonSuperInvestmentReturnNominal: number
+    let nonSuperInvestmentReturnByPersonNominal: Record<string, number>
+    if (
+      nonSuperTaxation === 'person_progressive_ytd' &&
+      !resumesBeforeEndOfMonthCashFlows
+    ) {
+      const applied = applyPersonReturnsToNonSuperLedger(
+        nonSuperBalanceByPersonNominal,
+        progressiveMarketMonthlyReturnByPerson,
+      )
+      nonSuperInvestmentReturnNominal = finite(
+        applied.totalReturnNominal,
+        'nonSuperInvestmentReturnNominal',
+      )
+      nonSuperInvestmentReturnByPersonNominal =
+        applied.returnByPersonNominal
+      nonSuperBalanceByPersonNominal = applied.balances
+      nonSuperBalanceNominal = sumNonSuperLedger(
+        nonSuperBalanceByPersonNominal,
+      )
+    } else {
+      nonSuperInvestmentReturnNominal = finite(
+        resumesBeforeEndOfMonthCashFlows
+          ? 0
+          : nonSuperReturnOpeningBalanceNominal * scenarioNonSuperMonthlyReturn,
+        'nonSuperInvestmentReturnNominal',
+      )
+      nonSuperBalanceNominal += nonSuperInvestmentReturnNominal
+      nonSuperBalanceByPersonNominal = applyHouseholdReturnToNonSuperLedger(
+        nonSuperBalanceByPersonNominal,
+        nonSuperInvestmentReturnNominal,
+        nonSuperReturn.monthlyEffectiveReturnByPerson,
+      )
+      nonSuperInvestmentReturnByPersonNominal = Object.fromEntries(
+        nonSuperPersonIds.map((personId) => [
+          personId,
+          nonSuperBalanceByPersonNominal[personId]! -
+            nonSuperReturnOpeningBalanceByPersonNominal[personId]!,
+        ]),
+      )
+    }
+    nonSuperBalanceByPersonNominal = reconcileNonSuperLedger(
+      nonSuperBalanceByPersonNominal,
+      nonSuperBalanceNominal,
+      nonSuperPersonIds,
     )
-    nonSuperBalanceNominal += nonSuperInvestmentReturnNominal
     if (scenarioId !== undefined && !resumesBeforeEndOfMonthCashFlows) {
       referenceMarketState = advanceReferenceMarketState(
         referenceMarketState,
         scenarioNonSuperMonthlyReturn,
       )
     }
-    const nonSuperInvestmentTaxDragNominal = resumesBeforeEndOfMonthCashFlows ? 0 : nonSuperReturnOpeningBalanceNominal * nonSuperReturn.monthlyIncomeTaxDragRate
-    const estimatedFutureCgtDragNominal = resumesBeforeEndOfMonthCashFlows ? 0 : nonSuperReturnOpeningBalanceNominal * nonSuperReturn.monthlyEstimatedCgtDragRate
+    const nonSuperInvestmentTaxDragNominal =
+      resumesBeforeEndOfMonthCashFlows ||
+      nonSuperTaxation === 'person_progressive_ytd'
+        ? 0
+        : nonSuperReturnOpeningBalanceNominal *
+          nonSuperReturn.monthlyIncomeTaxDragRate
+    const estimatedFutureCgtDragNominal = resumesBeforeEndOfMonthCashFlows
+      ? 0
+      : nonSuperTaxation === 'person_progressive_ytd'
+        ? nonSuperPersonIds.reduce(
+            (total, personId) =>
+              total +
+              nonSuperReturnOpeningBalanceByPersonNominal[personId]! *
+                nonSuperReturn.monthlyProgressiveCgtDragRateByPerson[personId]!,
+            0,
+          )
+        : nonSuperReturnOpeningBalanceNominal *
+          nonSuperReturn.monthlyEstimatedCgtDragRate
 
     const personMonthStates: RetirementPersonMonthState[] = []
     let superInvestmentTaxDragNominal = 0
@@ -507,6 +654,125 @@ export function simulateRetirement(
       },
     )
 
+    let progressiveInvestmentTaxShadow: RetirementInvestmentTaxMonth | null = null
+    let progressiveInvestmentTax: RetirementInvestmentTaxMonth | null = null
+    const progressiveTaxApplicationByPerson: Record<
+      string,
+      RetirementProgressiveTaxPersonApplication
+    > = {}
+    let progressiveTaxFundingWithdrawals: readonly AccountWithdrawal[] = []
+    let progressiveTaxUnfundedNominal = 0
+    if (
+      scenarioId === undefined &&
+      (nonSuperTaxation === 'person_progressive_ytd' ||
+        options.enableProgressiveInvestmentTaxShadow !== false)
+    ) {
+      const investmentTaxRules = resolveRetiredInvestmentTaxRules(
+        month,
+        rules,
+      )
+      const settlement = settleRetirementInvestmentTaxMonth({
+        month,
+        personIds: nonSuperPersonIds,
+        relationshipStatus: inputs.household.relationshipStatus,
+        openingNonSuperBalanceByPersonNominal:
+          nonSuperReturnOpeningBalanceByPersonNominal,
+        annualNominalReturnAfterFeesBeforeTax: resumesBeforeEndOfMonthCashFlows
+          ? 0
+          : inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax,
+        incomeReturnShare: inputs.assumptions.incomeReturnShare,
+        frankingCreditRate: inputs.assumptions.frankingCreditRate,
+        previousState: progressiveInvestmentTaxState,
+        taxRules: investmentTaxRules.taxRules,
+        medicareRules: investmentTaxRules.medicareRules,
+      })
+      progressiveInvestmentTaxState = settlement.state
+      if (nonSuperTaxation === 'legacy_effective_return') {
+        progressiveInvestmentTaxShadow = settlement
+      } else {
+        progressiveInvestmentTax = settlement
+        const remainingTaxByPerson: Record<string, number> = {}
+        // Apply every owner's directly attributable tax/refund first. Only then
+        // fund any residual liabilities through the household withdrawal order.
+        for (const personId of nonSuperPersonIds) {
+          const monthlySettlementNominal =
+            settlement.byPerson[personId]!
+              .monthlyProgressiveTaxSettlementNominal
+          let fundedByOwnerNonSuperNominal = 0
+          let ownerNonSuperBalanceChangeNominal = 0
+          if (monthlySettlementNominal < 0) {
+            const refund = -monthlySettlementNominal
+            nonSuperBalanceByPersonNominal = {
+              ...nonSuperBalanceByPersonNominal,
+              [personId]:
+                nonSuperBalanceByPersonNominal[personId]! + refund,
+            }
+            nonSuperBalanceNominal += refund
+            ownerNonSuperBalanceChangeNominal = refund
+          } else if (monthlySettlementNominal > 0) {
+            fundedByOwnerNonSuperNominal = Math.min(
+              nonSuperBalanceByPersonNominal[personId]!,
+              monthlySettlementNominal,
+            )
+            nonSuperBalanceByPersonNominal = {
+              ...nonSuperBalanceByPersonNominal,
+              [personId]:
+                nonSuperBalanceByPersonNominal[personId]! -
+                fundedByOwnerNonSuperNominal,
+            }
+            nonSuperBalanceNominal -= fundedByOwnerNonSuperNominal
+            ownerNonSuperBalanceChangeNominal =
+              -fundedByOwnerNonSuperNominal
+            remainingTaxByPerson[personId] =
+              monthlySettlementNominal - fundedByOwnerNonSuperNominal
+          }
+          progressiveTaxApplicationByPerson[personId] = {
+            monthlySettlementNominal,
+            fundedByOwnerNonSuperNominal,
+            fundedByHouseholdWithdrawalNominal: 0,
+            unfundedNominal: 0,
+            ownerNonSuperBalanceChangeNominal,
+          }
+        }
+        for (const personId of nonSuperPersonIds) {
+          const remainingTax = remainingTaxByPerson[personId] ?? 0
+          if (remainingTax <= 0) continue
+          const funding = allocateRetirementWithdrawal(
+            toWithdrawalState(
+              nonSuperBalanceNominal,
+              nonSuperBalanceByPersonNominal,
+              ringfencedOffsetEmergencyCashNominal,
+              people,
+              transactionDate,
+            ),
+            remainingTax,
+          )
+          applyWithdrawalState(funding.updatedBalances, people)
+          nonSuperBalanceNominal =
+            funding.updatedBalances.nonSuperInvestmentsBalance
+          nonSuperBalanceByPersonNominal = cloneNonSuperLedger(
+            funding.updatedBalances.nonSuperBalanceByPersonNominal!,
+          )
+          progressiveTaxApplicationByPerson[personId] = {
+            ...progressiveTaxApplicationByPerson[personId]!,
+            fundedByHouseholdWithdrawalNominal:
+              funding.amountSuccessfullyFunded,
+            unfundedNominal: funding.unfundedAmount,
+          }
+          progressiveTaxFundingWithdrawals = [
+            ...progressiveTaxFundingWithdrawals,
+            ...funding.withdrawals,
+          ]
+          progressiveTaxUnfundedNominal += funding.unfundedAmount
+        }
+        nonSuperBalanceByPersonNominal = reconcileNonSuperLedger(
+          nonSuperBalanceByPersonNominal,
+          nonSuperBalanceNominal,
+          nonSuperPersonIds,
+        )
+      }
+    }
+
     const agePension = calculateAgePension(
       {
         relationshipStatus: inputs.household.relationshipStatus,
@@ -514,7 +780,7 @@ export function simulateRetirement(
         assumeAgePensionResidenceEligible:
           inputs.household.assumeAgePensionResidenceEligible,
         assets: {
-          nonSuperInvestmentsNominal: nonSuperBalanceNominal,
+          nonSuperInvestmentsNominal: sumNonSuperLedger(nonSuperBalanceByPersonNominal),
           ringfencedOffsetEmergencyCashNominal,
           // Earmarked payoff cash remains assessable while it exists.
           mortgageExcessOffsetNominal: [...excessOffsets.values()].reduce((sum, value) => sum + value, 0),
@@ -585,10 +851,21 @@ export function simulateRetirement(
     let amountFundedByWithdrawalsNominal = 0
     let grossPortfolioWithdrawalsNominal = 0
     let retirementCashWithdrawalNominal = 0
-    let unfundedCashFlowNominal = openingMortgagePayoffUnfundedNominal
+    let unfundedCashFlowNominal =
+      openingMortgagePayoffUnfundedNominal + progressiveTaxUnfundedNominal
 
     if (endOfMonthCashSurplusBeforeWithdrawalsNominal >= 0) {
       nonSuperBalanceNominal += endOfMonthCashSurplusBeforeWithdrawalsNominal
+      nonSuperBalanceByPersonNominal = addToNonSuperLedger(
+        nonSuperBalanceByPersonNominal,
+        endOfMonthCashSurplusBeforeWithdrawalsNominal,
+        inputs.nonSuper.ownershipShareByPerson,
+      )
+      nonSuperBalanceByPersonNominal = reconcileNonSuperLedger(
+        nonSuperBalanceByPersonNominal,
+        nonSuperBalanceNominal,
+        nonSuperPersonIds,
+      )
     } else {
       let requiredCash = -endOfMonthCashSurplusBeforeWithdrawalsNominal
       if (
@@ -603,6 +880,7 @@ export function simulateRetirement(
       const withdrawal = allocateRetirementWithdrawal(
         toWithdrawalState(
           nonSuperBalanceNominal,
+          nonSuperBalanceByPersonNominal,
           ringfencedOffsetEmergencyCashNominal,
           people,
           transactionDate,
@@ -612,6 +890,9 @@ export function simulateRetirement(
       applyWithdrawalState(withdrawal.updatedBalances, people)
       nonSuperBalanceNominal =
         withdrawal.updatedBalances.nonSuperInvestmentsBalance
+      nonSuperBalanceByPersonNominal = cloneNonSuperLedger(
+        withdrawal.updatedBalances.nonSuperBalanceByPersonNominal!,
+      )
       withdrawals = withdrawal.withdrawals
       amountFundedByWithdrawalsNominal =
         retirementCashWithdrawalNominal + withdrawal.amountSuccessfullyFunded
@@ -640,9 +921,17 @@ export function simulateRetirement(
       month,
       transactionDate,
       openingNonSuperBalanceNominal,
+      openingNonSuperBalanceByPersonNominal,
+      returnBearingOpeningNonSuperBalanceByPersonNominal:
+        nonSuperReturnOpeningBalanceByPersonNominal,
       openingRetirementCashReserveNominal,
       nonSuperInvestmentReturnNominal,
+      nonSuperInvestmentReturnByPersonNominal,
       nonSuperInvestmentTaxDragNominal,
+      progressiveInvestmentTaxShadow,
+      progressiveInvestmentTax,
+      progressiveTaxApplicationByPerson,
+      progressiveTaxFundingWithdrawals,
       estimatedFutureCgtDragNominal,
       superInvestmentTaxDragNominal,
       people: personMonthStates.map((state) => {
@@ -675,6 +964,9 @@ export function simulateRetirement(
         scenarioId !== undefined && referenceMarketState.reserveProtectionActive,
       unfundedCashFlowNominal,
       closingNonSuperBalanceNominal: nonSuperBalanceNominal,
+      closingNonSuperBalanceByPersonNominal: cloneNonSuperLedger(
+        nonSuperBalanceByPersonNominal,
+      ),
       closingRetirementCashReserveNominal: retirementCashReserveNominal,
       closingInvestableAssetsNominal,
       warnings,
@@ -754,12 +1046,16 @@ function commenceRetirementPhase(
 
 function toWithdrawalState(
   nonSuperInvestmentsBalance: number,
+  nonSuperBalanceByPersonNominal: NonSuperBalanceByPersonNominal,
   minimumRingfencedOffsetBalance: number,
   people: readonly MutablePersonState[],
   atDate: ISODate,
 ): RetirementWithdrawalState {
   return {
     nonSuperInvestmentsBalance,
+    nonSuperBalanceByPersonNominal: cloneNonSuperLedger(
+      nonSuperBalanceByPersonNominal,
+    ),
     minimumRingfencedOffsetBalance,
     people: people.map((person) => ({
       personId: person.personId,
@@ -857,6 +1153,31 @@ function finite(value: number, name: string): number {
 }
 
 function validateOptions(options: RetirementSimulationOptions): void {
+  if (
+    options.nonSuperTaxation !== undefined &&
+    options.nonSuperTaxation !== 'legacy_effective_return' &&
+    options.nonSuperTaxation !== 'person_progressive_ytd'
+  ) {
+    throw new RangeError('unsupported retirement non-super taxation mode')
+  }
+  if (
+    options.nonSuperTaxation === 'person_progressive_ytd' &&
+    options.sequenceOfReturnsScenario !== undefined
+  ) {
+    throw new RangeError(
+      'person-progressive retirement taxation is not supported for effective-return SOR scenarios',
+    )
+  }
+  if (
+    options.nonSuperTaxation === 'person_progressive_ytd' &&
+    (options.startingStateInstant !== undefined ||
+      (options.simulationStartDate !== undefined &&
+        options.simulationStartDate !== options.retirementStartDate))
+  ) {
+    throw new RangeError(
+      'person-progressive retirement taxation requires a fresh retirement-start FY state',
+    )
+  }
   if (!isFirstDayOfMonth(options.retirementStartDate)) {
     throw new RangeError('retirementStartDate must be a first-of-month date')
   }
@@ -908,6 +1229,13 @@ function validateOptions(options: RetirementSimulationOptions): void {
   )
   if (options.startingState.nonSuperInvestmentsBalanceNominal < 0) {
     throw new RangeError('nonSuperInvestmentsBalanceNominal must not be negative')
+  }
+  if (options.startingState.nonSuperBalanceByPersonNominal !== undefined) {
+    reconcileNonSuperLedger(
+      options.startingState.nonSuperBalanceByPersonNominal,
+      options.startingState.nonSuperInvestmentsBalanceNominal,
+      options.inputs.people.map(({ id }) => id),
+    )
   }
   for (const person of options.startingState.people) {
     finite(

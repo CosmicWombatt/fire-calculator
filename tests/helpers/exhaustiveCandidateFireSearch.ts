@@ -2,17 +2,15 @@ import type {
   WorkingAccumulationMonth,
   WorkingAccumulationPath,
 } from '../../src/model/accumulate'
-import {
-  calculateFireCapitalRequirement,
-  type FireCapitalRequirementInput,
-} from '../../src/model/fireCapitalRequirement'
+import type { RetirementRuleResolver } from '../../src/model/retirementSimulation'
+import { simulateRetirement } from '../../src/model/retirementSimulation'
 import type { FireInputs, ISODate } from '../../src/types/inputs'
 
 export interface ExhaustiveCandidateFireSearchInput {
   inputs: FireInputs
   accumulationPath: WorkingAccumulationPath
   projectionEndDate: ISODate
-  rules?: FireCapitalRequirementInput['rules']
+  rules?: RetirementRuleResolver
   assessableIncomePerFortnightExcludingDeemingNominal?: number
 }
 
@@ -20,26 +18,28 @@ export interface ExhaustiveCandidateFireSearchResult {
   fireDate: ISODate | null
   candidateMonthsExamined: readonly ISODate[]
   signedGapSolvesExecuted: number
+  fullProgressiveSimulationsExecuted: number
 }
 
 /**
- * Slow test oracle: solves the complete signed capital requirement for every
- * candidate. Production code must use candidateFireSearch.ts instead.
+ * Independent slow test oracle: chronologically runs a fresh full progressive
+ * retirement simulation for every candidate. It never calls production search.
  */
 export function exhaustiveCandidateFireSearch(
   input: ExhaustiveCandidateFireSearchInput,
 ): ExhaustiveCandidateFireSearchResult {
   const candidateMonthsExamined: ISODate[] = []
-  let signedGapSolvesExecuted = 0
+  let fullProgressiveSimulationsExecuted = 0
 
   for (const candidate of input.accumulationPath.months) {
     if (candidate.month > input.projectionEndDate) break
     candidateMonthsExamined.push(candidate.month)
-    const requirement = calculateFireCapitalRequirement({
+    const simulation = simulateRetirement({
       inputs: input.inputs,
-      candidateRetirementMonth: candidate.month,
+      retirementStartDate: candidate.month,
       projectionEndDate: input.projectionEndDate,
-      retirementStartingState: toRetirementOpeningState(candidate),
+      startingState: toRetirementOpeningState(candidate),
+      nonSuperTaxation: 'person_progressive_ytd',
       ...(input.rules === undefined ? {} : { rules: input.rules }),
       ...(input.assessableIncomePerFortnightExcludingDeemingNominal === undefined
         ? {}
@@ -48,16 +48,14 @@ export function exhaustiveCandidateFireSearch(
               input.assessableIncomePerFortnightExcludingDeemingNominal,
           }),
     })
-    signedGapSolvesExecuted += 1
+    fullProgressiveSimulationsExecuted += 1
 
-    if (
-      candidate.openingNonSuperBalanceNominal >=
-      requirement.totalRequiredAccessibleCapitalAtFireNominal
-    ) {
+    if (simulation.feasible) {
       return {
         fireDate: candidate.month,
         candidateMonthsExamined,
-        signedGapSolvesExecuted,
+        signedGapSolvesExecuted: 0,
+        fullProgressiveSimulationsExecuted,
       }
     }
   }
@@ -65,7 +63,8 @@ export function exhaustiveCandidateFireSearch(
   return {
     fireDate: null,
     candidateMonthsExamined,
-    signedGapSolvesExecuted,
+    signedGapSolvesExecuted: 0,
+    fullProgressiveSimulationsExecuted,
   }
 }
 
@@ -73,6 +72,9 @@ function toRetirementOpeningState(candidate: WorkingAccumulationMonth) {
   return {
     nonSuperInvestmentsBalanceNominal:
       candidate.openingNonSuperBalanceNominal,
+    nonSuperBalanceByPersonNominal: {
+      ...candidate.openingNonSuperBalanceByPersonNominal,
+    },
     people: candidate.people.map((person) => ({
       personId: person.id,
       accumulationSuperBalanceNominal: person.openingSuperBalanceNominal,

@@ -1,7 +1,7 @@
 import type { FireResult } from '../../engine'
 
 export interface CapitalRequirementRow {
-  label: 'Living costs before super is available' | 'Mortgage costs before super is available' | 'Extra capital needed after super access'
+  label: 'Living costs before super is available' | 'Mortgage costs before super is available' | 'Extra capital needed after super access' | 'Projection and tax adjustment'
   value: number
 }
 export interface ResultEvent { date: string; label: string; kind: 'fire' | 'super' | 'mortgage' | 'pension' }
@@ -35,6 +35,10 @@ export function buildSecondaryFireResultView(result: FireResult): SecondaryFireR
   if (requirement.preSuperLivingCapitalAtFireReal !== 0) rows.push({ label: 'Living costs before super is available', value: requirement.preSuperLivingCapitalAtFireReal })
   if (requirement.preSuperMortgageCapitalAtFireReal !== 0) rows.push({ label: 'Mortgage costs before super is available', value: requirement.preSuperMortgageCapitalAtFireReal })
   if (requirement.positivePostSuperGapCapitalAtFireReal > 0) rows.push({ label: 'Extra capital needed after super access', value: requirement.positivePostSuperGapCapitalAtFireReal })
+  rows.push({
+    label: 'Projection and tax adjustment',
+    value: requirement.simulationAdjustmentReal,
+  })
 
   const pensionIndex = result.projection.findIndex(({ agePensionReal }) => agePensionReal > 0)
   const agePensionStart = pensionIndex < 0 ? null : { date: result.projection[pensionIndex]!.date, alreadyReceiving: pensionIndex === 0 }

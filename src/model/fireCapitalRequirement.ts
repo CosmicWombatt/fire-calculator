@@ -26,8 +26,9 @@ export interface FireCapitalRequirementInput {
 }
 
 /**
- * Public real-dollar requirement plus explicit nominal calculation detail.
- * The extra fields preserve the internal decomposition for audit and testing.
+ * Analytical explanatory decomposition plus explicit nominal audit detail.
+ * Before it enters a public FireResult, reconcileFireCapitalRequirement must
+ * replace the compatibility total with the authoritative simulation solve.
  */
 export interface FireCapitalRequirementCalculation
   extends FireCapitalRequirement {
@@ -37,6 +38,8 @@ export interface FireCapitalRequirementCalculation
   postSuperFundingGapAtFirstAccessNominal: number
   positivePostSuperGapAtFirstAccessNominal: number
   positivePostSuperGapCapitalAtFireNominal: number
+  analyticalTotalRequiredAccessibleCapitalAtFireNominal: number
+  simulationAdjustmentNominal: number
   totalRequiredAccessibleCapitalAtFireNominal: number
   postSuperFundingGapCalculation: PostSuperFundingGapResult
 }
@@ -113,7 +116,7 @@ export function calculateFireCapitalRequirement(
           [...Array(firstAccess.returnPeriodsFromCandidateStart - 1).fill(0), positivePostSuperGapAtFirstAccessNominal],
           nominalMonthlyNonSuperReturns.slice(0, firstAccess.returnPeriodsFromCandidateStart),
         ))
-  const totalRequiredAccessibleCapitalAtFireNominal =
+  const analyticalTotalRequiredAccessibleCapitalAtFireNominal =
     preSuper.preSuperLivingCapitalAtFire +
     preSuper.preSuperMortgageCapitalAtFire +
     positivePostSuperGapCapitalAtFireNominal
@@ -138,7 +141,10 @@ export function calculateFireCapitalRequirement(
     postSuperFundingGapAtFirstAccessNominal,
     positivePostSuperGapAtFirstAccessNominal,
     positivePostSuperGapCapitalAtFireNominal,
-    totalRequiredAccessibleCapitalAtFireNominal,
+    analyticalTotalRequiredAccessibleCapitalAtFireNominal,
+    simulationAdjustmentNominal: 0,
+    totalRequiredAccessibleCapitalAtFireNominal:
+      analyticalTotalRequiredAccessibleCapitalAtFireNominal,
     preSuperLivingCapitalAtFireReal: toAsOfReal(
       preSuper.preSuperLivingCapitalAtFire,
       candidateYearsFromAsOf,
@@ -159,11 +165,36 @@ export function calculateFireCapitalRequirement(
       candidateYearsFromAsOf,
       inflation,
     ),
+    analyticalTotalRequiredAccessibleCapitalAtFireReal: toAsOfReal(
+      analyticalTotalRequiredAccessibleCapitalAtFireNominal,
+      candidateYearsFromAsOf,
+      inflation,
+    ),
+    simulationAdjustmentReal: 0,
     totalRequiredAccessibleCapitalAtFireReal: toAsOfReal(
-      totalRequiredAccessibleCapitalAtFireNominal,
+      analyticalTotalRequiredAccessibleCapitalAtFireNominal,
       candidateYearsFromAsOf,
       inflation,
     ),
     postSuperFundingGapCalculation: postSuper,
+  }
+}
+
+export function reconcileFireCapitalRequirement(
+  analytical: FireCapitalRequirementCalculation,
+  authoritativeTotalNominal: number,
+  authoritativeTotalReal: number,
+): FireCapitalRequirementCalculation {
+  const simulationAdjustmentNominal =
+    authoritativeTotalNominal -
+    analytical.analyticalTotalRequiredAccessibleCapitalAtFireNominal
+  return {
+    ...analytical,
+    simulationAdjustmentNominal,
+    totalRequiredAccessibleCapitalAtFireNominal: authoritativeTotalNominal,
+    simulationAdjustmentReal:
+      authoritativeTotalReal -
+      analytical.analyticalTotalRequiredAccessibleCapitalAtFireReal,
+    totalRequiredAccessibleCapitalAtFireReal: authoritativeTotalReal,
   }
 }

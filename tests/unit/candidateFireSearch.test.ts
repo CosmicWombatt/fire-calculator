@@ -11,7 +11,6 @@ import {
   type CandidateFeasibilityContext,
 } from '../../src/model/candidateFireSearch'
 import type { FireInputs, PersonInputs } from '../../src/types/inputs'
-import { australianRuleRepository } from '../../src/rules/repository'
 
 function person(dateOfBirth = '1960-01-01'): PersonInputs {
   return {
@@ -31,6 +30,7 @@ function month(date: string, nonSuper: number): WorkingAccumulationMonth {
     month: date,
     transactionDate: `${date.slice(0, 8)}28`,
     openingNonSuperBalanceNominal: nonSuper,
+    openingNonSuperBalanceByPersonNominal: { 'person-a': nonSuper },
     openingMortgageExcessOffsetNominal: 0,
     nonSuperInvestmentReturnNominal: 0,
     nonSuperInvestmentTaxDragNominal: 0,
@@ -64,6 +64,7 @@ function month(date: string, nonSuper: number): WorkingAccumulationMonth {
     workingCashSurplusNominal: 0,
     unfundedWorkingCashFlowNominal: 0,
     closingNonSuperBalanceNominal: nonSuper,
+    closingNonSuperBalanceByPersonNominal: { 'person-a': nonSuper },
     warnings: [],
   }
 }
@@ -117,10 +118,12 @@ describe('searchEarliestFireDate', () => {
       candidateMonthsExamined: ['2026-08-01'],
       candidatesRejectedByPreSuperTest: 0,
       postAccessFeasibilitySimulationsExecuted: 1,
+      fullProgressiveCandidateSimulationsExecuted: 1,
+      safeStructuralRejections: 0,
     })
   })
 
-  it('rejects several candidates cheaply before testing the feasible month', () => {
+  it('runs every chronological candidate without an analytical PV rejection', () => {
     const model = input(
       [
         month('2026-08-01', 100),
@@ -134,9 +137,9 @@ describe('searchEarliestFireDate', () => {
     ]
     model.projectionEndDate = '2026-11-01'
     let simulations = 0
-    model.evaluateRetirementFeasibility = () => {
+    model.evaluateRetirementFeasibility = ({ candidateRetirementMonth }) => {
       simulations += 1
-      return true
+      return candidateRetirementMonth === '2026-10-01'
     }
 
     const result = searchEarliestFireDate(model)
@@ -147,29 +150,29 @@ describe('searchEarliestFireDate', () => {
       '2026-09-01',
       '2026-10-01',
     ])
-    expect(result.diagnostics.candidatesRejectedByPreSuperTest).toBe(2)
-    expect(result.diagnostics.postAccessFeasibilitySimulationsExecuted).toBe(1)
-    expect(simulations).toBe(1)
+    expect(result.diagnostics.candidatesRejectedByPreSuperTest).toBe(0)
+    expect(result.diagnostics.fullProgressiveCandidateSimulationsExecuted).toBe(3)
+    expect(simulations).toBe(3)
   })
 
-  it('does not invoke retirement feasibility for a pre-super rejection', () => {
+  it('does not use the old pre-super PV requirement as a rejecting filter', () => {
     const model = input([month('2026-08-01', 99)], '1966-09-15')
     model.projectionEndDate = '2026-09-01'
     model.inputs.expenses = [
       { id: 'living', name: 'Living', annualAmount: 1_200 },
     ]
     let simulations = 0
-    model.evaluateRetirementFeasibility = () => {
+    model.evaluateRetirementFeasibility = ({ progressiveSimulation }) => {
       simulations += 1
-      return true
+      return progressiveSimulation.feasible
     }
 
     const result = searchEarliestFireDate(model)
 
     expect(result.fireDate).toBeNull()
-    expect(result.diagnostics.candidatesRejectedByPreSuperTest).toBe(1)
-    expect(result.diagnostics.postAccessFeasibilitySimulationsExecuted).toBe(0)
-    expect(simulations).toBe(0)
+    expect(result.diagnostics.candidatesRejectedByPreSuperTest).toBe(0)
+    expect(result.diagnostics.fullProgressiveCandidateSimulationsExecuted).toBe(1)
+    expect(simulations).toBe(1)
   })
 
   it('checks every candidate sequentially and returns the earliest feasible month', () => {
@@ -194,7 +197,7 @@ describe('searchEarliestFireDate', () => {
     expect(result.fireDate).toBe('2026-10-01')
   })
 
-  it('rejects assets $1 below the pre-super requirement', () => {
+  it('allows an explicit authoritative evaluator to pass below the old PV requirement', () => {
     const model = input([month('2026-08-01', 99)], '1966-09-15')
     model.projectionEndDate = '2026-09-01'
     model.inputs.expenses = [
@@ -204,11 +207,12 @@ describe('searchEarliestFireDate', () => {
 
     const result = searchEarliestFireDate(model)
 
-    expect(result.fireDate).toBeNull()
-    expect(result.diagnostics.candidatesRejectedByPreSuperTest).toBe(1)
+    expect(result.fireDate).toBe('2026-08-01')
+    expect(result.diagnostics.candidatesRejectedByPreSuperTest).toBe(0)
+    expect(result.diagnostics.fullProgressiveCandidateSimulationsExecuted).toBe(1)
   })
 
-  it('allows assets exactly equal to the bridge to continue to feasibility', () => {
+  it('passes exact candidate owner state and a fresh progressive simulation to the test seam', () => {
     const model = input([month('2026-08-01', 100)], '1966-09-15')
     model.projectionEndDate = '2026-09-01'
     model.inputs.expenses = [
@@ -223,7 +227,10 @@ describe('searchEarliestFireDate', () => {
     const result = searchEarliestFireDate(model)
 
     expect(result.fireDate).toBe('2026-08-01')
-    expect(captured!.nonNegativeCapitalAtFirstAccess).toBe(0)
+    expect(captured!.retirementStartingState.nonSuperBalanceByPersonNominal).toEqual({
+      'person-a': 100,
+    })
+    expect(captured!.progressiveSimulation.months[0]!.progressiveInvestmentTax).not.toBeNull()
     expect(result.diagnostics.postAccessFeasibilitySimulationsExecuted).toBe(1)
   })
 
@@ -247,40 +254,22 @@ describe('searchEarliestFireDate', () => {
     expect(result.diagnostics.candidateMonthsExamined).toEqual(['2026-08-01'])
   })
 
-  it('projects residual with zero periods when super is accessible at opening', () => {
-    const model = input([month('2026-08-01', 123)])
-    let captured: CandidateFeasibilityContext | undefined
-    model.evaluateRetirementFeasibility = (context) => {
-      captured = context
-      return true
-    }
-
-    searchEarliestFireDate(model)
-
-    expect(captured!.firstAccessibleSuperPointAtCandidate).toMatchObject({
+  it('retains the analytical residual helper for zero-period diagnostics', () => {
+    const point = {
+      month: '2026-08-01' as const,
       instant: 'start_of_month',
       returnPeriodsFromCandidateStart: 0,
-    })
-    expect(captured!.nonNegativeCapitalAtFirstAccess).toBe(123)
+    } as const
+    expect(projectResidualToFirstAccess(123, point, [])).toBe(123)
   })
 
-  it('projects residual one period for access later in the candidate month', () => {
-    const model = input([month('2026-08-01', 100)], '1966-08-15')
-    model.inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 1.1 ** 12 - 1
-    model.inputs.assumptions.incomeReturnShare = 1
-    let captured: CandidateFeasibilityContext | undefined
-    model.evaluateRetirementFeasibility = (context) => {
-      captured = context
-      return true
-    }
-
-    searchEarliestFireDate(model)
-
-    expect(captured!.firstAccessibleSuperPointAtCandidate).toMatchObject({
+  it('retains the analytical residual helper for end-of-month diagnostics', () => {
+    const point = {
+      month: '2026-08-01' as const,
       instant: 'end_of_month',
       returnPeriodsFromCandidateStart: 1,
-    })
-    expect(captured!.nonNegativeCapitalAtFirstAccess).toBeCloseTo(110, 12)
+    } as const
+    expect(projectResidualToFirstAccess(100, point, [0.1])).toBeCloseTo(110, 12)
   })
 
   it('matches an explicit residual bridge with changing dated returns', () => {
@@ -289,25 +278,13 @@ describe('searchEarliestFireDate', () => {
     const monthlyReturns = marginalRates.map((taxRate) => (1 + grossAnnualReturn * (1 - taxRate)) ** (1 / 12) - 1)
     const factors = monthlyReturns.map((_, index) => monthlyReturns.slice(0, index + 1).reduce((factor, rate) => factor * (1 + rate), 1))
     const expensePv = 100 / factors[0]! + 100 / factors[1]! + 100 / factors[2]!
-    const model = input([month('2026-08-01', expensePv + 100)], '1966-11-15')
-    model.projectionEndDate = '2026-11-01'
-    model.inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = grossAnnualReturn
-    model.inputs.assumptions.incomeReturnShare = 1
-    model.inputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 1_200 }]
-    model.rules = {
-      ...australianRuleRepository,
-      resolveTax(date) {
-        const resolved = australianRuleRepository.resolveTax(date)
-        if (resolved.status === 'missing') return resolved
-        const monthIndex = Number(date.slice(5, 7)) - 8
-        return { ...resolved, value: { ...resolved.value, residentRates: { ...resolved.value.residentRates, value: resolved.value.residentRates.value.map((bracket, index) => index === 0 ? { ...bracket, marginalRate: marginalRates[monthIndex]! } : bracket) } } }
-      },
-    }
-    let captured: CandidateFeasibilityContext | undefined
-    model.evaluateRetirementFeasibility = (context) => { captured = context; return true }
-    searchEarliestFireDate(model)
     const explicitBridgeBalance = 100 * factors[3]!
-    expect(captured!.nonNegativeCapitalAtFirstAccess).toBeCloseTo(explicitBridgeBalance, 12)
-    expect(projectResidualToFirstAccess(100, captured!.firstAccessibleSuperPointAtCandidate, monthlyReturns)).toBeCloseTo(explicitBridgeBalance, 12)
+    const point = {
+      month: '2026-11-01' as const,
+      instant: 'end_of_month',
+      returnPeriodsFromCandidateStart: 4,
+    } as const
+    expect(expensePv).toBeGreaterThan(0)
+    expect(projectResidualToFirstAccess(100, point, monthlyReturns)).toBeCloseTo(explicitBridgeBalance, 12)
   })
 })

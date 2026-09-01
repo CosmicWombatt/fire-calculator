@@ -423,6 +423,7 @@ function generatedPath(balances: readonly number[]): WorkingAccumulationPath {
       month: dates[index]!,
       transactionDate: `${dates[index]!.slice(0, 8)}28`,
       openingNonSuperBalanceNominal: balance,
+      openingNonSuperBalanceByPersonNominal: { 'person-a': balance },
       openingMortgageExcessOffsetNominal: 0,
       nonSuperInvestmentReturnNominal: 0,
       nonSuperInvestmentTaxDragNominal: 0,
@@ -456,6 +457,7 @@ function generatedPath(balances: readonly number[]): WorkingAccumulationPath {
       workingCashSurplusNominal: 0,
       unfundedWorkingCashFlowNominal: 0,
       closingNonSuperBalanceNominal: balance,
+      closingNonSuperBalanceByPersonNominal: { 'person-a': balance },
       warnings: [],
     }),
   )

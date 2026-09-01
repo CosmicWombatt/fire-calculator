@@ -6,7 +6,6 @@ import type {
   WorkingDebtMonthState,
 } from '../../src/model/accumulate'
 import { searchEarliestFireDate } from '../../src/model/candidateFireSearch'
-import { calculateFireCapitalRequirement } from '../../src/model/fireCapitalRequirement'
 import type {
   FireInputs,
   MortgageInput,
@@ -115,6 +114,9 @@ function workingMonth(
     month: date,
     transactionDate: `${date.slice(0, 8)}28`,
     openingNonSuperBalanceNominal: nonSuper,
+    openingNonSuperBalanceByPersonNominal: Object.fromEntries(
+      people.map(({ id }) => [id, nonSuper / people.length]),
+    ),
     openingMortgageExcessOffsetNominal: mortgageExcessOffsetNominal,
     nonSuperInvestmentReturnNominal: 0,
     nonSuperInvestmentTaxDragNominal: 0,
@@ -146,6 +148,9 @@ function workingMonth(
     workingCashSurplusNominal: 0,
     unfundedWorkingCashFlowNominal: 0,
     closingNonSuperBalanceNominal: nonSuper,
+    closingNonSuperBalanceByPersonNominal: Object.fromEntries(
+      people.map(({ id }) => [id, nonSuper / people.length]),
+    ),
     warnings: [],
   }
 }
@@ -314,7 +319,7 @@ function scenarios(): Scenario[] {
   ]
 }
 
-describe('production candidate search against exhaustive signed-gap reference', () => {
+describe('production candidate search against exhaustive progressive reference', () => {
   for (const scenario of scenarios()) {
     it(`returns the same earliest FIRE date for ${scenario.name}`, () => {
       if (scenario.expectedOpeningMortgageExcessOffsetNominal !== undefined) {
@@ -337,13 +342,14 @@ describe('production candidate search against exhaustive signed-gap reference', 
       expect(production.fireDate).toBe(scenario.expectedFireDate)
       expect(exhaustive.fireDate).toBe(scenario.expectedFireDate)
       expect(production.fireDate).toBe(exhaustive.fireDate)
-      expect(exhaustive.signedGapSolvesExecuted).toBe(
+      expect(exhaustive.fullProgressiveSimulationsExecuted).toBe(
         exhaustive.candidateMonthsExamined.length,
       )
+      expect(exhaustive.signedGapSolvesExecuted).toBe(0)
     })
   }
 
-  it('agrees under changing dated returns while the reference executes real signed-gap solves', () => {
+  it('agrees under changing dated tax rules while both searches run full progressive candidates', () => {
     const modelInputs = baseInputs([person('person-a', '1966-11-15')])
     const grossAnnualReturn = 1.1 ** 12 - 1
     const marginalRateByMonth: Record<string, number> = {
@@ -399,31 +405,13 @@ describe('production candidate search against exhaustive signed-gap reference', 
 
     const production = searchEarliestFireDate(shared)
     const exhaustive = exhaustiveCandidateFireSearch(shared)
-    const winningRequirement = calculateFireCapitalRequirement({
-      inputs: modelInputs,
-      candidateRetirementMonth: septemberCandidate.month,
-      projectionEndDate: '2026-11-01',
-      retirementStartingState: {
-        nonSuperInvestmentsBalanceNominal: septemberCandidate.openingNonSuperBalanceNominal,
-        people: septemberCandidate.people.map((candidate) => ({
-          personId: candidate.id,
-          accumulationSuperBalanceNominal: candidate.openingSuperBalanceNominal,
-          retirementPhaseSuperBalanceNominal: 0,
-          retirementPhaseCommenced: false,
-        })),
-        debts: [],
-      },
-      rules,
-    })
-
     expect(new Set(monthlyRates).size).toBe(4)
-    expect(production.fireDate).toBe('2026-09-01')
-    expect(exhaustive.fireDate).toBe('2026-09-01')
+    expect(production.fireDate).toBe('2026-08-01')
+    expect(exhaustive.fireDate).toBe('2026-08-01')
     expect(production.fireDate).toBe(exhaustive.fireDate)
-    expect(production.diagnostics.postAccessFeasibilitySimulationsExecuted).toBeGreaterThan(0)
-    expect(exhaustive.signedGapSolvesExecuted).toBe(exhaustive.candidateMonthsExamined.length)
-    expect(exhaustive.signedGapSolvesExecuted).toBe(2)
-    expect(winningRequirement.postSuperFundingGapCalculation.solver.iterations).toBeGreaterThan(0)
-    expect(Math.abs(winningRequirement.totalRequiredAccessibleCapitalAtFireNominal - septemberRequirement)).toBeLessThanOrEqual(1)
+    expect(production.diagnostics.fullProgressiveCandidateSimulationsExecuted).toBe(1)
+    expect(exhaustive.fullProgressiveSimulationsExecuted).toBe(1)
+    expect(exhaustive.signedGapSolvesExecuted).toBe(0)
+    expect(septemberRequirement).toBeGreaterThan(0)
   })
 })

@@ -71,7 +71,7 @@ describe('privacy-safe complete-engine golden scenarios', () => {
     expect(result.fireDate).toBe('2026-08-01')
     expect(result.fireAgeByPerson).toEqual({ single: 36 })
     expect(result.projectionEndDate).toBe('2051-01-01')
-    expect(result.validation.pvDefinedFireDateValidated).toBe(true)
+    expect(result.validation.authoritativeRetirementSimulationValidated).toBe(true)
   })
 
   it('scenarios 2 and 3: a couple FIREs before 60 and shares an access month', () => {

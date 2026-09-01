@@ -236,6 +236,28 @@ describe('simulateRetirement cash flow and access', () => {
     expect(month.people[1]!.closingAccumulationSuperBalanceNominal).toBe(10_000)
   })
 
+  it('carries owner balances through retirement and withdraws non-super pro-rata', () => {
+    const modelOptions = options()
+    modelOptions.inputs.household.relationshipStatus = 'couple'
+    modelOptions.inputs.people = [person('older'), person('younger')]
+    modelOptions.inputs.nonSuper.ownershipShareByPerson = { older: 0.5, younger: 0.5 }
+    modelOptions.inputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 1_200 }]
+    modelOptions.startingState = {
+      nonSuperInvestmentsBalanceNominal: 1_000,
+      nonSuperBalanceByPersonNominal: { older: 600, younger: 400 },
+      people: [startingPerson('older'), startingPerson('younger')],
+      debts: [],
+    }
+
+    const month = simulateRetirement(modelOptions).months[0]!
+
+    expect(month.openingNonSuperBalanceByPersonNominal).toEqual({ older: 600, younger: 400 })
+    expect(month.closingNonSuperBalanceByPersonNominal).toEqual({ older: 540, younger: 360 })
+    expect(Object.values(month.closingNonSuperBalanceByPersonNominal).reduce((sum, value) => sum + value, 0)).toBe(
+      month.closingNonSuperBalanceNominal,
+    )
+  })
+
   it('keeps transfer-balance-cap excess in accessible accumulation phase', () => {
     const modelOptions = options()
     modelOptions.inputs.people = [person('person-a', '1965-01-01')]

@@ -1,3 +1,10 @@
+import {
+  cloneNonSuperLedger,
+  reconcileNonSuperLedger,
+  withdrawFromNonSuperLedgerProRata,
+  type NonSuperBalanceByPersonNominal,
+} from './nonSuperLedger'
+
 export interface PersonSuperWithdrawalState {
   personId: string
   retirementPhaseSuperBalance: number
@@ -7,6 +14,7 @@ export interface PersonSuperWithdrawalState {
 
 export interface RetirementWithdrawalState {
   nonSuperInvestmentsBalance: number
+  nonSuperBalanceByPersonNominal?: NonSuperBalanceByPersonNominal
   minimumRingfencedOffsetBalance: number
   people: readonly PersonSuperWithdrawalState[]
 }
@@ -62,6 +70,17 @@ export function allocateRetirementWithdrawal(
   )
   if (nonSuperWithdrawal > 0) {
     updatedBalances.nonSuperInvestmentsBalance -= nonSuperWithdrawal
+    if (updatedBalances.nonSuperBalanceByPersonNominal !== undefined) {
+      updatedBalances.nonSuperBalanceByPersonNominal =
+        reconcileNonSuperLedger(
+          withdrawFromNonSuperLedgerProRata(
+            updatedBalances.nonSuperBalanceByPersonNominal,
+            nonSuperWithdrawal,
+          ).balances,
+          updatedBalances.nonSuperInvestmentsBalance,
+          updatedBalances.people.map(({ personId }) => personId),
+        )
+    }
     withdrawals.push({ accountType: 'non_super', amount: nonSuperWithdrawal })
     remaining -= nonSuperWithdrawal
   }
@@ -179,6 +198,11 @@ function cloneState(
 ): RetirementWithdrawalState & { people: PersonSuperWithdrawalState[] } {
   return {
     nonSuperInvestmentsBalance: state.nonSuperInvestmentsBalance,
+    ...(state.nonSuperBalanceByPersonNominal === undefined ? {} : {
+      nonSuperBalanceByPersonNominal: cloneNonSuperLedger(
+        state.nonSuperBalanceByPersonNominal,
+      ),
+    }),
     minimumRingfencedOffsetBalance: state.minimumRingfencedOffsetBalance,
     people: state.people.map((person) => ({ ...person })),
   }
@@ -189,6 +213,13 @@ function validateState(state: RetirementWithdrawalState): void {
     state.nonSuperInvestmentsBalance,
     'nonSuperInvestmentsBalance',
   )
+  if (state.nonSuperBalanceByPersonNominal !== undefined) {
+    reconcileNonSuperLedger(
+      state.nonSuperBalanceByPersonNominal,
+      state.nonSuperInvestmentsBalance,
+      state.people.map(({ personId }) => personId),
+    )
+  }
   assertNonNegativeFinite(
     state.minimumRingfencedOffsetBalance,
     'minimumRingfencedOffsetBalance',

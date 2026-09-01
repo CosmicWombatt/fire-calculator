@@ -103,7 +103,7 @@ describe('public calculation-engine architecture', () => {
 
     try {
       const result = calculateFirePlan(validInputs())
-      expect(result.validation.pvDefinedFireDateValidated).toBe(true)
+      expect(result.validation.authoritativeRetirementSimulationValidated).toBe(true)
       expect(requests).toBe(0)
     } finally {
       globalThis.fetch = originalFetch

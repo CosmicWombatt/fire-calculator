@@ -396,4 +396,32 @@ describe('buildWorkingAccumulationPath', () => {
       6,
     )
   })
+
+  it('carries an asymmetric owner ledger without changing the household scalar path', () => {
+    const modelInputs = inputs()
+    modelInputs.household.relationshipStatus = 'couple'
+    modelInputs.people.push(person({ id: 'person-2', annualSalaryExcludingSuper: 0, superBalance: 0 }))
+    modelInputs.nonSuper.ownershipShareByPerson = { 'person-1': 0.5, 'person-2': 0.5 }
+    modelInputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.12
+    modelInputs.assumptions.incomeReturnShare = 1
+
+    const path = build(modelInputs, '2026-09-01')
+    const first = path.months[0]!
+    const second = path.months[1]!
+
+    expect(Object.keys(first.openingNonSuperBalanceByPersonNominal)).toEqual(['person-1', 'person-2'])
+    expect(first.openingNonSuperBalanceByPersonNominal).toEqual({ 'person-1': 6_000, 'person-2': 6_000 })
+    expect(first.closingNonSuperBalanceByPersonNominal['person-1']).not.toBe(
+      first.closingNonSuperBalanceByPersonNominal['person-2'],
+    )
+    expect(Object.values(first.closingNonSuperBalanceByPersonNominal).reduce((sum, value) => sum + value, 0)).toBe(
+      first.closingNonSuperBalanceNominal,
+    )
+    expect(second.openingNonSuperBalanceByPersonNominal).toEqual(
+      first.closingNonSuperBalanceByPersonNominal,
+    )
+    expect(second.openingNonSuperBalanceByPersonNominal).not.toBe(
+      first.closingNonSuperBalanceByPersonNominal,
+    )
+  })
 })

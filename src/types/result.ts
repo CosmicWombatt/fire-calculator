@@ -34,14 +34,19 @@ export interface SequenceOfReturnsResult {
 }
 
 export interface FireCapitalRequirement {
-  // PV at FIRE of living expenses before first accessible super.
+  // Analytical PV at FIRE of living expenses before first accessible super.
   preSuperLivingCapitalAtFireReal: number
-  // PV/value at FIRE of mortgage obligations before first accessible super.
+  // Analytical PV/value at FIRE of mortgage obligations before first accessible super.
   preSuperMortgageCapitalAtFireReal: number
-  // Signed funding gap at first super access; this may be negative.
+  // Analytical signed funding gap at first super access; this may be negative.
   postSuperFundingGapAtFirstAccessReal: number
-  // PV at FIRE of the positive portion of the post-super funding gap.
+  // Analytical PV at FIRE of the positive portion of the post-super funding gap.
   positivePostSuperGapCapitalAtFireReal: number
+  // Sum of the analytical explanatory components.
+  analyticalTotalRequiredAccessibleCapitalAtFireReal: number
+  // Signed reconciliation to the authoritative full-simulation total.
+  simulationAdjustmentReal: number
+  // Authoritative simulation-solved accessible capital requirement.
   totalRequiredAccessibleCapitalAtFireReal: number
 }
 
@@ -102,7 +107,7 @@ export interface FireResult {
   sequenceOfReturns: SequenceOfReturnsResult | null
 
   validation: {
-    pvDefinedFireDateValidated: boolean | null
+    authoritativeRetirementSimulationValidated: boolean | null
     firstUnfundedMonth?: ISODate
     solverError?: string
   }

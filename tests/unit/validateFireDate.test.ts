@@ -48,6 +48,7 @@ function accumulationMonth(nonSuper: number): WorkingAccumulationMonth {
     month: '2026-08-01',
     transactionDate: '2026-08-31',
     openingNonSuperBalanceNominal: nonSuper,
+    openingNonSuperBalanceByPersonNominal: { 'person-a': nonSuper },
     openingMortgageExcessOffsetNominal: 0,
     nonSuperInvestmentReturnNominal: 0,
     nonSuperInvestmentTaxDragNominal: 0,
@@ -81,6 +82,7 @@ function accumulationMonth(nonSuper: number): WorkingAccumulationMonth {
     workingCashSurplusNominal: 0,
     unfundedWorkingCashFlowNominal: 0,
     closingNonSuperBalanceNominal: nonSuper,
+    closingNonSuperBalanceByPersonNominal: { 'person-a': nonSuper },
     warnings: [],
   }
 }
@@ -106,14 +108,14 @@ describe('validateFireDate', () => {
       postSuperFundingGapAtFirstAccessNominal: 100,
       totalRequiredAccessibleCapitalAtFireNominal: 100,
     })
-    expect(result.exactRequirementAgreesWithProduction).toBe(true)
+    expect(result.authoritativeRequirementAgreesWithProduction).toBe(true)
     expect(result.retirementSimulation).toMatchObject({
       allRequiredCashFlowsFunded: true,
       targetEndingBalanceMet: true,
       feasible: true,
     })
     expect(result.validation).toEqual({
-      pvDefinedFireDateValidated: true,
+      authoritativeRetirementSimulationValidated: true,
     })
     expect(result.warnings).toEqual([])
   })
@@ -127,10 +129,10 @@ describe('validateFireDate', () => {
       productionCandidateFeasible: false,
     })
 
-    expect(result.exactCapitalRequirementFeasible).toBe(true)
-    expect(result.exactRequirementAgreesWithProduction).toBe(false)
+    expect(result.authoritativeCapitalRequirementFeasible).toBe(true)
+    expect(result.authoritativeRequirementAgreesWithProduction).toBe(false)
     expect(result.forwardSimulationFeasible).toBe(true)
-    expect(result.validation.pvDefinedFireDateValidated).toBe(false)
+    expect(result.validation.authoritativeRetirementSimulationValidated).toBe(false)
     expect(result.warnings).toEqual([
       expect.objectContaining({ code: 'PV_SIMULATION_MISMATCH' }),
     ])
@@ -149,7 +151,7 @@ describe('validateFireDate', () => {
       firstUnfundedMonth: '2026-08-01',
     })
     expect(result.validation).toMatchObject({
-      pvDefinedFireDateValidated: false,
+      authoritativeRetirementSimulationValidated: false,
       firstUnfundedMonth: '2026-08-01',
     })
     expect(result.warnings[0]).toMatchObject({
@@ -175,7 +177,7 @@ describe('validateFireDate', () => {
       feasible: false,
     })
     expect(result.validation).toEqual({
-      pvDefinedFireDateValidated: false,
+      authoritativeRetirementSimulationValidated: false,
     })
     expect(result.warnings[0]).toMatchObject({
       code: 'PV_SIMULATION_MISMATCH',

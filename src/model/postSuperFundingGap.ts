@@ -17,6 +17,7 @@ import {
   type AccountWithdrawal,
   type RetirementWithdrawalState,
 } from './withdrawalPolicy'
+import { createNonSuperLedger } from './nonSuperLedger'
 
 export interface PostSuperFundingGapInput {
   inputs: FireInputs
@@ -119,6 +120,7 @@ function prepareNormalisedFirstAccessState(
     retirementStartDate: input.candidateRetirementMonth,
     projectionEndDate: point.month,
     startingState: cloneWithZeroNonSuper(input.retirementStartingState),
+    enableProgressiveInvestmentTaxShadow: false,
     ...(input.rules === undefined ? {} : { rules: input.rules }),
     ...(input.assessableIncomePerFortnightExcludingDeemingNominal === undefined
       ? {}
@@ -146,6 +148,9 @@ function prepareNormalisedFirstAccessState(
     point,
     state: {
       nonSuperInvestmentsBalanceNominal: 0,
+      nonSuperBalanceByPersonNominal: Object.fromEntries(
+        input.inputs.people.map(({ id }) => [id, 0]),
+      ),
       people: accessMonth.people.map((person) => ({
         personId: person.personId,
         accumulationSuperBalanceNominal:
@@ -195,6 +200,11 @@ function evaluatePreparedCandidate(
 
   if (x >= 0) {
     adjustedState.nonSuperInvestmentsBalanceNominal = x
+    adjustedState.nonSuperBalanceByPersonNominal = createNonSuperLedger(
+      x,
+      input.inputs.nonSuper.ownershipShareByPerson,
+      input.inputs.people.map(({ id }) => id),
+    )
   } else {
     const withdrawalState = toWithdrawalState(adjustedState, input, prepared.point)
     const removal = removeFromAccessibleAssets(withdrawalState, -x)
@@ -220,6 +230,7 @@ function evaluatePreparedCandidate(
         ? 'start_of_month'
         : 'end_of_month_before_cashflows',
     startingState: adjustedState,
+    enableProgressiveInvestmentTaxShadow: false,
     ...(input.rules === undefined ? {} : { rules: input.rules }),
     ...(input.assessableIncomePerFortnightExcludingDeemingNominal === undefined
       ? {}
@@ -259,6 +270,11 @@ function toWithdrawalState(
 
   return {
     nonSuperInvestmentsBalance: state.nonSuperInvestmentsBalanceNominal,
+    ...(state.nonSuperBalanceByPersonNominal === undefined ? {} : {
+      nonSuperBalanceByPersonNominal: {
+        ...state.nonSuperBalanceByPersonNominal,
+      },
+    }),
     minimumRingfencedOffsetBalance: input.inputs.debts.reduce(
       (sum, debt) => sum + debt.minimumRingfencedOffsetBalance,
       0,
@@ -280,6 +296,11 @@ function fromWithdrawalState(
   return {
     nonSuperInvestmentsBalanceNominal:
       withdrawn.nonSuperInvestmentsBalance,
+    ...(withdrawn.nonSuperBalanceByPersonNominal === undefined ? {} : {
+      nonSuperBalanceByPersonNominal: {
+        ...withdrawn.nonSuperBalanceByPersonNominal,
+      },
+    }),
     people: state.people.map((person) => {
       const balance = withdrawn.people.find(
         ({ personId }) => personId === person.personId,
@@ -300,6 +321,9 @@ function cloneWithZeroNonSuper(
 ): RetirementStartingState & { nonSuperInvestmentsBalanceNominal: number } {
   return {
     nonSuperInvestmentsBalanceNominal: 0,
+    nonSuperBalanceByPersonNominal: Object.fromEntries(
+      state.people.map(({ personId }) => [personId, 0]),
+    ),
     people: state.people.map((person) => ({ ...person })),
     debts: state.debts.map((debt) => ({ ...debt })),
   }

@@ -32,7 +32,9 @@ export function runSequenceOfReturns(
       projectionEndDate: options.projectionEndDate,
       startingState: options.startingState,
       ...(options.rules === undefined ? {} : { rules: options.rules }),
-      sequenceOfReturnsScenario: scenario.id,
+      ...(scenario.id === 'expected'
+        ? { nonSuperTaxation: 'person_progressive_ytd' as const }
+        : { sequenceOfReturnsScenario: scenario.id }),
       requireFullRetirementCashReserve: true,
     }),
   }))

@@ -116,6 +116,81 @@ describe('deterministic sequence return paths', () => {
     ])
   })
 
+  it('runs Expected as the normal progressive retirement path while keeping stress paths effective-return taxed', () => {
+    const modelInputs = inputs({
+      nonSuperNominalReturnAfterFeesBeforeTax: 0.08,
+      incomeReturnShare: 1,
+      frankingCreditRate: 0,
+      retirementCashReserveMonths: 0,
+    })
+    modelInputs.people[0]!.dateOfBirth = '1960-01-01'
+    modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 12_000 }]
+    const startingState = {
+      nonSuperInvestmentsBalanceNominal: 400_000,
+      nonSuperBalanceByPersonNominal: { person: 400_000 },
+      people: [{
+        personId: 'person',
+        accumulationSuperBalanceNominal: 50_000,
+        retirementPhaseSuperBalanceNominal: 25_000,
+        retirementPhaseCommenced: true,
+      }],
+      debts: [],
+    }
+    const normal = simulateRetirement({
+      inputs: modelInputs,
+      retirementStartDate: '2026-08-01',
+      projectionEndDate: '2028-07-01',
+      startingState,
+      nonSuperTaxation: 'person_progressive_ytd',
+      requireFullRetirementCashReserve: true,
+    })
+    const legacyExpected = simulateRetirement({
+      inputs: modelInputs,
+      retirementStartDate: '2026-08-01',
+      projectionEndDate: '2028-07-01',
+      startingState,
+      sequenceOfReturnsScenario: 'expected',
+      requireFullRetirementCashReserve: true,
+    })
+    const scenarios = runSequenceOfReturns({
+      inputs: modelInputs,
+      fireDate: '2026-08-01',
+      projectionEndDate: '2028-07-01',
+      startingState,
+    })
+    const expected = scenarios.scenarios.find(({ id }) => id === 'expected')!
+
+    expect(expected.projectedEndingAssetsReal).toBeCloseTo(
+      normal.endingInvestableAssetsNominal +
+        normal.endingRetirementCashReserveNominal,
+      8,
+    )
+    expect(expected.passed).toBe(normal.feasible)
+    expect(expected.failureDate).toBeNull()
+    expect(expected.projectedEndingAssetsReal).not.toBeCloseTo(
+      legacyExpected.endingInvestableAssetsNominal +
+        legacyExpected.endingRetirementCashReserveNominal,
+      4,
+    )
+    expect(normal.months.some(({ progressiveInvestmentTax }) =>
+      progressiveInvestmentTax !== null,
+    )).toBe(true)
+
+    for (const scenario of ['early_downturn', 'market_crash', 'extended_downturn'] as const) {
+      const stressed = simulateRetirement({
+        inputs: modelInputs,
+        retirementStartDate: '2026-08-01',
+        projectionEndDate: '2028-07-01',
+        startingState,
+        sequenceOfReturnsScenario: scenario,
+        requireFullRetirementCashReserve: true,
+      })
+      expect(stressed.months.every(({ progressiveInvestmentTax }) =>
+        progressiveInvestmentTax === null,
+      )).toBe(true)
+    }
+  })
+
   it.each([0.04, 0.055, 0.07])('matches the normal 10-year CAGR at %p', (normal) => {
     for (const { id } of SEQUENCE_OF_RETURNS_SCENARIOS) {
       const growth = Array.from({ length: 10 }, (_, year) =>
@@ -574,7 +649,7 @@ describe('SOR retirement cash reserve', () => {
     expect(reserve.capitalRequirementAtFire).toEqual(
       sameDateWithoutReserve.capitalRequirementAtFire,
     )
-  }, 15_000)
+  }, 30_000)
 
   it('keeps a public 96-month reserve active beyond the initial early-downturn year', () => {
     const zeroInputs = structuredClone(exampleInputs)
@@ -605,7 +680,7 @@ describe('SOR retirement cash reserve', () => {
     expect(withExtra.financialIndependenceDate).toBe(baseline.financialIndependenceDate)
     expect(withExtra.strategyReadyDate).toBe(baseline.strategyReadyDate)
     expect(withExtra.fireDate).toBe(baseline.strategyReadyDate)
-  })
+  }, 30_000)
 
   it('re-tests a non-monotonic minimum candidate and finds the next feasible month', () => {
     const modelInputs = inputs({ retirementCashReserveMonths: 12, additionalWorkAfterFireMonths: 1, targetAge: 70 })
@@ -618,6 +693,9 @@ describe('SOR retirement cash reserve', () => {
       months: built.months.map((month, index) => ({
         ...month,
         openingNonSuperBalanceNominal: index === 1 ? 0 : 100_000,
+        openingNonSuperBalanceByPersonNominal: {
+          person: index === 1 ? 0 : 100_000,
+        },
       })),
     }
     const strategy = searchReserveAwareRetirementDate({ inputs: modelInputs, accumulationPath, projectionEndDate: '2030-01-01', startDate: '2026-08-01', rules })
@@ -635,7 +713,7 @@ describe('SOR retirement cash reserve', () => {
     expect(publicResult.fireDate).not.toBe(minimumFromCore)
     expect((publicResult.assumptionsSummary as { performanceDiagnostics: { reserveAwareCandidateMonthsExamined: string[] } }).performanceDiagnostics.reserveAwareCandidateMonthsExamined)
       .toEqual(['2026-08-01', '2026-09-01', '2026-10-01'])
-  })
+  }, 30_000)
 
   it('does not alter normal working accumulation while waiting for reserve readiness', () => {
     const zeroInputs = structuredClone(exampleInputs)

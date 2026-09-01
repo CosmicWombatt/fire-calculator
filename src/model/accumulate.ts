@@ -25,6 +25,15 @@ import { toNominalAtDate } from './money'
 import { annualEffectiveRateToMonthly } from './returns'
 import { calculateSuperEffectiveReturns, decomposeInvestmentReturn } from './investmentTax'
 import { annualRateComponentToMonthly, calculateNonSuperMonthlyReturn } from './nonSuperReturnSchedule'
+import {
+  addToNonSuperLedger,
+  applyHouseholdReturnToNonSuperLedger,
+  cloneNonSuperLedger,
+  createNonSuperLedger,
+  reconcileNonSuperLedger,
+  withdrawFromNonSuperLedgerProRata,
+  type NonSuperBalanceByPersonNominal,
+} from './nonSuperLedger'
 
 export interface AccumulationRuleResolver {
   resolveTax(date: ISODate): RuleResolution<ResidentIncomeTaxRuleSet>
@@ -72,6 +81,7 @@ export interface WorkingAccumulationMonth {
   month: ISODate
   transactionDate: ISODate
   openingNonSuperBalanceNominal: number
+  openingNonSuperBalanceByPersonNominal: NonSuperBalanceByPersonNominal
   nonSuperInvestmentReturnNominal: number
   nonSuperInvestmentTaxDragNominal: number
   estimatedFutureCgtDragNominal: number
@@ -88,6 +98,7 @@ export interface WorkingAccumulationMonth {
   workingCashSurplusNominal: number
   unfundedWorkingCashFlowNominal: number
   closingNonSuperBalanceNominal: number
+  closingNonSuperBalanceByPersonNominal: NonSuperBalanceByPersonNominal
   warnings: ModelWarning[]
 }
 
@@ -261,6 +272,11 @@ export function buildWorkingAccumulationPath(
     },
     0,
   )
+  let nonSuperBalanceByPersonNominal = createNonSuperLedger(
+    nonSuperBalanceNominal,
+    inputs.nonSuper.ownershipShareByPerson,
+    inputs.people.map(({ id }) => id),
+  )
   const superBalances = new Map(
     inputs.people.map((person) => [person.id, person.superBalance]),
   )
@@ -324,12 +340,20 @@ export function buildWorkingAccumulationPath(
     const monthlyEstimatedCgtDragRate = nonSuperReturn.monthlyEstimatedCgtDragRate
 
     const openingNonSuperBalanceNominal = nonSuperBalanceNominal
+    const openingNonSuperBalanceByPersonNominal = cloneNonSuperLedger(
+      nonSuperBalanceByPersonNominal,
+    )
     const nonSuperInvestmentReturnNominal = requireFiniteState(
       openingNonSuperBalanceNominal * monthlyNonSuperReturn,
       'nonSuperInvestmentReturnNominal',
     )
     const nonSuperInvestmentTaxDragNominal = openingNonSuperBalanceNominal * monthlyNonSuperTaxDragRate
     const estimatedFutureCgtDragNominal = openingNonSuperBalanceNominal * monthlyEstimatedCgtDragRate
+    nonSuperBalanceByPersonNominal = applyHouseholdReturnToNonSuperLedger(
+      nonSuperBalanceByPersonNominal,
+      nonSuperInvestmentReturnNominal,
+      nonSuperReturn.monthlyEffectiveReturnByPerson,
+    )
 
     let householdNetEmploymentCashNominal = 0
     let cashPaidDivision293Nominal = 0
@@ -524,6 +548,22 @@ export function buildWorkingAccumulationPath(
       0,
       rawClosingNonSuperBalanceNominal,
     )
+    if (workingCashSurplusNominal < 0) {
+      nonSuperBalanceByPersonNominal = withdrawFromNonSuperLedgerProRata(
+        nonSuperBalanceByPersonNominal,
+        -workingCashSurplusNominal,
+      ).balances
+    }
+    nonSuperBalanceByPersonNominal = addToNonSuperLedger(
+      nonSuperBalanceByPersonNominal,
+      surplusRemainingNominal + releasedReserveNominal,
+      inputs.nonSuper.ownershipShareByPerson,
+    )
+    nonSuperBalanceByPersonNominal = reconcileNonSuperLedger(
+      nonSuperBalanceByPersonNominal,
+      closingNonSuperBalanceNominal,
+      inputs.people.map(({ id }) => id),
+    )
 
     if (workingCashSurplusNominal < 0) {
       addWarning(
@@ -540,6 +580,7 @@ export function buildWorkingAccumulationPath(
       month,
       transactionDate,
       openingNonSuperBalanceNominal,
+      openingNonSuperBalanceByPersonNominal,
       nonSuperInvestmentReturnNominal,
       nonSuperInvestmentTaxDragNominal,
       estimatedFutureCgtDragNominal,
@@ -556,6 +597,9 @@ export function buildWorkingAccumulationPath(
       workingCashSurplusNominal,
       unfundedWorkingCashFlowNominal,
       closingNonSuperBalanceNominal,
+      closingNonSuperBalanceByPersonNominal: cloneNonSuperLedger(
+        nonSuperBalanceByPersonNominal,
+      ),
       warnings,
     })
   }

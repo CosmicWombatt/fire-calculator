@@ -2,9 +2,13 @@ import type {
   MedicareRuleSet,
   ResidentIncomeTaxRuleSet,
 } from '../rules/repository'
-import { calculateResidentIncomeTax } from '../tax/calculateIncomeTax'
-import { calculateMedicareLevy } from '../tax/calculateMedicareLevy'
 import type { ISODate } from '../types/inputs'
+import {
+  australianFinancialYearEnding,
+  calculateProgressiveInvestmentTaxYtd,
+} from './progressiveInvestmentTax'
+
+export { australianFinancialYearEnding } from './progressiveInvestmentTax'
 
 export interface StandaloneTaxPersonInput {
   personId: string
@@ -44,15 +48,6 @@ const ZERO_YTD: StandaloneTaxPersonYtd = {
   netOrdinaryStrategyTaxNominal: 0,
 }
 
-export function australianFinancialYearEnding(month: ISODate): number {
-  const year = Number(month.slice(0, 4))
-  const monthNumber = Number(month.slice(5, 7))
-  if (!Number.isInteger(year) || monthNumber < 1 || monthNumber > 12) {
-    throw new RangeError(`Invalid projection month ${month}`)
-  }
-  return monthNumber >= 7 ? year + 1 : year
-}
-
 function amount(
   values: Readonly<Record<string, number>>,
   personId: string,
@@ -62,26 +57,6 @@ function amount(
     throw new RangeError(`${personId} strategy-tax amount must be finite`)
   }
   return value
-}
-
-function annualTax(
-  taxableIncome: number,
-  householdTaxableIncome: number,
-  baselineNetLabourIncome: number,
-  relationshipStatus: 'single' | 'couple',
-  taxRules: ResidentIncomeTaxRuleSet,
-  medicareRules: MedicareRuleSet,
-): number {
-  const income = Math.max(0, taxableIncome)
-  const householdIncome = Math.max(0, householdTaxableIncome)
-  return calculateResidentIncomeTax(income, taxRules, {
-    netLabourIncome: baselineNetLabourIncome,
-    medicareLevy: calculateMedicareLevy(
-      income,
-      { relationshipStatus, householdTaxableIncome: householdIncome },
-      medicareRules,
-    ),
-  }).totalTax
 }
 
 export function settleStandaloneStrategyTaxMonth(args: {
@@ -100,10 +75,6 @@ export function settleStandaloneStrategyTaxMonth(args: {
     args.previousState?.financialYearEnding === financialYearEnding
       ? args.previousState.byPerson
       : {}
-  const baselineHouseholdIncome = args.people.reduce(
-    (sum, person) => sum + person.taxableNonInvestmentIncome,
-    0,
-  )
   const accumulated = Object.fromEntries(
     args.people.map((person) => {
       const previous = previousByPerson[person.personId] ?? ZERO_YTD
@@ -134,18 +105,21 @@ export function settleStandaloneStrategyTaxMonth(args: {
       | 'deductibleInterestNominal'
     >
   >
-  const householdIncomeWithInvestments =
-    baselineHouseholdIncome +
-    Object.values(accumulated).reduce(
-      (sum, person) => sum + person.grossedUpInvestmentIncomeNominal,
-      0,
-    )
-  const householdIncomeWithInvestmentsAndDeductions =
-    householdIncomeWithInvestments -
-    Object.values(accumulated).reduce(
-      (sum, person) => sum + person.deductibleInterestNominal,
-      0,
-    )
+  const progressive = calculateProgressiveInvestmentTaxYtd({
+    people: args.people.map((person) => ({
+      personId: person.personId,
+      taxableNonInvestmentIncomeYtd: person.taxableNonInvestmentIncome,
+      grossedUpInvestmentIncomeYtd:
+        accumulated[person.personId]!.grossedUpInvestmentIncomeNominal,
+      frankingCreditsYtd:
+        accumulated[person.personId]!.frankingCreditsNominal,
+      deductibleInterestYtd:
+        accumulated[person.personId]!.deductibleInterestNominal,
+    })),
+    relationshipStatus: args.relationshipStatus,
+    taxRules: args.taxRules,
+    medicareRules: args.medicareRules,
+  })
 
   const byPerson: Record<string, StandaloneTaxPersonYtd> = {}
   const investmentIncomeTaxByPersonNominal: Record<string, number> = {}
@@ -155,39 +129,13 @@ export function settleStandaloneStrategyTaxMonth(args: {
   for (const person of args.people) {
     const previous = previousByPerson[person.personId] ?? ZERO_YTD
     const current = accumulated[person.personId]!
-    const baselineTax = annualTax(
-      person.taxableNonInvestmentIncome,
-      baselineHouseholdIncome,
-      person.taxableNonInvestmentIncome,
-      args.relationshipStatus,
-      args.taxRules,
-      args.medicareRules,
-    )
-    const taxWithInvestmentIncome = annualTax(
-      person.taxableNonInvestmentIncome +
-        current.grossedUpInvestmentIncomeNominal,
-      householdIncomeWithInvestments,
-      person.taxableNonInvestmentIncome,
-      args.relationshipStatus,
-      args.taxRules,
-      args.medicareRules,
-    )
-    const taxWithIncomeAndDeduction = annualTax(
-      person.taxableNonInvestmentIncome +
-        current.grossedUpInvestmentIncomeNominal -
-        current.deductibleInterestNominal,
-      householdIncomeWithInvestmentsAndDeductions,
-      person.taxableNonInvestmentIncome,
-      args.relationshipStatus,
-      args.taxRules,
-      args.medicareRules,
-    )
+    const calculated = progressive.byPerson[person.personId]!
     const investmentIncomeTaxNominal =
-      taxWithInvestmentIncome - baselineTax - current.frankingCreditsNominal
+      calculated.cumulativeInvestmentIncomeTaxNominal
     const deductibleInterestTaxBenefitNominal =
-      taxWithInvestmentIncome - taxWithIncomeAndDeduction
+      calculated.cumulativeDeductibleInterestTaxBenefitNominal
     const netOrdinaryStrategyTaxNominal =
-      investmentIncomeTaxNominal - deductibleInterestTaxBenefitNominal
+      calculated.cumulativeNetInvestmentTaxNominal
     byPerson[person.personId] = {
       ...current,
       investmentIncomeTaxNominal,

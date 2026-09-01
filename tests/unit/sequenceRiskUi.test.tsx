@@ -28,6 +28,8 @@ function fireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
       preSuperMortgageCapitalAtFireReal: 0,
       postSuperFundingGapAtFirstAccessReal: 400_000,
       positivePostSuperGapCapitalAtFireReal: 350_000,
+      analyticalTotalRequiredAccessibleCapitalAtFireReal: 650_000,
+      simulationAdjustmentReal: 0,
       totalRequiredAccessibleCapitalAtFireReal: 650_000,
     },
     accessibleNonSuperAtFireReal: 700_000,
@@ -45,7 +47,7 @@ function fireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
       you: { accessDate: '2047-01-01', projectedBalanceAtAccessReal: 500_000 },
     },
     sequenceOfReturns: null,
-    validation: { pvDefinedFireDateValidated: true },
+    validation: { authoritativeRetirementSimulationValidated: true },
     ruleSetSummary: {},
     assumptionsSummary: { retirementCashReserveMonths: 24 },
     warnings: [],
@@ -64,7 +66,7 @@ function noFireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
     capitalSurplusAtFireReal: null,
     projectedEndingBalanceAtFireReal: null,
     additionalProjectedLegacyFromAdditionalWorkReal: null,
-    validation: { pvDefinedFireDateValidated: null },
+    validation: { authoritativeRetirementSimulationValidated: null },
     ...overrides,
   })
 }
@@ -288,6 +290,8 @@ describe('reserve-aware retirement date presentation', () => {
     expect(positions.every((position) => position >= 0)).toBe(true)
     expect(positions).toEqual([...positions].sort((a, b) => a - b))
     expect(html.match(/Investments needed to retire today/g)).toHaveLength(1)
+    expect(html).toContain('Projection and tax adjustment')
+    expect(html).toContain('Reconciles the analytical estimate to the full retirement projection, including progressive tax on investment income.')
     expect(html).not.toContain('Target balance at the end of the plan')
     expect(html).toContain('Below ending-balance target')
   })

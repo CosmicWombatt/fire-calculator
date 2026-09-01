@@ -3,7 +3,10 @@ import { performance } from 'node:perf_hooks'
 import { describe, expect, it } from 'vitest'
 
 import { calculateFirePlan } from '../../src/model/calculateFirePlan'
-import { addCalendarMonths } from '../../src/model/dates'
+import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
+import { solveAuthoritativeCapitalRequirement } from '../../src/model/authoritativeCapitalRequirement'
+import { addCalendarMonths, compareISODates, getMonthTargetAgeReached, getProjectionStartMonth } from '../../src/model/dates'
+import { createProjectedAustralianRuleRepository } from '../../src/rules/continuation'
 import type { FireInputs, MortgageInput, PersonInputs } from '../../src/types/inputs'
 
 interface PerformanceDiagnostics {
@@ -11,8 +14,14 @@ interface PerformanceDiagnostics {
   totalCandidateMonthsExamined: number
   candidatesRejectedByPreSuperTest: number
   postAccessFeasibilitySimulationsExecuted: number
+  fullProgressiveCandidateSimulationsExecuted: number
+  safeStructuralRejections: number
   signedGapSolverCalls: number
   signedGapSolverIterations: number
+  reserveAwareCandidateMonthsExamined?: string[]
+  authoritativeCapitalSolverCalls: number
+  authoritativeCapitalSolverIterations: number
+  authoritativeCapitalSolverSimulations: number
 }
 
 interface SearchDiagnostics {
@@ -84,6 +93,7 @@ interface PerformanceScenario {
   name: string
   inputs: FireInputs
   expectedAgePension?: boolean
+  expectedFireOutcome?: 'fire' | 'no-fire'
   expectedWarning?: string
 }
 
@@ -154,6 +164,20 @@ function scenarios(): PerformanceScenario[] {
     { id: 'living', name: 'Living', annualAmount: 60_000 },
   ]
 
+  const noFire = inputs([person('single', '1960-01-15')], 70)
+  noFire.expenses = [
+    { id: 'living', name: 'Living', annualAmount: 120_000 },
+  ]
+
+  const lateFire = inputs([person('single', '1960-01-15')], 70)
+  lateFire.people[0]!.annualSalaryExcludingSuper = 60_000
+  lateFire.expenses = [
+    { id: 'living', name: 'Living', annualAmount: 24_000 },
+  ]
+
+  const reserve = structuredClone(single)
+  reserve.assumptions.retirementCashReserveMonths = 2
+
   return [
     { name: 'representative single', inputs: single },
     { name: 'representative couple', inputs: couple },
@@ -163,6 +187,9 @@ function scenarios(): PerformanceScenario[] {
     { name: 'Age Pension relevant', inputs: pensionRelevant, expectedAgePension: true },
     { name: 'Division 296 warning', inputs: division296, expectedWarning: 'DIV296_NOT_MODELLED' },
     { name: 'long horizon to age 100', inputs: longHorizon },
+    { name: 'no FIRE', inputs: noFire, expectedFireOutcome: 'no-fire' },
+    { name: 'late FIRE', inputs: lateFire, expectedFireOutcome: 'fire' },
+    { name: 'retirement reserve', inputs: reserve, expectedFireOutcome: 'fire' },
   ]
 }
 
@@ -178,6 +205,53 @@ describe('section 24 calculation-engine performance structure', () => {
         .performanceDiagnostics as PerformanceDiagnostics
       const searchDiagnostics = result.assumptionsSummary
         .searchDiagnostics as SearchDiagnostics
+      const projectionStartDate = getProjectionStartMonth(scenario.inputs.asOfDate)
+      const youngest = [...scenario.inputs.people].sort((left, right) =>
+        compareISODates(right.dateOfBirth, left.dateOfBirth),
+      )[0]!
+      const projectionEndDate = getMonthTargetAgeReached(
+        youngest.dateOfBirth,
+        scenario.inputs.assumptions.targetAge,
+      )
+      const rules = createProjectedAustralianRuleRepository(
+        scenario.inputs.assumptions.inflation,
+      )
+      const path = buildWorkingAccumulationPath({
+        inputs: scenario.inputs,
+        projectionStartDate,
+        projectionEndDate,
+        rules,
+      })
+      const solveDate = result.fireDate ?? projectionStartDate
+      const candidate = path.months.find(({ month }) => month === solveDate)!
+      const capitalSolveStarted = performance.now()
+      const capitalSolve = solveAuthoritativeCapitalRequirement({
+        inputs: scenario.inputs,
+        retirementStartDate: solveDate,
+        projectionEndDate,
+        retirementStartingState: {
+          nonSuperInvestmentsBalanceNominal:
+            candidate.openingNonSuperBalanceNominal,
+          nonSuperBalanceByPersonNominal: {
+            ...candidate.openingNonSuperBalanceByPersonNominal,
+          },
+          people: candidate.people.map((person) => ({
+            personId: person.id,
+            accumulationSuperBalanceNominal:
+              person.openingSuperBalanceNominal,
+            retirementPhaseSuperBalanceNominal: 0,
+            retirementPhaseCommenced: false,
+          })),
+          debts: candidate.debts.map((debt) => ({
+            debtId: debt.id,
+            principalBalanceNominal: debt.openingPrincipalBalanceNominal,
+            mortgageExcessOffsetNominal:
+              debt.openingMortgageExcessOffsetNominal,
+          })),
+        },
+        rules,
+      })
+      const capitalSolveRuntimeMs = performance.now() - capitalSolveStarted
 
       benchmarkRows.push({
         scenario: scenario.name,
@@ -189,12 +263,24 @@ describe('section 24 calculation-engine performance structure', () => {
           performanceDiagnostics.candidatesRejectedByPreSuperTest,
         postAccessSimulations:
           performanceDiagnostics.postAccessFeasibilitySimulationsExecuted,
+        fullProgressiveSimulations:
+          performanceDiagnostics.fullProgressiveCandidateSimulationsExecuted,
+        safeFilterRejections: performanceDiagnostics.safeStructuralRejections,
         signedGapSolverCalls: performanceDiagnostics.signedGapSolverCalls,
         signedGapSolverIterations:
           performanceDiagnostics.signedGapSolverIterations,
+        capitalSolverCalls:
+          performanceDiagnostics.authoritativeCapitalSolverCalls,
+        capitalSolverIterations:
+          performanceDiagnostics.authoritativeCapitalSolverIterations,
+        capitalSolverSimulations:
+          performanceDiagnostics.authoritativeCapitalSolverSimulations,
+        measuredCapitalSolveRuntimeMs: Number(capitalSolveRuntimeMs.toFixed(3)),
+        measuredCapitalSolveIterations: capitalSolve.iterations,
       })
 
       expect(Number.isFinite(runtimeMs)).toBe(true)
+      expect(Number.isFinite(capitalSolveRuntimeMs)).toBe(true)
       expect(runtimeMs).toBeGreaterThanOrEqual(0)
       expect(performanceDiagnostics.workingAccumulationPathBuilds).toBe(1)
       if (scenario.expectedAgePension) {
@@ -203,21 +289,42 @@ describe('section 24 calculation-engine performance structure', () => {
       if (scenario.expectedWarning !== undefined) {
         expect(result.warnings.some(({ code }) => code === scenario.expectedWarning)).toBe(true)
       }
+      if (scenario.expectedFireOutcome === 'fire') {
+        expect(result.fireDate).not.toBeNull()
+      } else if (scenario.expectedFireOutcome === 'no-fire') {
+        expect(result.fireDate).toBeNull()
+      }
       expect(performanceDiagnostics.totalCandidateMonthsExamined).toBe(
-        searchDiagnostics.candidateMonthsExamined.length,
+        searchDiagnostics.candidateMonthsExamined.length +
+          (performanceDiagnostics.reserveAwareCandidateMonthsExamined?.length ?? 0),
       )
       expect(
-        performanceDiagnostics.postAccessFeasibilitySimulationsExecuted,
-      ).toBeLessThanOrEqual(
-        performanceDiagnostics.totalCandidateMonthsExamined -
-          performanceDiagnostics.candidatesRejectedByPreSuperTest,
+        performanceDiagnostics.fullProgressiveCandidateSimulationsExecuted,
+      ).toBe(
+        performanceDiagnostics.totalCandidateMonthsExamined,
       )
-      expect(performanceDiagnostics.signedGapSolverCalls).toBe(
-        result.fireDate === null ? 1 : result.financialIndependenceDate === result.projectionStartDate ? 1 : 2,
-      )
+      expect(performanceDiagnostics.candidatesRejectedByPreSuperTest).toBe(0)
+      expect(performanceDiagnostics.safeStructuralRejections).toBe(0)
+      expect(performanceDiagnostics.signedGapSolverCalls).toBeLessThanOrEqual(1)
       expect(performanceDiagnostics.signedGapSolverIterations).toBeLessThanOrEqual(
         100,
       )
+      expect(performanceDiagnostics.authoritativeCapitalSolverCalls).toBe(
+        result.fireDate === null || result.fireDate === result.projectionStartDate
+          ? 1
+          : 2,
+      )
+      expect(performanceDiagnostics.authoritativeCapitalSolverIterations)
+        .toBeLessThanOrEqual(200)
+      expect(performanceDiagnostics.authoritativeCapitalSolverSimulations)
+        .toBeGreaterThanOrEqual(
+          performanceDiagnostics.authoritativeCapitalSolverCalls,
+        )
+      if (performanceDiagnostics.totalCandidateMonthsExamined > 2) {
+        expect(performanceDiagnostics.authoritativeCapitalSolverCalls).toBeLessThan(
+          performanceDiagnostics.totalCandidateMonthsExamined,
+        )
+      }
 
       for (
         let index = 1;
@@ -242,10 +349,6 @@ describe('section 24 calculation-engine performance structure', () => {
     // Intentional benchmark output: informational only, with no brittle limit.
     console.table(benchmarkRows)
 
-    expect(
-      benchmarkRows.some(
-        ({ preSuperRejections }) => Number(preSuperRejections) > 0,
-      ),
-    ).toBe(true)
+    expect(benchmarkRows.every(({ preSuperRejections }) => preSuperRejections === 0)).toBe(true)
   })
 })

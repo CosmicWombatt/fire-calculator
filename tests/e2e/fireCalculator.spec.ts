@@ -32,7 +32,7 @@ test('renders the approved result order and inspectable chart decompositions', a
   await openFirePlanner(page)
   await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
   await expect(page.locator('.product-header')).not.toContainText('Results up to date')
-  await expect(page.locator('.results-panel')).toContainText(/As at \d{1,2} [A-Z][a-z]{2} \d{4}/)
+  await expect(page.locator('.results-panel')).toContainText(/As at \d{1,2} [A-Z][a-z]{2,3} \d{4}/)
   await expect(page.locator('body')).not.toContainText('Model current')
   expect(await page.locator('.results-panel h2, .results-panel h3, .important-assumptions > details > summary').allTextContents()).toEqual([
     'Financial independence',
