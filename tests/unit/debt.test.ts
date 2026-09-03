@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  calculateDebtMortgageMonth,
   calculateMortgageMonth,
   calculateMortgageRepaymentForTerm,
   deriveMortgageAmortisationTermMonths,
@@ -179,6 +180,153 @@ describe('offset-driven early repayment', () => {
         minimumRingfencedOffsetBalance: 100,
       }),
     ).toBe(3)
+  })
+})
+
+describe('FIRE private/deductible mortgage mechanics', () => {
+  const fireOptions = {
+    offsetAllocation: 'private_then_deductible' as const,
+    offsetPrincipalAcceleration: 'matched_character' as const,
+  }
+
+  it.each([
+    ['below NDD', 400_000, 200_000, 50_000, 50_000, 0],
+    ['equal to NDD', 100_000, 200_000, 100_000, 100_000, 0],
+    ['spills into DD', 100_000, 200_000, 150_000, 100_000, 50_000],
+    ['zero NDD', 0, 200_000, 50_000, 0, 50_000],
+  ])('applies offset NDD-first: %s', (_, privateDebt, deductibleDebt, offset, expectedPrivate, expectedDeductible) => {
+    const result = calculateDebtMortgageMonth(
+      mortgage({
+        currentPrincipalBalance: privateDebt + deductibleDebt,
+        scheduledMonthlyRepaymentExcludingFees: 10_000,
+        annualInterestRate: 0.06,
+        annualFees: 0,
+      }),
+      { privateDebt, deductibleDebt, offset },
+      fireOptions,
+    )
+
+    expect(result.offsetAgainstPrivate).toBe(expectedPrivate)
+    expect(result.offsetAgainstDeductible).toBe(expectedDeductible)
+    expect(result.usefulOffset).toBe(expectedPrivate + expectedDeductible)
+    expect(result.interest).toBe(
+      result.privateInterest + result.deductibleInterest,
+    )
+  })
+
+  it('allocates no-offset baseline principal pro rata without changing payoff', () => {
+    const split = calculateDebtMortgageMonth(
+      mortgage({
+        currentPrincipalBalance: 500_000,
+        scheduledMonthlyRepaymentExcludingFees: 3_500,
+        annualInterestRate: 0.06,
+        annualFees: 0,
+      }),
+      { privateDebt: 300_000, deductibleDebt: 200_000, offset: 0 },
+      fireOptions,
+    )
+    const unsplit = calculateMortgageMonth(
+      mortgage({
+        currentPrincipalBalance: 500_000,
+        scheduledMonthlyRepaymentExcludingFees: 3_500,
+        annualInterestRate: 0.06,
+        annualFees: 0,
+      }),
+    )
+
+    expect(split.baselinePrincipalPaid).toBe(1_000)
+    expect(split.privatePrincipalPaid).toBe(600)
+    expect(split.deductiblePrincipalPaid).toBe(400)
+    expect(split.closingGrossDebt).toBe(unsplit.closingPrincipalBalance)
+  })
+
+  it('keeps the no-offset split and unsplit payoff month identical', () => {
+    const loan = mortgage({
+      currentPrincipalBalance: 500_000,
+      scheduledMonthlyRepaymentExcludingFees: 3_500,
+      annualInterestRate: 0.06,
+      annualFees: 0,
+    })
+    let splitState = {
+      privateDebt: 300_000,
+      deductibleDebt: 200_000,
+      offset: 0,
+    }
+    let unsplitPrincipal = 500_000
+    let splitMonths = 0
+    let unsplitMonths = 0
+    while (splitState.privateDebt + splitState.deductibleDebt > 0) {
+      const month = calculateDebtMortgageMonth(
+        loan,
+        splitState,
+        fireOptions,
+      )
+      splitState = month.closingDebtState
+      splitMonths += 1
+    }
+    while (unsplitPrincipal > 0) {
+      const month = calculateMortgageMonth(loan, unsplitPrincipal)
+      unsplitPrincipal = month.closingPrincipalBalance
+      unsplitMonths += 1
+    }
+    expect(splitMonths).toBe(unsplitMonths)
+    expect(splitState.privateDebt).toBe(0)
+    expect(splitState.deductibleDebt).toBe(0)
+  })
+
+  it('matches private and deductible offset acceleration to each character', () => {
+    const privateOnly = calculateDebtMortgageMonth(
+      mortgage({ currentPrincipalBalance: 500_000, scheduledMonthlyRepaymentExcludingFees: 6_000, annualInterestRate: 0.12, annualFees: 0 }),
+      { privateDebt: 300_000, deductibleDebt: 200_000, offset: 50_000 },
+      fireOptions,
+    )
+    expect(privateOnly.baselinePrincipalPaid).toBe(1_000)
+    expect(privateOnly.additionalPrivatePrincipalPaid).toBe(500)
+    expect(privateOnly.additionalDeductiblePrincipalPaid).toBe(0)
+    expect(privateOnly.privatePrincipalPaid).toBe(1_100)
+    expect(privateOnly.deductiblePrincipalPaid).toBe(400)
+
+    const spill = calculateDebtMortgageMonth(
+      mortgage({ currentPrincipalBalance: 500_000, scheduledMonthlyRepaymentExcludingFees: 6_000, annualInterestRate: 0.12, annualFees: 0 }),
+      { privateDebt: 300_000, deductibleDebt: 200_000, offset: 350_000 },
+      fireOptions,
+    )
+    expect(spill.additionalPrivatePrincipalPaid).toBe(3_000)
+    expect(spill.additionalDeductiblePrincipalPaid).toBe(500)
+    expect(spill.privatePrincipalPaid + spill.deductiblePrincipalPaid).toBe(
+      spill.principalPaid,
+    )
+  })
+
+  it('caps the final repayment and clears both debt characters exactly', () => {
+    const result = calculateDebtMortgageMonth(
+      mortgage({ scheduledMonthlyRepaymentExcludingFees: 110, annualInterestRate: 0.12 }),
+      { privateDebt: 30, deductibleDebt: 20, offset: 15 },
+      fireOptions,
+    )
+
+    expect(result.cashRepaymentExcludingFees).toBe(50.35)
+    expect(result.principalPaid).toBe(50)
+    expect(result.closingDebtState).toMatchObject({ privateDebt: 0, deductibleDebt: 0 })
+    expect(result.closingGrossDebt).toBe(0)
+  })
+
+  it('rejects negative amortisation using actual offset-adjusted interest', () => {
+    expect(() => calculateDebtMortgageMonth(
+      mortgage({ scheduledMonthlyRepaymentExcludingFees: 1_000, annualInterestRate: 0.12 }),
+      { privateDebt: 450_000, deductibleDebt: 50_000, offset: 0 },
+      fireOptions,
+    )).toThrow('does not cover mortgage interest')
+    expect(() => calculateDebtMortgageMonth(
+      mortgage({ scheduledMonthlyRepaymentExcludingFees: 1_000, annualInterestRate: 0.12 }),
+      { privateDebt: 50_000, deductibleDebt: 450_000, offset: 0 },
+      fireOptions,
+    )).toThrow('does not cover mortgage interest')
+    expect(() => calculateDebtMortgageMonth(
+      mortgage({ scheduledMonthlyRepaymentExcludingFees: 999, annualInterestRate: 0.12 }),
+      { privateDebt: 100_000, deductibleDebt: 100_000, offset: 100_000 },
+      fireOptions,
+    )).toThrow('does not cover mortgage interest')
   })
 })
 

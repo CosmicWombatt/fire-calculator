@@ -182,6 +182,7 @@
   display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-control); overflow: hidden;
 }
+.segmented-control--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .segmented-control label { position: relative; display: grid; cursor: pointer; }
 .segmented-control label + label { border-left: 1px solid var(--color-border-strong); }
 .segmented-control input { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -193,6 +194,10 @@
 .segmented-control input:checked + span { color: var(--brand-navy); background: var(--brand-navy-soft); box-shadow: inset 0 -2px 0 var(--brand-orange); }
 .segmented-control input:focus-visible + span {
   outline: 3px solid color-mix(in srgb, var(--color-focus) 35%, transparent); outline-offset: -3px;
+}
+.segmented-control input:disabled + span {
+  color: color-mix(in srgb, var(--color-text-muted) 55%, transparent);
+  background: var(--color-surface-subtle); cursor: not-allowed;
 }
 .checkbox-control {
   min-height: 40px; display: flex; align-items: center; gap: 9px;
@@ -313,6 +318,9 @@
 .expense-behaviour label { display: flex; gap: 8px; align-items: center; margin-top: 7px; color: var(--color-text); font-size: 14px; }
 .expense-behaviour input { accent-color: var(--color-accent); }
 .plan-group { padding-bottom: 8px; }
+.mortgage-strategy-group .field-row:first-of-type,
+.dr-fire-fields .field-row:first-of-type { border-top: 1px solid var(--color-border); }
+.mortgage-strategy-choice + .mortgage-strategy-choice { margin-top: 0; }
 .plan-toggle { width: min(240px, 100%); }
 .plan-state-note { margin-bottom: 8px; }
 .plan-person { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--color-border); }
@@ -386,13 +394,13 @@
 .capital-breakdown__total dt, .capital-breakdown__total dd {
   color: var(--color-text); font-size: 16px; font-weight: 700;
 }
-.emergency-fund-result {
+.emergency-fund-result, .dr-tax-benefit-result {
   margin-top: 16px; padding-top: 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 20px; border-top: 1px solid var(--color-border); font-variant-numeric: tabular-nums;
 }
-.emergency-fund-result > span { color: var(--color-text-muted); font-size: 14px; }
-.emergency-fund-result > strong { color: var(--color-text); font-size: 14px; text-align: right; }
-.emergency-fund-result p, .secondary-detail > p, .result-note, .result-mapping-warning {
+.emergency-fund-result > span, .dr-tax-benefit-result > span { color: var(--color-text-muted); font-size: 14px; }
+.emergency-fund-result > strong, .dr-tax-benefit-result > strong { color: var(--color-text); font-size: 14px; text-align: right; }
+.emergency-fund-result p, .dr-tax-benefit-result p, .secondary-detail > p, .result-note, .result-mapping-warning {
   grid-column: 1 / -1; margin: 2px 0 0; color: var(--color-text-muted); font-size: 12px; line-height: 1.45;
 }
 .result-note { margin: 10px 0 0; }
@@ -525,6 +533,8 @@
   .calculator-entry { align-items: flex-start; flex-direction: column; gap: 16px; }
   .result-meta { align-items: flex-start; flex-direction: column; gap: 4px; }
   .workspace { display: block; }
+  .segmented-control--three { grid-template-columns: 1fr; }
+  .segmented-control--three label + label { border-left: 0; border-top: 1px solid var(--color-border-strong); }
   .section-nav { padding: 10px 12px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--color-border); }
   .section-nav__label, .section-nav__note { display: none; }
   .section-nav { display: flex; }

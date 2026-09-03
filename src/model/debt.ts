@@ -30,15 +30,25 @@ export interface DebtMortgageMonthResult extends MortgageMonthResult {
   openingDebtState: MortgageDebtState
   openingGrossDebt: number
   usefulOffset: number
+  offsetAgainstPrivate: number
+  offsetAgainstDeductible: number
   privateInterest: number
   deductibleInterest: number
   grossInterestWithoutOffset: number
   baselinePrincipalPaid: number
   additionalPrivatePrincipalPaid: number
+  additionalDeductiblePrincipalPaid: number
   privatePrincipalPaid: number
   deductiblePrincipalPaid: number
   closingDebtState: MortgageDebtState
   closingGrossDebt: number
+}
+
+export interface DebtMortgageCalculationOptions {
+  /** Standalone DR retains its existing private-only offset contract. */
+  offsetAllocation?: 'private_only' | 'private_then_deductible'
+  /** FIRE matches offset-created acceleration to the debt character benefited. */
+  offsetPrincipalAcceleration?: 'private_only' | 'matched_character'
 }
 
 function requireFinite(value: number, name: string): void {
@@ -209,6 +219,7 @@ export function calculateMortgageMonth(
 export function calculateDebtMortgageMonth(
   mortgage: MortgageInput,
   openingDebtState: MortgageDebtState,
+  options: DebtMortgageCalculationOptions = {},
 ): DebtMortgageMonthResult {
   requireNonNegative(openingDebtState.privateDebt, 'privateDebt')
   requireNonNegative(openingDebtState.deductibleDebt, 'deductibleDebt')
@@ -219,17 +230,25 @@ export function calculateDebtMortgageMonth(
   validateMortgage(mortgage, openingGrossDebt)
 
   const monthlyLoanRate = mortgage.annualInterestRate / 12
-  const usefulOffset = Math.min(
+  const offsetAgainstPrivate = Math.min(
     openingDebtState.privateDebt,
     openingDebtState.offset,
   )
+  const offsetAgainstDeductible =
+    options.offsetAllocation === 'private_then_deductible'
+      ? Math.min(
+          openingDebtState.deductibleDebt,
+          Math.max(0, openingDebtState.offset - offsetAgainstPrivate),
+        )
+      : 0
+  const usefulOffset = offsetAgainstPrivate + offsetAgainstDeductible
   const interestBearingBalance =
-    openingDebtState.privateDebt - usefulOffset +
-    openingDebtState.deductibleDebt
+    openingDebtState.privateDebt - offsetAgainstPrivate +
+    openingDebtState.deductibleDebt - offsetAgainstDeductible
   const privateInterest =
-    (openingDebtState.privateDebt - usefulOffset) * monthlyLoanRate
+    (openingDebtState.privateDebt - offsetAgainstPrivate) * monthlyLoanRate
   const deductibleInterest =
-    openingDebtState.deductibleDebt * monthlyLoanRate
+    (openingDebtState.deductibleDebt - offsetAgainstDeductible) * monthlyLoanRate
   const interest = privateInterest + deductibleInterest
   const grossInterestWithoutOffset = openingGrossDebt * monthlyLoanRate
 
@@ -240,11 +259,14 @@ export function calculateDebtMortgageMonth(
       openingDebtState: { ...openingDebtState },
       openingGrossDebt,
       usefulOffset,
+      offsetAgainstPrivate,
+      offsetAgainstDeductible,
       privateInterest,
       deductibleInterest,
       grossInterestWithoutOffset,
       baselinePrincipalPaid: 0,
       additionalPrivatePrincipalPaid: 0,
+      additionalDeductiblePrincipalPaid: 0,
       privatePrincipalPaid: 0,
       deductiblePrincipalPaid: 0,
       closingDebtState: { ...openingDebtState },
@@ -272,17 +294,52 @@ export function calculateDebtMortgageMonth(
     principalPaid,
     scheduledBaselinePrincipal,
   )
-  const privateBaselinePrincipalPaid =
+  let privatePrincipalPaid =
     baselinePrincipalPaid * (openingDebtState.privateDebt / openingGrossDebt)
-  const deductiblePrincipalPaid =
+  let deductiblePrincipalPaid =
     baselinePrincipalPaid *
     (openingDebtState.deductibleDebt / openingGrossDebt)
-  const additionalPrivatePrincipalPaid = Math.min(
-    openingDebtState.privateDebt - privateBaselinePrincipalPaid,
-    principalPaid - baselinePrincipalPaid,
+  const privateOffsetInterestSaving = Math.max(
+    0,
+    offsetAgainstPrivate * monthlyLoanRate,
   )
-  const privatePrincipalPaid =
-    privateBaselinePrincipalPaid + additionalPrivatePrincipalPaid
+  const deductibleOffsetInterestSaving =
+    Math.max(0, offsetAgainstDeductible * monthlyLoanRate)
+  let remainingAcceleration = principalPaid - baselinePrincipalPaid
+  const requestedPrivateAcceleration =
+    options.offsetPrincipalAcceleration === 'matched_character'
+      ? privateOffsetInterestSaving
+      : remainingAcceleration
+  const additionalPrivatePrincipalPaid = Math.min(
+    openingDebtState.privateDebt - privatePrincipalPaid,
+    remainingAcceleration,
+    requestedPrivateAcceleration,
+  )
+  privatePrincipalPaid += additionalPrivatePrincipalPaid
+  remainingAcceleration -= additionalPrivatePrincipalPaid
+  const requestedDeductibleAcceleration =
+    options.offsetPrincipalAcceleration === 'matched_character'
+      ? deductibleOffsetInterestSaving
+      : 0
+  const additionalDeductiblePrincipalPaid = Math.min(
+    openingDebtState.deductibleDebt - deductiblePrincipalPaid,
+    remainingAcceleration,
+    requestedDeductibleAcceleration,
+  )
+  deductiblePrincipalPaid += additionalDeductiblePrincipalPaid
+  remainingAcceleration -= additionalDeductiblePrincipalPaid
+  // Final-payment/component caps may leave a microscopic or capped residual.
+  // Allocate it only to remaining principal so character totals equal gross.
+  const residualPrivatePaid = Math.min(
+    openingDebtState.privateDebt - privatePrincipalPaid,
+    remainingAcceleration,
+  )
+  privatePrincipalPaid += residualPrivatePaid
+  remainingAcceleration -= residualPrivatePaid
+  deductiblePrincipalPaid += Math.min(
+    openingDebtState.deductibleDebt - deductiblePrincipalPaid,
+    remainingAcceleration,
+  )
   const closingPrivateDebt = Math.max(
     0,
     openingDebtState.privateDebt - privatePrincipalPaid,
@@ -306,6 +363,7 @@ export function calculateDebtMortgageMonth(
     principalPaid,
     baselinePrincipalPaid,
     additionalPrivatePrincipalPaid,
+    additionalDeductiblePrincipalPaid,
     privatePrincipalPaid,
     deductiblePrincipalPaid,
     closingPrivateDebt,
@@ -331,11 +389,14 @@ export function calculateDebtMortgageMonth(
     openingDebtState: { ...openingDebtState },
     openingGrossDebt,
     usefulOffset,
+    offsetAgainstPrivate,
+    offsetAgainstDeductible,
     privateInterest,
     deductibleInterest,
     grossInterestWithoutOffset,
     baselinePrincipalPaid,
     additionalPrivatePrincipalPaid,
+    additionalDeductiblePrincipalPaid,
     privatePrincipalPaid,
     deductiblePrincipalPaid,
     closingDebtState: {

@@ -1,6 +1,6 @@
 # Australian FIRE Calculator — Model Specification
 
-**Status:** Authoritative calculation contract for the web application — investment-return tax treatment and non-super ownership split revised 25 August 2026; deterministic sequence-of-returns stress testing and reserve-aware retirement strategy added 26 August 2026; debt-recycling FIRE integration contract added 28 August 2026; standalone debt-recycling split strategy revised 30 August 2026; standalone debt-recycling progressive investment-tax settlement, annual-anniversary comparison horizon and rate-sensitivity repayment anchoring revised 31 August 2026; hybrid simulation-authoritative FIRE feasibility and progressive retirement ordinary investment taxation specified 31 August 2026
+**Status:** Authoritative calculation contract for the web application — investment-return tax treatment and non-super ownership split revised 25 August 2026; deterministic sequence-of-returns stress testing and reserve-aware retirement strategy added 26 August 2026; standalone debt-recycling split strategy revised 30 August 2026; standalone debt-recycling progressive investment-tax settlement, annual-anniversary comparison horizon and rate-sensitivity repayment anchoring revised 31 August 2026; hybrid simulation-authoritative FIRE feasibility and progressive retirement ordinary investment taxation specified 31 August 2026; simplified FIRE debt-recycling integration contract and optional opening embedded-CGT input revised 1 September 2026
 **Rule reference date:** 18 August 2026
 **Base jurisdiction:** Australia
 **Primary implementation:** Pure TypeScript calculation engine running entirely in the browser
@@ -162,7 +162,7 @@ The SOR stressed-return paths are downstream stress tests. Their pass/fail outco
 - Division 296 large-balance detection and warning only (no separate Division 296 tax calculation),
 - concessional-cap headroom and current-year contribution validation,
 - non-super investment accumulation and retirement using person-attributed balances for couples,
-- optional debt recycling for `continue_repayments` mortgages, including separate ownership attribution for ordinary/direct versus debt-recycled future non-super additions,
+- optional simplified debt recycling for mortgages, including separate private/deductible debt state, linked debt-recycled investments, owner attribution, and progressive retirement deduction treatment,
 - simplified tax treatment of investment income, franking credits and future capital gains,
 - super accumulation with investment tax derived from pre-tax-after-fee return assumptions,
 - one or more principal-and-interest mortgages/splits including a ring-fenced minimum offset balance,
@@ -634,6 +634,11 @@ export interface PersonInputs {
 export interface NonSuperInputs {
   balance: number;
 
+  // Optional approximate unrealised capital gain already embedded in the
+  // current non-super market value at the as-of date. Blank/omitted means 0.
+  // This is an aggregate opening-gain input, not a tax-lot/cost-base history.
+  currentUnrealisedCapitalGain?: number;
+
   // Ownership of the opening non-super pool and future ordinary/direct
   // non-super additions.
   // Single-person households must map that person's id to 1.0.
@@ -654,20 +659,42 @@ These map to `100/0`, `0/100`, or `50/50`. For a single person ownership is alwa
 
 `nonSuper.ownershipShareByPerson` applies to:
 
-- the opening non-super balance; and
-- future **ordinary/direct** additions to non-super.
+- the opening **ordinary/direct** portion of non-super; and
+- future ordinary/direct additions to non-super.
 
-When debt recycling is enabled, future debt-recycled additions may use a different ownership choice defined on the mortgage debt-recycling configuration in §5.5. The engine therefore retains person-attributed non-super balances internally. Household accessibility, withdrawal capacity and Age Pension asset assessment continue to use the combined non-super balance.
+When debt recycling is enabled, `debtRecycling.currentDebtRecycledInvestmentsBalance` in §5.5 identifies the current market value of debt-recycled investments that is already included inside `nonSuper.balance`. The remainder is the opening ordinary/direct pool:
 
-The opening non-super balance is not retrospectively split into ordinary versus historical debt-recycled parcels. The entered current deductible-debt amount does not imply a corresponding current investment market value. Users model the ownership of the current total non-super pool through `nonSuper.ownershipShareByPerson`; the debt-recycling ownership choice governs deductible-interest attribution and future recycled additions.
+```text
+openingDebtRecycledNonSuper =
+  currentDebtRecycledInvestmentsBalance
 
-Retirement withdrawals from non-super are allocated pro rata across the person-attributed non-super balances in v1. This is a deterministic ownership-preserving rule, not a tax-optimised withdrawal strategy.
+openingOrdinaryNonSuper =
+  nonSuper.balance - openingDebtRecycledNonSuper
+```
+
+The opening ordinary/direct pool is attributed using `nonSuper.ownershipShareByPerson`. The current debt-recycled pool, future debt-recycled additions and deductible-interest attribution use the debt-recycling ownership choice in §5.5. All existing deductible debt is assumed to belong to that same selected debt-recycling ownership setting. V1 does not ask for separate historical owners.
+
+The engine therefore retains both person attribution and an internal ordinary/direct versus debt-recycled sub-ledger. Household accessibility, withdrawal capacity and Age Pension asset assessment continue to use the combined non-super balance.
+
+The current debt-recycled market value is an aggregate linkage input, not tax-lot history. V1 does not ask for acquisition prices, purchase dates, parcel-level units or historical redraw tracing. The aggregate linked pool is used only for the simplified deductibility-preservation rule in §13.5.
+
+Retirement withdrawals from non-super remain pro rata across current positive person-attributed balances. Within each person's non-super balance, an explicit withdrawal/transfer out of investments is allocated pro rata across that person's ordinary/direct and debt-recycled sub-balances. This is deterministic and not tax optimisation.
 
 `nonSuper.balance` must **exclude the entire `currentOffsetBalance`**. Offset cash and investable non-super wealth are separate asset states and must never be double-counted.
 
 Non-super returns are entered **after investment fees but before personal investment tax**. Each person's attributed balance receives the applicable person-specific effective after-tax return from §7.9. Household non-super is the sum of those attributed balances. Detailed CGT parcel accounting is intentionally not required.
 
-The opening `nonSuper.balance` is treated as the starting market value for **future-gain modelling only**. v1 does not attempt to estimate capital gains or losses already embedded in that opening balance before the projection start. This avoids requiring historical purchase prices or tax lots and must be disclosed as a modelling limitation.
+`currentUnrealisedCapitalGain` is an optional approximation of capital gain already embedded in the opening `nonSuper.balance`. If omitted or left blank in the UI, use `0` and preserve the existing future-gain-only behaviour.
+
+Validation requires:
+
+```text
+0 <= currentUnrealisedCapitalGain <= nonSuper.balance
+```
+
+The input is one household aggregate. At model start allocate it pro rata by opening market value across the ordinary/direct and, when present, debt-recycled opening investment pools; then attribute each pool using that pool's existing ownership rule. Do not ask for separate gains by owner, fund, parcel or debt-recycled/direct pool.
+
+The opening embedded gain is tracked only to approximate tax when the corresponding opening holdings are actually sold or transferred out of investments under §7.9.4A. It does not change the displayed/current market value, does not create an immediate tax bill, and does not replace the continuous future-CGT drag on capital growth generated after projection start.
 
 ### 5.4 Expenses
 
@@ -730,6 +757,11 @@ export interface MortgageInput {
   // household Emergency fund while the mortgage exists.
   minimumRingfencedOffsetBalance: number;
 
+  // Working-period strategy. When true, positive cash that would otherwise
+  // become ordinary non-super is retained in offset up to useful capacity.
+  // Mutually exclusive with enabled debt recycling.
+  prioritiseOffsetDuringAccumulation: boolean;
+
   mortgageAtRetirement:
     | 'continue_repayments'
     | 'pay_off';
@@ -740,8 +772,12 @@ export interface MortgageInput {
     enabled: boolean;
     currentDeductibleDebt: number;
 
-    // Ownership used for future debt-recycled investment additions and for
-    // allocating deductible investment interest.
+    // Current market value of debt-recycled investments. This amount is a
+    // subset of nonSuper.balance, not an additional asset.
+    currentDebtRecycledInvestmentsBalance: number;
+
+    // Ownership used for the current debt-recycled investment pool, future
+    // debt-recycled additions, and allocating deductible investment interest.
     // Couple UI supports Person A, Person B, or Joint 50/50.
     ownershipShareByPerson: Record<string, number>;
   };
@@ -770,10 +806,13 @@ current excess offset =
   currentOffsetBalance - minimumRingfencedOffsetBalance
 ```
 
-How the current excess offset is treated depends on `mortgageAtRetirement`:
+How the current excess offset is treated depends on the **working-period strategy**, not on `mortgageAtRetirement`:
 
-- `continue_repayments` — assume all current excess offset is immediately moved to the non-super investment pool at the model start; only the Emergency fund remains in the offset,
-- `pay_off` — retain current excess offset in the mortgage offset, subject to the useful-offset cap in §12, because it contributes to the planned retirement payoff strategy.
+- when `prioritiseOffsetDuringAccumulation === true`, retain current excess offset up to useful offset capacity and direct future positive working surplus to offset before ordinary investing;
+- when debt recycling is enabled, recycle current excess offset through remaining private debt first under §13.1, then invest any amount above remaining private debt directly;
+- otherwise, move current excess offset to ordinary/direct non-super at model start.
+
+`mortgageAtRetirement` controls only the start-of-retirement mortgage treatment. `pay_off` does not imply that offset must be prioritised while working.
 
 Cash above useful offset capacity is released to non-super investments while preserving the Emergency fund.
 
@@ -789,9 +828,18 @@ privateDebt + deductibleDebt = currentPrincipalBalance
 
 `currentDeductibleDebt` does not sit alongside the mortgage as an additional loan balance.
 
-Debt recycling is supported only with `mortgageAtRetirement: 'continue_repayments'` in v1. `pay_off` and debt recycling are mutually exclusive and the engine must reject that combination.
+Debt recycling is compatible with either `mortgageAtRetirement` choice. `pay_off` clears both private and deductible mortgage debt at the retirement transition; any debt-recycled investments that remain after the payoff continue as unleveraged non-super investments under their existing ownership.
 
-The ring-fenced Emergency fund is never recyclable. V1 assumes recycled borrowings are kept in separate investment-purpose splits/sub-accounts and the modelled offset reduces interest on private/home-purpose debt only. Combined/blended facilities where one offset reduces interest across both private and deductible debt are outside v1.
+Debt recycling is **not** compatible with `prioritiseOffsetDuringAccumulation === true`. Those are alternative working-period uses of the same cash. The UI must prevent that combination and domain validation must reject it independently.
+
+When debt recycling is disabled, the calculation state contains no existing deductible mortgage debt and no separately identified current debt-recycled investment pool. For calculation purposes:
+
+```text
+currentDeductibleDebt = 0
+currentDebtRecycledInvestmentsBalance = 0
+```
+
+The ring-fenced Emergency fund is never recyclable. The offset applies to private/non-deductible debt first and, only when private debt is fully offset, to deductible debt as specified in §12.1. Deductible interest is the interest actually incurred after that offset ordering.
 
 Multiple mortgage debts/splits are supported. Non-mortgage debt types are outside v1 and should be added later as additional discriminated-union members rather than overloading mortgage fields.
 
@@ -1516,7 +1564,49 @@ The model deliberately does not implement the statutory minimum-CGT-rate exempti
 
 If modelled capital return does not exceed inflation, future-CGT drag for that period is zero. Do not create a tax credit or capital-loss carry-forward.
 
-Capital gains already embedded in the opening non-super balance before projection start remain outside this approximation.
+Capital gains already embedded before projection start are outside the **future-growth** drag itself. If the optional opening embedded-gain input is supplied, handle that separate opening gain under §7.9.4A.
+
+#### 7.9.4A Optional opening embedded capital gain
+
+When `nonSuper.currentUnrealisedCapitalGain > 0`, maintain a simple aggregate **opening-gain-linked cohort** for the opening non-super holdings. This exists only to approximate tax on gain already present at the `asOfDate`; it is not brokerage-unit or parcel accounting.
+
+At model start:
+
+```text
+openingEmbeddedGain = currentUnrealisedCapitalGain
+openingGainLinkedMarketValue = nonSuper.balance
+```
+
+Allocate both values pro rata across the opening ordinary/direct and debt-recycled pools by their opening market values, then by the ownership rule for each pool. Future contributions, tax refunds and other new cash additions do **not** acquire any of this opening embedded gain.
+
+The gain-linked market-value cohort follows the same investment-market movement as the opening holdings and is reduced only when those holdings are explicitly sold/transferred out of investments. Future capital growth on those holdings remains subject to the normal continuous future-CGT drag in §7.9.4; do not add that future growth to `openingEmbeddedGain`.
+
+When an explicit non-super sale/transfer removes value from a pool, allocate the gross investment sale pro rata between that pool's opening-gain-linked cohort and later/unlinked holdings. For the linked portion:
+
+```text
+fractionOfOpeningLinkedUnitsSold =
+  linkedMarketValueBeforeSale > 0
+    ? min(1, linkedGrossSale / linkedMarketValueBeforeSale)
+    : 0
+
+realisedOpeningEmbeddedGain =
+  openingEmbeddedGainRemaining
+  * fractionOfOpeningLinkedUnitsSold
+```
+
+Reduce the remaining linked market value and remaining opening embedded gain by those same unit-equivalent fractions.
+
+Tax `realisedOpeningEmbeddedGain` using the same owner-specific FIRE future-CGT methodology in §7.9.4, including the 30% minimum income-tax component and supported Medicare treatment. This opening-gain tax is a separate CGT cashflow; do not add the realised opening gain to the progressive ordinary-investment-income accumulator and do not apply the future-CGT drag to the opening gain a second time.
+
+The sale event must provide the required **after-tax** household cash. If embedded-CGT tax is due, gross up the investment sale as needed so the requested payoff, reserve transfer, spending withdrawal or other explicit cash use is fully funded. Tax on the additional gross sale must itself be included in that deterministic gross-up. Do not let a sale silently provide less after-tax cash than the requested transfer.
+
+For debt-recycled holdings, deductibility reclassification under §13.5 is based on the total **gross market value of linked DR units sold**, including any additional sale required to fund embedded-CGT tax. Do not base debt reclassification on net sale proceeds after tax.
+
+If opening gain-linked holdings remain invested at the projection end, no terminal liquidation is assumed and their remaining opening embedded gain is not deducted from the target ending balance. This keeps the FIRE target as a market-value target rather than an after-tax estate-liquidation target.
+
+For authoritative capital-solver trials, preserve the candidate state's opening-gain composition along with its owner/direct/DR composition. Scale remaining opening-gain-linked market value and remaining opening embedded gain proportionally with the trial non-super balance so each trial represents the same embedded-gain ratio as the actual candidate state. The solver must not create an unrelated fixed-dollar tax liability when scaling the portfolio.
+
+This is an optional planning refinement intended to distinguish otherwise identical market-value portfolios with materially different existing gains. It deliberately does not request or reconstruct acquisition dates, original cost bases, parcels, historical losses or actual tax-lot selection.
 
 #### 7.9.5 Person-attributed non-super ledger
 
@@ -1647,7 +1737,7 @@ The analytical and authoritative paths are therefore intentionally not required 
 
 ### 7.10 Debt-recycling deductible-interest tax effect
 
-When FIRE debt recycling is later enabled, interest accrued on the deductible debt component is an investment-purpose deduction in the model and is attributed using the approved debt-recycling ownership rule.
+When FIRE debt recycling is enabled, interest actually accrued on the deductible debt component after offset ordering is an investment-purpose deduction in the model and is attributed using the approved debt-recycling ownership rule.
 
 The tax treatment depends on phase.
 
@@ -1678,6 +1768,8 @@ monthlyWorkingDebtRecyclingTaxBenefit_p =
 
 Use the shared resident income-tax/offset/Medicare rules. Do not use an entered or hard-coded marginal-rate shortcut.
 
+The user's ordinary **Expected total deductions** input must exclude mortgage interest that this debt-recycling model calculates separately. Otherwise the same deduction would be counted twice.
+
 #### Normal retirement
 
 In the authoritative normal retirement simulation, deductible interest must be included in the **same person-level progressive financial-year tax state** as actual modelled ordinary investment income under §7.9.6.
@@ -1703,6 +1795,15 @@ Franking credits are handled once through the ordinary investment-income settlem
 Do not calculate the retirement deduction using a separate fixed marginal rate or a tax context that ignores the investment income whose tax it is offsetting.
 
 The resulting working or retirement tax benefit is strategy-generated household cash and follows the applicable phase-specific cash-allocation rules.
+
+For user-facing FIRE reporting when debt recycling is enabled and a final `fireDate` exists, accumulate the modelled deductible-interest tax benefit from `asOfDate` through the final retirement date and convert each monthly benefit to today's dollars using the normal model convention:
+
+```text
+estimatedDebtRecyclingTaxBenefitToFireReal =
+  sum(real monthly deductible-interest tax benefit through fireDate)
+```
+
+This is labelled **Estimated tax benefit from deductible interest**. It is not interest refunded by the lender and it is not a tax-return forecast. Do not include ordinary investment-tax refunds or CGT effects in this metric. If debt recycling is disabled or no final `fireDate` exists, the public metric may be null/omitted.
 
 This remains a planning approximation rather than a legal deductibility/audit calculation. Borrower/title/tracing and other debt-recycling legal mechanics are specified separately when FIRE debt-recycling integration is implemented.
 
@@ -2689,29 +2790,35 @@ closingPrincipalBalance = openingPrincipalBalance - principalPaid
 
 The formula above applies when debt recycling is disabled.
 
-When debt recycling is enabled, decompose the same gross principal into private and deductible components:
+When debt recycling is enabled, decompose the same gross principal into private/non-deductible and deductible components. Offset cash is applied to private debt first, then to deductible debt only after private debt has been fully offset:
 
 ```text
 openingGrossDebt = openingPrivateDebt + openingDeductibleDebt
 
-usefulOpeningOffset =
+offsetAgainstPrivate =
   min(openingPrivateDebt, openingOffsetBalance)
 
+remainingOffset =
+  max(0, openingOffsetBalance - offsetAgainstPrivate)
+
+offsetAgainstDeductible =
+  min(openingDeductibleDebt, remainingOffset)
+
 privateInterest =
-  max(0, openingPrivateDebt - usefulOpeningOffset)
+  max(0, openingPrivateDebt - offsetAgainstPrivate)
   * monthlyLoanRate
 
 deductibleInterest =
-  openingDeductibleDebt
+  max(0, openingDeductibleDebt - offsetAgainstDeductible)
   * monthlyLoanRate
 
 interest =
   privateInterest + deductibleInterest
 ```
 
-The offset never reduces deductible-debt interest in v1.
+Therefore the Emergency fund normally reduces private/non-deductible interest first. If private debt reaches zero while the mortgage continues, remaining offset cash may reduce deductible-debt interest. Only deductible interest actually incurred after this ordering enters the tax calculation.
 
-Scheduled P&I principal reduction must amortise both debt components. To avoid allowing offset savings to reduce deductible debt, split the month's principal movement into:
+Scheduled P&I principal reduction must amortise both debt components. Split the month's principal movement into the principal that would arise without offset and the additional principal created by offset interest savings:
 
 ```text
 grossInterestWithoutOffset =
@@ -2724,11 +2831,14 @@ baselinePrincipalPaid =
     - grossInterestWithoutOffset
   )
 
-offsetInterestSaving =
-  grossInterestWithoutOffset - interest
+privateOffsetInterestSaving =
+  offsetAgainstPrivate * monthlyLoanRate
+
+deductibleOffsetInterestSaving =
+  offsetAgainstDeductible * monthlyLoanRate
 ```
 
-Allocate `baselinePrincipalPaid` pro rata across opening private and deductible debt. Apply `offsetInterestSaving` as additional principal reduction to private debt only. Cap all reductions so neither component becomes negative and so their sum equals closing gross principal.
+Allocate `baselinePrincipalPaid` pro rata across opening private and deductible debt. Apply the private-offset interest saving as additional private principal reduction and the deductible-offset interest saving as additional deductible principal reduction. Cap all reductions so neither component becomes negative and their sum equals closing gross principal.
 
 A recycling transaction changes debt character but not gross debt:
 
@@ -2738,10 +2848,12 @@ deductibleDebt  += recycledAmount
 grossDebt        unchanged
 ```
 
-`openingOffsetBalance` is strategy-specific:
+`openingOffsetBalance` is working-strategy-specific:
 
-- under `continue_repayments`, it is the Emergency fund after the model-start reallocation of current excess offset,
-- under `pay_off`, it is the Emergency fund plus retained/built excess offset.
+- when `prioritiseOffsetDuringAccumulation` is false, it is the Emergency fund after model-start allocation of current excess offset to direct investment or debt recycling;
+- when `prioritiseOffsetDuringAccumulation` is true, it is the Emergency fund plus retained useful excess offset.
+
+`mortgageAtRetirement` does not determine the working-period offset balance.
 
 Offset cash above principal produces no additional interest benefit.
 
@@ -2795,19 +2907,7 @@ currentExcessOffset =
   currentOffsetBalance - minimumRingfencedOffsetBalance
 ```
 
-For `continue_repayments`:
-
-```text
-openingOffsetBalance =
-  Emergency fund
-
-openingNonSuper =
-  nonSuper.balance + currentExcessOffset
-```
-
-All current excess offset is assumed invested immediately in non-super.
-
-For `pay_off`:
+When `prioritiseOffsetDuringAccumulation === true`:
 
 ```text
 targetOffsetBalance =
@@ -2816,16 +2916,42 @@ targetOffsetBalance =
 openingOffsetBalance =
   min(currentOffsetBalance, targetOffsetBalance)
 
-openingNonSuper =
-  nonSuper.balance
+openingOrdinaryNonSuper =
+  openingOrdinaryNonSuper
   + max(0, currentOffsetBalance - targetOffsetBalance)
 ```
 
-The retained amount above the Emergency fund is the model's **offset available for payoff**.
+Debt recycling must be disabled in this mode.
+
+When `prioritiseOffsetDuringAccumulation === false` and debt recycling is disabled:
+
+```text
+openingOffsetBalance = Emergency fund
+openingOrdinaryNonSuper += currentExcessOffset
+```
+
+When `prioritiseOffsetDuringAccumulation === false` and debt recycling is enabled, route current excess offset through the opening continuous-recycling rule before the first projected return:
+
+```text
+openingRecycleAmount =
+  min(currentExcessOffset, openingPrivateDebt)
+
+openingPrivateDebt -= openingRecycleAmount
+openingDeductibleDebt += openingRecycleAmount
+openingDebtRecycledNonSuper += openingRecycleAmount
+
+openingDirectRemainder =
+  currentExcessOffset - openingRecycleAmount
+
+openingOrdinaryNonSuper += openingDirectRemainder
+openingOffsetBalance = Emergency fund
+```
+
+This is one asset/debt-character reallocation. The same current excess-offset dollar must not remain in offset and also appear as an investment.
 
 #### Useful offset capacity
 
-At any month-end under `pay_off`:
+At any month-end while `prioritiseOffsetDuringAccumulation === true`:
 
 ```text
 targetOffsetBalance =
@@ -2857,40 +2983,24 @@ mortgageAtRetirement:
   | 'pay_off'
 ```
 
-If debt recycling is enabled for that mortgage, the only supported v1 strategy is:
+The retirement treatment is independent of the working-period `prioritiseOffsetDuringAccumulation` setting. Debt recycling is compatible with either retirement treatment.
+
+The only invalid working-strategy combination is:
 
 ```text
-mortgageAtRetirement = 'continue_repayments'
+prioritiseOffsetDuringAccumulation === true
+AND debtRecycling.enabled === true
 ```
-
-`pay_off + debt recycling` is invalid. The UI must prevent the combination without silently changing either setting, and domain validation must reject it independently.
 
 #### `continue_repayments`
 
-At model start, all `currentOffsetBalance` above the Emergency fund is assumed invested in non-super assets.
+Scheduled repayments and fees continue until gross principal reaches zero. The offset balance at retirement is whatever the working-period strategy has produced, subject to the protected Emergency fund and useful-offset rules.
 
-After that:
-
-- only the Emergency fund remains in the mortgage offset,
-- scheduled repayments and fees continue until principal reaches zero,
-- positive working-period household cash surplus is invested in non-super assets,
-- no additional payoff-directed excess offset is accumulated.
-
-The Emergency fund continues reducing interest while the mortgage exists.
+If debt recycling remains present after retirement, deductible interest continues to be based on actual deductible interest after NDD-first offset ordering. Retirement drawdowns may reclassify deductible debt under §13.5. No new debt-recycling transactions are initiated after retirement.
 
 #### `pay_off`
 
-At model start, current excess offset remains in the mortgage offset up to the useful target in §12.2.
-
-During the working period:
-
-1. preserve the Emergency fund,
-2. retain/build excess offset using positive household cash surplus,
-3. continue until total modelled offset reaches the current useful target,
-4. invest further positive working surplus in non-super assets,
-5. release excess-offset cash to non-super if scheduled principal reduction later causes the useful target to fall.
-
-The mortgage is repaid as a **start-of-month transition at the opening of the first retired month**.
+The mortgage is repaid as a **start-of-month transition at the opening of the first retired month** regardless of whether working-period cash had been prioritised to offset, invested directly, or debt recycled.
 
 At that instant:
 
@@ -2988,34 +3098,41 @@ Conceptually:
 
 ```text
 closingNonSuper = openingNonSuper
-                + afterTaxInvestmentReturn
+                + investmentReturnAndExplicitRetirementTaxCashflows
                 + workingSurplusAllocatedToNonSuper
                 + releasedExcessOffset
-                - retirementWithdrawalsFromNonSuper
+                - explicitTransfersOrWithdrawalsFromNonSuper
 ```
 
-Neither the Emergency fund nor retained excess offset under `pay_off` is part of `openingNonSuper` or `closingNonSuper`.
+The engine retains ordinary/direct and debt-recycled sub-balances internally when FIRE debt recycling is enabled, while public accessibility and Age Pension calculations continue to use their combined total.
 
-For `continue_repayments`, current excess offset is transferred to non-super at model start using the ordinary/direct non-super ownership choice.
+Neither the Emergency fund nor useful offset cash retained under `prioritiseOffsetDuringAccumulation` is part of `openingNonSuper` or `closingNonSuper`.
 
-When debt recycling is disabled, all later positive working surplus is invested directly in non-super.
+When `prioritiseOffsetDuringAccumulation === false` and debt recycling is disabled, current excess offset and later eligible positive working surplus are invested directly using ordinary/direct ownership.
 
-When debt recycling is enabled, the portion of positive working surplus that would otherwise be invested in non-super is continuously recycled while private debt remains:
+When debt recycling is enabled, current excess offset at model start and the portion of each later **working-period** positive surplus that the existing FIRE allocation logic would otherwise invest in non-super are continuously recycled while private debt remains:
 
 ```text
 eligibleNonSuperAddition = X
+recycledAmount = min(X, remainingPrivateDebt)
 
-private debt      - X
-deductible debt   + X
-non-super assets  + X
-gross debt        unchanged
+directRemainder = X - recycledAmount
+
+private debt             -= recycledAmount
+deductible debt          += recycledAmount
+debt-recycled non-super  += recycledAmount
+gross debt                unchanged
+
+ordinary/direct non-super += directRemainder
 ```
 
-The added investment uses the debt-recycling ownership choice. `X` cannot exceed remaining private debt. Any amount above remaining private debt, and all later additions after private debt reaches zero, are invested directly using the ordinary/direct non-super ownership choice.
+The recycled addition uses the debt-recycling ownership choice. The direct remainder uses ordinary/direct ownership. Once private debt reaches zero, all later non-super additions are direct.
+
+No new debt-recycling transaction is initiated after the household retires. Existing deductible debt and debt-recycled investments continue to be tracked through retirement, including deductibility reclassification on drawdown under §13.5.
 
 The Emergency fund is never recycled.
 
-For `pay_off`, §13.4 determines how much positive working surplus remains in the offset before any remainder is invested in non-super.
+When `prioritiseOffsetDuringAccumulation === true`, §13.4 determines how much positive working surplus remains in offset before any remainder is invested directly in non-super. Debt recycling must be disabled in that mode.
 
 ### 13.2 Super update
 
@@ -3038,17 +3155,18 @@ Annual employment/tax/super figures are calculated as full-financial-year scenar
 Do not infer or request YTD tax, YTD salary, YTD employer super, or YTD salary-sacrifice amounts.
 
 
-### 13.4 Working-period surplus allocation under `pay_off`
+### 13.4 Working-period surplus allocation
 
-After the month's scheduled principal movement:
+`prioritiseOffsetDuringAccumulation` controls the working-period use of cash that would otherwise become accessible non-super. `mortgageAtRetirement` does not control this allocation.
+
+When `prioritiseOffsetDuringAccumulation === true`, after the month's scheduled principal movement:
 
 ```text
 targetOffsetBalance =
   max(Emergency fund, closingPrincipalBalance)
 ```
 
-If current/modelled offset exceeds that target, transfer only the excess offset
-to non-super investments.
+If current/modelled offset exceeds that target, transfer only the excess offset to ordinary/direct non-super investments.
 
 Then allocate positive remaining working cash surplus:
 
@@ -3063,13 +3181,64 @@ allocationToNonSuper =
   positiveWorkingCashSurplus - allocationToOffset
 ```
 
-Once the useful offset target is full, all further positive working surplus is invested in non-super.
+Once the useful offset target is full, all further positive working surplus is invested directly in non-super.
 
-Under `continue_repayments`, all positive working surplus is allocated to non-super. If debt recycling is enabled, the eligible non-super amount is routed through the continuous recycling rule in §13.1 while private debt remains; otherwise it is invested directly.
+When `prioritiseOffsetDuringAccumulation === false`, positive working surplus that the ordinary FIRE allocation would send to non-super is not retained in offset:
 
-The Emergency fund is never released.
+- with debt recycling disabled, invest it directly using ordinary/direct ownership;
+- with debt recycling enabled, route it through the continuous recycling rule in §13.1 while private debt remains, then invest any remainder directly.
+
+The working-period deductible-interest tax benefit in §7.10 is household cash. When positive, it joins the normal working cash-surplus calculation and can therefore itself be recycled while private debt remains. Do not add it a second time as an investment contribution.
+
+The Emergency fund is never released or recycled.
 
 The working accumulation path is constructed without a retirement cash sleeve and without SOR stressed returns. `retirementCashReserveMonths` does not redirect working surplus or change working investment returns. SOR begins only after the final `fireDate` is established.
+
+### 13.5 Debt-recycled investment linkage and drawdown deductibility
+
+FIRE uses one aggregate **unit-equivalent** linkage between the debt-recycled non-super pool and remaining deductible mortgage debt. This is deliberately simpler than tax-lot or brokerage-unit accounting.
+
+At model start when debt recycling is enabled:
+
+```text
+linkedDebtRecycledMarketValue =
+  currentDebtRecycledInvestmentsBalance
+
+linkedDeductiblePrincipal =
+  currentDeductibleDebt
+```
+
+Opening/current recycled investments are attributed using the selected debt-recycling ownership setting. New working-period recycling increases both the debt-recycled market balance and deductible principal by the recycled amount. Scheduled P&I amortisation reduces deductible principal under §12.1 but does not dispose of investment units.
+
+Market returns, franking and explicit tax/refund cashflows change the debt-recycled investment market balance but do not by themselves reclassify deductible debt. Reclassification occurs when the model explicitly removes value from the debt-recycled investment pool for spending, reserve creation or another non-investment use while the mortgage continues.
+
+For an explicit withdrawal from the debt-recycled pool:
+
+```text
+debtRecycledBalanceBeforeWithdrawal = V
+debtRecycledWithdrawal = W
+
+fractionOfLinkedUnitsSold =
+  V > 0 ? min(1, W / V) : 0
+
+deductibleDebtReclassified =
+  remainingDeductibleDebt
+  * fractionOfLinkedUnitsSold
+
+remainingDeductibleDebt -= deductibleDebtReclassified
+privateDebt += deductibleDebtReclassified
+grossDebt unchanged
+```
+
+This models the principle that deductibility follows the proportion of the linked investment position still held, not the dollar sale proceeds compared with original borrowing. If the linked debt-recycled investment pool is fully withdrawn, all remaining linked deductible debt is reclassified to private/non-deductible debt.
+
+The ordinary retirement withdrawal rule remains household/person pro-rata. Within each person's attributed non-super, the explicit reduction is pro rata across ordinary/direct and debt-recycled sub-balances. Therefore the model does not preferentially sell direct investments merely to preserve deductibility.
+
+A retirement cash-reserve carve is also an explicit transfer out of invested non-super. If the mortgage continues, any pro-rata amount removed from debt-recycled investments triggers the same deductibility reclassification before the subsequent retirement simulation.
+
+Under `mortgageAtRetirement === 'pay_off'`, the retirement-start transition clears both private and deductible debt. Asset sales needed to fund that payoff therefore do not require a separate intermediate deductibility reclassification. Any debt-recycled investments remaining after the mortgage is cleared retain their existing ownership but are unleveraged and have zero linked deductible principal.
+
+This unit-equivalent rule is a planning approximation. It does not reconstruct actual security units, loan accounts, redraw tracing or legal deductibility records.
 
 ## 14. FIRE capital requirement and FIRE date
 
@@ -3236,25 +3405,46 @@ This total is **not** the authoritative FIRE threshold after the progressive-ret
 
 For a candidate date used for headline capital reporting, solve the minimum candidate-start accessible non-super capital whose **full authoritative normal retirement simulation** is feasible.
 
-The solver varies total opening non-super along the candidate's actual person-attributed ownership ray:
+When FIRE debt recycling is disabled, the solver varies total opening non-super along the candidate's actual person-attributed ownership ray:
 
 ```text
 candidate ownership proportions
 → preserved while total non-super is varied
 ```
 
-If the candidate has zero non-super, use the configured ordinary non-super ownership shares as the starting ownership ray.
+If that candidate has zero non-super, use the configured ordinary non-super ownership shares as the starting ownership ray.
 
-All other candidate state remains unchanged, including:
+When FIRE debt recycling is enabled, solver trials must also preserve the direct-versus-debt-recycled linkage rather than scaling a linked asset away while leaving its debt fully deductible.
+
+Let `A` be the candidate's actual total non-super and `x` the trial total.
+
+For `0 <= x <= A`:
+
+```text
+scale = x / A
+
+trial ordinary/direct sub-balances = actual ordinary/direct sub-balances × scale
+trial debt-recycled sub-balances   = actual debt-recycled sub-balances × scale
+```
+
+The reduction in the debt-recycled sub-balance is treated as an immediate pro-rata disposal under §13.5. Reclassify the same fraction of remaining deductible debt to private/non-deductible debt before running the trial simulation. Gross mortgage debt is unchanged.
+
+For `x > A`, keep the actual debt-recycled sub-balances and debt character unchanged and add `x - A` as hypothetical ordinary/direct non-super using the configured ordinary ownership setting. Do not fabricate additional deductible debt merely because the capital solver needs more accessible assets.
+
+If `A === 0`, all positive trial capital is ordinary/direct non-super using the configured ordinary ownership setting.
+
+All other candidate facts remain unchanged, including:
 
 - super balances/access dates,
-- mortgage and offset state,
+- gross mortgage principal and offset cash,
 - Emergency cash,
 - expenses,
 - Age Pension rules,
 - target ending balance,
 - return assumptions,
 - retirement tax convention.
+
+Under debt recycling, the private/deductible character of the fixed gross mortgage may change across `x <= A` trials only as the direct consequence of the linked-investment disposal rule above. This behaviour must be included in the solver's monotonicity/boundary tests.
 
 Define:
 
@@ -3821,6 +4011,11 @@ export interface FireResult {
   mortgageOffsetBalanceAtFireReal: number;
   capitalSurplusAtFireReal: number | null;
 
+  // Cumulative modelled reduction in household tax from deductible mortgage
+  // interest from asOfDate through final fireDate, in today's dollars.
+  // Null/omitted when DR is disabled or no final fireDate exists.
+  estimatedDebtRecyclingTaxBenefitToFireReal: number | null;
+
   additionalWorkAfterFireMonths: number;
   targetAge: number;
   targetEndingBalanceReal: number;
@@ -3904,6 +4099,7 @@ Hard validation errors include:
 - target age not above the current age of the youngest household member,
 - negative salary/expense values,
 - non-super ownership shares outside 0–100%, missing ownership for a household member, or couple shares that do not sum to 100%,
+- current unrealised capital gain below 0 or above `nonSuper.balance`,
 - `incomeReturnShare` outside 0–100%,
 - `frankingCreditRate` outside 0–100%,
 - annual return assumptions <= -100%,
@@ -3917,8 +4113,11 @@ Hard validation errors include:
 - ring-fenced Emergency fund < 0,
 - current offset balance below the ring-fenced Emergency fund,
 - debt-recycling deductible debt below 0 or above the mortgage's current principal balance,
+- current debt-recycled investment value below 0 or above `nonSuper.balance`,
+- positive current deductible debt with no positive current debt-recycled investment value,
+- debt recycling disabled while calculation inputs contain non-zero current deductible debt or a non-zero separately identified current debt-recycled investment value,
 - debt-recycling ownership missing a household member, outside the supported Person A / Person B / Joint 50/50 patterns, or not summing to 100%,
-- debt recycling enabled together with `mortgageAtRetirement: 'pay_off'`,
+- debt recycling enabled together with `prioritiseOffsetDuringAccumulation: true`,
 - debt interest rate <= -100%,
 - scheduled mortgage repayment is insufficient to cover modelled monthly interest,
 - household/person-count mismatch,
@@ -4122,13 +4321,13 @@ The following must hold for every valid projection:
 2. internal projection cash flows/balances have an explicit nominal basis; returned forecast values have an explicit real/nominal basis,
 3. debt principal never falls below zero,
 4. a fully repaid debt never generates another repayment or mortgage fee,
-5. without debt recycling, mortgage interest is calculated on `max(0, principal - min(principal, modelledOffsetBalance))`; with debt recycling, offset reduces private-debt interest only and deductible-debt interest accrues on the full deductible balance,
+5. without debt recycling, mortgage interest is calculated on `max(0, principal - min(principal, modelledOffsetBalance))`; with debt recycling, offset is applied to private/non-deductible debt first and only remaining offset reduces deductible-debt interest,
 6. the entire user-entered current offset is excluded from `nonSuper.balance`,
-7. the Emergency fund is never counted as accessible non-super investments and is never used for spending, scheduled repayments, or retirement-date payoff,
-8. under `continue_repayments`, current excess offset is transferred once to non-super at model start and no later excess offset is accumulated,
-9. under `pay_off`, retained excess offset is not accessible FIRE capital, is applied to mortgage payoff before other assets, and the Emergency fund remains untouched,
-10. under `pay_off`, positive working surplus fills useful offset capacity before further surplus is invested in non-super,
-11. excess offset above the strategy target may be released to non-super but the Emergency fund is never released,
+7. the Emergency fund is never counted as accessible non-super investments and is never used for spending, scheduled repayments, retirement-date payoff, or debt recycling,
+8. working-period offset allocation is controlled by `prioritiseOffsetDuringAccumulation`, not by `mortgageAtRetirement`,
+9. when offset is prioritised, useful excess offset is retained/built before direct investment and is released only when it exceeds useful capacity; when offset is not prioritised, excess offset is invested directly or recycled at model start,
+10. `mortgageAtRetirement: 'pay_off'` and `'continue_repayments'` are both compatible with direct investing and debt recycling; retirement treatment does not silently alter the working-period cash strategy,
+11. excess offset above the working-strategy target may be released to ordinary/direct non-super but the Emergency fund is never released,
 12. super contributions stop when that person stops employment,
 13. each person's super access is determined independently,
 14. super cannot be spent before that person's modelled condition of release,
@@ -4190,17 +4389,20 @@ The following must hold for every valid projection:
 66. remaining retirement reserve is included in applicable Age Pension financial-asset/deeming calculations and ending accessible wealth,
 67. SOR results contain no pass fraction, probability, confidence score or aggregate risk grade.
 68. deductible debt is always a component of gross mortgage principal; `privateDebt + deductibleDebt = grossDebt`.
-69. a recycling transaction reduces private debt and increases deductible debt by the same amount, increases non-super by that amount, and does not change gross debt at the transaction instant.
+69. a recycling transaction reduces private debt and increases deductible debt by the same amount, increases the debt-recycled non-super pool by that amount, and does not change gross debt at the transaction instant.
 70. the Emergency fund is never recycled.
-71. debt recycling is valid only with `mortgageAtRetirement: 'continue_repayments'`; `pay_off + debt recycling` is rejected.
-72. the modelled offset reduces private-debt interest only when debt recycling is enabled.
-73. scheduled P&I principal amortises both private and deductible debt; offset-generated extra principal reduction is applied to private debt only.
-74. future debt-recycled additions use the debt-recycling ownership choice; future ordinary/direct additions use the ordinary non-super ownership choice, including after private debt reaches zero.
-75. retirement withdrawals from non-super are pro rata across person-attributed non-super balances and do not optimise owner selection.
-76. debt-recycling deductible-interest tax benefits use the shared person-specific tax rules and never a user-entered or fixed marginal-tax-rate shortcut.
-76A. standalone Debt Recycling ordinary investment income uses the §7.11.4A progressive YTD tax settlement, including a fixture where investment income crosses a supported tax threshold and therefore changes the effective incremental tax rate with portfolio size.
-76B. standalone Debt Recycling investment-income tax and deductible-interest tax-benefit reporting components reconcile exactly to the net ordinary strategy-tax cashflow for each owner and for Joint 50/50 ownership.
-76C. standalone Debt Recycling resets only its internal strategy-tax accumulators at the financial-year boundary; it does not require user-entered YTD investment income or deductions and does not introduce the balance-dependent tax treatment into the FIRE PV/solver path.
+71. `prioritiseOffsetDuringAccumulation` and enabled debt recycling are mutually exclusive; debt recycling is compatible with either `mortgageAtRetirement` choice.
+72. with debt recycling enabled, modelled offset applies to private/non-deductible debt first and only remaining offset applies to deductible debt; only deductible interest actually incurred after that ordering receives the modelled deduction.
+73. scheduled P&I principal amortises both private and deductible debt; offset-generated principal acceleration follows whether the interest saving arose on private or deductible debt.
+74. the current debt-recycled investment value is a subset of `nonSuper.balance`; the remaining opening pool and all future ordinary/direct additions use ordinary ownership, while current/future recycled holdings and deductible-interest attribution use the debt-recycling ownership choice.
+75. explicit non-super drawdowns are pro rata across person-attributed balances and, within a person, pro rata across direct and debt-recycled sub-balances; the fraction removed from the debt-recycled pool reclassifies the same fraction of remaining deductible debt to private debt while the mortgage continues.
+76. debt-recycling deductible-interest tax benefits use the shared person-specific tax rules and never a user-entered or fixed marginal-tax-rate shortcut; the ordinary deductions input excludes the mortgage interest modelled separately by DR.
+76A. current excess offset is recycled immediately up to remaining private debt when DR is enabled; any remainder is invested directly, and no new recycling is initiated after retirement.
+76B. under `pay_off + debt recycling`, the retirement-start payoff clears both private and deductible debt; any surviving debt-recycled investments remain owned as before but have zero linked deductible principal.
+76C. the authoritative capital solver preserves DR linkage: reducing trial non-super below the actual candidate total proportionally disposes linked DR investments and reclassifies deductible debt; extra trial capital above the actual candidate total is ordinary/direct and does not fabricate extra deductible debt.
+76D. standalone Debt Recycling ordinary investment income uses the §7.11.4A progressive YTD tax settlement, including a fixture where investment income crosses a supported tax threshold and therefore changes the effective incremental tax rate with portfolio size.
+76E. standalone Debt Recycling investment-income tax and deductible-interest tax-benefit reporting components reconcile exactly to the net ordinary strategy-tax cashflow for each owner and for Joint 50/50 ownership.
+76F. standalone Debt Recycling resets only its internal strategy-tax accumulators at the financial-year boundary; it does not require user-entered YTD investment income or deductions and does not introduce the balance-dependent tax treatment into the FIRE PV/solver path.
 77. in the standalone Debt Recycling calculator, opening offset cash explicitly available to allocate is applied immediately by strategy and cannot remain simultaneously in offset and in an investment/recycling pool.
 78. standalone non-borrowed investment purchases use Direct-investment ownership even when they occur inside a Debt Recycle scenario; only recycled-borrowing purchases and deductible-interest attribution use DR ownership.
 79. standalone fixed $25k/$50k/$100k/$200k debt-recycling approaches are buy-and-hold and contain no generic annual sell/rebuy operation.
@@ -4268,11 +4470,14 @@ Required dedicated tests:
 - current-principal mortgage amortisation with fixed nominal rate/repayment/fees,
 - mortgage interest with a ring-fenced offset,
 - debt-recycling private/deductible debt decomposition summing to gross principal,
-- offset reducing private-debt interest only when debt recycling is enabled,
-- deductible-debt interest unaffected by offset,
-- scheduled P&I amortising both private and deductible debt with offset-generated extra principal applied to private debt only,
+- offset applying to private/non-deductible debt first and then deductible debt only after private debt is fully offset,
+- deductible-interest tax using only deductible interest actually incurred after offset ordering,
+- scheduled P&I amortising both private and deductible debt with offset-driven principal acceleration following the component whose interest was saved,
 - continuous recycling conserving gross debt while moving debt from private to deductible,
+- current excess offset recycling immediately up to remaining private debt with any remainder invested directly,
 - recycling stopping at zero private debt and later additions reverting to ordinary/direct ownership,
+- current debt-recycled investment value treated as a subset of opening non-super and attributed using DR ownership,
+- pro-rata debt-recycled investment drawdown reclassifying the same fraction of remaining deductible debt to private character,
 - deductible-interest tax benefit allocated by debt-recycling ownership and calculated through shared tax rules,
 - standalone allocatable opening offset cash immediately staying in Offset, investing under Direct ownership, or entering the DR recycling pool according to strategy,
 - standalone DR scenario where Direct ownership and DR ownership differ and later non-borrowed investing remains under Direct ownership,
@@ -4289,19 +4494,21 @@ Required dedicated tests:
 - standalone Offset capping cash at outstanding mortgage principal and investing all excess under Direct ownership before legal payoff,
 - standalone embedded CGT using zero employment/baseline labour income for hypothetical eventual disposal while actual Stepped carry sales use entered accumulation-period taxable income,
 - intermediate embedded-CGT snapshots leaving gross investment balances, cost bases and subsequent compounding unchanged,
-- `pay_off + debt recycling` rejected by domain validation,
+- `prioritiseOffsetDuringAccumulation + debt recycling` rejected by domain validation,
+- `pay_off + debt recycling` supported with both private and deductible debt cleared at the retirement transition,
 - current offset balance versus Emergency-fund decomposition,
 - `currentOffsetBalance >= minimumRingfencedOffsetBalance` validation,
-- `continue_repayments` model-start investment of all current excess offset,
-- `pay_off` retention of current excess offset up to useful capacity,
-- `pay_off` model-start release of offset cash above useful capacity,
-- `pay_off` working surplus fills offset before non-super,
+- working-period offset prioritisation independent of the retirement payoff choice,
+- non-prioritised current excess offset invested directly when DR is off,
+- non-prioritised current excess offset recycled up to remaining private debt when DR is on,
+- prioritised offset retained up to useful capacity regardless of `continue_repayments` versus `pay_off`,
 - scheduled principal reduction releases only excess offset and never Emergency fund,
-- fully offset `pay_off` sends later working surplus to non-super,
+- fully offset prioritisation sends later working surplus to ordinary/direct non-super,
 - excess offset and Emergency fund both reduce interest while useful,
-- excess offset used before accessible investments at retirement,
+- offset applies to NDD before DD under active debt recycling,
+- excess offset above the Emergency fund used before accessible investments at retirement where it exists,
 - Emergency fund preserved through retirement-date payoff,
-- excess offset excluded from accessible FIRE assets and not double-counted,
+- retained offset excluded from accessible FIRE assets and not double-counted,
 - mortgage early repayment caused by the offset,
 - `continue_repayments` strategy,
 - `pay_off` strategy,
@@ -4490,11 +4697,21 @@ At minimum:
 67. positive target ending balance under an integrated stress run,
 68. earlier `strategyReadyDate` exists but the minimum extra-work candidate is infeasible and a later sequential candidate becomes the final `fireDate`,
 69. strategy readiness exists but the minimum extra-work date lies beyond the projection horizon, preserving earlier dates while `fireDate` is null.
-70. `continue_repayments` with debt recycling enabled, current deductible debt, and private/deductible balances reconciling to gross mortgage principal.
+70. `continue_repayments` with debt recycling enabled, current deductible debt/current recycled investment value, and private/deductible balances reconciling to gross mortgage principal.
 71. couple where ordinary/direct non-super ownership is Person B and debt-recycled ownership is Person A, with materially different tax outcomes.
 72. debt recycling reaches zero private debt and subsequent non-super additions revert to ordinary/direct ownership.
-73. ring-fenced Emergency cash remains untouched and is never recycled while debt recycling is active.
-74. invalid `pay_off + debt recycling` scenario is rejected before calculation.
+73. ring-fenced Emergency cash remains untouched and is never recycled while debt recycling is active; after NDD is fully offset it may reduce DD interest.
+74. invalid `prioritiseOffsetDuringAccumulation + debt recycling` scenario is rejected before calculation.
+75. `pay_off + debt recycling` is valid and clears NDD/DD at the retirement transition without losing surviving DR investment ownership.
+76. current excess offset under DR is recycled up to NDD at model start and any remainder is direct-invested exactly once.
+77. a DR-linked retirement/reserve drawdown sells a fraction of the DR pool and reclassifies the same fraction of remaining DD to NDD.
+78. authoritative capital-solver trials preserve DR linkage and do not create deductible debt when trial capital exceeds the actual candidate portfolio.
+79. the reported cumulative estimated deductible-interest tax benefit to retirement reconciles to monthly modelled DR tax benefits in today's dollars.
+80. blank/omitted `currentUnrealisedCapitalGain` is exactly equivalent to zero and preserves the prior FIRE result.
+81. two otherwise identical opening non-super portfolios with low versus high current unrealised gain produce different authoritative capital requirements once opening holdings are sold during retirement.
+82. retirement-date mortgage payoff and retirement-cash-reserve creation gross up opening-holding sales for embedded-CGT tax without double-counting the future-CGT drag.
+83. when a DR-linked sale also realises opening embedded gain, DD→NDD reclassification uses the gross DR market value sold, not after-tax sale proceeds.
+84. authoritative capital-solver trials preserve the candidate embedded-gain ratio while scaling non-super capital and remain monotonic across a controlled high-gain case.
 
 Additional hardening scenarios must include:
 

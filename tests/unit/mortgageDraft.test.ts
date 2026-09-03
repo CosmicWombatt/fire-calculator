@@ -30,8 +30,73 @@ describe('Mortgage calculator draft', () => {
       repaymentType: 'principalAndInterest',
       currentOffsetBalance: 125_000,
       minimumRingfencedOffsetBalance: 50_000,
+      prioritiseOffsetDuringAccumulation: false,
       mortgageAtRetirement: 'pay_off',
+      debtRecycling: {
+        enabled: false,
+        currentDeductibleDebt: 0,
+        currentDebtRecycledInvestmentsBalance: 0,
+        ownershipShareByPerson: { you: 1, partner: 0 },
+      },
     }])
+  })
+
+  it('maps independent offset, retirement, DR, ownership, and opening-gain controls to engine inputs', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.currentUnrealisedCapitalGain = '45,000'
+    draft.mortgage = {
+      ...draft.mortgage!,
+      prioritiseOffsetDuringAccumulation: false,
+      debtRecyclingEnabled: true,
+      currentDeductibleDebt: '120,000',
+      currentDebtRecycledInvestmentsBalance: '150,000',
+      debtRecyclingOwner: 'partner',
+      mortgageAtRetirement: 'pay_off',
+    }
+
+    const prepared = prepareFireInputs(exampleInputs, draft)
+    expect(prepared.valid).toBe(true)
+    if (!prepared.valid) return
+    expect(prepared.inputs.nonSuper.currentUnrealisedCapitalGain).toBe(45_000)
+    expect(prepared.inputs.debts[0]).toMatchObject({
+      prioritiseOffsetDuringAccumulation: false,
+      mortgageAtRetirement: 'pay_off',
+      debtRecycling: {
+        enabled: true,
+        currentDeductibleDebt: 120_000,
+        currentDebtRecycledInvestmentsBalance: 150_000,
+        ownershipShareByPerson: { you: 0, partner: 1 },
+      },
+    })
+  })
+
+  it('retains hidden DR drafts while sending disabled zero values and maps single ownership implicitly', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.mortgage = {
+      ...draft.mortgage!,
+      debtRecyclingEnabled: false,
+      currentDeductibleDebt: 'not a number',
+      currentDebtRecycledInvestmentsBalance: 'also invalid',
+      debtRecyclingOwner: 'partner',
+    }
+    const disabled = prepareFireInputs(exampleInputs, draft)
+    expect(disabled.valid).toBe(true)
+    if (!disabled.valid) return
+    expect(disabled.inputs.debts[0]!.debtRecycling).toMatchObject({
+      enabled: false,
+      currentDeductibleDebt: 0,
+      currentDebtRecycledInvestmentsBalance: 0,
+    })
+
+    draft.relationshipStatus = 'single'
+    draft.mortgage.debtRecyclingEnabled = true
+    draft.mortgage.currentDeductibleDebt = '10000'
+    draft.mortgage.currentDebtRecycledInvestmentsBalance = '10000'
+    const single = prepareFireInputs(exampleInputs, draft)
+    expect(single.valid).toBe(true)
+    if (single.valid) {
+      expect(single.inputs.debts[0]!.debtRecycling!.ownershipShareByPerson).toEqual({ you: 1 })
+    }
   })
 
   it('passes deliberate percentage precision through to the domain', () => {
@@ -104,5 +169,86 @@ describe('Mortgage calculator draft', () => {
         path: 'debts[0].scheduledMonthlyRepaymentExcludingFees',
       }),
     ]))
+  })
+
+  it.each([
+    {
+      name: 'deductible debt above the mortgage balance',
+      values: { currentDeductibleDebt: '500000', currentDebtRecycledInvestmentsBalance: '100000' },
+      code: 'INVALID_DEBT_RECYCLING_DEBT',
+      path: 'debts[0].debtRecycling.currentDeductibleDebt',
+    },
+    {
+      name: 'DR investments above the non-super balance',
+      values: { currentDeductibleDebt: '100000', currentDebtRecycledInvestmentsBalance: '500000' },
+      code: 'INVALID_DEBT_RECYCLING_INVESTMENTS',
+      path: 'debts[0].debtRecycling.currentDebtRecycledInvestmentsBalance',
+    },
+    {
+      name: 'deductible debt without DR investments',
+      values: { currentDeductibleDebt: '100000', currentDebtRecycledInvestmentsBalance: '0' },
+      code: 'DEBT_RECYCLING_INVESTMENTS_REQUIRED',
+      path: 'debts[0].debtRecycling.currentDebtRecycledInvestmentsBalance',
+    },
+  ] as const)('reports $name without clamping the submitted values', ({ values, code, path }) => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.mortgage = {
+      ...draft.mortgage!,
+      debtRecyclingEnabled: true,
+      ...values,
+    }
+    const prepared = prepareFireInputs(exampleInputs, draft)
+    expect(prepared.valid).toBe(false)
+    if (!prepared.valid) {
+      expect(prepared.errors).toContainEqual(expect.objectContaining({ code, path }))
+    }
+  })
+
+  it('reports incompatible working strategies while allowing DR with payoff at retirement', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.mortgage = {
+      ...draft.mortgage!,
+      prioritiseOffsetDuringAccumulation: true,
+      debtRecyclingEnabled: true,
+      currentDeductibleDebt: '100000',
+      currentDebtRecycledInvestmentsBalance: '100000',
+      mortgageAtRetirement: 'pay_off',
+    }
+    const incompatible = prepareFireInputs(exampleInputs, draft)
+    expect(incompatible.valid).toBe(false)
+    if (!incompatible.valid) {
+      expect(incompatible.errors).toContainEqual(expect.objectContaining({
+        code: 'INCOMPATIBLE_WORKING_MORTGAGE_STRATEGIES',
+        path: 'debts[0].debtRecycling.enabled',
+      }))
+    }
+
+    draft.mortgage.prioritiseOffsetDuringAccumulation = false
+    const payoff = prepareFireInputs(exampleInputs, draft)
+    expect(payoff.valid).toBe(true)
+    if (payoff.valid) {
+      expect(payoff.inputs.debts[0]).toMatchObject({
+        mortgageAtRetirement: 'pay_off',
+        debtRecycling: { enabled: true },
+      })
+    }
+  })
+
+  it('maps blank opening gain to zero and reports a gain above the non-super balance', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.currentUnrealisedCapitalGain = ''
+    const blank = prepareFireInputs(exampleInputs, draft)
+    expect(blank.valid).toBe(true)
+    if (blank.valid) expect(blank.inputs.nonSuper.currentUnrealisedCapitalGain).toBe(0)
+
+    draft.currentUnrealisedCapitalGain = '500000'
+    const excessive = prepareFireInputs(exampleInputs, draft)
+    expect(excessive.valid).toBe(false)
+    if (!excessive.valid) {
+      expect(excessive.errors).toContainEqual(expect.objectContaining({
+        code: 'INVALID_OPENING_UNREALISED_CAPITAL_GAIN',
+        path: 'nonSuper.currentUnrealisedCapitalGain',
+      }))
+    }
   })
 })

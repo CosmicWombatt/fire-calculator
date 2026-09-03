@@ -12,6 +12,7 @@ export interface ProgressiveInvestmentTaxPersonYtdInput {
   grossedUpInvestmentIncomeYtd: number
   frankingCreditsYtd: number
   deductibleInterestYtd: number
+  realisedOpeningCapitalGainYtd?: number
 }
 
 export interface ProgressiveInvestmentTaxPersonYtdResult {
@@ -22,6 +23,7 @@ export interface ProgressiveInvestmentTaxPersonYtdResult {
   cumulativeInvestmentIncomeTaxNominal: number
   cumulativeDeductibleInterestTaxBenefitNominal: number
   cumulativeNetInvestmentTaxNominal: number
+  cumulativeOpeningCapitalGainsTaxNominal: number
 }
 
 export interface ProgressiveInvestmentTaxYtdResult {
@@ -47,44 +49,39 @@ export function calculateProgressiveInvestmentTaxYtd(args: {
   medicareRules: MedicareRuleSet
 }): ProgressiveInvestmentTaxYtdResult {
   const personIds = new Set<string>()
+  let baselineHouseholdIncome = 0
+  let householdIncomeWithInvestments = 0
+  let householdIncomeAfterDeductions = 0
+  let householdIncomeAfterDeductionsAndOpeningGains = 0
   for (const person of args.people) {
     if (personIds.has(person.personId)) {
       throw new RangeError(`duplicate personId: ${person.personId}`)
     }
     personIds.add(person.personId)
-    for (const [name, value] of [
-      ['taxableNonInvestmentIncomeYtd', person.taxableNonInvestmentIncomeYtd],
-      ['grossedUpInvestmentIncomeYtd', person.grossedUpInvestmentIncomeYtd],
-      ['frankingCreditsYtd', person.frankingCreditsYtd],
-      ['deductibleInterestYtd', person.deductibleInterestYtd],
-    ] as const) {
-      if (!Number.isFinite(value)) {
-        throw new RangeError(`${person.personId}.${name} must be finite`)
-      }
-    }
-  }
-
-  const baselineHouseholdIncome = args.people.reduce(
-    (sum, person) => sum + person.taxableNonInvestmentIncomeYtd,
-    0,
-  )
-  const householdIncomeWithInvestments = args.people.reduce(
-    (sum, person) =>
-      sum +
+    assertFiniteField(person.personId, 'taxableNonInvestmentIncomeYtd', person.taxableNonInvestmentIncomeYtd)
+    assertFiniteField(person.personId, 'grossedUpInvestmentIncomeYtd', person.grossedUpInvestmentIncomeYtd)
+    assertFiniteField(person.personId, 'frankingCreditsYtd', person.frankingCreditsYtd)
+    assertFiniteField(person.personId, 'deductibleInterestYtd', person.deductibleInterestYtd)
+    assertFiniteField(person.personId, 'realisedOpeningCapitalGainYtd', person.realisedOpeningCapitalGainYtd ?? 0)
+    baselineHouseholdIncome += person.taxableNonInvestmentIncomeYtd
+    householdIncomeWithInvestments +=
       person.taxableNonInvestmentIncomeYtd +
-      person.grossedUpInvestmentIncomeYtd,
-    0,
-  )
-  const householdIncomeAfterDeductions = args.people.reduce(
-    (sum, person) =>
-      sum +
+      person.grossedUpInvestmentIncomeYtd
+    householdIncomeAfterDeductions +=
       person.taxableNonInvestmentIncomeYtd +
       person.grossedUpInvestmentIncomeYtd -
-      person.deductibleInterestYtd,
-    0,
-  )
+      person.deductibleInterestYtd
+    householdIncomeAfterDeductionsAndOpeningGains +=
+      person.taxableNonInvestmentIncomeYtd +
+      person.grossedUpInvestmentIncomeYtd -
+      person.deductibleInterestYtd +
+      (person.realisedOpeningCapitalGainYtd ?? 0)
+  }
 
   const byPerson: Record<string, ProgressiveInvestmentTaxPersonYtdResult> = {}
+  let totalInvestmentIncomeTaxNominal = 0
+  let totalDeductibleInterestTaxBenefitNominal = 0
+  let totalNetInvestmentTaxNominal = 0
   for (const person of args.people) {
     const baselineTaxYtd = supportedAnnualTax(
       person.taxableNonInvestmentIncomeYtd,
@@ -93,7 +90,7 @@ export function calculateProgressiveInvestmentTaxYtd(args: {
       args.relationshipStatus,
       args.taxRules,
       args.medicareRules,
-    )
+    ).totalTax
     const taxWithInvestmentIncomeYtd = supportedAnnualTax(
       person.taxableNonInvestmentIncomeYtd +
         person.grossedUpInvestmentIncomeYtd,
@@ -102,8 +99,8 @@ export function calculateProgressiveInvestmentTaxYtd(args: {
       args.relationshipStatus,
       args.taxRules,
       args.medicareRules,
-    )
-    const taxAfterSupportedDeductionsYtd = supportedAnnualTax(
+    ).totalTax
+    const taxAfterSupportedDeductionsBreakdown = supportedAnnualTax(
       person.taxableNonInvestmentIncomeYtd +
         person.grossedUpInvestmentIncomeYtd -
         person.deductibleInterestYtd,
@@ -113,6 +110,33 @@ export function calculateProgressiveInvestmentTaxYtd(args: {
       args.taxRules,
       args.medicareRules,
     )
+    const taxAfterSupportedDeductionsYtd =
+      taxAfterSupportedDeductionsBreakdown.totalTax
+    const realisedOpeningCapitalGainYtd =
+      person.realisedOpeningCapitalGainYtd ?? 0
+    const taxAfterOpeningGainYtd = supportedAnnualTax(
+      person.taxableNonInvestmentIncomeYtd +
+        person.grossedUpInvestmentIncomeYtd -
+        person.deductibleInterestYtd +
+        realisedOpeningCapitalGainYtd,
+      householdIncomeAfterDeductionsAndOpeningGains,
+      person.taxableNonInvestmentIncomeYtd,
+      args.relationshipStatus,
+      args.taxRules,
+      args.medicareRules,
+    )
+    const progressiveGainIncomeTax = Math.max(
+      0,
+      taxAfterOpeningGainYtd.incomeTaxAfterOffsets -
+        taxAfterSupportedDeductionsBreakdown.incomeTaxAfterOffsets,
+    )
+    const cumulativeOpeningCapitalGainsTaxNominal =
+      Math.max(progressiveGainIncomeTax, realisedOpeningCapitalGainYtd * 0.3) +
+      Math.max(
+        0,
+        taxAfterOpeningGainYtd.medicareLevy -
+          taxAfterSupportedDeductionsBreakdown.medicareLevy,
+      )
     const cumulativeInvestmentIncomeTaxNominal =
       taxWithInvestmentIncomeYtd -
       baselineTaxYtd -
@@ -126,29 +150,37 @@ export function calculateProgressiveInvestmentTaxYtd(args: {
       frankingCreditsYtd: person.frankingCreditsYtd,
       cumulativeInvestmentIncomeTaxNominal,
       cumulativeDeductibleInterestTaxBenefitNominal,
+      cumulativeOpeningCapitalGainsTaxNominal,
       cumulativeNetInvestmentTaxNominal:
         cumulativeInvestmentIncomeTaxNominal -
-        cumulativeDeductibleInterestTaxBenefitNominal,
+        cumulativeDeductibleInterestTaxBenefitNominal +
+        cumulativeOpeningCapitalGainsTaxNominal,
     }
+    totalInvestmentIncomeTaxNominal += cumulativeInvestmentIncomeTaxNominal
+    totalDeductibleInterestTaxBenefitNominal +=
+      cumulativeDeductibleInterestTaxBenefitNominal
+    totalNetInvestmentTaxNominal +=
+      cumulativeInvestmentIncomeTaxNominal -
+      cumulativeDeductibleInterestTaxBenefitNominal +
+      cumulativeOpeningCapitalGainsTaxNominal
   }
 
-  const sum = (
-    select: (person: ProgressiveInvestmentTaxPersonYtdResult) => number,
-  ) => Object.values(byPerson).reduce(
-    (total, person) => total + select(person),
-    0,
-  )
   return {
     byPerson,
-    cumulativeInvestmentIncomeTaxNominal: sum(
-      (person) => person.cumulativeInvestmentIncomeTaxNominal,
-    ),
-    cumulativeDeductibleInterestTaxBenefitNominal: sum(
-      (person) => person.cumulativeDeductibleInterestTaxBenefitNominal,
-    ),
-    cumulativeNetInvestmentTaxNominal: sum(
-      (person) => person.cumulativeNetInvestmentTaxNominal,
-    ),
+    cumulativeInvestmentIncomeTaxNominal: totalInvestmentIncomeTaxNominal,
+    cumulativeDeductibleInterestTaxBenefitNominal:
+      totalDeductibleInterestTaxBenefitNominal,
+    cumulativeNetInvestmentTaxNominal: totalNetInvestmentTaxNominal,
+  }
+}
+
+function assertFiniteField(
+  personId: string,
+  name: string,
+  value: number,
+): void {
+  if (!Number.isFinite(value)) {
+    throw new RangeError(`${personId}.${name} must be finite`)
   }
 }
 
@@ -159,7 +191,7 @@ function supportedAnnualTax(
   relationshipStatus: 'single' | 'couple',
   taxRules: ResidentIncomeTaxRuleSet,
   medicareRules: MedicareRuleSet,
-): number {
+): ReturnType<typeof calculateResidentIncomeTax> {
   const income = Math.max(0, taxableIncome)
   const householdIncome = Math.max(0, householdTaxableIncome)
   return calculateResidentIncomeTax(income, taxRules, {
@@ -169,5 +201,5 @@ function supportedAnnualTax(
       { relationshipStatus, householdTaxableIncome: householdIncome },
       medicareRules,
     ),
-  }).totalTax
+  })
 }

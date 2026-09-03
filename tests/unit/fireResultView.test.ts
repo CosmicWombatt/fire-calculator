@@ -52,7 +52,6 @@ describe('secondary FIRE result mapping', () => {
       { label: 'Living costs before super is available', value: 620_000 },
       { label: 'Mortgage costs before super is available', value: 180_000 },
       { label: 'Extra capital needed after super access', value: 140_000 },
-      { label: 'Projection and tax adjustment', value: 0 },
     ])
     expect(view.totalRequiredAtFire).toBe(940_000)
     expect(view.rows.reduce((sum, row) => sum + row.value, 0)).toBe(view.totalRequiredAtFire)
@@ -67,7 +66,7 @@ describe('secondary FIRE result mapping', () => {
     expect(view.emergencyFund).toBe(80_000)
   })
 
-  it('shows a signed projection adjustment and reconciles to one total', () => {
+  it('absorbs a signed projection adjustment into living costs and reconciles to one total', () => {
     for (const adjustment of [-25_000, 30_000]) {
       const result = resultWithGap(150_000, 140_000)
       result.capitalRequirementAtFire!.simulationAdjustmentReal = adjustment
@@ -75,10 +74,11 @@ describe('secondary FIRE result mapping', () => {
         result.capitalRequirementAtFire!
           .analyticalTotalRequiredAccessibleCapitalAtFireReal + adjustment
       const view = buildSecondaryFireResultView(result)!
-      expect(view.rows).toContainEqual({
-        label: 'Projection and tax adjustment',
-        value: adjustment,
+      expect(view.rows[0]).toEqual({
+        label: 'Living costs before super is available',
+        value: 620_000 + adjustment,
       })
+      expect(view.rows.map(({ label }) => label)).not.toContain('Projection and tax adjustment')
       expect(view.capitalRowsReconcile).toBe(true)
       expect(view.rows.reduce((sum, row) => sum + row.value, 0)).toBe(
         view.totalRequiredAtFire,
@@ -88,9 +88,28 @@ describe('secondary FIRE result mapping', () => {
 
   it('omits a zero super position and does not promote candidate surplus', () => {
     const view = buildSecondaryFireResultView(resultWithGap(0, 0))!
-    expect(view.rows).toHaveLength(3)
+    expect(view.rows).toHaveLength(2)
     expect(view.superFundingSurplus).toBeNull()
     expect(view).not.toHaveProperty('capitalSurplusAtFireReal')
+  })
+
+  it('reconciles displayed rows exactly after each component is rounded to currency precision', () => {
+    const result = resultWithGap(150_000, 139_999.6)
+    result.capitalRequirementAtFire = {
+      ...result.capitalRequirementAtFire!,
+      preSuperLivingCapitalAtFireReal: 620_000.1,
+      preSuperMortgageCapitalAtFireReal: 180_000.4,
+      simulationAdjustmentReal: 0.3,
+      totalRequiredAccessibleCapitalAtFireReal: 940_000.4,
+    }
+    const view = buildSecondaryFireResultView(result)!
+    expect(view.rows).toEqual([
+      { label: 'Living costs before super is available', value: 620_000 },
+      { label: 'Mortgage costs before super is available', value: 180_000 },
+      { label: 'Extra capital needed after super access', value: 140_000 },
+    ])
+    expect(view.totalRequiredAtFire).toBe(940_000)
+    expect(view.capitalRowsReconcile).toBe(true)
   })
 
   it('does not create a successful secondary summary for no-FIRE results', () => {

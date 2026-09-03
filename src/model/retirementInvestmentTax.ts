@@ -4,6 +4,7 @@
  * consume this mode-independent name.
  */
 export {
+  evaluateRetirementOpeningGainTax,
   settleRetirementInvestmentTaxShadowMonth as settleRetirementInvestmentTaxMonth,
 } from './retirementInvestmentTaxShadow'
 

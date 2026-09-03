@@ -18,7 +18,7 @@ describe('calculator persistence', () => {
     expect(hydrated.people[0]!.bonusQualifiesForSuper).toBe(true)
     expect(hydrated.mortgage!.currentOffsetBalance).toBe('75000')
     const persisted = JSON.parse(serializeCalculatorDraft(draft))
-    expect(persisted).toMatchObject({ version: 8, draft: { division293PaymentSource: 'cash', assumptions: { retirementCashReserveMonths: '0' } } })
+    expect(persisted).toMatchObject({ version: 9, draft: { division293PaymentSource: 'cash', assumptions: { retirementCashReserveMonths: '0' } } })
     expect(persisted.draft.people.every((person: Record<string, unknown>) => !('division293PaymentSource' in person))).toBe(true)
     expect(persisted.draft.people[0].bonusQualifiesForSuper).toBe(true)
   })
@@ -32,6 +32,39 @@ describe('calculator persistence', () => {
     const hydrated = hydrateCalculatorDraft(JSON.stringify(legacy), defaults())
     expect(hydrated.assumptions.retirementCashReserveMonths).toBe('0')
     expect(hydrated.mortgage!.minimumRingfencedOffsetBalance).toBe('43210')
+  })
+
+  it('migrates v8 drafts with FIRE DR off and does not reinterpret retirement payoff as offset priority', () => {
+    const draft = defaults()
+    draft.currentUnrealisedCapitalGain = '12345'
+    draft.mortgage = {
+      ...draft.mortgage!,
+      mortgageAtRetirement: 'pay_off',
+      prioritiseOffsetDuringAccumulation: true,
+      debtRecyclingEnabled: true,
+      currentDeductibleDebt: '90000',
+      currentDebtRecycledInvestmentsBalance: '110000',
+      debtRecyclingOwner: 'joint',
+    }
+    const legacy = JSON.parse(serializeCalculatorDraft(draft))
+    legacy.version = 8
+    delete legacy.draft.currentUnrealisedCapitalGain
+    delete legacy.draft.mortgage.prioritiseOffsetDuringAccumulation
+    delete legacy.draft.mortgage.debtRecyclingEnabled
+    delete legacy.draft.mortgage.currentDeductibleDebt
+    delete legacy.draft.mortgage.currentDebtRecycledInvestmentsBalance
+    delete legacy.draft.mortgage.debtRecyclingOwner
+
+    const hydrated = hydrateCalculatorDraft(JSON.stringify(legacy), defaults())
+    expect(hydrated.currentUnrealisedCapitalGain).toBe('')
+    expect(hydrated.mortgage).toMatchObject({
+      mortgageAtRetirement: 'pay_off',
+      prioritiseOffsetDuringAccumulation: false,
+      debtRecyclingEnabled: false,
+      currentDeductibleDebt: '',
+      currentDebtRecycledInvestmentsBalance: '',
+      debtRecyclingOwner: 'primary',
+    })
   })
 
   it('always uses the current session as-of date', () => {

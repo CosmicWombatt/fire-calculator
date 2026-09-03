@@ -19,21 +19,43 @@ import {
   isFirstDayOfMonth,
   lastDayOfMonth,
 } from './dates'
-import { calculateMortgageMonth } from './debt'
+import { calculateDebtMortgageMonth } from './debt'
 import { calculateHouseholdExpensesForMonth } from './expenses'
 import { toNominalAtDate } from './money'
 import { annualEffectiveRateToMonthly } from './returns'
-import { calculateSuperEffectiveReturns, decomposeInvestmentReturn } from './investmentTax'
+import {
+  calculateSuperEffectiveReturns,
+  decomposeInvestmentReturn,
+} from './investmentTax'
+import { calculateProgressiveInvestmentTaxYtd } from './progressiveInvestmentTax'
 import { annualRateComponentToMonthly, calculateNonSuperMonthlyReturn } from './nonSuperReturnSchedule'
 import {
   addToNonSuperLedger,
   applyHouseholdReturnToNonSuperLedger,
   cloneNonSuperLedger,
-  createNonSuperLedger,
   reconcileNonSuperLedger,
-  withdrawFromNonSuperLedgerProRata,
   type NonSuperBalanceByPersonNominal,
 } from './nonSuperLedger'
+import {
+  applyAuthoritativeReturnToFireNonSuperState,
+  applyMortgageClosingDebtCharacter,
+  addUnlinkedToFireNonSuperPool,
+  cloneFireMortgageDebtCharacterState,
+  cloneFireNonSuperState,
+  createFireMortgageDebtCharacterState,
+  createFireNonSuperState,
+  fireNonSuperBalanceByPerson,
+  reconcileFireNonSuperStateToLedger,
+  recycleEligibleWorkingCash,
+  setFireLinkedDeductiblePrincipalFromDebts,
+  sumFireNonSuperState,
+  type FireMortgageDebtCharacterState,
+  type FireNonSuperState,
+} from './fireInfrastructureState'
+import {
+  commitFireRetirementNonSuperSale,
+  planFireRetirementNonSuperSale,
+} from './fireRetirementSale'
 
 export interface AccumulationRuleResolver {
   resolveTax(date: ISODate): RuleResolution<ResidentIncomeTaxRuleSet>
@@ -56,6 +78,10 @@ export interface WorkingPersonMonthState {
   monthlyEmploymentTaxNominal: number
   monthlyMedicareLevyNominal: number
   monthlyNetEmploymentCashNominal: number
+  annualisedModelledDrDeductionNominal?: number
+  annualTaxWithoutModelledDrDeductionNominal?: number
+  annualTaxWithModelledDrDeductionNominal?: number
+  monthlyDeductibleInterestTaxBenefitNominal?: number
   monthlyGrossConcessionalContributionsNominal: number
   monthlyStandardContributionsTaxNominal: number
   monthlyNetConcessionalContributionsNominal: number
@@ -75,6 +101,16 @@ export interface WorkingDebtMonthState {
   closingPrincipalBalanceNominal: number
   openingMortgageExcessOffsetNominal: number
   closingMortgageExcessOffsetNominal: number
+  openingOffsetBalanceNominal?: number
+  offsetAgainstPrivateNominal?: number
+  offsetAgainstDeductibleNominal?: number
+  privateInterestNominal?: number
+  deductibleInterestNominal?: number
+  baselinePrincipalPaidNominal?: number
+  additionalPrivatePrincipalPaidNominal?: number
+  additionalDeductiblePrincipalPaidNominal?: number
+  openingDebtCharacterState?: FireMortgageDebtCharacterState
+  closingDebtCharacterState?: FireMortgageDebtCharacterState
 }
 
 export interface WorkingAccumulationMonth {
@@ -82,6 +118,7 @@ export interface WorkingAccumulationMonth {
   transactionDate: ISODate
   openingNonSuperBalanceNominal: number
   openingNonSuperBalanceByPersonNominal: NonSuperBalanceByPersonNominal
+  openingFireNonSuperState?: FireNonSuperState
   nonSuperInvestmentReturnNominal: number
   nonSuperInvestmentTaxDragNominal: number
   estimatedFutureCgtDragNominal: number
@@ -95,10 +132,30 @@ export interface WorkingAccumulationMonth {
   nonEmploymentIncomeNominal: number
   livingExpensesNominal: number
   mortgageCashOutflowNominal: number
+  deductibleInterestNominal?: number
+  deductibleInterestTaxBenefitNominal?: number
+  cumulativeDeductibleInterestNominal?: number
+  cumulativeEstimatedDeductibleInterestTaxBenefitNominal?: number
+  workingCashSurplusBeforeDrTaxBenefitNominal?: number
   workingCashSurplusNominal: number
   unfundedWorkingCashFlowNominal: number
   closingNonSuperBalanceNominal: number
   closingNonSuperBalanceByPersonNominal: NonSuperBalanceByPersonNominal
+  closingFireNonSuperState?: FireNonSuperState
+  openingRecycledNominal?: number
+  openingDirectRemainderNominal?: number
+  workingRecycledNominal?: number
+  workingDirectAdditionNominal?: number
+  workingOffsetAllocationNominal?: number
+  releasedExcessOffsetNominal?: number
+  workingNonSuperGrossSaleNominal?: number
+  workingDebtRecycledGrossSaleNominal?: number
+  workingLinkedPrincipalReleasedNominal?: number
+  workingNetCashProducedNominal?: number
+  workingOpeningEmbeddedGainRealisedNominal?: number
+  workingOpeningCgtAssessedNominal?: number
+  workingOpeningCgtPaidNominal?: number
+  workingOpeningCgtFundingShortfallNominal?: number
   warnings: ModelWarning[]
 }
 
@@ -230,6 +287,70 @@ function requireFiniteState(value: number, name: string): number {
   return value
 }
 
+export interface WorkingDeductionTaxBenefitResult {
+  annualTaxWithoutDeductionNominal: number
+  annualTaxWithDeductionNominal: number
+  annualIncomeTaxBenefitNominal: number
+  annualMedicareBenefitNominal: number
+  monthlyTaxBenefitNominal: number
+}
+
+/**
+ * Values one month's modelled DR interest in FIRE's annual run-rate employment
+ * tax convention. The user's expected deductions remain unchanged; the
+ * modelled mortgage-interest deduction is added to the already-effective
+ * ordinary deduction so the statutory minimum is not counted twice.
+ */
+export function calculateWorkingDeductionTaxBenefit(args: {
+  person: PersonInputs
+  annualisedModelledDrDeductionNominal: number
+  taxRules: ResidentIncomeTaxRuleSet
+  calculateMedicareWithoutDeduction: (taxableIncome: number) => number
+  calculateMedicareWithDeduction: (taxableIncome: number) => number
+}): WorkingDeductionTaxBenefitResult {
+  const annualisedDeduction = requireFiniteState(
+    args.annualisedModelledDrDeductionNominal,
+    'annualisedModelledDrDeductionNominal',
+  )
+  if (annualisedDeduction < 0) {
+    throw new RangeError('annualisedModelledDrDeductionNominal must be non-negative')
+  }
+  const withoutDeduction = calculateEmploymentCashflow(
+    args.person,
+    args.taxRules,
+    args.calculateMedicareWithoutDeduction,
+  )
+  const withDeduction = calculateEmploymentCashflow(
+    {
+      ...args.person,
+      annualTaxDeductions:
+        withoutDeduction.annual.effectiveAnnualTaxDeductions +
+        annualisedDeduction,
+    },
+    args.taxRules,
+    args.calculateMedicareWithDeduction,
+  )
+  const annualIncomeTaxBenefitNominal =
+    withoutDeduction.annual.incomeTaxAfterOffsets -
+    withDeduction.annual.incomeTaxAfterOffsets
+  const annualMedicareBenefitNominal =
+    withoutDeduction.annual.medicareLevy - withDeduction.annual.medicareLevy
+  return {
+    annualTaxWithoutDeductionNominal:
+      withoutDeduction.annual.incomeTaxAfterOffsets +
+      withoutDeduction.annual.medicareLevy,
+    annualTaxWithDeductionNominal:
+      withDeduction.annual.incomeTaxAfterOffsets +
+      withDeduction.annual.medicareLevy,
+    annualIncomeTaxBenefitNominal,
+    annualMedicareBenefitNominal,
+    monthlyTaxBenefitNominal: Math.max(
+      0,
+      annualIncomeTaxBenefitNominal + annualMedicareBenefitNominal,
+    ) / 12,
+  }
+}
+
 export function buildWorkingAccumulationPath(
   options: BuildWorkingAccumulationPathOptions,
 ): WorkingAccumulationPath {
@@ -258,23 +379,67 @@ export function buildWorkingAccumulationPath(
     (total, debt) => total + debt.minimumRingfencedOffsetBalance,
     0,
   )
-  let nonSuperBalanceNominal = inputs.nonSuper.balance + inputs.debts.reduce(
-    (total, debt) => {
-      const emergencyFund = debt.minimumRingfencedOffsetBalance
-      if (debt.mortgageAtRetirement === 'continue_repayments') {
-        return total + ((debt.currentOffsetBalance ?? emergencyFund) - emergencyFund)
-      }
-      const targetOffsetBalance = Math.max(
-        emergencyFund,
-        debt.currentPrincipalBalance,
+  const debtCharacterStates = new Map(inputs.debts.map((debt) => [
+    debt.id,
+    createFireMortgageDebtCharacterState(debt),
+  ]))
+  let fireNonSuperState = createFireNonSuperState(inputs)
+  const excessOffsets = new Map<string, number>()
+  let openingRecycledNominal = 0
+  let openingDirectRemainderNominal = 0
+  for (const debt of inputs.debts) {
+    const emergencyFund = debt.minimumRingfencedOffsetBalance
+    const currentOffset = debt.currentOffsetBalance ?? emergencyFund
+    const currentExcessOffset = currentOffset - emergencyFund
+    const debtRecycling = debt.debtRecycling
+    if (debtRecycling?.enabled === true) {
+      const transition = recycleEligibleWorkingCash(
+        debtCharacterStates.get(debt.id)!,
+        fireNonSuperState,
+        currentExcessOffset,
+        debtRecycling.ownershipShareByPerson,
+        inputs.nonSuper.ownershipShareByPerson,
       )
-      return total + Math.max(0, (debt.currentOffsetBalance ?? emergencyFund) - targetOffsetBalance)
-    },
-    0,
+      debtCharacterStates.set(debt.id, transition.debtState)
+      fireNonSuperState = transition.nonSuperState
+      excessOffsets.set(debt.id, 0)
+      openingRecycledNominal += transition.recycledAmountNominal
+      openingDirectRemainderNominal += transition.directRemainderNominal
+      continue
+    }
+
+    const retainsUsefulOffset =
+      debt.prioritiseOffsetDuringAccumulation === true ||
+      (debt.prioritiseOffsetDuringAccumulation === undefined &&
+        debt.mortgageAtRetirement === 'pay_off')
+    const targetOffsetBalance = Math.max(
+      emergencyFund,
+      debt.currentPrincipalBalance,
+    )
+    const openingOffsetBalance = retainsUsefulOffset
+      ? Math.min(currentOffset, targetOffsetBalance)
+      : emergencyFund
+    const directOpeningAddition = currentOffset - openingOffsetBalance
+    fireNonSuperState = addUnlinkedToFireNonSuperPool(
+      fireNonSuperState,
+      'ordinary',
+      directOpeningAddition,
+      inputs.nonSuper.ownershipShareByPerson,
+    )
+    excessOffsets.set(
+      debt.id,
+      Math.max(0, openingOffsetBalance - emergencyFund),
+    )
+    openingDirectRemainderNominal += directOpeningAddition
+  }
+  fireNonSuperState = setFireLinkedDeductiblePrincipalFromDebts(
+    fireNonSuperState,
+    [...debtCharacterStates.values()],
   )
-  let nonSuperBalanceByPersonNominal = createNonSuperLedger(
+  let nonSuperBalanceNominal = sumFireNonSuperState(fireNonSuperState)
+  let nonSuperBalanceByPersonNominal = reconcileNonSuperLedger(
+    fireNonSuperBalanceByPerson(fireNonSuperState),
     nonSuperBalanceNominal,
-    inputs.nonSuper.ownershipShareByPerson,
     inputs.people.map(({ id }) => id),
   )
   const superBalances = new Map(
@@ -283,24 +448,9 @@ export function buildWorkingAccumulationPath(
   const debtBalances = new Map(
     inputs.debts.map((debt) => [debt.id, debt.currentPrincipalBalance]),
   )
-  const excessOffsets = new Map(inputs.debts.map((debt) => {
-    if (debt.mortgageAtRetirement === 'continue_repayments') {
-      return [debt.id, 0] as const
-    }
-    const targetOffsetBalance = Math.max(
-      debt.minimumRingfencedOffsetBalance,
-      debt.currentPrincipalBalance,
-    )
-    const openingOffsetBalance = Math.min(
-      debt.currentOffsetBalance ?? debt.minimumRingfencedOffsetBalance,
-      targetOffsetBalance,
-    )
-    return [
-      debt.id,
-      Math.max(0, openingOffsetBalance - debt.minimumRingfencedOffsetBalance),
-    ] as const
-  }))
   const months: WorkingAccumulationMonth[] = []
+  let cumulativeDeductibleInterestNominal = 0
+  let cumulativeEstimatedDeductibleInterestTaxBenefitNominal = 0
 
   for (
     let month = projectionStartDate;
@@ -343,6 +493,7 @@ export function buildWorkingAccumulationPath(
     const openingNonSuperBalanceByPersonNominal = cloneNonSuperLedger(
       nonSuperBalanceByPersonNominal,
     )
+    const openingFireNonSuperState = cloneFireNonSuperState(fireNonSuperState)
     const nonSuperInvestmentReturnNominal = requireFiniteState(
       openingNonSuperBalanceNominal * monthlyNonSuperReturn,
       'nonSuperInvestmentReturnNominal',
@@ -353,6 +504,11 @@ export function buildWorkingAccumulationPath(
       nonSuperBalanceByPersonNominal,
       nonSuperInvestmentReturnNominal,
       nonSuperReturn.monthlyEffectiveReturnByPerson,
+    )
+    fireNonSuperState = applyAuthoritativeReturnToFireNonSuperState(
+      fireNonSuperState,
+      openingNonSuperBalanceByPersonNominal,
+      nonSuperBalanceByPersonNominal,
     )
 
     let householdNetEmploymentCashNominal = 0
@@ -457,6 +613,14 @@ export function buildWorkingAccumulationPath(
         monthlyMedicareLevyNominal: employmentCashflow.monthly.medicareLevy,
         monthlyNetEmploymentCashNominal:
           employmentCashflow.monthly.netEmploymentCash,
+        annualisedModelledDrDeductionNominal: 0,
+        annualTaxWithoutModelledDrDeductionNominal:
+          employmentCashflow.annual.incomeTaxAfterOffsets +
+          employmentCashflow.annual.medicareLevy,
+        annualTaxWithModelledDrDeductionNominal:
+          employmentCashflow.annual.incomeTaxAfterOffsets +
+          employmentCashflow.annual.medicareLevy,
+        monthlyDeductibleInterestTaxBenefitNominal: 0,
         monthlyGrossConcessionalContributionsNominal:
           contributions.grossConcessional / 12,
         monthlyStandardContributionsTaxNominal:
@@ -475,14 +639,38 @@ export function buildWorkingAccumulationPath(
       }
 
       const openingMortgageExcessOffsetNominal = excessOffsets.get(debt.id) ?? 0
-      const mortgageMonth = calculateMortgageMonth(
+      const openingDebtCharacterState = debtCharacterStates.get(debt.id)
+      if (openingDebtCharacterState === undefined) {
+        throw new RangeError(`Missing debt-character state for ${debt.id}`)
+      }
+      const openingOffsetBalanceNominal =
+        debt.minimumRingfencedOffsetBalance +
+        openingMortgageExcessOffsetNominal
+      const mortgageMonth = calculateDebtMortgageMonth(
         debt,
-        openingPrincipalBalanceNominal,
-        debt.mortgageAtRetirement === 'pay_off' ? openingMortgageExcessOffsetNominal : 0,
+        {
+          privateDebt: openingDebtCharacterState.privateDebtNominal,
+          deductibleDebt: openingDebtCharacterState.deductibleDebtNominal,
+          offset: openingOffsetBalanceNominal,
+        },
+        {
+          offsetAllocation: 'private_then_deductible',
+          offsetPrincipalAcceleration: 'matched_character',
+        },
       )
       debtBalances.set(debt.id, mortgageMonth.closingPrincipalBalance)
+      const closingDebtCharacterState = applyMortgageClosingDebtCharacter(
+        openingDebtCharacterState,
+        mortgageMonth.closingDebtState.privateDebt,
+        mortgageMonth.closingDebtState.deductibleDebt,
+      )
+      debtCharacterStates.set(debt.id, closingDebtCharacterState)
       const emergencyApplied = Math.min(debt.minimumRingfencedOffsetBalance, mortgageMonth.closingPrincipalBalance)
-      const maximumUsefulReserve = debt.mortgageAtRetirement === 'pay_off'
+      const retainsUsefulOffset =
+        debt.prioritiseOffsetDuringAccumulation === true ||
+        (debt.prioritiseOffsetDuringAccumulation === undefined &&
+          debt.mortgageAtRetirement === 'pay_off')
+      const maximumUsefulReserve = retainsUsefulOffset
         ? Math.max(0, mortgageMonth.closingPrincipalBalance - emergencyApplied)
         : 0
       const closingMortgageExcessOffsetNominal = Math.min(openingMortgageExcessOffsetNominal, maximumUsefulReserve)
@@ -502,8 +690,27 @@ export function buildWorkingAccumulationPath(
           mortgageMonth.closingPrincipalBalance,
         openingMortgageExcessOffsetNominal,
         closingMortgageExcessOffsetNominal,
+        openingOffsetBalanceNominal,
+        offsetAgainstPrivateNominal: mortgageMonth.offsetAgainstPrivate,
+        offsetAgainstDeductibleNominal:
+          mortgageMonth.offsetAgainstDeductible,
+        privateInterestNominal: mortgageMonth.privateInterest,
+        deductibleInterestNominal: mortgageMonth.deductibleInterest,
+        baselinePrincipalPaidNominal: mortgageMonth.baselinePrincipalPaid,
+        additionalPrivatePrincipalPaidNominal:
+          mortgageMonth.additionalPrivatePrincipalPaid,
+        additionalDeductiblePrincipalPaidNominal:
+          mortgageMonth.additionalDeductiblePrincipalPaid,
+        openingDebtCharacterState:
+          cloneFireMortgageDebtCharacterState(openingDebtCharacterState),
+        closingDebtCharacterState:
+          cloneFireMortgageDebtCharacterState(closingDebtCharacterState),
       }
     })
+    fireNonSuperState = setFireLinkedDeductiblePrincipalFromDebts(
+      fireNonSuperState,
+      debts.map((debt) => debt.closingDebtCharacterState!),
+    )
     const livingExpensesNominal = calculateHouseholdExpensesForMonth(
       inputs.expenses,
       inputs.asOfDate,
@@ -516,54 +723,310 @@ export function buildWorkingAccumulationPath(
       0,
     )
     const nonEmploymentIncomeNominal = 0
-    const workingCashSurplusNominal = requireFiniteState(
+    const deductibleInterestNominal = debts.reduce(
+      (total, debt) => total + (debt.deductibleInterestNominal ?? 0),
+      0,
+    )
+    const annualisedDeductibleInterestByPerson = Object.fromEntries(
+      inputs.people.map(({ id }) => [id, 0]),
+    ) as Record<string, number>
+    for (const debt of debts) {
+      const openingDebt = debt.openingDebtCharacterState
+      if (openingDebt === undefined) continue
+      const debtLinkedAtInterest =
+        openingDebt.linkedDeductiblePrincipalNominal
+      for (const person of inputs.people) {
+        annualisedDeductibleInterestByPerson[person.id] +=
+          (debt.deductibleInterestNominal ?? 0) * 12 *
+          (debtLinkedAtInterest === 0
+            ? 0
+            : (openingDebt.linkedDeductiblePrincipalByPersonNominal[
+                person.id
+              ] ?? 0) / debtLinkedAtInterest)
+      }
+    }
+    const householdTaxableIncomeAfterDrDeduction = inputs.people.reduce(
+      (sum, person) => sum + Math.max(
+        0,
+        taxableIncomeByPerson[person.id]! -
+          annualisedDeductibleInterestByPerson[person.id]!,
+      ),
+      0,
+    )
+    let deductibleInterestTaxBenefitNominal = 0
+    for (const personState of people) {
+      const personForMonth = peopleForMonth.get(personState.id)!
+      const benefit = calculateWorkingDeductionTaxBenefit({
+        person: personForMonth,
+        annualisedModelledDrDeductionNominal:
+          annualisedDeductibleInterestByPerson[personState.id]!,
+        taxRules,
+        calculateMedicareWithoutDeduction: (taxableIncome) => {
+          if (calculateMedicareLevy !== undefined) {
+            return calculateMedicareLevy(taxableIncome, transactionDate, personState.id)
+          }
+          return calculateProductionMedicareLevy(taxableIncome, {
+            relationshipStatus: inputs.household.relationshipStatus,
+            householdTaxableIncome,
+          }, effectiveMedicareResolution.value)
+        },
+        calculateMedicareWithDeduction: (taxableIncome) => {
+          if (calculateMedicareLevy !== undefined) {
+            return calculateMedicareLevy(taxableIncome, transactionDate, personState.id)
+          }
+          return calculateProductionMedicareLevy(taxableIncome, {
+            relationshipStatus: inputs.household.relationshipStatus,
+            householdTaxableIncome: householdTaxableIncomeAfterDrDeduction,
+          }, effectiveMedicareResolution.value)
+        },
+      })
+      personState.annualisedModelledDrDeductionNominal =
+        annualisedDeductibleInterestByPerson[personState.id]!
+      personState.annualTaxWithoutModelledDrDeductionNominal =
+        benefit.annualTaxWithoutDeductionNominal
+      personState.annualTaxWithModelledDrDeductionNominal =
+        benefit.annualTaxWithDeductionNominal
+      personState.monthlyDeductibleInterestTaxBenefitNominal =
+        benefit.monthlyTaxBenefitNominal
+      deductibleInterestTaxBenefitNominal += benefit.monthlyTaxBenefitNominal
+    }
+    cumulativeDeductibleInterestNominal += deductibleInterestNominal
+    cumulativeEstimatedDeductibleInterestTaxBenefitNominal +=
+      deductibleInterestTaxBenefitNominal
+    const workingCashSurplusBeforeDrTaxBenefitNominal = requireFiniteState(
       householdNetEmploymentCashNominal +
         nonEmploymentIncomeNominal -
         cashPaidDivision293Nominal -
         livingExpensesNominal -
         mortgageCashOutflowNominal,
+      'workingCashSurplusBeforeDrTaxBenefitNominal',
+    )
+    const workingCashSurplusNominal = requireFiniteState(
+      workingCashSurplusBeforeDrTaxBenefitNominal +
+        deductibleInterestTaxBenefitNominal,
       'workingCashSurplusNominal',
     )
-    const releasedReserveNominal = debts.reduce((sum, debt) => sum + debt.openingMortgageExcessOffsetNominal - debt.closingMortgageExcessOffsetNominal, 0)
+    const releasedReserveNominal = debts.reduce(
+      (sum, debt) => sum + debt.openingMortgageExcessOffsetNominal -
+        debt.closingMortgageExcessOffsetNominal,
+      0,
+    )
     let surplusRemainingNominal = Math.max(0, workingCashSurplusNominal)
+    let workingOffsetAllocationNominal = 0
     for (const debt of debts) {
       const inputDebt = inputs.debts.find(({ id }) => id === debt.id)!
-      if (inputDebt.mortgageAtRetirement !== 'pay_off') continue
+      const retainsUsefulOffset =
+        inputDebt.prioritiseOffsetDuringAccumulation === true ||
+        (inputDebt.prioritiseOffsetDuringAccumulation === undefined &&
+          inputDebt.mortgageAtRetirement === 'pay_off')
+      if (!retainsUsefulOffset) continue
       const emergencyApplied = Math.min(inputDebt.minimumRingfencedOffsetBalance, debt.closingPrincipalBalanceNominal)
       const capacity = Math.max(0, debt.closingPrincipalBalanceNominal - emergencyApplied - debt.closingMortgageExcessOffsetNominal)
       const allocation = Math.min(surplusRemainingNominal, capacity)
       debt.closingMortgageExcessOffsetNominal += allocation
       excessOffsets.set(debt.id, debt.closingMortgageExcessOffsetNominal)
       surplusRemainingNominal -= allocation
+      workingOffsetAllocationNominal += allocation
     }
-    const availableNonSuperNominal =
-      openingNonSuperBalanceNominal + nonSuperInvestmentReturnNominal
-    const rawClosingNonSuperBalanceNominal =
-      availableNonSuperNominal + Math.min(0, workingCashSurplusNominal) + surplusRemainingNominal + releasedReserveNominal
-    const unfundedWorkingCashFlowNominal = Math.max(
-      0,
-      -rawClosingNonSuperBalanceNominal,
+
+    let workingRecycledNominal = 0
+    let workingDirectAdditionNominal = surplusRemainingNominal
+    let workingNonSuperGrossSaleNominal = 0
+    let workingDebtRecycledGrossSaleNominal = 0
+    let workingLinkedPrincipalReleasedNominal = 0
+    let workingNetCashProducedNominal = 0
+    let workingOpeningEmbeddedGainRealisedNominal = 0
+    let workingOpeningCgtAssessedNominal = 0
+    let workingOpeningCgtPaidNominal = 0
+    let workingOpeningCgtFundingShortfallNominal = 0
+    let closingNonSuperBalanceNominal: number
+    let unfundedWorkingCashFlowNominal = 0
+    const workingTaxableIncomeAfterDrByPerson = Object.fromEntries(
+      inputs.people.map(({ id }) => [
+        id,
+        Math.max(
+          0,
+          taxableIncomeByPerson[id]! -
+            annualisedDeductibleInterestByPerson[id]!,
+        ),
+      ]),
     )
-    const closingNonSuperBalanceNominal = Math.max(
-      0,
-      rawClosingNonSuperBalanceNominal,
-    )
-    if (workingCashSurplusNominal < 0) {
-      nonSuperBalanceByPersonNominal = withdrawFromNonSuperLedgerProRata(
+    const executeWorkingNonSuperSale = (requiredNetCashNominal: number) => {
+      const saleState = {
+        nonSuper: fireNonSuperState,
+        debtById: Object.fromEntries(debtCharacterStates),
+      }
+      const plan = planFireRetirementNonSuperSale(
+        saleState,
+        requiredNetCashNominal,
+        undefined,
+        (realisedGainByPersonNominal) => {
+          const progressive = calculateProgressiveInvestmentTaxYtd({
+            people: inputs.people.map(({ id }) => ({
+              personId: id,
+              taxableNonInvestmentIncomeYtd:
+                workingTaxableIncomeAfterDrByPerson[id]!,
+              grossedUpInvestmentIncomeYtd: 0,
+              frankingCreditsYtd: 0,
+              deductibleInterestYtd: 0,
+              realisedOpeningCapitalGainYtd:
+                realisedGainByPersonNominal[id] ?? 0,
+            })),
+            relationshipStatus: inputs.household.relationshipStatus,
+            taxRules,
+            medicareRules: effectiveMedicareResolution.value,
+          })
+          const incrementalTaxByPersonNominal = Object.fromEntries(
+            inputs.people.map(({ id }) => [
+              id,
+              progressive.byPerson[id]!
+                .cumulativeOpeningCapitalGainsTaxNominal,
+            ]),
+          )
+          return {
+            incrementalTaxNominal: Object.values(
+              incrementalTaxByPersonNominal,
+            ).reduce((sum, value) => sum + value, 0),
+            incrementalTaxByPersonNominal,
+          }
+        },
+      )
+      const committed = commitFireRetirementNonSuperSale(saleState, plan)
+      fireNonSuperState = committed.nonSuper
+      for (const [debtId, debtState] of Object.entries(committed.debtById)) {
+        debtCharacterStates.set(debtId, debtState)
+        const monthDebt = debts.find(({ id }) => id === debtId)
+        if (monthDebt !== undefined) {
+          monthDebt.closingDebtCharacterState =
+            cloneFireMortgageDebtCharacterState(debtState)
+        }
+      }
+      workingNonSuperGrossSaleNominal += plan.grossSaleNominal
+      workingDebtRecycledGrossSaleNominal += Object.values(
+        plan.debtRecycledSaleByPersonNominal,
+      ).reduce((sum, value) => sum + value, 0)
+      workingLinkedPrincipalReleasedNominal += Object.values(
+        plan.linkedPrincipalReleasedByPersonNominal,
+      ).reduce((sum, value) => sum + value, 0)
+      workingNetCashProducedNominal += plan.netCashProducedNominal
+      workingOpeningEmbeddedGainRealisedNominal += Object.values(
+        plan.realisedOpeningEmbeddedGainByPersonNominal,
+      ).reduce((sum, value) => sum + value, 0)
+      workingOpeningCgtAssessedNominal += plan.incrementalSaleTaxNominal
+      workingOpeningCgtFundingShortfallNominal +=
+        plan.saleTaxFundingShortfallNominal
+      workingOpeningCgtPaidNominal +=
+        plan.incrementalSaleTaxNominal -
+        plan.saleTaxFundingShortfallNominal
+      return plan
+    }
+    const usesLegacyWorkingAllocation = inputs.debts.every((debt) =>
+      debt.prioritiseOffsetDuringAccumulation !== true &&
+      debt.debtRecycling?.enabled !== true)
+
+    if (usesLegacyWorkingAllocation) {
+      if (workingCashSurplusNominal >= 0) {
+        closingNonSuperBalanceNominal =
+          openingNonSuperBalanceNominal + nonSuperInvestmentReturnNominal +
+          surplusRemainingNominal + releasedReserveNominal
+        nonSuperBalanceByPersonNominal = addToNonSuperLedger(
+          nonSuperBalanceByPersonNominal,
+          surplusRemainingNominal + releasedReserveNominal,
+          inputs.nonSuper.ownershipShareByPerson,
+        )
+        nonSuperBalanceByPersonNominal = reconcileNonSuperLedger(
+          nonSuperBalanceByPersonNominal,
+          closingNonSuperBalanceNominal,
+          inputs.people.map(({ id }) => id),
+        )
+        fireNonSuperState = reconcileFireNonSuperStateToLedger(
+          fireNonSuperState,
+          nonSuperBalanceByPersonNominal,
+        )
+      } else {
+        const sale = executeWorkingNonSuperSale(-workingCashSurplusNominal)
+        unfundedWorkingCashFlowNominal =
+          sale.totalExternalFundingNeedNominal
+        nonSuperBalanceByPersonNominal =
+          fireNonSuperBalanceByPerson(fireNonSuperState)
+        fireNonSuperState = addUnlinkedToFireNonSuperPool(
+          fireNonSuperState,
+          'ordinary',
+          releasedReserveNominal,
+          inputs.nonSuper.ownershipShareByPerson,
+        )
+        closingNonSuperBalanceNominal = sumFireNonSuperState(fireNonSuperState)
+        nonSuperBalanceByPersonNominal = fireNonSuperBalanceByPerson(
+          fireNonSuperState,
+        )
+      }
+    } else {
+      fireNonSuperState = addUnlinkedToFireNonSuperPool(
+        fireNonSuperState,
+        'ordinary',
+        releasedReserveNominal,
+        inputs.nonSuper.ownershipShareByPerson,
+      )
+      let eligibleWorkingAdditionNominal = surplusRemainingNominal
+      for (const debt of debts) {
+        const inputDebt = inputs.debts.find(({ id }) => id === debt.id)!
+        const config = inputDebt.debtRecycling
+        if (config?.enabled !== true || eligibleWorkingAdditionNominal === 0) {
+          continue
+        }
+        const currentDebtState = debtCharacterStates.get(debt.id)!
+        const amountForThisDebt = Math.min(
+          eligibleWorkingAdditionNominal,
+          currentDebtState.privateDebtNominal,
+        )
+        const transition = recycleEligibleWorkingCash(
+          currentDebtState,
+          fireNonSuperState,
+          amountForThisDebt,
+          config.ownershipShareByPerson,
+          inputs.nonSuper.ownershipShareByPerson,
+        )
+        debtCharacterStates.set(debt.id, transition.debtState)
+        debt.closingDebtCharacterState = cloneFireMortgageDebtCharacterState(
+          transition.debtState,
+        )
+        fireNonSuperState = transition.nonSuperState
+        workingRecycledNominal += transition.recycledAmountNominal
+        eligibleWorkingAdditionNominal -= transition.recycledAmountNominal
+      }
+      workingDirectAdditionNominal = eligibleWorkingAdditionNominal
+      fireNonSuperState = addUnlinkedToFireNonSuperPool(
+        fireNonSuperState,
+        'ordinary',
+        workingDirectAdditionNominal,
+        inputs.nonSuper.ownershipShareByPerson,
+      )
+      fireNonSuperState = setFireLinkedDeductiblePrincipalFromDebts(
+        fireNonSuperState,
+        debts.map((debt) => debt.closingDebtCharacterState!),
+      )
+
+      nonSuperBalanceByPersonNominal = fireNonSuperBalanceByPerson(
+        fireNonSuperState,
+      )
+      if (workingCashSurplusNominal < 0) {
+        const sale = executeWorkingNonSuperSale(-workingCashSurplusNominal)
+        unfundedWorkingCashFlowNominal =
+          sale.totalExternalFundingNeedNominal
+        nonSuperBalanceByPersonNominal =
+          fireNonSuperBalanceByPerson(fireNonSuperState)
+      }
+      closingNonSuperBalanceNominal =
+        sumFireNonSuperState(fireNonSuperState)
+      if (workingCashSurplusNominal >= 0) {
+        unfundedWorkingCashFlowNominal = 0
+      }
+      nonSuperBalanceByPersonNominal = reconcileNonSuperLedger(
         nonSuperBalanceByPersonNominal,
-        -workingCashSurplusNominal,
-      ).balances
+        closingNonSuperBalanceNominal,
+        inputs.people.map(({ id }) => id),
+      )
     }
-    nonSuperBalanceByPersonNominal = addToNonSuperLedger(
-      nonSuperBalanceByPersonNominal,
-      surplusRemainingNominal + releasedReserveNominal,
-      inputs.nonSuper.ownershipShareByPerson,
-    )
-    nonSuperBalanceByPersonNominal = reconcileNonSuperLedger(
-      nonSuperBalanceByPersonNominal,
-      closingNonSuperBalanceNominal,
-      inputs.people.map(({ id }) => id),
-    )
 
     if (workingCashSurplusNominal < 0) {
       addWarning(
@@ -581,6 +1044,7 @@ export function buildWorkingAccumulationPath(
       transactionDate,
       openingNonSuperBalanceNominal,
       openingNonSuperBalanceByPersonNominal,
+      openingFireNonSuperState,
       nonSuperInvestmentReturnNominal,
       nonSuperInvestmentTaxDragNominal,
       estimatedFutureCgtDragNominal,
@@ -594,12 +1058,34 @@ export function buildWorkingAccumulationPath(
       nonEmploymentIncomeNominal,
       livingExpensesNominal,
       mortgageCashOutflowNominal,
+      deductibleInterestNominal,
+      deductibleInterestTaxBenefitNominal,
+      cumulativeDeductibleInterestNominal,
+      cumulativeEstimatedDeductibleInterestTaxBenefitNominal,
+      workingCashSurplusBeforeDrTaxBenefitNominal,
       workingCashSurplusNominal,
       unfundedWorkingCashFlowNominal,
       closingNonSuperBalanceNominal,
       closingNonSuperBalanceByPersonNominal: cloneNonSuperLedger(
         nonSuperBalanceByPersonNominal,
       ),
+      closingFireNonSuperState: cloneFireNonSuperState(fireNonSuperState),
+      openingRecycledNominal:
+        month === projectionStartDate ? openingRecycledNominal : 0,
+      openingDirectRemainderNominal:
+        month === projectionStartDate ? openingDirectRemainderNominal : 0,
+      workingRecycledNominal,
+      workingDirectAdditionNominal,
+      workingOffsetAllocationNominal,
+      releasedExcessOffsetNominal: releasedReserveNominal,
+      workingNonSuperGrossSaleNominal,
+      workingDebtRecycledGrossSaleNominal,
+      workingLinkedPrincipalReleasedNominal,
+      workingNetCashProducedNominal,
+      workingOpeningEmbeddedGainRealisedNominal,
+      workingOpeningCgtAssessedNominal,
+      workingOpeningCgtPaidNominal,
+      workingOpeningCgtFundingShortfallNominal,
       warnings,
     })
   }

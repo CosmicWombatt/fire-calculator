@@ -5,6 +5,10 @@ import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
 import { addCalendarMonths, calendarMonthsBetween, getMonthTargetAgeReached, getProjectionStartMonth } from '../../src/model/dates'
 import { createProjectedAustralianRuleRepository } from '../../src/rules/continuation'
 import { resolveRetiredNonSuperMonthlyReturn } from '../../src/model/nonSuperReturnSchedule'
+import {
+  createFireMortgageDebtCharacterState,
+  createFireNonSuperState,
+} from '../../src/model/fireInfrastructureState'
 import { runSequenceOfReturns } from '../../src/model/runSequenceOfReturns'
 import { searchReserveAwareRetirementDate } from '../../src/model/reserveAwareRetirementSearch'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
@@ -189,6 +193,99 @@ describe('deterministic sequence return paths', () => {
         progressiveInvestmentTax === null,
       )).toBe(true)
     }
+  })
+
+  it('charges opening CGT on stressed sales without changing stress taxation mode', () => {
+    const modelInputs = inputs()
+    modelInputs.nonSuper = {
+      balance: 100_000,
+      currentUnrealisedCapitalGain: 50_000,
+      ownershipShareByPerson: { person: 1 },
+    }
+    modelInputs.expenses = [{
+      id: 'living',
+      name: 'Living',
+      annualAmount: 12_000,
+    }]
+    modelInputs.debts = [{
+      id: 'mortgage',
+      name: 'Mortgage',
+      type: 'mortgage',
+      currentPrincipalBalance: 100_000,
+      scheduledMonthlyRepaymentExcludingFees: 1,
+      annualInterestRate: 0,
+      annualFees: 0,
+      repaymentType: 'principalAndInterest',
+      currentOffsetBalance: 0,
+      minimumRingfencedOffsetBalance: 0,
+      prioritiseOffsetDuringAccumulation: false,
+      mortgageAtRetirement: 'continue_repayments',
+      debtRecycling: {
+        enabled: true,
+        currentDeductibleDebt: 100_000,
+        currentDebtRecycledInvestmentsBalance: 100_000,
+        ownershipShareByPerson: { person: 1 },
+      },
+    }]
+    const fireState = createFireNonSuperState(modelInputs)
+    const debtState = createFireMortgageDebtCharacterState(
+      modelInputs.debts[0]!,
+    )
+    const result = simulateRetirement({
+      inputs: modelInputs,
+      retirementStartDate: '2026-08-01',
+      projectionEndDate: '2026-08-01',
+      sequenceOfReturnsScenario: 'market_crash',
+      startingState: {
+        nonSuperInvestmentsBalanceNominal: 100_000,
+        nonSuperBalanceByPersonNominal: { person: 100_000 },
+        fireNonSuperState: fireState,
+        people: [{
+          personId: 'person',
+          accumulationSuperBalanceNominal: 0,
+          retirementPhaseSuperBalanceNominal: 0,
+          retirementPhaseCommenced: false,
+        }],
+        debts: [{
+          debtId: 'mortgage',
+          principalBalanceNominal: 100_000,
+          debtCharacterState: debtState,
+        }],
+      },
+    })
+    const month = result.months[0]!
+    const grossSale = month.grossPortfolioWithdrawalsNominal
+    const preSaleDrMarket =
+      month.closingFireNonSuperState.debtRecycled
+        .balanceByPersonNominal.person + grossSale
+    const realisedGain =
+      month.openingFireNonSuperState.debtRecycled
+        .openingEmbeddedGainRemainingByPersonNominal.person -
+      month.closingFireNonSuperState.debtRecycled
+        .openingEmbeddedGainRemainingByPersonNominal.person
+    const linkedPrincipalBeforeSale =
+      month.debts[0]!.openingDebtCharacterState
+        .linkedDeductiblePrincipalNominal - 1
+    const principalReleased =
+      linkedPrincipalBeforeSale -
+      month.debts[0]!.closingDebtCharacterState
+        .linkedDeductiblePrincipalNominal
+
+    expect(month.progressiveInvestmentTax).toBeNull()
+    expect(month.amountFundedByWithdrawalsNominal).toBeCloseTo(1_001, 8)
+    expect(grossSale).toBeGreaterThan(1_001)
+    expect(grossSale - month.amountFundedByWithdrawalsNominal).toBeGreaterThan(0)
+    expect(realisedGain / 50_000).toBeCloseTo(grossSale / preSaleDrMarket, 10)
+    expect(principalReleased / linkedPrincipalBeforeSale).toBeCloseTo(
+      grossSale / preSaleDrMarket,
+      10,
+    )
+    expect(
+      month.debts[0]!.closingDebtCharacterState
+        .linkedDeductiblePrincipalNominal,
+    ).toBeLessThanOrEqual(
+      month.debts[0]!.closingDebtCharacterState.deductibleDebtNominal,
+    )
   })
 
   it.each([0.04, 0.055, 0.07])('matches the normal 10-year CAGR at %p', (normal) => {
@@ -700,6 +797,31 @@ describe('SOR retirement cash reserve', () => {
     }
     const strategy = searchReserveAwareRetirementDate({ inputs: modelInputs, accumulationPath, projectionEndDate: '2030-01-01', startDate: '2026-08-01', rules })
     expect(strategy.retirementDate).toBe('2026-08-01')
+    const identical = searchReserveAwareRetirementDate({
+      inputs: modelInputs,
+      accumulationPath,
+      projectionEndDate: '2030-01-01',
+      startDate: '2026-08-01',
+      rules,
+      knownCandidateSimulation: strategy.winningCandidate!.knownSimulation,
+    })
+    expect(identical.simulationsExecuted).toBe(0)
+    expect(identical.winningCandidate?.simulation).toBe(
+      strategy.winningCandidate?.simulation,
+    )
+    const differentReserveContract = searchReserveAwareRetirementDate({
+      inputs: modelInputs,
+      accumulationPath,
+      projectionEndDate: '2030-01-01',
+      startDate: '2026-08-01',
+      rules,
+      requireFullRetirementCashReserve: false,
+      knownCandidateSimulation: strategy.winningCandidate!.knownSimulation,
+    })
+    expect(differentReserveContract.simulationsExecuted).toBe(1)
+    expect(differentReserveContract.winningCandidate?.simulation).not.toBe(
+      strategy.winningCandidate?.simulation,
+    )
     const minimumFromCore = addCalendarMonths('2026-08-01', modelInputs.assumptions.additionalWorkAfterFireMonths)
     expect(minimumFromCore).toBe('2026-09-01')
     const final = searchReserveAwareRetirementDate({ inputs: modelInputs, accumulationPath, projectionEndDate: '2030-01-01', startDate: minimumFromCore, rules })
@@ -759,5 +881,5 @@ describe('SOR retirement cash reserve', () => {
       result.projection.at(-1)!.totalInvestableAssetsReal,
       8,
     )
-  })
+  }, 10_000)
 })

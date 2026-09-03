@@ -13,6 +13,10 @@ import {
   type RetirementSimulationResult,
   type RetirementStartingState,
 } from './retirementSimulation'
+import {
+  cloneFireMortgageDebtCharacterState,
+  cloneFireNonSuperState,
+} from './fireInfrastructureState'
 
 export interface CandidateFireSearchInput {
   inputs: FireInputs
@@ -35,7 +39,41 @@ export interface CandidateFireSearchDiagnostics {
 
 export interface CandidateFireSearchResult {
   fireDate: ISODate | null
+  winningCandidate: KnownCandidateSimulation | null
   diagnostics: CandidateFireSearchDiagnostics
+}
+
+export interface KnownCandidateSimulation {
+  inputs: FireInputs
+  candidate: WorkingAccumulationMonth
+  projectionEndDate: ISODate
+  rules?: RetirementRuleResolver
+  assessableIncomePerFortnightExcludingDeemingNominal?: number
+  requireFullRetirementCashReserve: boolean
+  startingState: RetirementStartingState
+  simulation: RetirementSimulationResult
+}
+
+export function canReuseKnownCandidateSimulation(
+  known: KnownCandidateSimulation | undefined,
+  request: {
+    inputs: FireInputs
+    candidate: WorkingAccumulationMonth
+    projectionEndDate: ISODate
+    rules?: RetirementRuleResolver
+    assessableIncomePerFortnightExcludingDeemingNominal?: number
+    requireFullRetirementCashReserve: boolean
+  },
+): known is KnownCandidateSimulation {
+  return known !== undefined &&
+    known.inputs === request.inputs &&
+    known.candidate === request.candidate &&
+    known.projectionEndDate === request.projectionEndDate &&
+    known.rules === request.rules &&
+    known.assessableIncomePerFortnightExcludingDeemingNominal ===
+      request.assessableIncomePerFortnightExcludingDeemingNominal &&
+    known.requireFullRetirementCashReserve ===
+      request.requireFullRetirementCashReserve
 }
 
 export interface CandidateFeasibilityContext {
@@ -102,6 +140,17 @@ export function searchEarliestFireDate(
     if (feasible) {
       return {
         fireDate: candidate.month,
+        winningCandidate: {
+          inputs: input.inputs,
+          candidate,
+          projectionEndDate: input.projectionEndDate,
+          rules: input.rules,
+          assessableIncomePerFortnightExcludingDeemingNominal:
+            input.assessableIncomePerFortnightExcludingDeemingNominal,
+          requireFullRetirementCashReserve: false,
+          startingState: retirementStartingState,
+          simulation: progressiveSimulation,
+        },
         diagnostics: {
           candidateMonthsExamined,
           candidatesRejectedByPreSuperTest: 0,
@@ -116,6 +165,7 @@ export function searchEarliestFireDate(
 
   return {
     fireDate: null,
+    winningCandidate: null,
     diagnostics: {
       candidateMonthsExamined,
       candidatesRejectedByPreSuperTest: 0,
@@ -127,7 +177,7 @@ export function searchEarliestFireDate(
   }
 }
 
-function toRetirementOpeningState(
+export function toRetirementOpeningState(
   candidate: WorkingAccumulationMonth,
 ): RetirementStartingState {
   return {
@@ -136,6 +186,11 @@ function toRetirementOpeningState(
     nonSuperBalanceByPersonNominal: {
       ...candidate.openingNonSuperBalanceByPersonNominal,
     },
+    ...(candidate.openingFireNonSuperState === undefined ? {} : {
+      fireNonSuperState: cloneFireNonSuperState(
+        candidate.openingFireNonSuperState,
+      ),
+    }),
     people: candidate.people.map((person) => ({
       personId: person.id,
       accumulationSuperBalanceNominal: person.openingSuperBalanceNominal,
@@ -146,6 +201,11 @@ function toRetirementOpeningState(
       debtId: debt.id,
       principalBalanceNominal: debt.openingPrincipalBalanceNominal,
       mortgageExcessOffsetNominal: debt.openingMortgageExcessOffsetNominal,
+      ...(debt.openingDebtCharacterState === undefined ? {} : {
+        debtCharacterState: cloneFireMortgageDebtCharacterState(
+          debt.openingDebtCharacterState,
+        ),
+      }),
     })),
   }
 }

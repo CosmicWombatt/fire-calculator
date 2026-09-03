@@ -1,7 +1,7 @@
 import type { HouseholdDraft } from './householdDraft'
 
 export const CALCULATOR_STORAGE_KEY = 'fire-calculator:scenario'
-interface PersistedCalculatorStateV8 { version: 8; draft: Omit<HouseholdDraft, 'asOfDate'>; uiMeta?: { investmentReturnMigrationAcknowledged: boolean } }
+interface PersistedCalculatorStateV9 { version: 9; draft: Omit<HouseholdDraft, 'asOfDate'>; uiMeta?: { investmentReturnMigrationAcknowledged: boolean } }
 export interface HydratedCalculatorDraft {
   draft: HouseholdDraft
   investmentReturnsMigrated: boolean
@@ -10,8 +10,9 @@ export interface HydratedCalculatorDraft {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isStringRecord = (value: unknown, keys: readonly string[]) => isRecord(value) && keys.every((key) => typeof value[key] === 'string')
 
-function isPersistedDraftShape(value: unknown, requireStrategyState: boolean, requirePersonSource: boolean, requireLegacyBonusChoice: boolean): boolean {
+function isPersistedDraftShape(value: unknown, requireStrategyState: boolean, requirePersonSource: boolean, requireLegacyBonusChoice: boolean, requireFireDrState = false): boolean {
   if (!isRecord(value) || !['single', 'couple'].includes(String(value.relationshipStatus)) || !['homeowner', 'nonHomeowner'].includes(String(value.homeownership)) || typeof value.nonSuperBalance !== 'string') return false
+  if (requireFireDrState && typeof value.currentUnrealisedCapitalGain !== 'string') return false
   if (requireStrategyState && (typeof value.extraSuperContributionsEnabled !== 'boolean' || typeof value.additionalWorkEnabled !== 'boolean')) return false
   if (!Array.isArray(value.people) || !value.people.every((person) => isStringRecord(person, ['id', 'dateOfBirth', 'superBalance', 'annualSalaryExcludingSuper', 'annualBonus', 'annualSalarySacrifice', 'annualTaxDeductions', 'employerSuperRate', 'realSalaryGrowth']) && (!requireLegacyBonusChoice || typeof person.bonusQualifiesForSuper === 'boolean') && (!requirePersonSource || ['cash', 'super'].includes(String(person.division293PaymentSource))))) return false
   if (!Array.isArray(value.expenses) || !value.expenses.every((expense) => isStringRecord(expense, ['id', 'name', 'category', 'amount', 'inflationMultiplier', 'retirementMultiplier', 'startDate', 'endDate']) && ['weekly', 'fortnightly', 'monthly', 'annual'].includes(String(expense.frequency)))) return false
@@ -19,10 +20,23 @@ function isPersistedDraftShape(value: unknown, requireStrategyState: boolean, re
   if (!isStringRecord(value.assumptions, ['inflation', 'nonSuperNominalReturnAfterFeesBeforeTax', 'superNominalReturnAfterFeesBeforeTax', 'incomeReturnShare', 'frankingCreditRate', 'targetAge', 'targetEndingBalanceReal', 'additionalWorkAfterFireMonths'])) return false
   const mortgage = value.mortgage
   if (mortgage === null) return true
-  return isRecord(mortgage) && isStringRecord(mortgage, ['id', 'name', 'currentPrincipalBalance', 'scheduledMonthlyRepaymentExcludingFees', 'annualInterestRate', 'annualFees', 'currentOffsetBalance', 'minimumRingfencedOffsetBalance']) && ['continue_repayments', 'pay_off'].includes(String(mortgage.mortgageAtRetirement))
+  return isRecord(mortgage) && isStringRecord(mortgage, ['id', 'name', 'currentPrincipalBalance', 'scheduledMonthlyRepaymentExcludingFees', 'annualInterestRate', 'annualFees', 'currentOffsetBalance', 'minimumRingfencedOffsetBalance']) && ['continue_repayments', 'pay_off'].includes(String(mortgage.mortgageAtRetirement)) && (!requireFireDrState || (
+    typeof mortgage.prioritiseOffsetDuringAccumulation === 'boolean' &&
+    typeof mortgage.debtRecyclingEnabled === 'boolean' &&
+    isStringRecord(mortgage, ['currentDeductibleDebt', 'currentDebtRecycledInvestmentsBalance']) &&
+    ['primary', 'partner', 'joint'].includes(String(mortgage.debtRecyclingOwner))
+  ))
 }
 
 export function isPersistedDraft(value: unknown): value is Omit<HouseholdDraft, 'asOfDate'> {
+  return isPersistedDraftShape(value, true, false, true, true) && isRecord(value) &&
+    ['cash', 'super'].includes(String(value.division293PaymentSource)) &&
+    (value.people as Array<Record<string, unknown>>).every(
+      (person) => !('division293PaymentSource' in person),
+    )
+}
+
+function isLegacyPersistedDraft(value: unknown): value is Omit<HouseholdDraft, 'asOfDate'> {
   return isPersistedDraftShape(value, true, false, true) && isRecord(value) &&
     ['cash', 'super'].includes(String(value.division293PaymentSource)) &&
     (value.people as Array<Record<string, unknown>>).every(
@@ -37,12 +51,12 @@ function migrateV5Draft(value: unknown): Omit<HouseholdDraft, 'asOfDate'> | null
     bonusQualifiesForSuper: true,
   }))
   const migrated = { ...value, people }
-  return isPersistedDraft(migrated) ? migrated : null
+  return isLegacyPersistedDraft(migrated) ? migrated : null
 }
 
 function migrateV4Draft(value: unknown): Omit<HouseholdDraft, 'asOfDate'> | null {
   if (!isPersistedDraftShape(value, true, false, true) || !isRecord(value)) return null
-  return isPersistedDraft(value) ? value : null
+  return isLegacyPersistedDraft(value) ? value : null
 }
 
 function migrateV3Draft(value: unknown): Omit<HouseholdDraft, 'asOfDate'> | null {
@@ -113,7 +127,7 @@ function migrateV1Draft(value: unknown): Omit<HouseholdDraft, 'asOfDate'> | null
 
 export function serializeCalculatorDraft(draft: HouseholdDraft, investmentReturnMigrationPending = false): string {
   const { asOfDate: _sessionDate, ...persistedDraft } = draft
-  return JSON.stringify({ version: 8, draft: persistedDraft, uiMeta: { investmentReturnMigrationAcknowledged: !investmentReturnMigrationPending } } satisfies PersistedCalculatorStateV8)
+  return JSON.stringify({ version: 9, draft: persistedDraft, uiMeta: { investmentReturnMigrationAcknowledged: !investmentReturnMigrationPending } } satisfies PersistedCalculatorStateV9)
 }
 
 function migrateLegacyInvestmentReturns(value: unknown, defaults: HouseholdDraft): Omit<HouseholdDraft, 'asOfDate'> | null {
@@ -137,7 +151,56 @@ function migrateLegacyInvestmentReturns(value: unknown, defaults: HouseholdDraft
     nonSuperOwnershipShareForPrimaryPerson:
       value.relationshipStatus === 'single' ? '100' : defaultDraft.nonSuperOwnershipShareForPrimaryPerson,
   }
-  return isPersistedDraft(migrated) ? migrated : null
+  return isLegacyPersistedDraft(migrated) ? migrated : null
+}
+
+function withFireDrDefaults(
+  draft: Omit<HouseholdDraft, 'asOfDate'>,
+): Omit<HouseholdDraft, 'asOfDate'> {
+  const untypedDraft = draft as Omit<HouseholdDraft, 'asOfDate'> & {
+    currentUnrealisedCapitalGain?: unknown
+  }
+  const untypedMortgage = draft.mortgage as (typeof draft.mortgage & {
+    prioritiseOffsetDuringAccumulation?: unknown
+    debtRecyclingEnabled?: unknown
+    currentDeductibleDebt?: unknown
+    currentDebtRecycledInvestmentsBalance?: unknown
+    debtRecyclingOwner?: unknown
+  })
+  return {
+    ...draft,
+    currentUnrealisedCapitalGain:
+      typeof untypedDraft.currentUnrealisedCapitalGain === 'string'
+        ? untypedDraft.currentUnrealisedCapitalGain
+        : '',
+    mortgage: untypedMortgage === null
+      ? null
+      : {
+          ...untypedMortgage,
+          prioritiseOffsetDuringAccumulation:
+            typeof untypedMortgage.prioritiseOffsetDuringAccumulation === 'boolean'
+              ? untypedMortgage.prioritiseOffsetDuringAccumulation
+              : false,
+          debtRecyclingEnabled:
+            typeof untypedMortgage.debtRecyclingEnabled === 'boolean'
+              ? untypedMortgage.debtRecyclingEnabled
+              : false,
+          currentDeductibleDebt:
+            typeof untypedMortgage.currentDeductibleDebt === 'string'
+              ? untypedMortgage.currentDeductibleDebt
+              : '',
+          currentDebtRecycledInvestmentsBalance:
+            typeof untypedMortgage.currentDebtRecycledInvestmentsBalance === 'string'
+              ? untypedMortgage.currentDebtRecycledInvestmentsBalance
+              : '',
+          debtRecyclingOwner:
+            ['primary', 'partner', 'joint'].includes(
+              String(untypedMortgage.debtRecyclingOwner),
+            )
+              ? untypedMortgage.debtRecyclingOwner as 'primary' | 'partner' | 'joint'
+              : 'primary',
+        },
+  }
 }
 
 export function hydrateCalculatorDraftState(serialized: string | null, defaults: HouseholdDraft): HydratedCalculatorDraft {
@@ -145,10 +208,12 @@ export function hydrateCalculatorDraftState(serialized: string | null, defaults:
   try {
     const parsed: unknown = JSON.parse(serialized)
     if (!isRecord(parsed)) return { draft: defaults, investmentReturnsMigrated: false }
-    const migratedInvestmentReturns = parsed.version === 6 || ([7, 8].includes(Number(parsed.version)) && isRecord(parsed.uiMeta) && parsed.uiMeta.investmentReturnMigrationAcknowledged === false)
-    const draft = parsed.version === 8 && isPersistedDraft(parsed.draft)
+    const migratedInvestmentReturns = parsed.version === 6 || ([7, 8, 9].includes(Number(parsed.version)) && isRecord(parsed.uiMeta) && parsed.uiMeta.investmentReturnMigrationAcknowledged === false)
+    const draft = parsed.version === 9 && isPersistedDraft(parsed.draft)
       ? parsed.draft
-      : parsed.version === 7 && isPersistedDraft(parsed.draft)
+      : parsed.version === 8 && isLegacyPersistedDraft(parsed.draft)
+        ? parsed.draft
+      : parsed.version === 7 && isLegacyPersistedDraft(parsed.draft)
         ? parsed.draft
       : parsed.version === 6
         ? migrateLegacyInvestmentReturns(parsed.draft, defaults)
@@ -164,7 +229,7 @@ export function hydrateCalculatorDraftState(serialized: string | null, defaults:
         ? migrateV1Draft(parsed.draft)
         : null
     return draft === null ? { draft: defaults, investmentReturnsMigrated: false } : { draft: {
-      ...draft,
+      ...withFireDrDefaults(draft),
       assumptions: {
         ...draft.assumptions,
         retirementCashReserveMonths:

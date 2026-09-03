@@ -213,12 +213,71 @@ test('mortgage strategy changes displayed financial results', async ({ page }) =
   const continueTotal = await total.textContent()
   await expect(page.locator('.results-panel').getByRole('heading', { name: 'Mortgage when you retire' })).toHaveCount(0)
   await expect(page.locator('.capital-breakdown')).toContainText('Mortgage costs before super is available')
+  await expect(page.getByText('While working', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('At retirement', { exact: true })).toHaveCount(0)
 
   await page.getByRole('button', { name: /Your plan/ }).click()
-  await page.getByLabel('Pay off when you retire', { exact: true }).check()
+  await expect(total).toHaveText(continueTotal!)
+  await page.getByLabel('Pay off', { exact: true }).check()
   await waitForRecalculation(page)
   await expect(total).not.toHaveText(continueTotal!)
-  await expect(page.getByLabel('Pay off when you retire', { exact: true })).toBeChecked()
+  await expect(page.getByLabel('Pay off', { exact: true })).toBeChecked()
+})
+
+test('integrates FIRE DR controls, opening gain, result metric, and exact displayed totals responsively', async ({ page }) => {
+  test.setTimeout(60_000)
+  await openFirePlanner(page)
+  await page.getByRole('button', { name: /Mortgage/ }).click()
+  await expect(page.getByText('While working', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('At retirement', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: /Your plan/ }).click()
+  await expect(page.getByText('While working', { exact: true })).toBeVisible()
+  await expect(page.getByText('At retirement', { exact: true })).toBeVisible()
+
+  const debtRecycling = page.getByRole('radiogroup', { name: 'Debt recycling' })
+  const prioritiseOffset = page.getByRole('radiogroup', { name: 'Prioritise offset' })
+  await expect(page.getByLabel('Current deductible debt')).toHaveCount(0)
+  await debtRecycling.getByLabel('On').check()
+  await expect(page.getByLabel('Current deductible debt')).toBeVisible()
+  await expect(page.getByLabel('Current debt-recycled investments')).toBeVisible()
+  await expect(page.getByRole('radiogroup', { name: 'Debt-recycled investments owner' })).toBeVisible()
+  await expect(prioritiseOffset.getByLabel('On')).toBeDisabled()
+
+  await page.getByLabel('Current debt-recycled investments').fill('100000')
+  await page.getByLabel('Current deductible debt').fill('100000')
+  await page.getByRole('radiogroup', { name: 'Debt-recycled investments owner' }).getByLabel('Partner').check()
+  await page.getByLabel('Pay off', { exact: true }).check()
+  await waitForRecalculation(page)
+  await expect(page.getByText('Estimated tax benefit from deductible interest')).toBeVisible()
+
+  await page.getByRole('button', { name: /Investments/ }).click()
+  await page.locator('.investments-opening-gain > summary').click()
+  await page.getByLabel('Current unrealised capital gain').fill('50000')
+  await waitForRecalculation(page)
+  await expect(page.getByLabel('Current unrealised capital gain')).toHaveValue('50000')
+  await expect(page.locator('.capital-breakdown')).not.toContainText('Projection and tax adjustment')
+
+  const displayed = await page.locator('.capital-breakdown').evaluate((breakdown) => {
+    const parse = (value: string) => Number(value.replace(/[^0-9-]/g, ''))
+    const rows = Array.from(breakdown.querySelectorAll(':scope > div:not(.capital-breakdown__total) dd'))
+      .map((element) => parse(element.textContent ?? ''))
+    const total = parse(breakdown.querySelector('.capital-breakdown__total dd')?.textContent ?? '')
+    return { rowSum: rows.reduce((sum, value) => sum + value, 0), total }
+  })
+  expect(displayed.rowSum).toBe(displayed.total)
+
+  await page.setViewportSize({ width: 480, height: 900 })
+  await page.getByRole('button', { name: /Mortgage/ }).click()
+  await expect(page.getByLabel('Current deductible debt')).toHaveCount(0)
+  await page.getByRole('button', { name: /Your plan/ }).click()
+  await expect(page.getByRole('radiogroup', { name: 'Debt-recycled investments owner' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+
+  await debtRecycling.getByLabel('Off').check()
+  await prioritiseOffset.getByLabel('On').check()
+  await waitForRecalculation(page)
+  await expect(page.getByLabel('Current deductible debt')).toHaveCount(0)
+  await expect(page.getByText('Estimated tax benefit from deductible interest')).toHaveCount(0)
 })
 
 test('discloses active warnings and government-rule provenance without a compliance claim', async ({ page }) => {

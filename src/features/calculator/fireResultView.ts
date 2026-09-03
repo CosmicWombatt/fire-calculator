@@ -1,7 +1,7 @@
 import type { FireResult } from '../../engine'
 
 export interface CapitalRequirementRow {
-  label: 'Living costs before super is available' | 'Mortgage costs before super is available' | 'Extra capital needed after super access' | 'Projection and tax adjustment'
+  label: 'Living costs before super is available' | 'Mortgage costs before super is available' | 'Extra capital needed after super access'
   value: number
 }
 export interface ResultEvent { date: string; label: string; kind: 'fire' | 'super' | 'mortgage' | 'pension' }
@@ -23,22 +23,29 @@ export interface SecondaryFireResultView {
   targetEndingBalance: number
   mortgages: Array<{ id: string; treatment: string; projectedBalance: number; projectedOffset: number; emergencyFund: number; offsetAvailableForPayoff: number; remainingPayoffFromAssets: number }>
   financialIndependenceDate: string | null
+  estimatedDebtRecyclingTaxBenefit: number | null
 }
 
-const nearlyEqual = (left: number, right: number) => Math.abs(left - right) <= Math.max(1, Math.abs(right) * 1e-9)
 const personLabel = (id: string, index: number) => id === 'you' ? 'You' : id === 'partner' ? 'Partner' : index === 0 ? 'You' : 'Partner'
 
 export function buildSecondaryFireResultView(result: FireResult): SecondaryFireResultView | null {
   const requirement = result.capitalRequirementAtFire
   if (result.fireDate === null || requirement === null) return null
+  const displayedTotal = Math.round(
+    requirement.totalRequiredAccessibleCapitalAtFireReal,
+  )
+  const displayedMortgage = Math.round(
+    requirement.preSuperMortgageCapitalAtFireReal,
+  )
+  const displayedPostSuper = Math.round(
+    requirement.positivePostSuperGapCapitalAtFireReal,
+  )
+  const displayedLiving =
+    displayedTotal - displayedMortgage - displayedPostSuper
   const rows: CapitalRequirementRow[] = []
-  if (requirement.preSuperLivingCapitalAtFireReal !== 0) rows.push({ label: 'Living costs before super is available', value: requirement.preSuperLivingCapitalAtFireReal })
-  if (requirement.preSuperMortgageCapitalAtFireReal !== 0) rows.push({ label: 'Mortgage costs before super is available', value: requirement.preSuperMortgageCapitalAtFireReal })
-  if (requirement.positivePostSuperGapCapitalAtFireReal > 0) rows.push({ label: 'Extra capital needed after super access', value: requirement.positivePostSuperGapCapitalAtFireReal })
-  rows.push({
-    label: 'Projection and tax adjustment',
-    value: requirement.simulationAdjustmentReal,
-  })
+  rows.push({ label: 'Living costs before super is available', value: displayedLiving })
+  if (displayedMortgage !== 0) rows.push({ label: 'Mortgage costs before super is available', value: displayedMortgage })
+  if (displayedPostSuper > 0) rows.push({ label: 'Extra capital needed after super access', value: displayedPostSuper })
 
   const pensionIndex = result.projection.findIndex(({ agePensionReal }) => agePensionReal > 0)
   const agePensionStart = pensionIndex < 0 ? null : { date: result.projection[pensionIndex]!.date, alreadyReceiving: pensionIndex === 0 }
@@ -54,8 +61,8 @@ export function buildSecondaryFireResultView(result: FireResult): SecondaryFireR
 
   return {
     rows,
-    totalRequiredAtFire: requirement.totalRequiredAccessibleCapitalAtFireReal,
-    capitalRowsReconcile: nearlyEqual(rows.reduce((sum, row) => sum + row.value, 0), requirement.totalRequiredAccessibleCapitalAtFireReal),
+    totalRequiredAtFire: displayedTotal,
+    capitalRowsReconcile: rows.reduce((sum, row) => sum + row.value, 0) === displayedTotal,
     emergencyFund: result.ringfencedOffsetEmergencyCashAtFireReal > 0 ? result.ringfencedOffsetEmergencyCashAtFireReal : null,
     superFundingSurplus: requirement.postSuperFundingGapAtFirstAccessReal < 0 ? Math.abs(requirement.postSuperFundingGapAtFirstAccessReal) : null,
     assets: result.projection.map((month) => ({ date: month.date, accessible: month.accessibleInvestableAssetsReal, nonSuper: month.nonSuperBalanceReal, cashReserves: month.cashReservesReal, retirementReserve: month.retirementCashReserveReal, emergencyFund: month.ringfencedOffsetEmergencyCashReal, excessOffset: month.mortgageExcessOffsetReal })),
@@ -67,6 +74,8 @@ export function buildSecondaryFireResultView(result: FireResult): SecondaryFireR
     targetEndingBalance: result.targetEndingBalanceReal,
     mortgages: (result.mortgagesAtFire ?? []).filter(({ projectedBalanceReal }) => projectedBalanceReal > 0).map((mortgage) => ({ id: mortgage.id, treatment: mortgage.treatment === 'pay_off' ? 'Pay off when you retire' : 'Continue repayments', projectedBalance: mortgage.projectedBalanceReal, projectedOffset: mortgage.mortgageOffsetBalanceReal, emergencyFund: mortgage.ringfencedOffsetEmergencyCashReal, offsetAvailableForPayoff: mortgage.offsetAvailableForPayoffReal, remainingPayoffFromAssets: mortgage.remainingPayoffFromAccessibleAssetsReal })),
     financialIndependenceDate: result.financialIndependenceDate !== result.fireDate ? result.financialIndependenceDate : null,
+    estimatedDebtRecyclingTaxBenefit:
+      result.estimatedDebtRecyclingTaxBenefitToFireReal ?? null,
   }
 }
 

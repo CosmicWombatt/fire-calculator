@@ -12,6 +12,14 @@ import { calculateDebtRecyclingScenarioMatrix } from '../../src/model/debtRecycl
 const currency = new Intl.NumberFormat('en-AU', {
   style: 'currency', currency: 'AUD', maximumFractionDigits: 0,
 })
+const comparisonMonth = new Intl.DateTimeFormat('en-AU', {
+  month: 'long', year: 'numeric', timeZone: 'UTC',
+})
+
+function formatComparisonMonth(date: string): string {
+  const [year, month] = date.split('-').map(Number)
+  return comparisonMonth.format(new Date(Date.UTC(year!, month! - 1, 1)))
+}
 
 function matrixFor(draft: DebtRecyclingDraft) {
   const submission = debtRecyclingInputFromDraft(draft, localTodayISODate())
@@ -50,7 +58,10 @@ test('renders the agreed primary hierarchy and revised input copy', async ({ pag
   ])
 
   await expect(page.locator('.dr-outcome-grid h3')).toHaveText(['Prioritise offset', 'Invest directly', 'Debt recycle'])
-  await expect(page.getByText('September 2047', { exact: true }).first()).toBeVisible()
+  const expectedComparisonMonth = formatComparisonMonth(
+    matrixFor(defaultDebtRecyclingDraft).comparisonDate,
+  )
+  await expect(page.locator('.dr-comparison-date strong')).toHaveText(expectedComparisonMonth)
   await expect(page.getByText('Changing the interest rate updates this repayment to keep the scheduled loan end month the same. Editing the repayment sets a new end month.', { exact: true })).toBeVisible()
   await expect(page.locator('.dr-comparison-date')).toContainText('the first 12-month anniversary on or after the baseline scheduled mortgage payoff month')
   await expect(page.getByRole('heading', { name: 'Projected after-tax wealth over time' })).toBeVisible()

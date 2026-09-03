@@ -39,6 +39,7 @@ export function PeopleSection({
             index={index}
             person={person}
             inflationDraft={draft.assumptions.inflation}
+            debtRecyclingEnabled={draft.mortgage?.debtRecyclingEnabled === true}
             onChange={(nextPerson) => updatePerson(index, nextPerson)}
             validationErrors={validationErrors}
           />
@@ -53,6 +54,7 @@ function PersonSection({
   index,
   person,
   inflationDraft,
+  debtRecyclingEnabled,
   onChange,
   validationErrors,
 }: {
@@ -60,6 +62,7 @@ function PersonSection({
   index: number
   person: PersonDraft
   inflationDraft: string
+  debtRecyclingEnabled: boolean
   onChange: (person: PersonDraft) => void
   validationErrors: readonly InputValidationError[]
 }) {
@@ -105,7 +108,9 @@ function PersonSection({
       <details className="advanced-disclosure">
         <summary>Advanced employment and super</summary>
         <div className="advanced-fields">
-          <NumericField id={id('tax-deductions')} label="Expected deductible expenses per year" error={errorFor('annualTaxDeductions')} help="Enter your expected total deductible expenses. Do not enter tax withheld. The applicable minimum deduction is used where eligible.">
+          <NumericField id={id('tax-deductions')} label="Expected deductible expenses per year" error={errorFor('annualTaxDeductions')} help={debtRecyclingEnabled
+            ? 'Enter your expected total deductible expenses. Do not include mortgage interest here because the calculator models that debt-recycling deduction separately.'
+            : 'Enter your expected total deductible expenses. Do not enter tax withheld. The applicable minimum deduction is used where eligible.'}>
             <MoneyInput id={id('tax-deductions')} value={person.annualTaxDeductions} onChange={(value) => set('annualTaxDeductions', value)} {...errorProps(id('tax-deductions'), errorFor('annualTaxDeductions'))} />
           </NumericField>
           <NumericField id={id('employer-super-rate')} label="Employer super rate" error={errorFor('employerSuperRate')} help="Leave blank to use the legislated Super Guarantee rate.">

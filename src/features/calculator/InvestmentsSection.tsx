@@ -1,7 +1,7 @@
 import type { InputValidationError } from '../../engine'
 import { MoneyInput, PercentInput } from './NumericInput'
 import type { HouseholdDraft } from './householdDraft'
-import { parsePercentDraft } from './numericDraft'
+import { parseMoneyDraft, parsePercentDraft } from './numericDraft'
 
 export function InvestmentsSection({ draft, onChange, validationErrors }: {
   draft: HouseholdDraft
@@ -15,6 +15,16 @@ export function InvestmentsSection({ draft, onChange, validationErrors }: {
   const parsedOwnership = parsePercentDraft(draft.nonSuperOwnershipShareForPrimaryPerson)
   const primaryShare = parsedOwnership.valid ? parsedOwnership.value / 100 : null
   const partnerShare = primaryShare === null ? null : 1 - primaryShare
+  const parsedBalance = parseMoneyDraft(draft.nonSuperBalance)
+  const showOpeningGain =
+    (parsedBalance.valid && parsedBalance.value > 0) ||
+    draft.currentUnrealisedCapitalGain.trim() !== ''
+  const openingGainId = 'current-unrealised-capital-gain'
+  const openingGainError = validationErrors.find(
+    ({ path }) => path === 'nonSuper.currentUnrealisedCapitalGain',
+  )
+  const debtRecyclingEnabled =
+    draft.mortgage?.debtRecyclingEnabled === true
   return (
     <section className="input-panel" aria-labelledby="investments-heading">
       <header className="input-panel__header">
@@ -41,7 +51,11 @@ export function InvestmentsSection({ draft, onChange, validationErrors }: {
               invalid={ownershipError !== undefined}
               describedBy={`${ownershipId}-help${ownershipError === undefined ? '' : ` ${ownershipId}-error`}`}
             />
-            <p className="field-help" id={`${ownershipId}-help`}>Used to split investment income and estimated future capital gains between you and your partner for tax.</p>
+            <p className="field-help" id={`${ownershipId}-help`}>
+              {debtRecyclingEnabled
+                ? 'Used for your current ordinary investments and future direct investing. Debt-recycled investments use the owner selected under Mortgage.'
+                : 'Used to split investment income and estimated future capital gains between you and your partner for tax.'}
+            </p>
             <dl className="derived-percentages" aria-label="Investment ownership split">
               <div><dt>Your share</dt><dd>{primaryShare === null ? 'Not available' : formatPercentage(primaryShare)}</dd></div>
               <div><dt>Partner share</dt><dd>{partnerShare === null ? 'Not available' : formatPercentage(partnerShare)}</dd></div>
@@ -49,6 +63,34 @@ export function InvestmentsSection({ draft, onChange, validationErrors }: {
             {ownershipError !== undefined && <p className="field-error" id={`${ownershipId}-error`}>{ownershipError.message}</p>}
           </div>
         </div>}
+        {showOpeningGain && (
+          <details className="advanced-disclosure investments-opening-gain">
+            <summary>Advanced — existing capital gain</summary>
+            <div className="advanced-fields">
+              <div className="field-row">
+                <label htmlFor={openingGainId}>Current unrealised capital gain</label>
+                <div className="field-control">
+                  <MoneyInput
+                    id={openingGainId}
+                    value={draft.currentUnrealisedCapitalGain}
+                    onChange={(currentUnrealisedCapitalGain) => onChange({
+                      ...draft,
+                      currentUnrealisedCapitalGain,
+                    })}
+                    invalid={openingGainError !== undefined}
+                    describedBy={`${openingGainId}-help${openingGainError === undefined ? '' : ` ${openingGainId}-error`}`}
+                  />
+                  <p className="field-help" id={`${openingGainId}-help`}>Approximate capital gain already included in your current investments. Leave blank if unknown.</p>
+                  {openingGainError !== undefined && (
+                    <p className="field-error" id={`${openingGainId}-error`}>
+                      {openingGainError.message}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          </details>
+        )}
       </form>
     </section>
   )

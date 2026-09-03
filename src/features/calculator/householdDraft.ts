@@ -51,6 +51,11 @@ export interface MortgageDraft {
   annualFees: string
   currentOffsetBalance: string
   minimumRingfencedOffsetBalance: string
+  prioritiseOffsetDuringAccumulation: boolean
+  debtRecyclingEnabled: boolean
+  currentDeductibleDebt: string
+  currentDebtRecycledInvestmentsBalance: string
+  debtRecyclingOwner: 'primary' | 'partner' | 'joint'
   mortgageAtRetirement: MortgageInput['mortgageAtRetirement']
 }
 
@@ -95,6 +100,7 @@ export interface HouseholdDraft {
   homeownership: HouseholdInputs['homeownership']
   people: PersonDraft[]
   nonSuperBalance: string
+  currentUnrealisedCapitalGain: string
   nonSuperOwnershipShareForPrimaryPerson: string
   expenses: ExpenseDraft[]
   assumptions: AssumptionsDraft
@@ -115,6 +121,10 @@ export function householdDraftFromInputs(inputs: FireInputs): HouseholdDraft {
     homeownership: inputs.household.homeownership,
     people: inputs.people.map(personDraftFromInputs),
     nonSuperBalance: editableMoney(inputs.nonSuper.balance),
+    currentUnrealisedCapitalGain:
+      inputs.nonSuper.currentUnrealisedCapitalGain === undefined
+        ? ''
+        : editableMoney(inputs.nonSuper.currentUnrealisedCapitalGain),
     nonSuperOwnershipShareForPrimaryPerson: editablePercent(
       inputs.nonSuper.ownershipShareByPerson[inputs.people[0]!.id] ?? 1,
     ),
@@ -132,7 +142,7 @@ export function householdDraftFromInputs(inputs: FireInputs): HouseholdDraft {
     },
     mortgage: inputs.debts[0] === undefined
       ? null
-      : mortgageDraftFromInput(inputs.debts[0]),
+      : mortgageDraftFromInput(inputs.debts[0], inputs.people.map(({ id }) => id)),
     extraSuperContributionsEnabled: inputs.people.some(
       ({ annualSalarySacrifice }) => annualSalarySacrifice > 0,
     ),
@@ -189,7 +199,14 @@ export function nextExpenseId(expenses: readonly ExpenseDraft[]): string {
   return `expense-${sequence}`
 }
 
-function mortgageDraftFromInput(mortgage: MortgageInput): MortgageDraft {
+function mortgageDraftFromInput(
+  mortgage: MortgageInput,
+  people: readonly string[],
+): MortgageDraft {
+  const primaryShare = mortgage.debtRecycling
+    ?.ownershipShareByPerson[people[0] ?? ''] ?? 1
+  const partnerShare = mortgage.debtRecycling
+    ?.ownershipShareByPerson[people[1] ?? ''] ?? 0
   return {
     id: mortgage.id,
     name: mortgage.name,
@@ -199,6 +216,23 @@ function mortgageDraftFromInput(mortgage: MortgageInput): MortgageDraft {
     annualFees: editableMoney(mortgage.annualFees),
     currentOffsetBalance: editableMoney(mortgage.currentOffsetBalance ?? mortgage.minimumRingfencedOffsetBalance),
     minimumRingfencedOffsetBalance: editableMoney(mortgage.minimumRingfencedOffsetBalance),
+    prioritiseOffsetDuringAccumulation:
+      mortgage.prioritiseOffsetDuringAccumulation === true,
+    debtRecyclingEnabled: mortgage.debtRecycling?.enabled === true,
+    currentDeductibleDebt: mortgage.debtRecycling === undefined
+      ? ''
+      : editableMoney(mortgage.debtRecycling.currentDeductibleDebt),
+    currentDebtRecycledInvestmentsBalance:
+      mortgage.debtRecycling === undefined
+        ? ''
+        : editableMoney(
+            mortgage.debtRecycling.currentDebtRecycledInvestmentsBalance,
+          ),
+    debtRecyclingOwner: primaryShare === 0.5 && partnerShare === 0.5
+      ? 'joint'
+      : partnerShare === 1
+        ? 'partner'
+        : 'primary',
     mortgageAtRetirement: mortgage.mortgageAtRetirement,
   }
 }
@@ -263,6 +297,14 @@ export function prepareFireInputs(
   const nonSuperBalance = draft.nonSuperBalance.trim() === ''
     ? 0
     : requiredValue(draft.nonSuperBalance, 'nonSuper.balance', 'money')
+  const currentUnrealisedCapitalGain =
+    draft.currentUnrealisedCapitalGain.trim() === ''
+      ? 0
+      : requiredValue(
+          draft.currentUnrealisedCapitalGain,
+          'nonSuper.currentUnrealisedCapitalGain',
+          'money',
+        )
   const primaryOwnershipShare = draft.relationshipStatus === 'single'
     ? 1
     : requiredValue(
@@ -312,13 +354,13 @@ export function prepareFireInputs(
   const expenses = draft.expenses.map((expense, index) =>
     prepareExpense(expense, index, draftErrors),
   )
-  const mortgage = draft.mortgage === null
-    ? null
-    : prepareMortgage(draft.mortgage, requiredValue)
   const activePeople = draft.people.slice(
     0,
     draft.relationshipStatus === 'single' ? 1 : 2,
   )
+  const mortgage = draft.mortgage === null
+    ? null
+    : prepareMortgage(draft.mortgage, activePeople, requiredValue)
   const people = activePeople.map((person, index) =>
     preparePerson(
       person,
@@ -366,6 +408,7 @@ export function prepareFireInputs(
     assumptions,
     nonSuper: {
       balance: nonSuperBalance,
+      currentUnrealisedCapitalGain,
       ownershipShareByPerson: Object.fromEntries(
         people.map((person) => [
           person.id,
@@ -441,9 +484,10 @@ function prepareExpense(
 
 function prepareMortgage(
   draft: MortgageDraft,
+  activePeople: readonly PersonDraft[],
   requiredValue: (draftValue: string, path: string, kind: 'money' | 'percent' | 'number') => number,
 ): MortgageInput {
-  const money = (field: keyof Pick<MortgageDraft, 'currentPrincipalBalance' | 'scheduledMonthlyRepaymentExcludingFees' | 'annualFees' | 'currentOffsetBalance' | 'minimumRingfencedOffsetBalance'>, blankIsZero: boolean) => {
+  const money = (field: keyof Pick<MortgageDraft, 'currentPrincipalBalance' | 'scheduledMonthlyRepaymentExcludingFees' | 'annualFees' | 'currentOffsetBalance' | 'minimumRingfencedOffsetBalance' | 'currentDeductibleDebt' | 'currentDebtRecycledInvestmentsBalance'>, blankIsZero: boolean) => {
     const value = draft[field]
     if (blankIsZero && value.trim() === '') return 0
     return requiredValue(value, `debts[0].${field}`, 'money')
@@ -453,6 +497,15 @@ function prepareMortgage(
     'debts[0].annualInterestRate',
     'percent',
   )
+  const primaryId = activePeople[0]?.id ?? 'you'
+  const partnerId = activePeople[1]?.id
+  const debtRecyclingOwnership = partnerId === undefined
+    ? { [primaryId]: 1 }
+    : draft.debtRecyclingOwner === 'joint'
+      ? { [primaryId]: 0.5, [partnerId]: 0.5 }
+      : draft.debtRecyclingOwner === 'partner'
+        ? { [primaryId]: 0, [partnerId]: 1 }
+        : { [primaryId]: 1, [partnerId]: 0 }
   return {
     id: draft.id,
     name: draft.name,
@@ -464,7 +517,19 @@ function prepareMortgage(
     repaymentType: 'principalAndInterest',
     currentOffsetBalance: money('currentOffsetBalance', true),
     minimumRingfencedOffsetBalance: money('minimumRingfencedOffsetBalance', true),
+    prioritiseOffsetDuringAccumulation:
+      draft.prioritiseOffsetDuringAccumulation,
     mortgageAtRetirement: draft.mortgageAtRetirement,
+    debtRecycling: {
+      enabled: draft.debtRecyclingEnabled,
+      currentDeductibleDebt: draft.debtRecyclingEnabled
+        ? money('currentDeductibleDebt', true)
+        : 0,
+      currentDebtRecycledInvestmentsBalance: draft.debtRecyclingEnabled
+        ? money('currentDebtRecycledInvestmentsBalance', true)
+        : 0,
+      ownershipShareByPerson: debtRecyclingOwnership,
+    },
   }
 }
 

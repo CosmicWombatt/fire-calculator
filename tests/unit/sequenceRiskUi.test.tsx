@@ -253,6 +253,18 @@ describe('Retirement cash reserve input', () => {
 })
 
 describe('reserve-aware retirement date presentation', () => {
+  it('shows the cumulative deductible-interest tax benefit only when the engine supplies it', () => {
+    const withMetric = renderFireOutcome(fireResultFixture({
+      estimatedDebtRecyclingTaxBenefitToFireReal: 12_345,
+    }))
+    expect(withMetric).toContain('Estimated tax benefit from deductible interest')
+    expect(withMetric).toContain('$12,345')
+    expect(withMetric).not.toContain('Interest refunded')
+
+    const withoutMetric = renderFireOutcome(fireResultFixture())
+    expect(withoutMetric).not.toContain('Estimated tax benefit from deductible interest')
+  })
+
   it('uses final FIRE as the headline and shows earlier core FI and strategy readiness', () => {
     const html = renderFireOutcome(fireResultFixture())
     expect(html).toContain('Estimated retirement date')
@@ -290,8 +302,8 @@ describe('reserve-aware retirement date presentation', () => {
     expect(positions.every((position) => position >= 0)).toBe(true)
     expect(positions).toEqual([...positions].sort((a, b) => a - b))
     expect(html.match(/Investments needed to retire today/g)).toHaveLength(1)
-    expect(html).toContain('Projection and tax adjustment')
-    expect(html).toContain('Reconciles the analytical estimate to the full retirement projection, including progressive tax on investment income.')
+    expect(html).not.toContain('Projection and tax adjustment')
+    expect(html).toContain('Based on the full retirement projection, including progressive tax on investment income.')
     expect(html).not.toContain('Target balance at the end of the plan')
     expect(html).toContain('Below ending-balance target')
   })

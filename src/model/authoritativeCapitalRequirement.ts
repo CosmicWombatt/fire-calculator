@@ -1,5 +1,9 @@
 import type { FireInputs, ISODate } from '../types/inputs'
-import { cloneNonSuperLedger, sumNonSuperLedger, type NonSuperBalanceByPersonNominal } from './nonSuperLedger'
+import {
+  sumNonSuperLedger,
+  type NonSuperBalanceByPersonNominal,
+} from './nonSuperLedger'
+import { buildAuthoritativeCapitalTrialState } from './authoritativeCapitalTrialState'
 import { memoizeRetirementRuleResolver } from './retirementRuleCache'
 import {
   simulateRetirement,
@@ -22,6 +26,15 @@ export interface AuthoritativeCapitalRequirementInput {
   retirementStartingState: RetirementStartingState
   rules?: RetirementRuleResolver
   assessableIncomePerFortnightExcludingDeemingNominal?: number
+  knownFeasibleActualCandidate?: {
+    inputs: FireInputs
+    retirementStartDate: ISODate
+    projectionEndDate: ISODate
+    retirementStartingState: RetirementStartingState
+    rules?: RetirementRuleResolver
+    assessableIncomePerFortnightExcludingDeemingNominal?: number
+    simulation: RetirementSimulationResult
+  }
 }
 
 export interface AuthoritativeCapitalRequirementResult {
@@ -46,33 +59,50 @@ export interface AuthoritativeCapitalRequirementResult {
 export function solveAuthoritativeCapitalRequirement(
   input: AuthoritativeCapitalRequirementInput,
 ): AuthoritativeCapitalRequirementResult {
-  const originalOwnerBalances = resolveStartingOwnerBalances(input)
-  const actualCandidateTotal = sumNonSuperLedger(originalOwnerBalances)
-  const ownershipRay = ownershipRayForCapitalTrials(
-    input.inputs,
-    originalOwnerBalances,
-  )
+  // Keep the established ownership-ledger bracket seed so legacy solver
+  // endpoints remain bit-for-bit stable. Trial-state scaling itself uses the
+  // authoritative scalar total inside buildAuthoritativeCapitalTrialState.
+  const actualCandidateTotal =
+    input.retirementStartingState.nonSuperBalanceByPersonNominal === undefined
+      ? input.retirementStartingState.nonSuperInvestmentsBalanceNominal
+      : sumNonSuperLedger(
+          input.retirementStartingState.nonSuperBalanceByPersonNominal,
+        )
   const rules = input.rules === undefined
     ? undefined
     : memoizeRetirementRuleResolver(input.rules)
   const simulations = new Map<number, RetirementSimulationResult>()
+  let simulationsExecuted = 0
+  const known = input.knownFeasibleActualCandidate
+  if (
+    known?.simulation.feasible === true &&
+    known.inputs === input.inputs &&
+    known.retirementStartDate === input.retirementStartDate &&
+    known.projectionEndDate === input.projectionEndDate &&
+    known.retirementStartingState === input.retirementStartingState &&
+    known.rules === input.rules &&
+    known.assessableIncomePerFortnightExcludingDeemingNominal ===
+      input.assessableIncomePerFortnightExcludingDeemingNominal
+  ) {
+    simulations.set(actualCandidateTotal, known.simulation)
+  }
 
   const simulateAt = (capital: number): RetirementSimulationResult => {
     const existing = simulations.get(capital)
     if (existing !== undefined) return existing
-    const ownerBalances = scaleOwnershipRay(capital, ownershipRay)
+    const trialState = buildAuthoritativeCapitalTrialState({
+      inputs: input.inputs,
+      candidateState: input.retirementStartingState,
+      trialNonSuperNominal: capital,
+    })
     const simulation = simulateRetirement({
       inputs: input.inputs,
       retirementStartDate: input.retirementStartDate,
       projectionEndDate: input.projectionEndDate,
       startingState: {
-        ...input.retirementStartingState,
-        nonSuperInvestmentsBalanceNominal: capital,
-        nonSuperBalanceByPersonNominal: ownerBalances,
-        people: input.retirementStartingState.people.map((person) => ({
-          ...person,
-        })),
-        debts: input.retirementStartingState.debts.map((debt) => ({ ...debt })),
+        ...trialState,
+        people: trialState.people,
+        debts: trialState.debts,
       },
       nonSuperTaxation: 'person_progressive_ytd',
       ...(rules === undefined ? {} : { rules }),
@@ -84,6 +114,7 @@ export function solveAuthoritativeCapitalRequirement(
           }),
     })
     simulations.set(capital, simulation)
+    simulationsExecuted += 1
     return simulation
   }
 
@@ -91,13 +122,13 @@ export function solveAuthoritativeCapitalRequirement(
   if (zeroSimulation.feasible) {
     return {
       requiredAccessibleCapitalAtRetirementNominal: 0,
-      requiredOwnerBalancesNominal: scaleOwnershipRay(0, ownershipRay),
+      requiredOwnerBalancesNominal: resolveTrialOwnerBalances(input, 0),
       lowerInfeasibleBoundNominal: null,
       upperFeasibleBoundNominal: 0,
       toleranceNominal: SOLVER_MONETARY_TOLERANCE,
       iterations: 0,
       bracketExpansions: 0,
-      simulationsExecuted: simulations.size,
+      simulationsExecuted,
       upperBoundSource: 'zero',
       simulationAtRequiredCapital: zeroSimulation,
     }
@@ -160,67 +191,28 @@ export function solveAuthoritativeCapitalRequirement(
   const simulationAtRequiredCapital = simulateAt(upperFeasibleBound)
   return {
     requiredAccessibleCapitalAtRetirementNominal: upperFeasibleBound,
-    requiredOwnerBalancesNominal: scaleOwnershipRay(
+    requiredOwnerBalancesNominal: resolveTrialOwnerBalances(
+      input,
       upperFeasibleBound,
-      ownershipRay,
     ),
     lowerInfeasibleBoundNominal: lowerInfeasibleBound,
     upperFeasibleBoundNominal: upperFeasibleBound,
     toleranceNominal: SOLVER_MONETARY_TOLERANCE,
     iterations,
     bracketExpansions,
-    simulationsExecuted: simulations.size,
+    simulationsExecuted,
     upperBoundSource,
     simulationAtRequiredCapital,
   }
 }
 
-function resolveStartingOwnerBalances(
+function resolveTrialOwnerBalances(
   input: AuthoritativeCapitalRequirementInput,
+  capital: number,
 ): NonSuperBalanceByPersonNominal {
-  const supplied = input.retirementStartingState.nonSuperBalanceByPersonNominal
-  if (supplied !== undefined) return cloneNonSuperLedger(supplied)
-  return scaleOwnershipRay(
-    input.retirementStartingState.nonSuperInvestmentsBalanceNominal,
-    input.inputs.nonSuper.ownershipShareByPerson,
-  )
-}
-
-function ownershipRayForCapitalTrials(
-  inputs: FireInputs,
-  candidateOwnerBalances: NonSuperBalanceByPersonNominal,
-): Readonly<Record<string, number>> {
-  const candidateTotal = sumNonSuperLedger(candidateOwnerBalances)
-  if (candidateTotal > 0) {
-    return Object.fromEntries(
-      inputs.people.map(({ id }) => [
-        id,
-        (candidateOwnerBalances[id] ?? 0) / candidateTotal,
-      ]),
-    )
-  }
-  return { ...inputs.nonSuper.ownershipShareByPerson }
-}
-
-function scaleOwnershipRay(
-  total: number,
-  ownershipRay: Readonly<Record<string, number>>,
-): NonSuperBalanceByPersonNominal {
-  if (!Number.isFinite(total) || total < 0) {
-    throw new RangeError('trial accessible capital must be finite and non-negative')
-  }
-  const entries = Object.entries(ownershipRay)
-  if (entries.length === 0) {
-    throw new RangeError('capital ownership ray must not be empty')
-  }
-  const balances: Record<string, number> = {}
-  let assigned = 0
-  entries.forEach(([personId, share], index) => {
-    const balance = index === entries.length - 1
-      ? total - assigned
-      : total * share
-    balances[personId] = balance
-    assigned += balance
-  })
-  return balances
+  return buildAuthoritativeCapitalTrialState({
+    inputs: input.inputs,
+    candidateState: input.retirementStartingState,
+    trialNonSuperNominal: capital,
+  }).nonSuperBalanceByPersonNominal!
 }

@@ -55,6 +55,7 @@ function options(args: {
   superByPerson?: Readonly<Record<string, number>>
   debts?: readonly MortgageInput[]
   reserveMonths?: number
+  openingGain?: number
 } = {}): RetirementSimulationOptions {
   const balances = args.balances ?? { owner: 100_000 }
   const people = Object.keys(balances).map((id) => person(id))
@@ -83,6 +84,9 @@ function options(args: {
     people,
     nonSuper: {
       balance: total,
+      ...(args.openingGain === undefined
+        ? {}
+        : { currentUnrealisedCapitalGain: args.openingGain }),
       ownershipShareByPerson: Object.fromEntries(
         people.map(({ id }) => [id, 1 / people.length]),
       ),
@@ -122,6 +126,133 @@ function progressive(args: Parameters<typeof options>[0] = {}) {
 }
 
 describe('active person-progressive retirement taxation', () => {
+  it('leaves no-withdrawal paths unchanged until opening-cohort units are sold', () => {
+    const zero = progressive({
+      balances: { owner: 100_000 },
+      annualReturn: 0,
+      incomeShare: 0,
+    })
+    const gain = progressive({
+      balances: { owner: 100_000 },
+      openingGain: 50_000,
+      annualReturn: 0,
+      incomeShare: 0,
+    })
+    expect(gain.months[0]!.closingNonSuperBalanceNominal).toBe(
+      zero.months[0]!.closingNonSuperBalanceNominal,
+    )
+    expect(gain.months[0]!.nonSuperInvestmentReturnNominal).toBe(
+      zero.months[0]!.nonSuperInvestmentReturnNominal,
+    )
+  })
+
+  it('grosses up a normal living-expense sale only when opening gain exists', () => {
+    const zero = progressive({
+      balances: { owner: 100_000 },
+      expensesAnnual: 12_000,
+      annualReturn: 0,
+      incomeShare: 0,
+    }).months[0]!
+    const gain = progressive({
+      balances: { owner: 100_000 },
+      openingGain: 50_000,
+      expensesAnnual: 12_000,
+      annualReturn: 0,
+      incomeShare: 0,
+    }).months[0]!
+    expect(zero.amountFundedByWithdrawalsNominal).toBe(1_000)
+    expect(gain.amountFundedByWithdrawalsNominal).toBeCloseTo(1_000, 8)
+    expect(gain.grossPortfolioWithdrawalsNominal).toBeGreaterThan(
+      zero.grossPortfolioWithdrawalsNominal,
+    )
+    expect(gain.closingNonSuperBalanceNominal).toBeLessThan(
+      zero.closingNonSuperBalanceNominal,
+    )
+  })
+
+  it('uses after-CGT depletion before falling back to accessible super', () => {
+    const month = progressive({
+      balances: { owner: 1_000 },
+      openingGain: 500,
+      superByPerson: { owner: 5_000 },
+      expensesAnnual: 24_000,
+      annualReturn: 0,
+      incomeShare: 0,
+    }).months[0]!
+    expect(month.closingNonSuperBalanceNominal).toBe(0)
+    expect(month.amountFundedByWithdrawalsNominal).toBe(2_000)
+    expect(month.withdrawals).toEqual([
+      { accountType: 'non_super', amount: 1_000 },
+      expect.objectContaining({
+        accountType: 'retirement_phase_super',
+        amount: 1_150,
+      }),
+    ])
+  })
+
+  it('grosses up the retirement reserve and opening mortgage payoff centrally', () => {
+    const reserveOptions = options({
+      balances: { owner: 100_000 },
+      openingGain: 50_000,
+      expensesAnnual: 12_000,
+      reserveMonths: 12,
+      annualReturn: 0,
+      incomeShare: 0,
+    })
+    const reserveMonth = simulateRetirement({
+      ...reserveOptions,
+      nonSuperTaxation: 'person_progressive_ytd',
+      requireFullRetirementCashReserve: true,
+    }).months[0]!
+    expect(reserveMonth.openingRetirementCashReserveNominal).toBeCloseTo(12_000, 8)
+    expect(reserveMonth.openingNonSuperBalanceNominal - Object.values(
+      reserveMonth.returnBearingOpeningNonSuperBalanceByPersonNominal,
+    ).reduce((sum, value) => sum + value, 0))
+      .toBeGreaterThan(12_000)
+
+    const payoffDebt = mortgage({
+      currentPrincipalBalance: 10_000,
+      mortgageAtRetirement: 'pay_off',
+    })
+    const payoffMonth = progressive({
+      balances: { owner: 100_000 },
+      openingGain: 50_000,
+      debts: [payoffDebt],
+      annualReturn: 0,
+      incomeShare: 0,
+    }).months[0]!
+    expect(payoffMonth.openingMortgagePayoffFundedNominal).toBeCloseTo(10_000, 8)
+    expect(payoffMonth.openingNonSuperBalanceNominal - Object.values(
+      payoffMonth.returnBearingOpeningNonSuperBalanceByPersonNominal,
+    ).reduce((sum, value) => sum + value, 0))
+      .toBeGreaterThan(10_000)
+  })
+
+  it('applies opening-gain sale CGT to Expected and stressed SOR sales', () => {
+    const run = (openingGain: number, scenario: 'expected' | 'market_crash') => {
+      const modelOptions = options({
+        balances: { owner: 100_000 },
+        openingGain,
+        expensesAnnual: 12_000,
+        annualReturn: 0,
+        incomeShare: 0,
+      })
+      return simulateRetirement({
+        ...modelOptions,
+        ...(scenario === 'expected'
+          ? { nonSuperTaxation: 'person_progressive_ytd' as const }
+          : { sequenceOfReturnsScenario: scenario }),
+      }).months[0]!
+    }
+    expect(run(50_000, 'expected').grossPortfolioWithdrawalsNominal)
+      .toBeGreaterThan(run(0, 'expected').grossPortfolioWithdrawalsNominal)
+    const stressedGain = run(50_000, 'market_crash')
+    const stressedZero = run(0, 'market_crash')
+    expect(stressedGain.progressiveInvestmentTax).toBeNull()
+    expect(stressedGain.grossPortfolioWithdrawalsNominal)
+      .toBeGreaterThan(stressedZero.grossPortfolioWithdrawalsNominal)
+  })
+
   it('defaults to legacy and preserves the explicit legacy result exactly', () => {
     const omitted = simulateRetirement(options({ balances: { owner: 2_000_000 }, months: 12 }))
     const explicit = simulateRetirement({

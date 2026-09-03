@@ -4,6 +4,7 @@ import { MoneyInput, NumberInput } from './NumericInput'
 import {
   maximumModelledExtraContributionForDraftPerson,
   type HouseholdDraft,
+  type MortgageDraft,
   type PersonDraft,
 } from './householdDraft'
 
@@ -33,6 +34,18 @@ export function YourPlanSection({
   )
   const retirementCashReserveError = validationErrors.find(
     ({ path }) => path === 'assumptions.retirementCashReserveMonths',
+  )
+  const updateMortgage = <K extends keyof MortgageDraft>(
+    field: K,
+    value: MortgageDraft[K],
+  ) => onChange({
+    ...draft,
+    mortgage: { ...draft.mortgage!, [field]: value },
+  })
+  const debtRecyclingErrorFor = (
+    field: 'enabled' | 'currentDeductibleDebt' | 'currentDebtRecycledInvestmentsBalance',
+  ) => validationErrors.find(
+    ({ path }) => path === `debts[0].debtRecycling.${field}`,
   )
 
   return (
@@ -115,12 +128,95 @@ export function YourPlanSection({
       </fieldset>
 
       {draft.mortgage !== null && (
-        <fieldset className="input-group plan-group">
-          <legend>Mortgage when you retire</legend>
-          <div className="segmented-control">
+        <fieldset className="input-group plan-group mortgage-strategy-group">
+          <legend>While working</legend>
+          <StrategyToggle
+            name="prioritise-offset"
+            label="Prioritise offset"
+            enabled={draft.mortgage.prioritiseOffsetDuringAccumulation}
+            disableOn={draft.mortgage.debtRecyclingEnabled}
+            onChange={(prioritiseOffsetDuringAccumulation) =>
+              updateMortgage('prioritiseOffsetDuringAccumulation', prioritiseOffsetDuringAccumulation)
+            }
+            help="Directs cash that would otherwise be invested outside super into the offset first while you are working."
+          />
+          <StrategyToggle
+            name="fire-debt-recycling"
+            label="Debt recycling"
+            enabled={draft.mortgage.debtRecyclingEnabled}
+            disableOn={draft.mortgage.prioritiseOffsetDuringAccumulation}
+            onChange={(debtRecyclingEnabled) =>
+              updateMortgage('debtRecyclingEnabled', debtRecyclingEnabled)
+            }
+            help="Models cash that would otherwise be invested outside super as being recycled through the private part of your home loan first."
+          />
+          {draft.mortgage.debtRecyclingEnabled && (
+            <div className="dr-fire-fields">
+              <PlanMortgageNumericField
+                id="mortgage-deductible-debt"
+                label="Current deductible debt"
+                value={draft.mortgage.currentDeductibleDebt}
+                error={debtRecyclingErrorFor('currentDeductibleDebt')}
+                onChange={(value) => updateMortgage('currentDeductibleDebt', value)}
+                help="The deductible portion of your current home loan. It is not an additional loan."
+              />
+              <PlanMortgageNumericField
+                id="mortgage-dr-investments"
+                label="Current debt-recycled investments"
+                value={draft.mortgage.currentDebtRecycledInvestmentsBalance}
+                error={debtRecyclingErrorFor('currentDebtRecycledInvestmentsBalance')}
+                onChange={(value) => updateMortgage('currentDebtRecycledInvestmentsBalance', value)}
+                help="Current market value linked to recycled debt. Include this amount within Investments outside super, not in addition to it."
+              />
+              {draft.relationshipStatus === 'couple' && (
+                <div className="field-row">
+                  <span className="field-label" id="mortgage-dr-owner-label">
+                    Debt-recycled investments owner
+                  </span>
+                  <div className="field-control">
+                    <div
+                      className="segmented-control segmented-control--three"
+                      role="radiogroup"
+                      aria-labelledby="mortgage-dr-owner-label"
+                    >
+                      {([
+                        ['primary', 'You'],
+                        ['partner', 'Partner'],
+                        ['joint', 'Joint 50/50'],
+                      ] as const).map(([value, label]) => (
+                        <label key={value}>
+                          <input
+                            type="radio"
+                            name="mortgage-dr-owner"
+                            value={value}
+                            checked={draft.mortgage!.debtRecyclingOwner === value}
+                            onChange={() => updateMortgage('debtRecyclingOwner', value)}
+                          />
+                          <span>{label}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <p className="field-help">Used for current and future debt-recycled investments and the related deductible-interest tax effect.</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {debtRecyclingErrorFor('enabled') !== undefined && (
+            <p className="field-error" id="mortgage-working-strategy-error">
+              {debtRecyclingErrorFor('enabled')!.message}
+            </p>
+          )}
+        </fieldset>
+      )}
+
+      {draft.mortgage !== null && (
+        <fieldset className="input-group plan-group mortgage-retirement-group">
+          <legend>At retirement</legend>
+          <div className="segmented-control plan-toggle">
             {([
               ['continue_repayments', 'Continue repayments'],
-              ['pay_off', 'Pay off when you retire'],
+              ['pay_off', 'Pay off'],
             ] as const).map(([value, label]) => (
               <label key={value}>
                 <input
@@ -128,10 +224,7 @@ export function YourPlanSection({
                   name="mortgage-retirement-treatment"
                   value={value}
                   checked={draft.mortgage!.mortgageAtRetirement === value}
-                  onChange={() => onChange({
-                    ...draft,
-                    mortgage: { ...draft.mortgage!, mortgageAtRetirement: value },
-                  })}
+                  onChange={() => updateMortgage('mortgageAtRetirement', value)}
                 />
                 <span>{label}</span>
               </label>
@@ -267,6 +360,55 @@ function ToggleChoice({
           <span>{label}</span>
         </label>
       ))}
+    </div>
+  )
+}
+
+function StrategyToggle({ name, label, enabled, disableOn, onChange, help }: {
+  name: string
+  label: string
+  enabled: boolean
+  disableOn: boolean
+  onChange: (enabled: boolean) => void
+  help: string
+}) {
+  return (
+    <div className="field-row mortgage-strategy-choice">
+      <span className="field-label" id={`${name}-label`}>{label}</span>
+      <div className="field-control">
+        <div className="segmented-control" role="radiogroup" aria-labelledby={`${name}-label`}>
+          <label>
+            <input type="radio" name={name} checked={!enabled} onChange={() => onChange(false)} />
+            <span>Off</span>
+          </label>
+          <label>
+            <input type="radio" name={name} checked={enabled} disabled={disableOn && !enabled} onChange={() => onChange(true)} />
+            <span>On</span>
+          </label>
+        </div>
+        <p className="field-help">{help}</p>
+      </div>
+    </div>
+  )
+}
+
+function PlanMortgageNumericField({ id, label, value, error, onChange, help }: {
+  id: string
+  label: string
+  value: string
+  error?: InputValidationError
+  onChange: (value: string) => void
+  help: string
+}) {
+  const describedBy = `${id}-help${error === undefined ? '' : ` ${id}-error`}`
+  return (
+    <div className="field-row">
+      <label htmlFor={id}>{label}</label>
+      <div className="field-control">
+        <MoneyInput id={id} value={value} onChange={onChange} invalid={error !== undefined} describedBy={describedBy} />
+        <p className="field-help" id={`${id}-help`}>{help}</p>
+        {error !== undefined && <p className="field-error" id={`${id}-error`}>{error.message}</p>}
+      </div>
     </div>
   )
 }

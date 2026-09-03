@@ -21,6 +21,13 @@ export type InputValidationErrorCode =
   | 'INVALID_RETURN_ASSUMPTION'
   | 'INVALID_RETURN_COMPOSITION'
   | 'INVALID_NON_SUPER_OWNERSHIP'
+  | 'INVALID_OPENING_UNREALISED_CAPITAL_GAIN'
+  | 'INVALID_DEBT_RECYCLING_DEBT'
+  | 'INVALID_DEBT_RECYCLING_INVESTMENTS'
+  | 'INVALID_DEBT_RECYCLING_OWNERSHIP'
+  | 'DEBT_RECYCLING_INVESTMENTS_REQUIRED'
+  | 'DISABLED_DEBT_RECYCLING_HAS_OPENING_STATE'
+  | 'INCOMPATIBLE_WORKING_MORTGAGE_STRATEGIES'
   | 'INVALID_RETIREMENT_CASH_RESERVE_MONTHS'
   | 'NON_FINITE_NUMBER'
   | 'INVALID_DATE'
@@ -95,6 +102,8 @@ function validateFiniteNumbers(
     'assumptions.retirementCashReserveMonths':
       inputs.assumptions.retirementCashReserveMonths ?? 0,
     'nonSuper.balance': inputs.nonSuper.balance,
+    'nonSuper.currentUnrealisedCapitalGain':
+      inputs.nonSuper.currentUnrealisedCapitalGain ?? 0,
   })) {
     isFiniteInput(errors, path, value)
   }
@@ -148,8 +157,10 @@ function validateFiniteNumbers(
         'minimumRingfencedOffsetBalance',
         debt.minimumRingfencedOffsetBalance,
       ],
+      ['debtRecycling.currentDeductibleDebt', debt.debtRecycling?.currentDeductibleDebt],
+      ['debtRecycling.currentDebtRecycledInvestmentsBalance', debt.debtRecycling?.currentDebtRecycledInvestmentsBalance],
     ] as const) {
-      isFiniteInput(errors, `${prefix}.${field}`, value)
+      if (value !== undefined) isFiniteInput(errors, `${prefix}.${field}`, value)
     }
   })
 }
@@ -256,6 +267,21 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
     )
   }
 
+  const openingGain = inputs.nonSuper.currentUnrealisedCapitalGain ?? 0
+  if (
+    Number.isFinite(openingGain) &&
+    Number.isFinite(inputs.nonSuper.balance) &&
+    inputs.nonSuper.balance >= 0 &&
+    (openingGain < 0 || openingGain > inputs.nonSuper.balance)
+  ) {
+    addError(
+      errors,
+      'INVALID_OPENING_UNREALISED_CAPITAL_GAIN',
+      'nonSuper.currentUnrealisedCapitalGain',
+      'Current unrealised capital gain must be between zero and the non-super balance.',
+    )
+  }
+
   for (const [path, rate] of [
     ['assumptions.nonSuperNominalReturnAfterFeesBeforeTax', inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax],
     ['assumptions.superNominalReturnAfterFeesBeforeTax', inputs.assumptions.superNominalReturnAfterFeesBeforeTax],
@@ -331,6 +357,7 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
     )
     const rateValid = Number.isFinite(debt.annualInterestRate)
     const feesValid = Number.isFinite(debt.annualFees)
+    const debtRecycling = debt.debtRecycling
 
     if (principalValid && debt.currentPrincipalBalance <= 0) {
       addError(
@@ -388,6 +415,68 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
       )
     }
 
+    if (debt.prioritiseOffsetDuringAccumulation === true && debtRecycling?.enabled === true) {
+      addError(
+        errors,
+        'INCOMPATIBLE_WORKING_MORTGAGE_STRATEGIES',
+        `${prefix}.debtRecycling.enabled`,
+        'Prioritising offset and debt recycling cannot both be enabled.',
+      )
+    }
+
+    if (debtRecycling !== undefined) {
+      const deductibleDebt = debtRecycling.currentDeductibleDebt
+      const recycledInvestments =
+        debtRecycling.currentDebtRecycledInvestmentsBalance
+      if (
+        Number.isFinite(deductibleDebt) &&
+        Number.isFinite(debt.currentPrincipalBalance) &&
+        (deductibleDebt < 0 || deductibleDebt > debt.currentPrincipalBalance)
+      ) {
+        addError(
+          errors,
+          'INVALID_DEBT_RECYCLING_DEBT',
+          `${prefix}.debtRecycling.currentDeductibleDebt`,
+          'Current deductible debt must be between zero and current mortgage principal.',
+        )
+      }
+      if (
+        Number.isFinite(recycledInvestments) &&
+        Number.isFinite(inputs.nonSuper.balance) &&
+        inputs.nonSuper.balance >= 0 &&
+        (recycledInvestments < 0 || recycledInvestments > inputs.nonSuper.balance)
+      ) {
+        addError(
+          errors,
+          'INVALID_DEBT_RECYCLING_INVESTMENTS',
+          `${prefix}.debtRecycling.currentDebtRecycledInvestmentsBalance`,
+          'Current debt-recycled investments must be between zero and the non-super balance.',
+        )
+      }
+      if (debtRecycling.enabled && deductibleDebt > 0 && recycledInvestments <= 0) {
+        addError(
+          errors,
+          'DEBT_RECYCLING_INVESTMENTS_REQUIRED',
+          `${prefix}.debtRecycling.currentDebtRecycledInvestmentsBalance`,
+          'Positive current deductible debt requires positive current debt-recycled investments.',
+        )
+      }
+      if (!debtRecycling.enabled && (deductibleDebt !== 0 || recycledInvestments !== 0)) {
+        addError(
+          errors,
+          'DISABLED_DEBT_RECYCLING_HAS_OPENING_STATE',
+          `${prefix}.debtRecycling`,
+          'Disabled debt recycling must not contain deductible debt or debt-recycled investments.',
+        )
+      }
+      validateDebtRecyclingOwnership(
+        errors,
+        `${prefix}.debtRecycling.ownershipShareByPerson`,
+        debtRecycling.ownershipShareByPerson,
+        inputs,
+      )
+    }
+
     if (
       principalValid &&
       debt.currentPrincipalBalance > 0 &&
@@ -402,7 +491,15 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
         openingPrincipalBalance: debt.currentPrincipalBalance,
         annualInterestRate: debt.annualInterestRate,
         minimumRingfencedOffsetBalance:
-          debt.minimumRingfencedOffsetBalance,
+          debt.prioritiseOffsetDuringAccumulation === true
+            ? Math.min(
+                debt.currentOffsetBalance,
+                Math.max(
+                  debt.minimumRingfencedOffsetBalance,
+                  debt.currentPrincipalBalance,
+                ),
+              )
+            : debt.minimumRingfencedOffsetBalance,
       })
 
       if (debt.scheduledMonthlyRepaymentExcludingFees < interest) {
@@ -416,5 +513,57 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
     }
   })
 
+  const totalEnabledDebtRecycledInvestments = inputs.debts.reduce(
+    (sum, debt) => sum + (debt.debtRecycling?.enabled === true
+      ? debt.debtRecycling.currentDebtRecycledInvestmentsBalance
+      : 0),
+    0,
+  )
+  if (
+    Number.isFinite(totalEnabledDebtRecycledInvestments) &&
+    Number.isFinite(inputs.nonSuper.balance) &&
+    inputs.nonSuper.balance >= 0 &&
+    totalEnabledDebtRecycledInvestments > inputs.nonSuper.balance
+  ) {
+    addError(
+      errors,
+      'INVALID_DEBT_RECYCLING_INVESTMENTS',
+      'debts',
+      'Total current debt-recycled investments must not exceed the non-super balance.',
+    )
+  }
+
   return { valid: errors.length === 0, errors }
+}
+
+function validateDebtRecyclingOwnership(
+  errors: InputValidationError[],
+  path: string,
+  ownership: Readonly<Record<string, number>>,
+  inputs: FireInputs,
+): void {
+  const personIds = inputs.people.map(({ id }) => id)
+  const entries = Object.entries(ownership)
+  const exactIds = entries.length === personIds.length &&
+    personIds.every((id) => Object.hasOwn(ownership, id))
+  const sharesFinite = entries.every(([id, share]) =>
+    isFiniteInput(errors, `${path}.${id}`, share))
+  const shares = personIds.map((id) => ownership[id])
+  const validChoice = inputs.household.relationshipStatus === 'single'
+    ? shares.length === 1 && shares[0] === 1
+    : shares.length === 2 && (
+        (shares[0] === 1 && shares[1] === 0) ||
+        (shares[0] === 0 && shares[1] === 1) ||
+        (shares[0] === 0.5 && shares[1] === 0.5)
+      )
+  if (!exactIds || !sharesFinite || !validChoice) {
+    addError(
+      errors,
+      'INVALID_DEBT_RECYCLING_OWNERSHIP',
+      path,
+      inputs.household.relationshipStatus === 'single'
+        ? 'A single person must own 100% of debt-recycled investments.'
+        : 'Debt-recycled investments must be owned by one person or Joint 50/50.',
+    )
+  }
 }

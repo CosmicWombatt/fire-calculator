@@ -7,6 +7,10 @@ import {
 } from '../../src/model/retirementSimulation'
 import type { FireInputs, MortgageInput, PersonInputs } from '../../src/types/inputs'
 import { australianRuleRepository } from '../../src/rules/repository'
+import {
+  createFireMortgageDebtCharacterState,
+  createFireNonSuperState,
+} from '../../src/model/fireInfrastructureState'
 
 function person(
   id = 'person-a',
@@ -98,6 +102,47 @@ function options(
 }
 
 describe('simulateRetirement cash flow and access', () => {
+  it('carries DR state through retirement without initiating new recycling', () => {
+    const modelOptions = options()
+    const debt = mortgage({
+      currentPrincipalBalance: 1_000,
+      currentOffsetBalance: 100,
+      minimumRingfencedOffsetBalance: 100,
+      debtRecycling: {
+        enabled: true,
+        currentDeductibleDebt: 400,
+        currentDebtRecycledInvestmentsBalance: 400,
+        ownershipShareByPerson: { 'person-a': 1 },
+      },
+    })
+    modelOptions.inputs.nonSuper = {
+      balance: 2_000,
+      ownershipShareByPerson: { 'person-a': 1 },
+    }
+    modelOptions.inputs.debts = [debt]
+    const fireState = createFireNonSuperState(modelOptions.inputs)
+    const debtState = createFireMortgageDebtCharacterState(debt)
+    modelOptions.startingState = {
+      nonSuperInvestmentsBalanceNominal: 2_000,
+      nonSuperBalanceByPersonNominal: { 'person-a': 2_000 },
+      fireNonSuperState: fireState,
+      people: [startingPerson()],
+      debts: [{
+        debtId: 'mortgage',
+        principalBalanceNominal: 1_000,
+        debtCharacterState: debtState,
+      }],
+    }
+
+    const month = simulateRetirement(modelOptions).months[0]!
+    expect(month.closingFireNonSuperState.debtRecycled.balanceByPersonNominal['person-a']).toBeLessThanOrEqual(400)
+    expect(month.debts[0]!.closingDebtCharacterState.deductibleDebtNominal).toBeLessThan(400)
+    expect(month.debts[0]!.closingDebtCharacterState.privateDebtNominal).toBeLessThan(600)
+    expect(month.debts[0]!.closingDebtCharacterState.privateDebtNominal +
+      month.debts[0]!.closingDebtCharacterState.deductibleDebtNominal).toBe(
+      month.debts[0]!.closingPrincipalBalanceNominal,
+    )
+  })
   it('resolves the dated non-super tax context in each production retirement month', () => {
     const modelOptions = options()
     modelOptions.projectionEndDate = '2026-09-01'

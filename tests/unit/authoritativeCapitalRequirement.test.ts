@@ -108,6 +108,50 @@ function simulateAt(
 }
 
 describe('authoritative candidate-start capital requirement', () => {
+  it('reuses an already-known feasible actual candidate without changing the solved boundary', () => {
+    const modelInputs = inputs({ expensesAnnual: 1_200 })
+    const startingState = state({ owner: 1_000 })
+    const request = {
+      inputs: modelInputs,
+      retirementStartDate: '2026-07-01' as const,
+      projectionEndDate: '2026-07-01' as const,
+      retirementStartingState: startingState,
+    }
+    const baseline = solveAuthoritativeCapitalRequirement(request)
+    const knownFeasible = simulateAt(
+      modelInputs,
+      startingState,
+      1_000,
+      { owner: 1 },
+    )
+    const seeded = solveAuthoritativeCapitalRequirement({
+      ...request,
+      knownFeasibleActualCandidate: {
+        inputs: modelInputs,
+        retirementStartDate: '2026-07-01',
+        projectionEndDate: '2026-07-01',
+        retirementStartingState: startingState,
+        simulation: knownFeasible,
+      },
+    })
+
+    expect(seeded).toEqual({
+      ...baseline,
+      simulationsExecuted: baseline.simulationsExecuted - 1,
+    })
+    const mismatchedState = solveAuthoritativeCapitalRequirement({
+      ...request,
+      knownFeasibleActualCandidate: {
+        inputs: modelInputs,
+        retirementStartDate: '2026-07-01',
+        projectionEndDate: '2026-07-01',
+        retirementStartingState: { ...startingState },
+        simulation: knownFeasible,
+      },
+    })
+    expect(mismatchedState).toEqual(baseline)
+  })
+
   it('finds a deterministic feasible boundary with an infeasible lower bracket', () => {
     const modelInputs = inputs({ expensesAnnual: 1_200 })
     const startingState = state({ owner: 1_000 })

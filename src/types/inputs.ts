@@ -37,6 +37,8 @@ export interface PersonInputs {
 
 export interface NonSuperInputs {
   balance: number
+  /** Aggregate gain already embedded in the opening portfolio; omitted means zero. */
+  currentUnrealisedCapitalGain?: number
   ownershipShareByPerson: Record<string, number>
 }
 
@@ -69,7 +71,15 @@ export interface MortgageInput {
   currentOffsetBalance: number
   // Minimum offset cash maintained as a ring-fenced Emergency fund.
   minimumRingfencedOffsetBalance: number
+  /** Optional during legacy-draft migration; omission retains legacy allocation. */
+  prioritiseOffsetDuringAccumulation?: boolean
   mortgageAtRetirement: 'continue_repayments' | 'pay_off'
+  debtRecycling?: {
+    enabled: boolean
+    currentDeductibleDebt: number
+    currentDebtRecycledInvestmentsBalance: number
+    ownershipShareByPerson: Record<string, number>
+  }
 }
 
 export interface ModelAssumptions {

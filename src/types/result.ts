@@ -68,6 +68,8 @@ export interface FireResult {
   mortgageExcessOffsetAtFireReal: number
   mortgageOffsetBalanceAtFireReal: number
   capitalSurplusAtFireReal: number | null
+  /** Cumulative real tax reduction from modelled deductible interest before FIRE. */
+  estimatedDebtRecyclingTaxBenefitToFireReal?: number | null
 
   additionalWorkAfterFireMonths: number
   targetAge: number

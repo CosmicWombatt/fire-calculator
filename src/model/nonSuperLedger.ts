@@ -8,11 +8,12 @@ export function createNonSuperLedger(
   personIds: readonly string[],
 ): Record<string, number> {
   assertNonNegativeFinite(totalBalanceNominal, 'totalBalanceNominal')
-  const ledger = Object.fromEntries(personIds.map((personId) => [
-    personId,
-    totalBalanceNominal * (ownershipShareByPerson[personId] ?? 0),
-  ]))
-  return reconcileNonSuperLedger(ledger, totalBalanceNominal, personIds)
+  const ledger: Record<string, number> = {}
+  for (const personId of personIds) {
+    ledger[personId] =
+      totalBalanceNominal * (ownershipShareByPerson[personId] ?? 0)
+  }
+  return reconcileOwnedNonSuperLedger(ledger, totalBalanceNominal, personIds)
 }
 
 export function cloneNonSuperLedger(
@@ -24,7 +25,9 @@ export function cloneNonSuperLedger(
 export function sumNonSuperLedger(
   ledger: NonSuperBalanceByPersonNominal,
 ): number {
-  return Object.values(ledger).reduce((sum, balance) => sum + balance, 0)
+  let total = 0
+  for (const personId of Object.keys(ledger)) total += ledger[personId]!
+  return total
 }
 
 export function addToNonSuperLedger(
@@ -35,11 +38,12 @@ export function addToNonSuperLedger(
   assertNonNegativeFinite(additionNominal, 'additionNominal')
   const personIds = Object.keys(ledger)
   const target = sumNonSuperLedger(ledger) + additionNominal
-  const updated = Object.fromEntries(personIds.map((personId) => [
-    personId,
-    ledger[personId]! + additionNominal * (ownershipShareByPerson[personId] ?? 0),
-  ]))
-  return reconcileNonSuperLedger(updated, target, personIds)
+  const updated: Record<string, number> = {}
+  for (const personId of personIds) {
+    updated[personId] = ledger[personId]! +
+      additionNominal * (ownershipShareByPerson[personId] ?? 0)
+  }
+  return reconcileOwnedNonSuperLedger(updated, target, personIds)
 }
 
 export function withdrawFromNonSuperLedgerProRata(
@@ -54,14 +58,14 @@ export function withdrawFromNonSuperLedgerProRata(
     return { balances: cloneNonSuperLedger(ledger), amountWithdrawnNominal: 0 }
   }
   const target = openingTotal - amountWithdrawnNominal
-  const balances = target === 0
-    ? Object.fromEntries(personIds.map((personId) => [personId, 0]))
-    : Object.fromEntries(personIds.map((personId) => [
-        personId,
-        ledger[personId]! * target / openingTotal,
-      ]))
+  const balances: Record<string, number> = {}
+  for (const personId of personIds) {
+    balances[personId] = target === 0
+      ? 0
+      : ledger[personId]! * target / openingTotal
+  }
   return {
-    balances: reconcileNonSuperLedger(balances, target, personIds),
+    balances: reconcileOwnedNonSuperLedger(balances, target, personIds),
     amountWithdrawnNominal,
   }
 }
@@ -85,26 +89,27 @@ export function applyHouseholdReturnToNonSuperLedger(
     return cloneNonSuperLedger(ledger)
   }
 
-  const naturalReturns = Object.fromEntries(personIds.map((personId) => [
-    personId,
-    ledger[personId]! > 0
+  const naturalReturns: Record<string, number> = {}
+  for (const personId of personIds) {
+    naturalReturns[personId] = ledger[personId]! > 0
       ? ledger[personId]! * (monthlyEffectiveReturnByPerson[personId] ?? 0)
-      : 0,
-  ]))
+      : 0
+  }
   const naturalTotal = sumNonSuperLedger(naturalReturns)
   const scale = naturalTotal === 0 ? 0 : householdReturnNominal / naturalTotal
   const canScaleNaturally =
     scale > 0 &&
     personIds.every((personId) => ledger[personId]! + naturalReturns[personId]! * scale >= 0)
 
-  const updated = Object.fromEntries(personIds.map((personId) => {
+  const updated: Record<string, number> = {}
+  for (const personId of personIds) {
     const opening = ledger[personId]!
     const attributedReturn = canScaleNaturally
       ? naturalReturns[personId]! * scale
       : householdReturnNominal * opening / openingTotal
-    return [personId, opening + attributedReturn]
-  }))
-  return reconcileNonSuperLedger(
+    updated[personId] = opening + attributedReturn
+  }
+  return reconcileOwnedNonSuperLedger(
     updated,
     openingTotal + householdReturnNominal,
     personIds,
@@ -121,7 +126,11 @@ export function applyPersonReturnsToNonSuperLedger(
   totalReturnNominal: number
 } {
   const personIds = Object.keys(ledger)
-  const returnByPersonNominal = Object.fromEntries(personIds.map((personId) => {
+  const returnByPersonNominal: Record<string, number> = {}
+  let totalReturnNominal = 0
+  let openingTotal = 0
+  const balances: Record<string, number> = {}
+  for (const personId of personIds) {
     const monthlyReturn = monthlyEffectiveReturnByPerson[personId]
     if (monthlyReturn === undefined || !Number.isFinite(monthlyReturn)) {
       throw new RangeError(`Missing finite monthly return for person ${personId}`)
@@ -130,16 +139,14 @@ export function applyPersonReturnsToNonSuperLedger(
     if (ledger[personId]! + amount < 0) {
       throw new RangeError(`monthly return would make ${personId} non-super negative`)
     }
-    return [personId, amount]
-  }))
-  const totalReturnNominal = sumNonSuperLedger(returnByPersonNominal)
-  const target = sumNonSuperLedger(ledger) + totalReturnNominal
-  const balances = Object.fromEntries(personIds.map((personId) => [
-    personId,
-    ledger[personId]! + returnByPersonNominal[personId]!,
-  ]))
+    returnByPersonNominal[personId] = amount
+    totalReturnNominal += amount
+    openingTotal += ledger[personId]!
+    balances[personId] = ledger[personId]! + amount
+  }
+  const target = openingTotal + totalReturnNominal
   return {
-    balances: reconcileNonSuperLedger(balances, target, personIds),
+    balances: reconcileOwnedNonSuperLedger(balances, target, personIds),
     returnByPersonNominal,
     totalReturnNominal,
   }
@@ -151,23 +158,41 @@ export function reconcileNonSuperLedger(
   personIds: readonly string[] = Object.keys(ledger),
 ): Record<string, number> {
   assertNonNegativeFinite(expectedTotalNominal, 'expectedTotalNominal')
-  const result = Object.fromEntries(personIds.map((personId) => {
-    const rawBalance = ledger[personId] ?? 0
-    const tolerance = RECONCILIATION_TOLERANCE * Math.max(1, expectedTotalNominal)
+  const result: Record<string, number> = {}
+  for (const personId of personIds) {
+    result[personId] = ledger[personId] ?? 0
+  }
+  return reconcileOwnedNonSuperLedger(result, expectedTotalNominal, personIds)
+}
+
+function reconcileOwnedNonSuperLedger(
+  result: Record<string, number>,
+  expectedTotalNominal: number,
+  personIds: readonly string[],
+): Record<string, number> {
+  let actualTotal = 0
+  const tolerance = RECONCILIATION_TOLERANCE * Math.max(1, expectedTotalNominal)
+  for (const personId of personIds) {
+    const rawBalance = result[personId] ?? 0
     const balance = rawBalance < 0 && rawBalance >= -tolerance ? 0 : rawBalance
     assertNonNegativeFinite(balance, `nonSuperBalanceByPersonNominal.${personId}`)
-    return [personId, balance]
-  }))
-  const difference = expectedTotalNominal - sumNonSuperLedger(result)
-  const tolerance = RECONCILIATION_TOLERANCE * Math.max(1, expectedTotalNominal)
+    result[personId] = balance
+    actualTotal += balance
+  }
+  const difference = expectedTotalNominal - actualTotal
   if (Math.abs(difference) > tolerance) {
     throw new RangeError(`person-attributed non-super balances do not reconcile: expected ${expectedTotalNominal}, actual ${sumNonSuperLedger(result)}`)
   }
   if (expectedTotalNominal === 0) {
-    return Object.fromEntries(personIds.map((personId) => [personId, 0]))
+    for (const personId of personIds) result[personId] = 0
+    return result
   }
   if (difference !== 0 && personIds.length > 0) {
-    const recipient = [...personIds].sort((left, right) => result[right]! - result[left]!)[0]!
+    let recipient = personIds[0]!
+    for (let index = 1; index < personIds.length; index += 1) {
+      const personId = personIds[index]!
+      if (result[personId]! > result[recipient]!) recipient = personId
+    }
     result[recipient] += difference
   }
   return result

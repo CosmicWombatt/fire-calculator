@@ -1,6 +1,6 @@
 # Debt Recycling Model
 
-Status: **Standalone V1 model specification — revised 31 August 2026 for unique Stepped loan-split structure, $25k binary-carry progression, structural lender split count, opening-offset allocation, progressive ordinary investment taxation, annual-anniversary comparison horizon and interest-rate sensitivity repayment anchoring; FIRE integration contract remains subject to validation against `MODEL.md` during integration**
+Status: **Standalone V1 model specification — revised 31 August 2026 for unique Stepped loan-split structure, $25k binary-carry progression, structural lender split count, opening-offset allocation, progressive ordinary investment taxation, annual-anniversary comparison horizon and interest-rate sensitivity repayment anchoring; simplified FIRE integration contract aligned with `MODEL.md` on 1 September 2026**
 
 This document is the source of truth for the standalone debt recycling calculator and the later simplified integration into the FIRE calculator.
 
@@ -1482,32 +1482,40 @@ The purpose is to explain both the absolute DR advantage and material split-stra
 
 ## 22. FIRE integration
 
-The standalone engine is implemented and validated first.
+The standalone engine remains the operational split/timing comparison tool. FIRE integration reuses the shared mortgage/debt mechanics but deliberately models debt recycling continuously so the long-range FIRE result does not depend on tranche size or lender split timing.
 
-FIRE integration then reuses the same core mechanics with a deliberately simpler UI.
+`MODEL.md` is authoritative if a shared FIRE rule is described in both documents. This section summarises the approved FIRE-specific contract.
 
 ### 22.1 FIRE inputs
 
-FIRE exposes two independent ownership choices.
-
-Under ordinary non-super investments:
+Ordinary/direct non-super retains its normal ownership choice:
 
 ```text
-Non-super investment ownership
+Investments outside super ownership
   Person A / Person B / Joint 50/50
 ```
 
-Under the home mortgage area:
+The FIRE mortgage area adds:
 
 ```text
-Debt recycling                        Yes / No
-Current deductible debt               $ amount
-Debt-recycled investment ownership    Person A / Person B / Joint 50/50
+Prioritise offset                      Yes / No
+Debt recycling                         Yes / No
+
+[when Debt recycling = Yes]
+Current deductible debt                $ amount
+Current debt-recycled investments      $ amount
+Debt-recycled investments owner        Person A / Person B / Joint 50/50
 ```
 
-For a single-person household both ownership choices are implicitly that person.
+The FIRE Investments area may also contain the separate optional accuracy input:
 
-Joint ownership is fixed at 50/50 in V1.
+```text
+Current unrealised capital gain        $ amount / blank
+```
+
+That gain input applies to the household's existing non-super portfolio as a whole; it is not a DR-specific gain input. FIRE allocates it internally across the opening ordinary/direct and debt-recycled pools by market value under `MODEL.md` §7.9.4A.
+
+For a single-person household both ownership choices are implicitly that person. Joint ownership is exactly 50/50 in V1.
 
 No FIRE input for:
 
@@ -1516,7 +1524,8 @@ No FIRE input for:
 - tranche size;
 - redraw history;
 - deductible percentage;
-- interest-only status; or
+- interest-only status;
+- acquisition dates or tax parcels; or
 - historical transaction tracing.
 
 ### 22.2 FIRE starting state
@@ -1524,80 +1533,139 @@ No FIRE input for:
 When debt recycling is enabled, deductible debt is a component of the existing gross mortgage, not an additional liability:
 
 ```text
-private debt
-= total home mortgage
-- current deductible debt
+private / non-deductible debt
+= total mortgage debt - current deductible debt
 
-private debt
-+ current deductible debt
-= total home mortgage
+deductible debt
+= current deductible debt
+
+private debt + deductible debt
+= total mortgage debt
 ```
 
 Validation:
 
 ```text
 0 <= current deductible debt <= total mortgage debt
+0 <= current debt-recycled investments <= total non-super investments
 ```
 
-The model assumes the entered deductible debt is separately identifiable investment-purpose borrowing.
+`Current debt-recycled investments` is a subset of the existing non-super market value, not an additional asset. It is required to initialise the simplified unit-equivalent debt/investment linkage used during later drawdown.
 
-The opening non-super balance is attributed using the normal non-super ownership choice. V1 does not reconstruct the market value or ownership of historical debt-recycled investment parcels from the entered deductible-debt balance. The debt-recycling ownership choice governs deductible-interest attribution and future debt-recycled additions.
-
-It does not verify historical deductibility.
-
-### 22.3 FIRE future recycling rule
-
-FIRE should not ask the user to choose operational split sizes.
-
-Instead use an idealised **continuous recycling** assumption:
-
-> Cash that the existing FIRE allocation logic would otherwise invest in non-super assets is recycled through private home-loan debt first, up to the remaining private debt.
-
-Conceptually each eligible month:
+The remaining opening non-super balance is the ordinary/direct pool:
 
 ```text
-eligible non-super investment contribution = X
-
-private debt      - X
-deductible debt   + X
-non-super assets  + X
-gross debt        unchanged
+opening ordinary/direct investments
+= total non-super - current debt-recycled investments
 ```
 
-subject to:
+All existing deductible debt and current debt-recycled investments are assumed to use the selected forward **Debt-recycled investments owner**. V1 does not ask for separate historical DR owners.
+
+When Debt recycling is **No**, FIRE calculates with:
 
 ```text
-X <= remaining private debt
+current deductible debt = 0
+current debt-recycled investments = 0
+future recycling = off
 ```
 
-Debt-recycled additions are attributed using the debt-recycling ownership choice.
+The UI may retain the user's draft values while the toggle is off, but those retained drafts do not enter calculation.
 
-Any amount above the remaining private debt is invested directly using the normal non-super ownership choice. Once private debt reaches zero, all later ordinary non-super additions use the normal non-super ownership choice.
+### 22.3 Working-strategy compatibility
 
-This avoids making the long-term FIRE result depend on an operational loan-split-size input.
+`Prioritise offset` and `Debt recycling` are alternative uses of the same working-period cash and are mutually exclusive.
 
-The standalone calculator exists to show how real-world tranche timing can differ from this simplified FIRE assumption.
+Invalid:
 
-### 22.4 FIRE cash allocation boundary
+```text
+Prioritise offset = Yes
+Debt recycling = Yes
+```
 
-Debt recycling must **not** change the user's external savings rate.
+The UI must prevent/flag the combination without silently changing another user choice. Domain validation must reject stale or direct-engine invalid state independently.
 
-It must not override:
+`Mortgage when you retire` is a separate decision. Debt recycling is compatible with both:
 
-- emergency-fund ringfencing;
-- minimum offset/cash requirements;
-- super contribution logic; or
-- other existing FIRE allocation rules.
+```text
+Continue repayments + DR off/on
+Pay off when you retire + DR off/on
+```
 
-Only money the existing FIRE model would otherwise direct to accessible non-super investment is eligible for recycling.
+`Pay off when you retire` therefore does **not** disable DR during accumulation.
+
+### 22.4 Opening offset allocation
 
 The ring-fenced Emergency fund is never recycled.
 
-Under `continue_repayments`, current excess offset moved to non-super at model start is an ordinary/direct non-super investment and uses the normal non-super ownership choice.
+At model start:
 
-### 22.5 FIRE tax treatment
+```text
+current excess offset
+= current offset - Emergency fund
+```
 
-Deductible interest is allocated using the **debt-recycled investment ownership** choice:
+If `Prioritise offset = Yes`, retain useful current excess offset against the mortgage under the FIRE offset rules and do not enable DR.
+
+If `Debt recycling = Yes`, recycle the current excess offset through remaining private debt before the first projected investment return:
+
+```text
+opening recycled amount
+= min(current excess offset, opening private debt)
+
+private debt             -= opening recycled amount
+deductible debt          += opening recycled amount
+debt-recycled investments += opening recycled amount
+```
+
+Any current excess offset above remaining private debt is direct-invested using ordinary/direct ownership. After this opening allocation only the Emergency fund remains in offset unless another approved strategy rule says otherwise.
+
+If neither strategy is enabled, current excess offset is direct-invested at model start.
+
+No dollar may remain simultaneously in offset and in non-super investments.
+
+### 22.5 FIRE future recycling rule
+
+FIRE does not ask for operational split sizes.
+
+During **working accumulation only**, cash that the existing FIRE allocation logic would otherwise invest in accessible non-super is continuously recycled through private mortgage debt first:
+
+```text
+eligible non-super addition = X
+recycled amount = min(X, remaining private debt)
+
+direct remainder = X - recycled amount
+
+private debt             -= recycled amount
+deductible debt          += recycled amount
+debt-recycled investments += recycled amount
+gross mortgage debt        unchanged
+
+ordinary/direct investments += direct remainder
+```
+
+The recycled amount uses DR ownership. The direct remainder uses ordinary/direct ownership.
+
+Once private debt reaches zero, all later additions are ordinary/direct investments. No new recycling transaction is initiated after retirement begins.
+
+Debt recycling must not change the household's external savings rate, super contribution logic, expense assumptions or Emergency-fund ringfencing.
+
+### 22.6 Offset ordering and mortgage amortisation
+
+Offset cash reduces private/NDD first and deductible/DD only after NDD is fully offset:
+
+```text
+offset → NDD first → DD second
+```
+
+Only deductible interest actually incurred after this ordering enters the tax calculation.
+
+Scheduled P&I continues to reduce gross debt. Baseline scheduled principal is allocated across NDD/DD under the FIRE mortgage rule, while offset-driven interest savings accelerate the corresponding debt character rather than being sent wholly to NDD.
+
+When private debt is zero, the protected Emergency fund may therefore reduce deductible-debt interest even though the Emergency fund itself is never recycled.
+
+### 22.7 FIRE tax treatment
+
+Deductible interest is attributed using the selected DR owner:
 
 ```text
 Person A → 100%
@@ -1605,31 +1673,67 @@ Person B → 100%
 Joint    → 50% / 50%
 ```
 
-The FIRE engine models the tax effect using its existing person-specific tax rules rather than a fixed marginal-tax-rate input. The deductible-interest tax effect must remain deterministic and consistent with the FIRE model's simplified investment-tax architecture.
+During working accumulation, FIRE retains its balance-independent investment-return architecture. The deductible-interest tax benefit uses the shared person-specific annual tax/Medicare engine against that person's working non-investment taxable-income context.
 
-Ordinary non-super and debt-recycled additions may therefore create different person-attributed non-super balances while household accessibility and Age Pension asset assessment continue to use the combined balance.
+During normal retirement, deductible interest enters the same person-level progressive FY tax state as actual ordinary non-super investment income. It is not calculated using a separate fixed marginal-rate shortcut.
 
-### 22.6 FIRE retirement-strategy compatibility
+The ordinary **Expected total deductions** input must exclude mortgage interest calculated separately by FIRE DR.
 
-Debt recycling and `mortgageAtRetirement: 'pay_off'` are mutually exclusive in V1.
+Tax benefits are household cash and follow the normal phase-specific cash allocation. During working accumulation that benefit may itself contribute to later continuous recycling while private debt remains.
 
-Valid combinations are:
-
-```text
-continue_repayments + DR off
-continue_repayments + DR on
-pay_off             + DR off
-```
-
-This combination is invalid:
+For simple user-facing confirmation, FIRE reports:
 
 ```text
-pay_off + DR on
+Estimated tax benefit from deductible interest
 ```
 
-The UI must prevent the invalid combination without silently changing the user's selected strategy. Domain validation must independently reject it so stale persisted state or direct engine calls cannot calculate it.
+as the cumulative modelled tax reduction from the as-of date through final `fireDate`, in today's dollars. It is a planning estimate, not an interest refund or tax-return forecast.
 
----
+### 22.8 Drawdown deductibility linkage
+
+FIRE must preserve deductibility when debt-recycled investments are sold down. It does not compare sale proceeds with original borrowing dollars.
+
+Maintain aggregate unit-equivalent linkage:
+
+```text
+linked DR market value
+remaining linked deductible principal
+```
+
+For a gross sale `W` from DR investments with pre-sale market value `V`:
+
+```text
+fraction of linked units sold = min(1, W / V)
+DD reclassified to NDD = remaining linked DD × fraction sold
+```
+
+Then:
+
+```text
+DD  -= reclassified amount
+NDD += reclassified amount
+gross debt unchanged
+```
+
+Retirement withdrawals remain pro rata across current positive owners and, within each owner, pro rata across ordinary/direct and DR sub-balances. FIRE does not preferentially sell direct holdings to preserve deductibility.
+
+If the optional opening unrealised-capital-gain input causes embedded CGT on a DR sale, deductibility reclassification uses the **gross DR market value sold**, including any additional gross sale required to pay that embedded CGT. It does not use after-tax proceeds.
+
+Under `Pay off when you retire`, the opening retirement transition clears both NDD and DD. Surviving DR investments become unleveraged non-super investments with the same owner; no intermediate DD→NDD reclassification is required solely for the payoff event.
+
+### 22.9 Current embedded gain interaction
+
+The optional FIRE **Current unrealised capital gain** is one aggregate household input, not a DR-specific tax-history field.
+
+At model start FIRE allocates it across the existing ordinary/direct and DR investment pools by opening market value, then by each pool's owner. When opening holdings are later sold, the corresponding opening gain is realised proportionally under the FIRE future-CGT methodology. Future capital growth remains handled by the existing continuous future-CGT drag.
+
+Do not add DR-specific cost-base, acquisition-date or embedded-gain inputs.
+
+### 22.10 Scope boundary
+
+FIRE continuous recycling is an idealised long-range planning assumption. It does not prove that the user's lender structure, redraw history, title/beneficial ownership or use-of-funds tracing makes interest legally deductible.
+
+The standalone calculator remains the place to compare practical fixed/Stepped loan-split strategies. FIRE does not expose those operational split choices.
 
 ## 23. Shared implementation boundary
 

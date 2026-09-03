@@ -32,6 +32,12 @@ describe('month helpers', () => {
     expect(addCalendarMonths('2026-03-15', -2)).toBe('2026-01-15')
   })
 
+  it('preserves month-end clamping across June, July, and year rollover', () => {
+    expect(addCalendarMonths('2026-06-30', 1)).toBe('2026-07-30')
+    expect(addCalendarMonths('2026-12-31', 1)).toBe('2027-01-31')
+    expect(addCalendarMonths('2028-01-31', 1)).toBe('2028-02-29')
+  })
+
   it('calculates signed calendar-month distances between identifiers', () => {
     expect(calendarMonthsBetween('2025-11-01', '2026-02-01')).toBe(3)
     expect(calendarMonthsBetween('2026-02-01', '2025-11-01')).toBe(-3)

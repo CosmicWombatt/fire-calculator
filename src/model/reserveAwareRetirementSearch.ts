@@ -9,19 +9,26 @@ import {
   simulateRetirement,
   type RetirementRuleResolver,
   type RetirementSimulationResult,
-  type RetirementStartingState,
 } from './retirementSimulation'
+import {
+  canReuseKnownCandidateSimulation,
+  toRetirementOpeningState,
+  type KnownCandidateSimulation,
+} from './candidateFireSearch'
 
 export interface ReserveAwareCandidateResult {
   candidateDate: ISODate
   feasible: boolean
   simulation: RetirementSimulationResult
+  knownSimulation: KnownCandidateSimulation
+  simulationReused: boolean
 }
 
 export interface ReserveAwareRetirementSearchResult {
   retirementDate: ISODate | null
   winningCandidate: ReserveAwareCandidateResult | null
   candidateMonthsExamined: readonly ISODate[]
+  simulationsExecuted: number
 }
 
 export interface ReserveAwareRetirementSearchInput {
@@ -32,13 +39,20 @@ export interface ReserveAwareRetirementSearchInput {
   rules?: RetirementRuleResolver
   /** Defaults true for strategy-readiness callers; false supports final zero-reserve retesting. */
   requireFullRetirementCashReserve?: boolean
+  knownCandidateSimulation?: KnownCandidateSimulation
 }
+
+type ReserveAwareCandidateEvaluationInput =
+  Omit<ReserveAwareRetirementSearchInput, 'startDate'> & {
+    reuseRuleIdentity?: RetirementRuleResolver
+  }
 
 /** Sequentially searches the unchanged working path for full reserve readiness. */
 export function searchReserveAwareRetirementDate(
   input: ReserveAwareRetirementSearchInput,
 ): ReserveAwareRetirementSearchResult {
   const candidateMonthsExamined: ISODate[] = []
+  let simulationsExecuted = 0
   const candidateRules = input.rules === undefined
     ? undefined
     : memoizeRetirementRuleResolver(input.rules)
@@ -50,14 +64,17 @@ export function searchReserveAwareRetirementDate(
       {
         ...input,
         ...(candidateRules === undefined ? {} : { rules: candidateRules }),
+        reuseRuleIdentity: input.rules,
       },
       candidate,
     )
+    if (!result.simulationReused) simulationsExecuted += 1
     if (result.feasible) {
       return {
         retirementDate: candidate.month,
         winningCandidate: result,
         candidateMonthsExamined,
+        simulationsExecuted,
       }
     }
   }
@@ -65,48 +82,58 @@ export function searchReserveAwareRetirementDate(
     retirementDate: null,
     winningCandidate: null,
     candidateMonthsExamined,
+    simulationsExecuted,
   }
 }
 
 export function evaluateReserveAwareCandidate(
-  input: Omit<ReserveAwareRetirementSearchInput, 'startDate'>,
+  input: ReserveAwareCandidateEvaluationInput,
   candidate: WorkingAccumulationMonth,
 ): ReserveAwareCandidateResult {
-  const simulation = simulateRetirement({
+  const requireFullRetirementCashReserve =
+    input.requireFullRetirementCashReserve ?? true
+  const knownCandidateSimulation = input.knownCandidateSimulation
+  const reusable = canReuseKnownCandidateSimulation(
+    knownCandidateSimulation,
+    {
+      inputs: input.inputs,
+      candidate,
+      projectionEndDate: input.projectionEndDate,
+      rules: input.reuseRuleIdentity ?? input.rules,
+      requireFullRetirementCashReserve,
+    },
+  )
+  const startingState = reusable
+    ? knownCandidateSimulation.startingState
+    : toRetirementOpeningState(candidate)
+  const simulation = reusable
+    ? knownCandidateSimulation.simulation
+    : simulateRetirement({
     inputs: input.inputs,
     retirementStartDate: candidate.month,
     projectionEndDate: input.projectionEndDate,
-    startingState: toRetirementOpeningState(candidate),
+    startingState,
     ...(input.rules === undefined ? {} : { rules: input.rules }),
     requireFullRetirementCashReserve:
-      input.requireFullRetirementCashReserve ?? true,
+      requireFullRetirementCashReserve,
     nonSuperTaxation: 'person_progressive_ytd',
   })
+  const knownSimulation = reusable
+    ? knownCandidateSimulation
+    : {
+        inputs: input.inputs,
+        candidate,
+        projectionEndDate: input.projectionEndDate,
+        rules: input.reuseRuleIdentity ?? input.rules,
+        requireFullRetirementCashReserve,
+        startingState,
+        simulation,
+      }
   return {
     candidateDate: candidate.month,
     feasible: simulation.feasible,
     simulation,
-  }
-}
-
-function toRetirementOpeningState(
-  candidate: WorkingAccumulationMonth,
-): RetirementStartingState {
-  return {
-    nonSuperInvestmentsBalanceNominal: candidate.openingNonSuperBalanceNominal,
-    nonSuperBalanceByPersonNominal: {
-      ...candidate.openingNonSuperBalanceByPersonNominal,
-    },
-    people: candidate.people.map((person) => ({
-      personId: person.id,
-      accumulationSuperBalanceNominal: person.openingSuperBalanceNominal,
-      retirementPhaseSuperBalanceNominal: 0,
-      retirementPhaseCommenced: false,
-    })),
-    debts: candidate.debts.map((debt) => ({
-      debtId: debt.id,
-      principalBalanceNominal: debt.openingPrincipalBalanceNominal,
-      mortgageExcessOffsetNominal: debt.openingMortgageExcessOffsetNominal,
-    })),
+    knownSimulation,
+    simulationReused: reusable,
   }
 }

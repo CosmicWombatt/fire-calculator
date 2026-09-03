@@ -18,6 +18,11 @@ import {
   type RetirementWithdrawalState,
 } from './withdrawalPolicy'
 import { createNonSuperLedger } from './nonSuperLedger'
+import {
+  cloneFireMortgageDebtCharacterState,
+  cloneFireNonSuperState,
+  reconcileFireNonSuperStateToLedger,
+} from './fireInfrastructureState'
 
 export interface PostSuperFundingGapInput {
   inputs: FireInputs
@@ -293,13 +298,21 @@ function fromWithdrawalState(
   state: RetirementStartingState,
   withdrawn: RetirementWithdrawalState,
 ): RetirementStartingState {
+  const nonSuperBalanceByPersonNominal =
+    withdrawn.nonSuperBalanceByPersonNominal === undefined
+      ? undefined
+      : { ...withdrawn.nonSuperBalanceByPersonNominal }
   return {
     nonSuperInvestmentsBalanceNominal:
       withdrawn.nonSuperInvestmentsBalance,
-    ...(withdrawn.nonSuperBalanceByPersonNominal === undefined ? {} : {
-      nonSuperBalanceByPersonNominal: {
-        ...withdrawn.nonSuperBalanceByPersonNominal,
-      },
+    ...(nonSuperBalanceByPersonNominal === undefined ? {} : {
+      nonSuperBalanceByPersonNominal,
+    }),
+    ...(state.fireNonSuperState === undefined || nonSuperBalanceByPersonNominal === undefined ? {} : {
+      fireNonSuperState: reconcileFireNonSuperStateToLedger(
+        state.fireNonSuperState,
+        nonSuperBalanceByPersonNominal,
+      ),
     }),
     people: state.people.map((person) => {
       const balance = withdrawn.people.find(
@@ -312,20 +325,41 @@ function fromWithdrawalState(
           balance.retirementPhaseSuperBalance,
       }
     }),
-    debts: state.debts.map((debt) => ({ ...debt })),
+    debts: state.debts.map((debt) => ({
+      ...debt,
+      ...(debt.debtCharacterState === undefined ? {} : {
+        debtCharacterState: cloneFireMortgageDebtCharacterState(
+          debt.debtCharacterState,
+        ),
+      }),
+    })),
   }
 }
 
 function cloneWithZeroNonSuper(
   state: RetirementStartingState,
 ): RetirementStartingState & { nonSuperInvestmentsBalanceNominal: number } {
+  const zeroLedger = Object.fromEntries(
+    state.people.map(({ personId }) => [personId, 0]),
+  )
   return {
     nonSuperInvestmentsBalanceNominal: 0,
-    nonSuperBalanceByPersonNominal: Object.fromEntries(
-      state.people.map(({ personId }) => [personId, 0]),
-    ),
+    nonSuperBalanceByPersonNominal: zeroLedger,
+    ...(state.fireNonSuperState === undefined ? {} : {
+      fireNonSuperState: reconcileFireNonSuperStateToLedger(
+        cloneFireNonSuperState(state.fireNonSuperState),
+        zeroLedger,
+      ),
+    }),
     people: state.people.map((person) => ({ ...person })),
-    debts: state.debts.map((debt) => ({ ...debt })),
+    debts: state.debts.map((debt) => ({
+      ...debt,
+      ...(debt.debtCharacterState === undefined ? {} : {
+        debtCharacterState: cloneFireMortgageDebtCharacterState(
+          debt.debtCharacterState,
+        ),
+      }),
+    })),
   }
 }
 

@@ -10,7 +10,6 @@ it('audits the Milestone 5 authoritative-capital production output', () => {
     fireDate: result.fireDate,
     fireNumberTodayReal: result.fireNumberTodayReal,
     accessibleNonSuperAtFireReal: result.accessibleNonSuperAtFireReal,
-    projectedEndingBalanceAtFireReal: result.projectedEndingBalanceAtFireReal,
     capitalRequirementAtFire: result.capitalRequirementAtFire,
   }).toEqual({
     financialIndependenceDate: '2033-12-01',
@@ -18,7 +17,6 @@ it('audits the Milestone 5 authoritative-capital production output', () => {
     fireDate: '2033-12-01',
     fireNumberTodayReal: 1_547_892.837524414,
     accessibleNonSuperAtFireReal: 999_597.2469767919,
-    projectedEndingBalanceAtFireReal: 581_252.3417116436,
     capitalRequirementAtFire: {
       preSuperLivingCapitalAtFireReal: 727_905.3086261187,
       preSuperMortgageCapitalAtFireReal: 264_215.2659661856,
@@ -29,6 +27,10 @@ it('audits the Milestone 5 authoritative-capital production output', () => {
       totalRequiredAccessibleCapitalAtFireReal: 991_751.1918112698,
     },
   })
+  expect(result.projectedEndingBalanceAtFireReal).toBeCloseTo(
+    581_252.3417116408,
+    8,
+  )
   expect(
     result.capitalRequirementAtFire!.analyticalTotalRequiredAccessibleCapitalAtFireReal +
       result.capitalRequirementAtFire!.simulationAdjustmentReal,
@@ -50,11 +52,22 @@ it('audits the Milestone 5 authoritative-capital production output', () => {
     id: scenario.id,
     passed: scenario.passed,
     failureDate: scenario.failureDate,
-    projectedEndingAssetsReal: scenario.projectedEndingAssetsReal,
   }))).toEqual([
-    { id: 'expected', passed: true, failureDate: null, projectedEndingAssetsReal: 581_252.3417116427 },
-    { id: 'early_downturn', passed: false, failureDate: '2043-06-01', projectedEndingAssetsReal: 572_807.2045643798 },
-    { id: 'market_crash', passed: false, failureDate: '2041-01-01', projectedEndingAssetsReal: 572_807.2045643942 },
-    { id: 'extended_downturn', passed: false, failureDate: '2040-06-01', projectedEndingAssetsReal: 572_807.2045643954 },
+    { id: 'expected', passed: true, failureDate: null },
+    { id: 'early_downturn', passed: false, failureDate: '2043-06-01' },
+    { id: 'market_crash', passed: false, failureDate: '2041-01-01' },
+    { id: 'extended_downturn', passed: false, failureDate: '2040-06-01' },
   ])
+  const expectedScenarioEndings = [
+    581_252.3417116408,
+    572_807.2045643798,
+    572_807.2045643942,
+    572_807.2045643954,
+  ]
+  result.sequenceOfReturns!.scenarios.forEach((scenario, index) => {
+    expect(scenario.projectedEndingAssetsReal).toBeCloseTo(
+      expectedScenarioEndings[index]!,
+      8,
+    )
+  })
 }, 20_000)

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
+import { toRetirementOpeningState } from '../../src/model/candidateFireSearch'
 import type { FireInputs, PersonInputs } from '../../src/types/inputs'
 
 function person(overrides: Partial<PersonInputs> = {}): PersonInputs {
@@ -278,6 +279,299 @@ describe('buildWorkingAccumulationPath', () => {
     expect(month.debts[0]!.interestNominal).toBe(0)
     expect(month.closingMortgageExcessOffsetNominal).toBe(3_900)
     expect(month.closingNonSuperBalanceNominal).toBe(3_000)
+  })
+
+  it('treats explicit ordinary mode independently from retirement payoff', () => {
+    const modelInputs = inputs()
+    modelInputs.people[0]!.annualSalaryExcludingSuper = 0
+    modelInputs.nonSuper.balance = 1_000
+    modelInputs.debts = [{
+      id: 'mortgage', name: 'Mortgage', type: 'mortgage',
+      currentPrincipalBalance: 5_000, scheduledMonthlyRepaymentExcludingFees: 100,
+      annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
+      currentOffsetBalance: 4_000, minimumRingfencedOffsetBalance: 1_000,
+      prioritiseOffsetDuringAccumulation: false,
+      mortgageAtRetirement: 'pay_off',
+    }]
+
+    const month = build(modelInputs).months[0]!
+    expect(month.openingNonSuperBalanceNominal).toBe(4_000)
+    expect(month.openingMortgageExcessOffsetNominal).toBe(0)
+  })
+
+  it('activates opening DR allocation before the first return and reconciles interest', () => {
+    const modelInputs = inputs()
+    modelInputs.nonSuper = {
+      balance: 300_000,
+      currentUnrealisedCapitalGain: 120_000,
+      ownershipShareByPerson: { 'person-1': 1 },
+    }
+    modelInputs.debts = [{
+      id: 'mortgage', name: 'Mortgage', type: 'mortgage',
+      currentPrincipalBalance: 600_000,
+      scheduledMonthlyRepaymentExcludingFees: 4_000,
+      annualInterestRate: 0.06,
+      annualFees: 0,
+      repaymentType: 'principalAndInterest',
+      currentOffsetBalance: 180_000,
+      minimumRingfencedOffsetBalance: 30_000,
+      prioritiseOffsetDuringAccumulation: false,
+      mortgageAtRetirement: 'continue_repayments',
+      debtRecycling: {
+        enabled: true,
+        currentDeductibleDebt: 200_000,
+        currentDebtRecycledInvestmentsBalance: 100_000,
+        ownershipShareByPerson: { 'person-1': 1 },
+      },
+    }]
+
+    const month = build(modelInputs).months[0]!
+    const debt = month.debts[0]!
+    expect(month.openingRecycledNominal).toBe(150_000)
+    expect(month.openingDirectRemainderNominal).toBe(0)
+    expect(month.openingMortgageExcessOffsetNominal).toBe(0)
+    expect(debt.openingDebtCharacterState).toMatchObject({
+      privateDebtNominal: 250_000,
+      deductibleDebtNominal: 350_000,
+      linkedDeductiblePrincipalNominal: 350_000,
+    })
+    expect(debt.offsetAgainstPrivateNominal).toBe(30_000)
+    expect(debt.offsetAgainstDeductibleNominal).toBe(0)
+    expect(debt.privateInterestNominal).toBe(1_100)
+    expect(debt.deductibleInterestNominal).toBe(1_750)
+    expect(debt.interestNominal).toBe(2_850)
+    expect(debt.baselinePrincipalPaidNominal).toBe(1_000)
+    expect(debt.additionalPrivatePrincipalPaidNominal).toBe(150)
+    expect(month.openingFireNonSuperState!.debtRecycled.balanceByPersonNominal['person-1']).toBe(250_000)
+    expect(Object.values(month.openingFireNonSuperState!.ordinary.openingEmbeddedGainRemainingByPersonNominal).reduce((sum, value) => sum + value, 0) + Object.values(month.openingFireNonSuperState!.debtRecycled.openingEmbeddedGainRemainingByPersonNominal).reduce((sum, value) => sum + value, 0)).toBe(120_000)
+    expect(Object.values(month.openingFireNonSuperState!.ordinary.openingGainLinkedMarketValueByPersonNominal).reduce((sum, value) => sum + value, 0) + Object.values(month.openingFireNonSuperState!.debtRecycled.openingGainLinkedMarketValueByPersonNominal).reduce((sum, value) => sum + value, 0)).toBe(300_000)
+    expect(month.workingRecycledNominal).toBe(month.workingCashSurplusNominal)
+    expect(debt.closingDebtCharacterState!.privateDebtNominal + debt.closingDebtCharacterState!.deductibleDebtNominal).toBe(debt.closingPrincipalBalanceNominal)
+  })
+
+  it('routes opening excess beyond NDD to direct investments only once', () => {
+    const modelInputs = inputs()
+    modelInputs.nonSuper.balance = 100_000
+    modelInputs.debts = [{
+      id: 'mortgage', name: 'Mortgage', type: 'mortgage',
+      currentPrincipalBalance: 300_000, scheduledMonthlyRepaymentExcludingFees: 3_000,
+      annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
+      currentOffsetBalance: 180_000, minimumRingfencedOffsetBalance: 30_000,
+      prioritiseOffsetDuringAccumulation: false,
+      mortgageAtRetirement: 'continue_repayments',
+      debtRecycling: {
+        enabled: true,
+        currentDeductibleDebt: 200_000,
+        currentDebtRecycledInvestmentsBalance: 50_000,
+        ownershipShareByPerson: { 'person-1': 1 },
+      },
+    }]
+
+    const month = build(modelInputs).months[0]!
+    expect(month.openingRecycledNominal).toBe(100_000)
+    expect(month.openingDirectRemainderNominal).toBe(50_000)
+    expect(month.openingNonSuperBalanceNominal).toBe(250_000)
+    expect(month.debts[0]!.openingDebtCharacterState).toMatchObject({
+      privateDebtNominal: 0,
+      deductibleDebtNominal: 300_000,
+    })
+    expect(month.workingRecycledNominal).toBe(0)
+    expect(month.workingDirectAdditionNominal).toBe(
+      month.workingCashSurplusNominal,
+    )
+  })
+
+  it('prioritises useful offset and releases principal-created excess', () => {
+    const modelInputs = inputs()
+    modelInputs.nonSuper.balance = 0
+    modelInputs.debts = [{
+      id: 'mortgage', name: 'Mortgage', type: 'mortgage',
+      currentPrincipalBalance: 1_000, scheduledMonthlyRepaymentExcludingFees: 100,
+      annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
+      currentOffsetBalance: 1_000, minimumRingfencedOffsetBalance: 100,
+      prioritiseOffsetDuringAccumulation: true,
+      mortgageAtRetirement: 'continue_repayments',
+    }]
+
+    const month = build(modelInputs).months[0]!
+    expect(month.openingMortgageExcessOffsetNominal).toBe(900)
+    expect(month.releasedExcessOffsetNominal).toBe(100)
+    expect(month.closingMortgageExcessOffsetNominal).toBe(800)
+    expect(month.closingMortgageExcessOffsetNominal + 100).toBe(
+      month.debts[0]!.closingPrincipalBalanceNominal,
+    )
+    expect(month.workingOffsetAllocationNominal).toBe(0)
+    expect(month.workingDirectAdditionNominal).toBe(
+      month.workingCashSurplusNominal,
+    )
+  })
+
+  it.each([
+    ['below principal', 4_000, 3_000, 0],
+    ['exactly principal', 5_000, 4_000, 0],
+    ['above principal', 7_000, 4_000, 2_000],
+  ])('sets opening Prioritise Offset correctly when offset is %s', (_, currentOffset, expectedExcess, expectedDirect) => {
+    const modelInputs = inputs()
+    modelInputs.people[0]!.annualSalaryExcludingSuper = 0
+    modelInputs.nonSuper.balance = 1_000
+    modelInputs.debts = [{
+      id: 'mortgage', name: 'Mortgage', type: 'mortgage',
+      currentPrincipalBalance: 5_000, scheduledMonthlyRepaymentExcludingFees: 100,
+      annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
+      currentOffsetBalance: currentOffset, minimumRingfencedOffsetBalance: 1_000,
+      prioritiseOffsetDuringAccumulation: true,
+      mortgageAtRetirement: 'continue_repayments',
+    }]
+    const month = build(modelInputs).months[0]!
+    expect(month.openingMortgageExcessOffsetNominal).toBe(expectedExcess)
+    expect(month.openingNonSuperBalanceNominal).toBe(1_000 + expectedDirect)
+  })
+
+  it('fills Prioritise Offset capacity before investing working surplus', () => {
+    const modelInputs = inputs()
+    modelInputs.nonSuper.balance = 0
+    modelInputs.debts = [{
+      id: 'mortgage', name: 'Mortgage', type: 'mortgage',
+      currentPrincipalBalance: 10_000, scheduledMonthlyRepaymentExcludingFees: 100,
+      annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
+      currentOffsetBalance: 100, minimumRingfencedOffsetBalance: 100,
+      prioritiseOffsetDuringAccumulation: true,
+      mortgageAtRetirement: 'continue_repayments',
+    }]
+    const month = build(modelInputs).months[0]!
+    expect(month.workingOffsetAllocationNominal).toBe(
+      month.workingCashSurplusNominal,
+    )
+    expect(month.workingDirectAdditionNominal).toBe(0)
+    expect(month.closingNonSuperBalanceNominal).toBe(0)
+  })
+
+  it('mechanically differentiates direct, Prioritise Offset and DR strategies', () => {
+    const base = inputs()
+    base.nonSuper.balance = 0
+    const baseMortgage = {
+      id: 'mortgage', name: 'Mortgage', type: 'mortgage' as const,
+      currentPrincipalBalance: 10_000, scheduledMonthlyRepaymentExcludingFees: 100,
+      annualInterestRate: 0.12, annualFees: 0,
+      repaymentType: 'principalAndInterest' as const,
+      currentOffsetBalance: 1_000, minimumRingfencedOffsetBalance: 100,
+      mortgageAtRetirement: 'continue_repayments' as const,
+    }
+    const direct = structuredClone(base)
+    direct.debts = [{ ...baseMortgage, prioritiseOffsetDuringAccumulation: false }]
+    const prioritised = structuredClone(base)
+    prioritised.debts = [{ ...baseMortgage, prioritiseOffsetDuringAccumulation: true }]
+    const recycled = structuredClone(base)
+    recycled.debts = [{
+      ...baseMortgage,
+      prioritiseOffsetDuringAccumulation: false,
+      debtRecycling: {
+        enabled: true,
+        currentDeductibleDebt: 0,
+        currentDebtRecycledInvestmentsBalance: 0,
+        ownershipShareByPerson: { 'person-1': 1 },
+      },
+    }]
+
+    const directMonth = build(direct).months[0]!
+    const prioritisedMonth = build(prioritised).months[0]!
+    const recycledMonth = build(recycled).months[0]!
+    expect(directMonth.debts[0]!.interestNominal).toBe(99)
+    expect(prioritisedMonth.debts[0]!.interestNominal).toBe(90)
+    expect(recycledMonth.debts[0]!.interestNominal).toBe(99)
+    expect(directMonth.openingFireNonSuperState!.ordinary.balanceByPersonNominal['person-1']).toBe(900)
+    expect(prioritisedMonth.openingNonSuperBalanceNominal).toBe(0)
+    expect(recycledMonth.openingFireNonSuperState!.debtRecycled.balanceByPersonNominal['person-1']).toBe(900)
+    expect(recycledMonth.debts[0]!.openingDebtCharacterState).toMatchObject({
+      privateDebtNominal: 9_100,
+      deductibleDebtNominal: 900,
+    })
+    expect(directMonth.debts[0]!.closingPrincipalBalanceNominal).toBe(
+      recycledMonth.debts[0]!.closingPrincipalBalanceNominal,
+    )
+    expect(prioritisedMonth.debts[0]!.closingPrincipalBalanceNominal).toBeLessThan(
+      directMonth.debts[0]!.closingPrincipalBalanceNominal,
+    )
+  })
+
+  it('retains the Emergency fund when it exceeds remaining principal', () => {
+    const modelInputs = inputs()
+    modelInputs.debts = [{
+      id: 'mortgage', name: 'Mortgage', type: 'mortgage',
+      currentPrincipalBalance: 50, scheduledMonthlyRepaymentExcludingFees: 100,
+      annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
+      currentOffsetBalance: 100, minimumRingfencedOffsetBalance: 100,
+      prioritiseOffsetDuringAccumulation: true,
+      mortgageAtRetirement: 'continue_repayments',
+    }]
+    const month = build(modelInputs).months[0]!
+    expect(month.debts[0]!.closingPrincipalBalanceNominal).toBe(0)
+    expect(month.closingMortgageExcessOffsetNominal).toBe(0)
+    expect(month.ringfencedOffsetEmergencyCashNominal).toBe(100)
+  })
+
+  it('continuously recycles until NDD is exhausted, then invests directly', () => {
+    const modelInputs = inputs()
+    modelInputs.nonSuper.balance = 5_000
+    modelInputs.debts = [{
+      id: 'mortgage', name: 'Mortgage', type: 'mortgage',
+      currentPrincipalBalance: 25_000, scheduledMonthlyRepaymentExcludingFees: 1_000,
+      annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
+      currentOffsetBalance: 0, minimumRingfencedOffsetBalance: 0,
+      prioritiseOffsetDuringAccumulation: false,
+      mortgageAtRetirement: 'continue_repayments',
+      debtRecycling: {
+        enabled: true,
+        currentDeductibleDebt: 5_000,
+        currentDebtRecycledInvestmentsBalance: 5_000,
+        ownershipShareByPerson: { 'person-1': 1 },
+      },
+    }]
+
+    const months = build(modelInputs, '2026-11-01').months
+    expect(months).toHaveLength(4)
+    for (let index = 0; index < months.length; index += 1) {
+      const month = months[index]!
+      const debt = month.debts[0]!
+      expect(
+        debt.closingDebtCharacterState!.privateDebtNominal +
+        debt.closingDebtCharacterState!.deductibleDebtNominal,
+      ).toBeCloseTo(debt.closingPrincipalBalanceNominal, 10)
+      expect(debt.closingDebtCharacterState!.linkedDeductiblePrincipalNominal).toBeLessThanOrEqual(
+        debt.closingDebtCharacterState!.deductibleDebtNominal,
+      )
+      if (index > 0) {
+        expect(debt.openingDebtCharacterState).toEqual(
+          months[index - 1]!.debts[0]!.closingDebtCharacterState,
+        )
+      }
+    }
+    const exhaustionMonth = months.find((month) =>
+      month.debts[0]!.closingDebtCharacterState!.privateDebtNominal === 0)
+    expect(exhaustionMonth).toBeDefined()
+    expect(exhaustionMonth!.workingRecycledNominal! +
+      exhaustionMonth!.workingDirectAdditionNominal!).toBeCloseTo(
+      exhaustionMonth!.workingCashSurplusNominal,
+      10,
+    )
+    const afterExhaustion = months.slice(
+      months.indexOf(exhaustionMonth!) + 1,
+    )
+    expect(afterExhaustion.every((month) =>
+      month.workingRecycledNominal === 0 &&
+      month.workingDirectAdditionNominal === month.workingCashSurplusNominal)).toBe(true)
+
+    const candidateState = toRetirementOpeningState(months[1]!)
+    expect(candidateState.fireNonSuperState).toEqual(
+      months[1]!.openingFireNonSuperState,
+    )
+    expect(candidateState.debts[0]!.debtCharacterState).toEqual(
+      months[1]!.debts[0]!.openingDebtCharacterState,
+    )
+    candidateState.fireNonSuperState!.ordinary.balanceByPersonNominal['person-1'] = 1
+    expect(candidateState.fireNonSuperState).not.toEqual(
+      months[1]!.openingFireNonSuperState,
+    )
   })
 
   it('attributes Division 293 paid from cash separately', () => {

@@ -1,6 +1,6 @@
 # UI Design
 
-**Status:** Authoritative product/UX specification — investment-return and ownership input revision (25 August 2026); deterministic sequence-risk and reserve-aware retirement strategy added 26 August 2026; standalone Debt Recycling calculator UX revised through 30 August 2026; standalone ownership-tax assumptions, annual-anniversary comparison horizon and interest-rate sensitivity interaction clarified 31 August 2026; FIRE progressive-retirement-tax and simulation-authoritative capital-result UX specified 31 August 2026
+**Status:** Authoritative product/UX specification — investment-return and ownership input revision (25 August 2026); deterministic sequence-risk and reserve-aware retirement strategy added 26 August 2026; standalone Debt Recycling calculator UX revised through 30 August 2026; standalone ownership-tax assumptions, annual-anniversary comparison horizon and interest-rate sensitivity interaction clarified 31 August 2026; FIRE progressive-retirement-tax and simulation-authoritative capital-result UX specified 31 August 2026; simplified FIRE Debt Recycling, opening embedded-CGT input and reconciled capital-breakdown presentation revised 1 September 2026; FIRE mortgage strategy controls returned to Your plan 3 September 2026
 
 ## 1. Purpose
 
@@ -975,6 +975,10 @@ Provide the fuller rule detail through accessible help or methodology:
 
 The UI does not ask users to classify deductions for WATO. The engine uses the same effective deduction as a deliberate v1 approximation.
 
+When FIRE Debt recycling is enabled, add concise contextual help:
+
+**Do not include mortgage interest here when the calculator is modelling that debt-recycling deduction separately.**
+
 Do not add:
 
 - a work-related deductions field,
@@ -995,7 +999,7 @@ Advanced settings should be progressively disclosed.
 For couples also show:
 
 - **Your share of investments outside super**
-  - Helper: **Used to split investment income and estimated future capital gains between you and your partner for tax.**
+  - Helper: **Used for your current ordinary/direct investments and future direct investing. Debt-recycled investments can use a separate owner when Debt recycling is on.**
 
 Show the partner's share as derived read-only context:
 
@@ -1008,9 +1012,28 @@ Only one percentage is editable. Require 0–100%; Partner is always `100% - You
 
 For single-person households, ownership is always 100% and this control is hidden.
 
-The same ownership split applies to the current balance and all future non-super investing in the projection. Do not add account-by-account ownership or changing ownership over time in the normal UI.
+When Debt recycling is off, this ownership split applies to the full current non-super balance and all future non-super investing. When Debt recycling is on, it applies to the opening ordinary/direct portion and future direct additions; the current/future DR pool uses the separate DR owner from Your plan.
 
 The ring-fenced offset is not part of Investments because it belongs to the mortgage and has materially different withdrawal treatment.
+
+### Advanced — existing capital gain
+
+When **Investments outside super** is positive, allow one optional field:
+
+- **Current unrealised capital gain**
+  - Helper: **Approximate capital gain already included in your current investments. Leave blank if unknown.**
+
+Blank maps to `$0` for calculation.
+
+Require:
+
+```text
+0 <= Current unrealised capital gain <= Investments outside super
+```
+
+This is one aggregate household estimate. Do not ask for cost base, purchase dates, tax parcels, separate owner gains or a separate DR gain. When DR is enabled, the engine allocates this opening gain across the current ordinary/direct and debt-recycled pools internally.
+
+This input exists to improve near-retirement modelling where a material gain is already embedded in the current portfolio. Future projected capital growth continues to use the existing FIRE future-CGT methodology.
 
 ## 8. Spending
 
@@ -1193,27 +1216,11 @@ Cash currently in offset >= Emergency cash kept aside
 
 The Investments outside super input must exclude the entire Cash currently in offset balance.
 
-### Strategy treatment of current offset
+The Mortgage section contains current mortgage and offset facts only. Strategy controls belong in **Your plan**.
 
-For **Continue repayments**:
+Do not show **While working**, **Prioritise offset**, **Debt recycling**, **At retirement**, **Continue repayments**, or **Pay off** in this section.
 
-- assume all Current offset balance above the Emergency fund is invested in
-  non-super at the start of the model;
-- retain only the Emergency fund in the mortgage offset;
-- invest future positive working cash surplus in non-super.
-
-For **Pay off at retirement**:
-
-- retain current offset above the Emergency fund because it contributes to the
-  future payoff;
-- direct future positive working cash surplus into the offset until total useful
-  offset reaches the current remaining principal;
-- then invest further surplus in non-super;
-- release only offset above the useful target if scheduled principal reduction
-  later makes the offset excessive;
-- never release or consume the Emergency fund.
-
-Do not add another allocation control.
+The current DR fields are kept with the **Debt recycling** strategy in **Your plan → While working** so the toggle and its required conditional inputs remain together.
 
 ### Mortgage payoff presentation
 
@@ -1408,20 +1415,97 @@ Future projected changes in salary, bonus, employer super and indexed caps do no
 
 Do not present projected future cap headroom or projected future excesses as warnings or legal contribution limits unless `MODEL.md` is revised to support that behaviour.
 
-### Mortgage when you retire
+### While working
 
-Move the existing retirement treatment here:
+Keep the working-period mortgage strategy choices in **Your plan**, because these are deliberate what-if choices rather than current mortgage facts.
+
+Show:
 
 ```text
-Mortgage when you retire
+Prioritise offset        Off / On
+Debt recycling           Off / On
+```
 
+They are mutually exclusive because they are alternative uses of the same working-period cash. If the user attempts to enable both, show an inline validation state and do not calculate until the combination is valid. Do not silently switch the other control off.
+
+Helper for **Prioritise offset**:
+
+**Directs cash that would otherwise be invested outside super into the offset first while you are working.**
+
+Helper for **Debt recycling**:
+
+**Models cash that would otherwise be invested outside super as being recycled through the private part of your home loan first.**
+
+When **Debt recycling** is On, reveal the required current DR inputs directly beneath that strategy in **Your plan → While working**:
+
+- **Current deductible debt**
+  - Helper: **Part of your current mortgage already treated as investment-purpose debt. It is not an additional loan.**
+- **Current debt-recycled investments**
+  - Helper: **Current market value of investments linked to that recycled debt. Include this amount within Investments outside super, not in addition to it.**
+
+For couples also show:
+
+- **Debt-recycled investments owner** — **You / Partner / Joint 50/50**
+  - Helper: **Used for current and future debt-recycled investments and the related deductible-interest tax effect.**
+
+For a single person the owner is implicit and hidden.
+
+Validation:
+
+```text
+0 <= Current deductible debt <= Current mortgage balance
+0 <= Current debt-recycled investments <= Investments outside super
+```
+
+If Current deductible debt is positive, Current debt-recycled investments must also be positive.
+
+When Debt recycling is Off, pass zero current deductible debt and zero current debt-recycled investments to the model. The UI may retain prior draft values so toggling the strategy back on does not require re-entry.
+
+Do not add loan-split sizes, deductible percentages, redraw history, interest-only inputs, transaction tracing or cost-base fields to FIRE.
+
+Working-period allocation follows these rules:
+
+```text
+Current excess offset = Cash currently in offset - Emergency cash kept aside
+```
+
+When **Prioritise offset** is On:
+
+- retain current excess offset up to useful mortgage-offset capacity;
+- direct future positive working cash that would otherwise become non-super into offset until useful capacity is full;
+- release only cash above useful offset capacity to ordinary/direct investments as scheduled principal falls;
+- Debt recycling must be Off.
+
+When **Debt recycling** is On:
+
+- keep the Emergency cash aside in offset;
+- recycle current excess offset through remaining private/non-deductible mortgage debt before the first projected return;
+- direct any opening amount above remaining private debt to ordinary/direct investments;
+- while working, continuously recycle cash that would otherwise become non-super through remaining private debt;
+- once private debt reaches zero, later additions are ordinary/direct investments.
+
+When both strategies are Off:
+
+- keep only the Emergency cash aside in offset;
+- move current excess offset to ordinary/direct investments at model start;
+- invest later eligible working surplus directly outside super.
+
+Offset interest always applies to private/non-deductible debt first and deductible debt second. Once private debt is fully offset or reduced to zero, remaining protected offset cash may reduce deductible-debt interest.
+
+### At retirement
+
+Keep the retirement mortgage strategy in **Your plan**, separate from the working-period choices:
+
+```text
 Continue repayments
-Pay off when you retire
+Pay off
 ```
 
 Helper:
 
 **Applied at the estimated retirement date.**
+
+This choice controls only the retirement transition. It does not change the working-period allocation above. Debt recycling + Pay off remains valid.
 
 The mortgage balances, offset and repayment facts remain in the Mortgage section.
 
@@ -2147,25 +2231,25 @@ UI labels may differ from engine field names. Do not rename engine fields solely
 
 ### Investments needed when you retire
 
-Present one clear reconciled capital decomposition beneath the primary outcome. There must be only one headline total.
+Present one clear capital breakdown beneath the primary outcome. The numbers shown to the user must add exactly to the one authoritative headline total.
 
 Use:
 
 - **Living costs before super is available**
 - **Mortgage costs before super is available**
 - **Extra capital needed after super access**
-- **Projection and tax adjustment**
 - **Total investments needed at retirement**
+
+Do **not** show `Projection and tax adjustment` as a user-facing row.
 
 Representative structure:
 
 ```text
 Investments needed when you retire
 
-Living costs before super is available       $620,000
+Living costs before super is available       $642,000
 Mortgage costs before super is available      $180,000
 Extra capital needed after super access       $140,000
-Projection and tax adjustment                  $22,000
                                              ─────────
 Total investments needed at retirement        $962,000
 
@@ -2173,33 +2257,38 @@ Emergency cash kept aside                      $80,000
 Kept separately and never used for retirement spending.
 ```
 
-The first three rows are the analytical explanatory estimate. The signed **Projection and tax adjustment** reconciles that subtotal to the authoritative capital requirement solved from the full retirement projection:
+The engine still retains the analytical living/mortgage/post-super components and internal `simulationAdjustmentReal` for diagnostics. For presentation only, absorb the entire simulation adjustment into the first displayed row while keeping its existing label:
 
 ```text
-preSuperLivingCapitalAtFireReal
-+ preSuperMortgageCapitalAtFireReal
-+ positivePostSuperGapCapitalAtFireReal
-+ simulationAdjustmentReal
-= totalRequiredAccessibleCapitalAtFireReal
+displayedLivingCostsBeforeSuper =
+  preSuperLivingCapitalAtFireReal
+  + simulationAdjustmentReal
 ```
 
-The adjustment may be positive or negative. Do not style a non-zero adjustment as a warning; it is expected because the full retirement simulation progressively taxes modelled investment income while the analytical components remain balance-independent estimates.
+Equivalently:
 
-Helper for **Projection and tax adjustment**:
+```text
+displayedLivingCostsBeforeSuper =
+  totalRequiredAccessibleCapitalAtFireReal
+  - preSuperMortgageCapitalAtFireReal
+  - positivePostSuperGapCapitalAtFireReal
+```
 
-**Reconciles the analytical estimate to the full retirement projection, including progressive tax on investment income.**
+Do not clamp or separately expose the adjustment. It is not a tax bill and should not appear as one.
+
+At presentation precision, the rendered currency rows must also add exactly. Where independent currency rounding would leave a one-dollar residue, derive the displayed first row from the displayed total less the other displayed component rows so the visible arithmetic reconciles.
 
 The protected Emergency fund / Emergency cash kept aside is shown separately and is not added to `totalRequiredAccessibleCapitalAtFireReal`.
 
-Use the engine's capital-requirement outputs as the source of truth. Do not recreate either the analytical estimate or authoritative total in presentation code.
+Use the engine's authoritative total and analytical component outputs as the source of truth. Presentation code may combine those existing outputs only as specified above; it must not independently re-solve FIRE capital.
 
 ### Living costs before super is available
 
-This is the capital required at retirement to fund living costs until the first super becomes accessible.
+This is the first presentation component of the authoritative retirement-date capital requirement. It includes the internal simulation reconciliation so the user-facing breakdown adds exactly to the full retirement result.
 
 Helper:
 
-**Accessible investments needed for living costs before the first super balance becomes available.**
+**Estimated accessible investments needed before the first super balance becomes available, after allowing for the full retirement projection.**
 
 ### Mortgage costs before super is available
 
@@ -2272,6 +2361,24 @@ Projected funding exceeds the estimated later-retirement requirement.
 Use the absolute value for presentation.
 
 Do not describe this as a simple “super account surplus”. This result covers the later retirement period as each person's super becomes available for withdrawals.
+
+### Debt recycling tax benefit
+
+When FIRE **Debt recycling** is enabled and a final retirement date exists, show one compact supporting metric:
+
+```text
+Estimated tax benefit from deductible interest      $X
+```
+
+Helper:
+
+**Estimated reduction in household tax from modelled deductible mortgage interest between now and your retirement date.**
+
+Use the engine-provided cumulative today's-dollar value. Do not label it **interest refunded** and do not include ordinary investment-tax refunds or CGT in this metric.
+
+Omit the row when Debt recycling is Off or there is no final `fireDate`.
+
+Keep this as a supporting result, not a new headline card or dashboard.
 
 ### Sequence risk
 
@@ -2426,19 +2533,21 @@ super becomes accessible.
 
 **Cash reserves** shows the modelled mortgage-offset/cash-reserve state separately from ordinary investments. From `fireDate` onward it may also include the dedicated retirement cash reserve while the underlying cash components remain separately available.
 
-For **Continue repayments**:
+Cash-reserve behaviour before retirement follows the working-period strategy, not the retirement mortgage choice.
 
-- current offset above the Emergency fund is assumed invested at model start;
-- Cash reserves therefore shows the Emergency fund only.
+When **Prioritise offset** is On:
 
-For **Pay off at retirement**:
+- Cash reserves includes the Emergency fund plus retained useful excess offset;
+- future working surplus may increase Cash reserves until useful offset capacity is full;
+- principal reduction may release excess offset to ordinary/direct non-super;
+- the Emergency fund remains separately protected.
 
-- Cash reserves includes the Emergency fund plus retained/built excess offset;
-- current excess offset is visible from the start of the projection;
-- future working surplus may increase Cash reserves until the useful offset target is full;
-- principal reduction may release excess offset to non-super;
-- at FIRE, **Offset available for payoff** is applied to the mortgage and Cash reserves falls accordingly;
-- the Emergency fund remains.
+When **Debt recycling** is On, or when both working strategies are Off:
+
+- current excess offset is reallocated at model start under the selected rule;
+- Cash reserves therefore shows the Emergency fund only until any retirement cash reserve is created.
+
+If **Pay off when you retire** is selected, any offset cash above the Emergency fund that still exists at `fireDate` is applied to the opening mortgage payoff and Cash reserves falls accordingly. The Emergency fund remains.
 
 Use the series label **Cash reserves**.
 
@@ -3145,8 +3254,16 @@ Do not send calculator input data to a server merely to implement persistence.
 
 Persist user-editable calculator draft state required to restore the scenario,
 including UI-only state that materially changes interpretation, such as expense
-frequency, the household-level Division 293 payment-source choice, and
-`retirementCashReserveMonths`. Do not persist separate public Division 293 choices for each person.
+frequency, the household-level Division 293 payment-source choice,
+`retirementCashReserveMonths`, the optional Current unrealised capital gain,
+Prioritise offset, Debt recycling, Current deductible debt, Current debt-recycled
+investments and the DR owner choice. Do not persist separate public Division 293
+choices for each person.
+
+When Debt recycling is Off, retained conditional DR draft values may remain in
+browser-local UI state so toggling the strategy back on restores them, but the
+draft-to-domain adapter must pass zero deductible debt and zero current DR
+investment value to calculation while the toggle is Off.
 
 Do not persist transient calculation status, worker state, stale flags, or
 derived chart data where it can be recalculated.

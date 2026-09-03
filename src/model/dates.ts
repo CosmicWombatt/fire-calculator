@@ -7,6 +7,7 @@ interface DateParts {
 }
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
+const parsedISODateCache = new Map<ISODate, DateParts>()
 
 function isLeapYear(year: number): boolean {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
@@ -21,6 +22,9 @@ function daysInMonth(year: number, month: number): number {
 }
 
 function parseISODate(date: ISODate): DateParts {
+  const cached = parsedISODateCache.get(date)
+  if (cached !== undefined) return cached
+
   const match = ISO_DATE_PATTERN.exec(date)
 
   if (match === null) {
@@ -41,7 +45,9 @@ function parseISODate(date: ISODate): DateParts {
     throw new RangeError(`invalid calendar date: ${date}`)
   }
 
-  return { year, month, day }
+  const parts = { year, month, day }
+  parsedISODateCache.set(date, parts)
+  return parts
 }
 
 function formatISODate({ year, month, day }: DateParts): ISODate {
