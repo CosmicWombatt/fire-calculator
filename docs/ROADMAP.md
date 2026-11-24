@@ -68,7 +68,7 @@ Follow the default unless a different call is recorded here.
 | G1 | MODEL §1–6; UI_DESIGN §3A input mapping, §5–10A | Done |
 | G2 | MODEL §7–11, §27–28 | Done |
 | G3 | MODEL §12–13; DEBT_RECYCLING §6–16, §22–23 | Done |
-| G4 | MODEL §14–16 | Not started |
+| G4 | MODEL §14–16 | Done |
 | G5 | MODEL §17–19, §26; DEBT_RECYCLING §17–21, §27–28; UI_DESIGN §13–16, §14A | Not started |
 | G6 | MODEL §20–25, §29; DEBT_RECYCLING §1–5, §24–26, §29–31; UI_DESIGN §23 | Not started |
 | G7 | Finish the glossary and change logs, final pass on requirement words, "How to check" | Not started |
@@ -84,9 +84,11 @@ Follow the default unless a different call is recorded here.
 - G5: MODEL §26 describes the offset as benefiting private debt only; §5.5 and §12.1 let remaining offset reduce deductible interest.
 - G5/G6: MODEL §19 treats failed SOR scenarios generally as scenario results; §6.1.5 says an `expected` failure is a consistency defect.
 - G5: UI_DESIGN §18 (Visual System) overlaps `STYLE.md`. Ask whether UI_DESIGN §18 becomes a pointer to `STYLE.md` (item 2).
-- G4/G5: MODEL §16.10 warns about the Age Pension rate approximation when projected Age Pension "materially contributes"; §4.7 (G1) sets the condition as any positive payment using a projected maximum rate.
 - G5: MODEL §26 "Concessional headroom" repeats §9.3; make it a pointer.
-- G4: MODEL §14.8 adds trial capital above the actual balance as ordinary holdings under "the configured ordinary ownership setting"; under Q5 later ordinary additions use the future-additions owner (§5.3). Defects 48–49 sit in the §14.3–14.4 analytical paths.
+- G5: MODEL §19 and §23.3 case 40 name the calculation-consistency warning `AUTHORITATIVE_SIMULATION_INCONSISTENCY`; the code emits `PV_SIMULATION_MISMATCH` (§14.9 now says "calculation-consistency warning (§19)"). `INSUFFICIENT_PRE_SUPER_LIQUIDITY` is declared and has UI copy but is never emitted.
+- G5: MODEL §26 calls `fireNumberTodayReal` "Capital needed to retire today"; UI_DESIGN §14 and the UI say "Investments needed to retire today". MODEL §26 shows a "Projection and tax adjustment" row; UI_DESIGN §15 forbids it and the UI folds the adjustment into living costs.
+- G5: §17–18 points found in G4: `projectedBalanceAtAccessReal` uses closing super after the access month's withdrawals; `additionalProjectedLegacyFromAdditionalWorkReal` compares the core-FI and final simulations, so it includes waiting for reserve readiness, and §18 doesn't define it; `retirementPortfolioWithdrawalsReal` excludes payoff sales, the reserve carve and progressive-tax withdrawals; the per-person non-super fields §17–18 name are missing from `balancesAtFire` and projection rows; `mortgagesAtFire` and `assumptionsSummary.searchDiagnostics` / `performanceDiagnostics` are public but not in §18.
+- G6: MODEL §21, §22 invariant 33, §23.1 ("safe optimistic pre-super rejection"), §23.3 case 37, §24 and §29 item 12 still describe a rejecting pre-super bound, and §2.6 and §3 call it optional. §14.2 and §14.9 (G4) say no candidate is rejected on it and the bound is unproven for the shipped return conversion.
 - G6: MODEL §22 invariant 74 and §23.1 say all future ordinary/direct additions use "ordinary ownership"; under Q5 they use the future-additions owner. Invariant 76D cites §7.11.4A, now a pointer to `DEBT_RECYCLING.md` §15.3A.
 - G6: `DEBT_RECYCLING.md` §2.3 ("may additionally keep") and §24 ("Suggested core types") still need the requirement-word pass. Its §5.1 bullets and UI_DESIGN §3A both restate the interest-rate anchor interaction; pick one home.
 - G6: MODEL §23.1 still lists "ordinary/direct non-super ownership limited to Person A / Person B / Joint 50/50" and "opening and ordinary/direct additions attributed using normal non-super ownership"; Q5 and §5.3 changed both.
@@ -109,6 +111,10 @@ Decided in G2 (24 November 2026):
 
 Decided in G3 (24 November 2026):
 - Q11. Under `continue_repayments`, offset cash retained above the Emergency fund at retirement keeps reducing interest and is released to non-super each month as principal falls, all of it by payoff; until released it is not accessible capital (MODEL §12.2, §12.3). The code never releases it: M2 defect 8.
+
+Decided in G4 (24 November 2026):
+- Q12. Extra trial capital the solvers add (MODEL §14.8 when `x > A` with debt recycling on, or `A = 0`; §14.4 when `x >= 0`) is ordinary holdings owned by the future-additions owner (§5.3). The code uses the current split: M2 defect 63.
+- Q13. When first super access is after `projectionEndDate`, the analytical breakdown treats the whole horizon as pre-super, the post-super gap is 0, and the simulation adjustment absorbs the rest, including the ending-balance target (MODEL §14.1–14.7, §18). The code throws: M2 defect 55.
 
 ## M2. Accuracy pass
 
@@ -197,7 +203,7 @@ FIRE UI
 
 Rule values and sources (checked against official sources under M2 item 1)
 44. Sources differ between MODEL §28 and `src/rules`: WATO and the standard deduction cite Acts C2026A00049/C2026A00050 rather than the ATO pages; Medicare cites C2026A00058 and Division 296 cites C2026A00008, neither in §28; §28 lists C2026A00050 `/asmade` for the minimum CGT rate while the 2027–28 tax module cites `/latest`. Preservation age and the CGT method have no rule entry or source (item 1). The pension module dates its maximum rates from 1 July 2026, while §16.8 calls them 20 March 2026 rates, and continuation starts the March/September proxy on 20 September 2026 inside that window.
-45. Rule-file values that §27 does not list: Medicare thresholds, 2027–28 bracket base amounts, the Division 296 threshold and its increment, Age Pension income and asset tapers, and the continuation rounding increments. Check each against its source, then add them to §27.
+45. Rule-file values that §27 does not list: Medicare thresholds, 2027–28 bracket base amounts, the Division 296 threshold and its increment, and the continuation rounding increments (including the Age Pension $500, $2 and $100 increments, §16.10). Check each against its source, then add them to §27.
 46. Standalone Debt Recycling CGT uses one flat rate on the whole gain (the higher of the marginal rate and 30%, plus Medicare on sales only), so large gains never reach higher brackets and embedded CGT has no Medicare. MODEL §7.11.4A and §7.11.5 require progressive tax on top of the baseline income (sales) or $0 (embedded) (Q9; `src/model/debtRecyclingComparison.ts`, `src/model/aggregateInvestmentCostBase.ts`). Standalone values change; rebaseline in M2 with this reason.
 
 *From G3 (MODEL §12–13, DEBT_RECYCLING §6–16, §22–23):*
@@ -215,6 +221,24 @@ Shared implementation
 
 Standalone Debt Recycling engine
 54. The baseline payoff count can overrun an exact 12-month anniversary through floating-point residue with no rate edit: a zero-rate $10,513.80 loan at $876.15 a month gives 13 months and a 24-month horizon (DEBT_RECYCLING §6.2; `calculateBaselineMortgagePayoff` in `src/model/debtRecyclingComparison.ts`). Extends item 15.
+
+*From G4 (MODEL §14–16):*
+
+FIRE engine
+55. A failure in the analytical decomposition blocks the authoritative result. When first super access is after `projectionEndDate`, the analytical post-super bridge throws; `validateFireDate` runs the analytical and authoritative calculations in one `try`, so `capitalRequirementAtFire` is `null` (and `fireNumberTodayReal` too when `fireDate` is `projectionStartDate`) although the authoritative solve succeeds. MODEL §14.7, §14.8 and §14.12 require the authoritative result whenever its solver succeeds. Under Q13 the analytical breakdown for this case runs the pre-super components through `projectionEndDate`, sets the post-super gap to 0 and leaves the rest, including the ending-balance target, to the simulation adjustment (MODEL §14.1–14.7; `src/model/validateFireDate.ts`, `fireCapitalRequirement.ts`, `preSuperCapital.ts`, `postSuperFundingGap.ts`, `calculateFirePlan.ts`).
+56. At a reserve-aware `fireDate`, the reserve-aware simulation is passed to the reserve-free capital solver as the known feasible result at the actual balance, so the solver never tests that amount without the reserve and can understate the requirement (a negative-return case gave $1,320 against $1,332.89 solved independently). MODEL §14.8: solver trials hold no reserve (`src/model/validateFireDate.ts`, `authoritativeCapitalRequirement.ts`).
+57. The consistency check after the search reuses the search's own simulation (`canReuseKnownCandidateSimulation`), so it can never fail. MODEL §14.9 requires a fresh deterministic rerun (`src/model/calculateFirePlan.ts`, `validateFireDate.ts`, `candidateFireSearch.ts`).
+58. Extends item 49: the later-access analytical handoff also drops the FIRE non-super sub-ledger, and the resumed simulation rebuilds it from the original inputs. A zero-baseline trial then holds the model-start debt-recycled pool against negative ordinary holdings, or inherits the opening embedded gain and pays tax on it. MODEL §14.4: the normalised state has zero non-super (`src/model/postSuperFundingGap.ts`; `createFireNonSuperState` in `src/model/fireInfrastructureState.ts`).
+59. Age Pension warnings (`AGE_PENSION_TAX_APPROXIMATED`, `AGE_PENSION_RATE_INDEXATION_APPROXIMATED`, `AGE_PENSION_RESIDENCE_ASSUMED`) from the `fireNumberTodayReal` solve are not added to the result, so a no-FIRE result that relies on Age Pension carries none of them (MODEL §16.2, §16.9, §4.7; `src/model/calculateFirePlan.ts`).
+60. Extends item 32 to Age Pension: continuation applies the July and March/September factors from fixed 2026 anchors to whichever version resolves, so an explicit later pension rule version would be projected again from its own effective date; the 2026–07 pension rule file marks the free areas, thresholds and maximum rates `hold_nominal` although they are projected (MODEL §4.7, §16.10; `src/rules/continuation.ts`, `src/rules/indexation.ts`, `src/rules/pension/2026-07.ts`).
+61. Extends item 26: the retirement-month surplus is added under `nonSuper.ownershipShareByPerson`, not the future-additions owner (MODEL §15.1, §5.3; `src/model/retirementSimulation.ts`).
+
+FIRE UI
+62. Extends item 17: the results don't disclose that statutory minimum pension drawdowns are not modelled (MODEL §15.4; `src/App.tsx`).
+
+*From G4 decisions (spec changed in M1; the code must follow):*
+
+63. Extra trial capital the solvers add is held under `nonSuper.ownershipShareByPerson` (the current split): in the authoritative solver when `x > A` with debt recycling on or when `A = 0`, and in the analytical post-super gap when `x >= 0`. Under Q12 it is owned by the future-additions owner (MODEL §14.4, §14.8, §5.3; `src/model/authoritativeCapitalTrialState.ts`, `src/model/postSuperFundingGap.ts`). Couple values change; rebaseline in M2 with this reason.
 
 **How to check.** Read the confidence record. Pick one tax or Age Pension case, enter it into the official calculator and into this app, and compare the two.
 
