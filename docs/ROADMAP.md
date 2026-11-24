@@ -14,10 +14,10 @@ Each milestone is one branch and one pull request. Start each by checking the cu
 | M4. Ethical analytics | Not started (needs spec additions first) |
 | M5. Verifiable output pass | Not started (needs spec additions first) |
 | M6. Accessibility and responsive check | Proposed |
-| M7. Release readiness | Not started (legal review, D9, starts now) |
+| M7. Release readiness | Not started (legal self-assessment, D9, starts now) |
 | R. Rule refresh | Recurring |
 
-M1 comes first because M2 checks the engine against the specs, so the specs need to be clear and correct before then. M3 and M4 don't depend on M1 or M2, so they can run earlier if analytics is more urgent. The legal review (D9) runs alongside M1, because its answers may change wording, disclaimers or features in M1, M5 and M7. M7 is the last milestone before public release.
+M1 comes first because M2 checks the engine against the specs, so the specs need to be clear and correct before then. M3 and M4 don't depend on M1 or M2, so they can run earlier if analytics is more urgent. The legal self-assessment (D9) runs alongside M1, because its answers may change wording, disclaimers or features in M1, M5 and M7. M7 is the last milestone before public release.
 
 ## Decisions
 
@@ -33,7 +33,7 @@ Follow the default unless a different call is recorded here.
 | D6 | Whether to split the large spec files in M1. | Don't split them, and don't renumber sections, because code, tests and `tests/golden/TRACEABILITY.md` cite section numbers. Improve structure within each file. |
 | D7 | Detail level of the projection table in M5. | One row per financial year in the UI. The CSV export has one row per month. |
 | D8 | Scenario import in M5. | Export only. Import (MODEL §25: parsed locally) waits for a later milestone. |
-| D9 | Legal position before public release. MODEL §2.7 says reliance on ASIC relief is "not established". The superannuation calculator instrument it cites (2022/603) is due to be repealed on 1 July 2027. The app is free, but that doesn't by itself settle whether it gives financial product advice or needs a licence. | Start now. Ask ASIC's Innovation Hub for informal guidance first, then get a lawyer who knows financial services law to answer: does the app need a licence or fall within a relief instrument; what it must show (warnings, assumptions, limits); and what the terms of use can say about liability under Australian Consumer Law. Record the answers in MODEL §2.7 and the required wording in UI_DESIGN.md. No public release until this is settled. |
+| D9 | Legal position before public release. MODEL §2.7 says reliance on ASIC relief is "not established". The superannuation calculator instrument it cites (2022/603) is due to be repealed on 1 July 2027. The app is free, but that doesn't by itself settle whether it gives financial product advice or needs a licence. | No paid legal review. Start now with three steps:<br>1. Claude researches and writes a self-assessment against ASIC's published guidance: on licensing and financial product advice, on information versus general advice, RG 276 on superannuation forecasts, and ASIC's current relief instruments for generic and superannuation calculators, checked as current at the time.<br>2. The design takes the cautious choice wherever the self-assessment is unsure: factual and general information only, product-neutral, no recommendations, a prominent general-advice warning, the assumptions shown, and the user in control of every assumption.<br>3. Send the self-assessment to ASIC's Innovation Hub, which gives free informal guidance.<br>Record the result, and the risk you accept, in MODEL §2.7, and the required wording in UI_DESIGN.md. This is not legal advice. Its value depends on how cautious the design is. |
 
 ## M1. Spec pass
 
@@ -145,7 +145,7 @@ Follow the default unless a different call is recorded here.
 **Spec.** MODEL §2.7 (regulatory posture), §3 (scope), §26 (user-facing interpretation); UI_DESIGN §14A, §16 and §23. Items 1 to 6 need wording or behaviour that isn't in the specs yet. Write it into UI_DESIGN.md (and MODEL.md §2.7 for the legal position) and get your approval before starting tasks.
 
 **Done means**
-1. **Legal position settled (D9).** The answers are recorded in MODEL §2.7, and every display requirement from the review is in UI_DESIGN.md and built.
+1. **Legal position recorded (D9).** The self-assessment and your acceptance of the remaining risk are recorded in MODEL §2.7. Every display requirement and cautious design choice it calls for is in UI_DESIGN.md and built. Any reply from ASIC's Innovation Hub is recorded and acted on.
 2. **Limits shown to users.** Both calculators say, close to the results:
    - that results are estimates and not financial advice;
    - who the calculator is for (Australian residents);
@@ -154,7 +154,7 @@ Follow the default unless a different call is recorded here.
    - that users should consider licensed advice.
 
    The wording follows D9 and MODEL §26.
-3. **Terms of use and privacy page.** A terms of use page, with the liability wording from D9. A privacy page in plain words: what is saved on the device, what analytics collects (M4) and how to turn it off. Both can be reached from every page.
+3. **Terms of use and privacy page.** A short terms of use page in plain words: free to use, provided as is, estimates only, not advice, and liability limited "to the extent permitted by law" (Australian Consumer Law guarantees can't be excluded entirely). A privacy page in plain words: what is saved on the device, what analytics collects (M4) and how to turn it off. Both can be reached from every page.
 4. **Rule currency.** Results show the date of the last confirmed rule refresh (R). When the session date is more than six months past that date, or past a known rule change that hasn't been refreshed, the app shows a "Needs attention" notice (UI_DESIGN §14A). A test covers both cases.
 5. **Crash handling.** A React error boundary replaces a blank page with a short message, an option to clear saved data (in case a corrupt saved draft caused the crash), and an error code that M4 analytics can count. Nothing from inputs or state goes into the code or the event. Tests cover a render error and a corrupt saved draft.
 6. **Feedback and changelog.** A way to report a problem that asks for no financial data, such as an email address or a form. A changelog page lists each release with its model version (M5 item 5), and says when a correction changed results.
