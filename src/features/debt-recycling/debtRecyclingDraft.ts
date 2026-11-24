@@ -5,6 +5,7 @@ import type {
 } from '../../types/debtRecycling'
 import type { ISODate } from '../../types/inputs'
 import {
+  calculateMonthlyMortgageInterest,
   calculateMortgageRepaymentForTerm,
   deriveMortgageAmortisationTermMonths,
 } from '../../model/debt'
@@ -107,29 +108,31 @@ export function updateDebtRecyclingMortgageDraft(
     }
   }
 
+  const termMonths = amortisationTermMonths ??
+    deriveDebtRecyclingAmortisationTermMonths(draft)
   const principal = parseMoneyDraft(updatedDraft.currentLoanBalance)
   const ratePercent = parsePercentDraft(value)
   if (
-    amortisationTermMonths === null ||
+    termMonths === null ||
     !principal.valid ||
     principal.value <= 0 ||
     !ratePercent.valid ||
     ratePercent.value < 0
   ) {
-    return { draft: updatedDraft, amortisationTermMonths }
+    return { draft: updatedDraft, amortisationTermMonths: termMonths }
   }
   try {
     const repayment = calculateMortgageRepaymentForTerm(
       principal.value,
       ratePercent.value / 100,
-      amortisationTermMonths,
+      termMonths,
     )
     return {
       draft: { ...updatedDraft, monthlyRepayment: String(repayment) },
-      amortisationTermMonths,
+      amortisationTermMonths: termMonths,
     }
   } catch {
-    return { draft: updatedDraft, amortisationTermMonths }
+    return { draft: updatedDraft, amortisationTermMonths: termMonths }
   }
 }
 
@@ -212,30 +215,33 @@ export function debtRecyclingInputFromDraft(
   const franking = percent('frankingCreditRatePercent', 0, 100, 'Franking credits')
   const inflation = percent('inflationPercent', -99.999, null, 'Inflation')
 
-  if (
-    loan !== null &&
-    repayment !== null &&
-    rate !== null &&
-    repayment <= loan * (rate / 12)
-  ) {
-    errors.push({
-      field: 'monthlyRepayment',
-      message: 'This repayment is not enough to repay the loan at the entered interest rate.',
-    })
-  }
-  if (
-    loan !== null &&
-    repayment !== null &&
-    rate !== null &&
-    repayment > loan * (rate / 12)
-  ) {
+  if (loan !== null && repayment !== null && rate !== null) {
+    let interest = Infinity
     try {
-      deriveMortgageAmortisationTermMonths(loan, rate, repayment)
+      const firstMonth = calculateMonthlyMortgageInterest({
+        openingPrincipalBalance: loan,
+        minimumRingfencedOffsetBalance: 0,
+        annualInterestRate: rate,
+      })
+      interest = firstMonth.interest
     } catch {
+      // Interest outside the numeric range exceeds any finite repayment.
+    }
+
+    if (repayment <= interest) {
       errors.push({
         field: 'monthlyRepayment',
-        message: 'A finite mortgage term cannot be derived from these values.',
+        message: 'This repayment is not enough to repay the loan at the entered interest rate.',
       })
+    } else {
+      try {
+        deriveMortgageAmortisationTermMonths(loan, rate, repayment)
+      } catch {
+        errors.push({
+          field: 'monthlyRepayment',
+          message: 'A finite mortgage term cannot be derived from these values.',
+        })
+      }
     }
   }
   if (errors.length > 0) return { valid: false, errors }
