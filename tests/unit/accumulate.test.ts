@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 
 import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
 import { toRetirementOpeningState } from '../../src/model/candidateFireSearch'
+import { calculateNonSuperMonthlyReturn } from '../../src/model/nonSuperReturnSchedule'
 import { createProjectedAustralianRuleRepository, createProjectedRuleRepository } from '../../src/rules/continuation'
+import { medicareRules2026_27 } from '../../src/rules/medicare/2026-27'
 import type { SuperRuleSet } from '../../src/rules/repository'
 import { superRules2026_27 } from '../../src/rules/super/2026-27'
+import { residentIncomeTaxRules2026_27 } from '../../src/rules/tax/2026-27'
 import type { FireInputs, PersonInputs } from '../../src/types/inputs'
 import { ruleRepositoryForTest } from '../helpers/ruleRepositoryForTest'
 
@@ -57,6 +60,36 @@ function build(modelInputs: FireInputs, end = '2026-08-01') {
     calculateMedicareLevy: () => 0,
   })
 }
+
+function debtRecyclingReturnInputs(): FireInputs {
+  const modelInputs = inputs()
+  modelInputs.household.relationshipStatus = 'couple'
+  modelInputs.people = [
+    person({ id: 'A', annualSalaryExcludingSuper: 200_000 }),
+    person({ id: 'B', annualSalaryExcludingSuper: 0 }),
+  ]
+  modelInputs.assumptions.inflation = 0.025
+  modelInputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.07
+  modelInputs.assumptions.incomeReturnShare = 0.3
+  modelInputs.nonSuper = { balance: 100_000, ownershipShareByPerson: { A: 1, B: 0 } }
+  modelInputs.debts = [{
+    id: 'mortgage', name: 'Mortgage', type: 'mortgage',
+    currentPrincipalBalance: 300_000, scheduledMonthlyRepaymentExcludingFees: 2_000,
+    annualInterestRate: 0.06, annualFees: 0, repaymentType: 'principalAndInterest',
+    currentOffsetBalance: 0, minimumRingfencedOffsetBalance: 0,
+    prioritiseOffsetDuringAccumulation: false, mortgageAtRetirement: 'continue_repayments',
+    debtRecycling: {
+      enabled: true,
+      currentDeductibleDebt: 40_000,
+      currentDebtRecycledInvestmentsBalance: 40_000,
+      ownershipShareByPerson: { A: 0, B: 1 },
+    },
+  }]
+  return modelInputs
+}
+
+// A: 45% income tax and 2% Medicare. B: 0% of both, with the 30% future-CGT floor.
+const monthlyWorkingReturnByPerson = { A: 0.003982436062860195, B: 0.005088480474269685 }
 
 describe('buildWorkingAccumulationPath', () => {
   it('applies a new super earnings tax rate from its first working month', () => {
@@ -785,7 +818,63 @@ describe('buildWorkingAccumulationPath', () => {
     )
   })
 
-  it('carries an asymmetric owner ledger without changing the household scalar path', () => {
+  it('applies each owner’s return and tax drags to their opening non-super holdings', () => {
+    const modelInputs = debtRecyclingReturnInputs()
+    const rates = calculateNonSuperMonthlyReturn(
+      modelInputs, '2026-08-01', residentIncomeTaxRules2026_27, medicareRules2026_27,
+      { A: 199_000, B: 0 }, 199_000,
+    )
+    expect(rates.monthlyEffectiveReturnByPerson.A).toBeCloseTo(monthlyWorkingReturnByPerson.A, 15)
+    expect(rates.monthlyEffectiveReturnByPerson.B).toBeCloseTo(monthlyWorkingReturnByPerson.B, 15)
+
+    const month = buildWorkingAccumulationPath({
+      inputs: modelInputs, projectionStartDate: '2026-08-01', projectionEndDate: '2026-08-01',
+    }).months[0]!
+    expect(month.openingNonSuperBalanceByPersonNominal).toEqual({ A: 60_000, B: 40_000 })
+    expect(month.nonSuperInvestmentReturnNominal).toBeCloseTo(442.4853827424, 6)
+    expect(month.nonSuperInvestmentTaxDragNominal).toBeCloseTo(48.2783753618, 6)
+    expect(month.estimatedFutureCgtDragNominal).toBeCloseTo(78.5109927614, 6)
+
+    // Remove the month's contributions to recover the ledger just after the return.
+    expect(month.closingNonSuperBalanceByPersonNominal.A! - month.workingDirectAdditionNominal!)
+      .toBeCloseTo(60_000 * (1 + monthlyWorkingReturnByPerson.A), 6)
+    expect(month.closingNonSuperBalanceByPersonNominal.B! - month.workingRecycledNominal!)
+      .toBeCloseTo(40_000 * (1 + monthlyWorkingReturnByPerson.B), 6)
+  })
+
+  it('sums owner returns on the evolving opening ledger throughout working accumulation', () => {
+    const { months } = buildWorkingAccumulationPath({
+      inputs: debtRecyclingReturnInputs(), projectionStartDate: '2026-08-01', projectionEndDate: '2026-11-01',
+    })
+    expect(months).toHaveLength(4)
+    for (const month of months) {
+      expect(month.workingCashSurplusNominal).toBeGreaterThan(0)
+      expect(month.workingRecycledNominal).toBeGreaterThan(0)
+      const opening = month.openingNonSuperBalanceByPersonNominal
+      const expectedReturn = opening.A! * monthlyWorkingReturnByPerson.A +
+        opening.B! * monthlyWorkingReturnByPerson.B
+      expect(Math.abs(month.nonSuperInvestmentReturnNominal - expectedReturn) / expectedReturn)
+        .toBeLessThanOrEqual(1e-9)
+    }
+  })
+
+  it('keeps the working return and tax drags for a single owner', () => {
+    const couple = debtRecyclingReturnInputs()
+    const modelInputs = inputs({
+      assumptions: couple.assumptions,
+      people: [couple.people[0]!],
+      nonSuper: { balance: 100_000, ownershipShareByPerson: { A: 1 } },
+    })
+    const month = buildWorkingAccumulationPath({
+      inputs: modelInputs, projectionStartDate: '2026-08-01', projectionEndDate: '2026-08-01',
+    }).months[0]!
+
+    expect(month.nonSuperInvestmentReturnNominal).toBeCloseTo(398.2436062860, 6)
+    expect(month.nonSuperInvestmentTaxDragNominal).toBeCloseTo(80.4639589364, 6)
+    expect(month.estimatedFutureCgtDragNominal).toBeCloseTo(91.9588102130, 6)
+  })
+
+  it('carries each owner’s closing non-super balance into the next month', () => {
     const modelInputs = inputs()
     modelInputs.household.relationshipStatus = 'couple'
     modelInputs.people.push(person({ id: 'person-2', annualSalaryExcludingSuper: 0, superBalance: 0 }))

@@ -16,19 +16,19 @@ it('audits the Milestone 5 authoritative-capital production output', () => {
     strategyReadyDate: '2033-12-01',
     fireDate: '2033-12-01',
     fireNumberTodayReal: 1_547_892.837524414,
-    accessibleNonSuperAtFireReal: 999_597.2469767919,
+    accessibleNonSuperAtFireReal: 999_614.507547466,
     capitalRequirementAtFire: {
       preSuperLivingCapitalAtFireReal: 727_905.3086261187,
       preSuperMortgageCapitalAtFireReal: 264_215.2659661856,
       postSuperFundingGapAtFirstAccessReal: -479_024.46437454404,
       positivePostSuperGapCapitalAtFireReal: 0,
       analyticalTotalRequiredAccessibleCapitalAtFireReal: 992_120.5745923042,
-      simulationAdjustmentReal: -369.3827810343355,
-      totalRequiredAccessibleCapitalAtFireReal: 991_751.1918112698,
+      simulationAdjustmentReal: -369.41721259464975,
+      totalRequiredAccessibleCapitalAtFireReal: 991_751.1573797095,
     },
   })
   expect(result.projectedEndingBalanceAtFireReal).toBeCloseTo(
-    594_597.8447828296,
+    594_616.4445600606,
     8,
   )
   expect(
@@ -43,7 +43,7 @@ it('audits the Milestone 5 authoritative-capital production output', () => {
     retirementPortfolioWithdrawalsReal:
       firstRetiredMonth.retirementPortfolioWithdrawalsReal,
   }).toEqual({
-    nonSuperBalanceReal: 994_906.9875858084,
+    nonSuperBalanceReal: 994_924.3255102017,
     debtBalanceReal: 280_038.7740327787,
     retirementCashReserveReal: 0,
     retirementPortfolioWithdrawalsReal: 9_169.981786383356,
@@ -59,7 +59,7 @@ it('audits the Milestone 5 authoritative-capital production output', () => {
     { id: 'extended_downturn', passed: false, failureDate: '2040-06-01' },
   ])
   const expectedScenarioEndings = [
-    594_597.8447828296,
+    594_616.4445600606,
     586_427.7081903539,
     586_427.7081903681,
     586_427.7081903699,

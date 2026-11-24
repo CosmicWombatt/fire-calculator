@@ -32,7 +32,7 @@ import { calculateProgressiveInvestmentTaxYtd } from './progressiveInvestmentTax
 import { annualRateComponentToMonthly, calculateNonSuperMonthlyReturn } from './nonSuperReturnSchedule'
 import {
   addToNonSuperLedger,
-  applyHouseholdReturnToNonSuperLedger,
+  applyPersonReturnsToNonSuperLedger,
   cloneNonSuperLedger,
   reconcileNonSuperLedger,
   type NonSuperBalanceByPersonNominal,
@@ -457,26 +457,27 @@ export function buildWorkingAccumulationPath(
       return [person.id, Math.max(0, gross - deductions)]
     }))
     const nonSuperReturn = calculateNonSuperMonthlyReturn(inputs, month, taxRules, effectiveMedicareResolution.value, taxableIncomeByPerson, householdTaxableIncome)
-    const monthlyNonSuperReturn = nonSuperReturn.monthlyEffectiveReturn
-    const monthlyNonSuperTaxDragRate = nonSuperReturn.monthlyIncomeTaxDragRate
-    const monthlyEstimatedCgtDragRate = nonSuperReturn.monthlyEstimatedCgtDragRate
 
     const openingNonSuperBalanceNominal = nonSuperBalanceNominal
     const openingNonSuperBalanceByPersonNominal = cloneNonSuperLedger(
       nonSuperBalanceByPersonNominal,
     )
     const openingFireNonSuperState = cloneFireNonSuperState(fireNonSuperState)
-    const nonSuperInvestmentReturnNominal = requireFiniteState(
-      openingNonSuperBalanceNominal * monthlyNonSuperReturn,
-      'nonSuperInvestmentReturnNominal',
-    )
-    const nonSuperInvestmentTaxDragNominal = openingNonSuperBalanceNominal * monthlyNonSuperTaxDragRate
-    const estimatedFutureCgtDragNominal = openingNonSuperBalanceNominal * monthlyEstimatedCgtDragRate
-    nonSuperBalanceByPersonNominal = applyHouseholdReturnToNonSuperLedger(
-      nonSuperBalanceByPersonNominal,
-      nonSuperInvestmentReturnNominal,
+    const appliedNonSuperReturn = applyPersonReturnsToNonSuperLedger(
+      openingNonSuperBalanceByPersonNominal,
       nonSuperReturn.monthlyEffectiveReturnByPerson,
     )
+    const nonSuperInvestmentReturnNominal = requireFiniteState(
+      appliedNonSuperReturn.totalReturnNominal,
+      'nonSuperInvestmentReturnNominal',
+    )
+    let nonSuperInvestmentTaxDragNominal = 0
+    let estimatedFutureCgtDragNominal = 0
+    for (const [personId, openingBalance] of Object.entries(openingNonSuperBalanceByPersonNominal)) {
+      nonSuperInvestmentTaxDragNominal += openingBalance * nonSuperReturn.monthlyIncomeTaxDragRateByPerson[personId]!
+      estimatedFutureCgtDragNominal += openingBalance * nonSuperReturn.monthlyEstimatedCgtDragRateByPerson[personId]!
+    }
+    nonSuperBalanceByPersonNominal = appliedNonSuperReturn.balances
     fireNonSuperState = applyAuthoritativeReturnToFireNonSuperState(
       fireNonSuperState,
       openingNonSuperBalanceByPersonNominal,
