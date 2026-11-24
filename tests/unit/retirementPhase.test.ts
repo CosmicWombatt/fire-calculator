@@ -24,7 +24,7 @@ const calculate = (
 
 describe('retirementPhaseCommencementDate', () => {
   it('uses the super access date when retirement is before preservation access', () => {
-    const access = getEarliestModelledSuperAccess('1990-09-17', '2048-01-01')
+    const access = getEarliestModelledSuperAccess('1990-09-17', '2048-01-01', superRules2026_27)
 
     expect(
       retirementPhaseCommencementDate('2048-01-01', access.exactAccessDate),
@@ -32,7 +32,7 @@ describe('retirementPhaseCommencementDate', () => {
   })
 
   it('uses retirement when retirement is after preservation access', () => {
-    const access = getEarliestModelledSuperAccess('1990-09-17', '2051-02-01')
+    const access = getEarliestModelledSuperAccess('1990-09-17', '2051-02-01', superRules2026_27)
 
     expect(access.exactAccessDate).toBe('2051-02-01')
     expect(
@@ -102,10 +102,12 @@ describe('calculateRetirementPhaseCommencement', () => {
     const firstAccess = getEarliestModelledSuperAccess(
       '1985-03-10',
       retirementDate,
+      superRules2026_27,
     )
     const secondAccess = getEarliestModelledSuperAccess(
       '1988-11-25',
       retirementDate,
+      superRules2026_27,
     )
 
     const first = calculateRetirementPhaseCommencement(

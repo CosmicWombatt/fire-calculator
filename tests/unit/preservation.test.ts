@@ -16,7 +16,7 @@ describe('preservation age', () => {
     const cohort = superRules2026_27.preservationAgeCohorts.value.find((cohort) => cohort.bornFrom === bornFrom)
 
     expect(cohort?.preservationAge).toBe(expectedAge)
-    expect(getPreservationAge(dateOfBirth)).toBe(cohort?.preservationAge)
+    expect(getPreservationAge(dateOfBirth, superRules2026_27)).toBe(cohort?.preservationAge)
   })
 
   it.each([
@@ -28,27 +28,38 @@ describe('preservation age', () => {
     ['1964-07-01', 60],
     ['1990-05-20', 60],
   ] as const)('derives age %s as %i', (dateOfBirth, expectedAge) => {
-    expect(getPreservationAge(dateOfBirth)).toBe(expectedAge)
+    expect(getPreservationAge(dateOfBirth, superRules2026_27)).toBe(expectedAge)
   })
 
   it('derives the exact preservation birthday', () => {
-    expect(getPreservationDate('1990-09-17')).toBe('2050-09-17')
+    expect(getPreservationDate('1990-09-17', superRules2026_27)).toBe('2050-09-17')
   })
 
   it('checks one day before, on, and one day after preservation age', () => {
     const dateOfBirth = '1990-09-17'
 
-    expect(isAtOrAbovePreservationAge(dateOfBirth, '2050-09-16')).toBe(false)
-    expect(isAtOrAbovePreservationAge(dateOfBirth, '2050-09-17')).toBe(true)
-    expect(isAtOrAbovePreservationAge(dateOfBirth, '2050-09-18')).toBe(true)
+    expect(isAtOrAbovePreservationAge(dateOfBirth, '2050-09-16', superRules2026_27)).toBe(false)
+    expect(isAtOrAbovePreservationAge(dateOfBirth, '2050-09-17', superRules2026_27)).toBe(true)
+    expect(isAtOrAbovePreservationAge(dateOfBirth, '2050-09-18', superRules2026_27)).toBe(true)
   })
 })
 
 describe('earliest modelled super access', () => {
+  it('uses the unrestricted access age from the supplied super rules', () => {
+    const rules = {
+      ...superRules2026_27,
+      unrestrictedAccessAge: { ...superRules2026_27.unrestrictedAccessAge, value: 67 },
+    }
+
+    expect(getEarliestModelledSuperAccess('1970-01-15', '2040-01-01', rules).exactAccessDate).toBe('2037-01-15')
+    expect(getEarliestModelledSuperAccess('1970-01-15', '2040-01-01', superRules2026_27).exactAccessDate).toBe('2035-01-15')
+  })
+
   it('delays access to preservation age when retirement is earlier', () => {
     const access = getEarliestModelledSuperAccess(
       '1990-09-17',
       '2048-01-01',
+      superRules2026_27,
     )
 
     expect(access.exactAccessDate).toBe('2050-09-17')
@@ -62,6 +73,7 @@ describe('earliest modelled super access', () => {
     const access = getEarliestModelledSuperAccess(
       '1990-09-17',
       '2051-02-01',
+      superRules2026_27,
     )
 
     expect(access.exactAccessDate).toBe('2051-02-01')
@@ -73,6 +85,7 @@ describe('earliest modelled super access', () => {
     const access = getEarliestModelledSuperAccess(
       '1990-09-01',
       '2048-01-01',
+      superRules2026_27,
     )
 
     expect(access.exactAccessDate).toBe('2050-09-01')
@@ -84,6 +97,7 @@ describe('earliest modelled super access', () => {
     const access = getEarliestModelledSuperAccess(
       '1990-09-17',
       '2048-01-01',
+      superRules2026_27,
     )
 
     expect(access.accessMonth).toBe('2050-09-01')
@@ -95,6 +109,7 @@ describe('earliest modelled super access', () => {
     const access = getEarliestModelledSuperAccess(
       '2000-05-20',
       '2070-01-01',
+      superRules2026_27,
     )
 
     expect(access.age65Date).toBe('2065-05-20')
@@ -107,10 +122,12 @@ describe('earliest modelled super access', () => {
     const olderPerson = getEarliestModelledSuperAccess(
       '1985-03-10',
       '2044-01-01',
+      superRules2026_27,
     )
     const youngerPerson = getEarliestModelledSuperAccess(
       '1988-11-25',
       '2044-01-01',
+      superRules2026_27,
     )
 
     expect(olderPerson.exactAccessDate).toBe('2045-03-10')
@@ -119,7 +136,7 @@ describe('earliest modelled super access', () => {
 
   it('requires retirement to use the model first-of-month convention', () => {
     expect(() =>
-      getEarliestModelledSuperAccess('1990-01-01', '2050-01-02'),
+      getEarliestModelledSuperAccess('1990-01-01', '2050-01-02', superRules2026_27),
     ).toThrow(RangeError)
   })
 })

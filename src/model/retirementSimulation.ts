@@ -8,7 +8,7 @@ import type {
   SuperRuleSet,
 } from '../rules/repository'
 import { australianRuleRepository } from '../rules/repository'
-import { getEarliestModelledSuperAccess } from '../super/preservation'
+import { getEarliestModelledSuperAccess, resolveSuperAccessRules } from '../super/preservation'
 import {
   calculateRetirementPhaseCommencement,
   type PersonalTransferBalanceCapBasis,
@@ -297,6 +297,7 @@ export function simulateRetirement(
   const { inputs, retirementStartDate, projectionEndDate } = options
   const simulationStartDate = options.simulationStartDate ?? retirementStartDate
   const rules = options.rules ?? australianRuleRepository
+  const superAccessRules = resolveSuperAccessRules(inputs.asOfDate, rules)
   const personInputs = new Map(inputs.people.map((person) => [person.id, person]))
   const debtInputs = new Map(inputs.debts.map((debt) => [debt.id, debt]))
   const people: MutablePersonState[] = options.startingState.people.map(
@@ -307,6 +308,7 @@ export function simulateRetirement(
         exactAccessDate: getEarliestModelledSuperAccess(
           modelPerson.dateOfBirth,
           retirementStartDate,
+          superAccessRules,
         ).exactAccessDate,
       }
     },
@@ -372,9 +374,7 @@ export function simulateRetirement(
   let referenceMarketState = createReferenceMarketState()
   let minimumInvestedAssetsNominal = Number.POSITIVE_INFINITY
   const nonSuperDecomposition = decomposeInvestmentReturn(inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax, inputs.assumptions.incomeReturnShare, inputs.assumptions.frankingCreditRate)
-  const superEffectiveReturns = calculateSuperEffectiveReturns(decomposeInvestmentReturn(inputs.assumptions.superNominalReturnAfterFeesBeforeTax, inputs.assumptions.incomeReturnShare, inputs.assumptions.frankingCreditRate))
-  const monthlyAccumulationReturn = annualEffectiveRateToMonthly(superEffectiveReturns.accumulation)
-  const monthlyRetirementReturn = annualEffectiveRateToMonthly(superEffectiveReturns.retirement)
+  const superDecomposition = decomposeInvestmentReturn(inputs.assumptions.superNominalReturnAfterFeesBeforeTax, inputs.assumptions.incomeReturnShare, inputs.assumptions.frankingCreditRate)
   const sequenceScenarioId = options.sequenceOfReturnsScenario
   const nonSuperTaxation =
     options.nonSuperTaxation ?? 'legacy_effective_return'
@@ -385,11 +385,18 @@ export function simulateRetirement(
   ): number => options.resolveNormalMonthlyReturn?.(environment, month, derivedMonthlyReturn) ?? derivedMonthlyReturn
   const normalNonSuperFirstTenYears = sequenceScenarioId === undefined ? [] : Array.from({ length: 120 }, (_, index) =>
     resolveNormalMonthlyReturn('non_super', addCalendarMonths(retirementStartDate, index), resolveRetiredNonSuperMonthlyReturn(inputs, addCalendarMonths(retirementStartDate, index), rules).monthlyEffectiveReturn))
-  const normalAccumulationFirstTenYears = sequenceScenarioId === undefined ? [] : Array.from({ length: 120 }, (_, index) =>
-    resolveNormalMonthlyReturn('super_accumulation', addCalendarMonths(retirementStartDate, index), monthlyAccumulationReturn))
-  const normalRetirementFirstTenYears = sequenceScenarioId === undefined ? [] : Array.from({ length: 120 }, (_, index) =>
-    resolveNormalMonthlyReturn('super_retirement', addCalendarMonths(retirementStartDate, index), monthlyRetirementReturn))
-  const monthlyAccumulationTaxDragRate = annualRateComponentToMonthly(superEffectiveReturns.incomeTaxDragRate + superEffectiveReturns.cgtDragRate, superEffectiveReturns.accumulation, monthlyAccumulationReturn)
+  const normalSuperFirstTenYears = sequenceScenarioId === undefined ? [] : Array.from({ length: 120 }, (_, index) => {
+    const month = addCalendarMonths(retirementStartDate, index)
+    const transactionDate = lastDayOfMonth(month)
+    const superRules = resolveRules(rules.resolveSuper(transactionDate), 'super', transactionDate)
+    const { accumulation, retirement } = calculateSuperEffectiveReturns(superDecomposition, superRules)
+    return {
+      accumulation: resolveNormalMonthlyReturn('super_accumulation', month, annualEffectiveRateToMonthly(accumulation)),
+      retirement: resolveNormalMonthlyReturn('super_retirement', month, annualEffectiveRateToMonthly(retirement)),
+    }
+  })
+  const normalAccumulationFirstTenYears = normalSuperFirstTenYears.map(({ accumulation }) => accumulation)
+  const normalRetirementFirstTenYears = normalSuperFirstTenYears.map(({ retirement }) => retirement)
   const ringfencedOffsetEmergencyCashNominal = inputs.debts.reduce(
     (total, debt) => total + debt.minimumRingfencedOffsetBalance,
     0,
@@ -416,6 +423,10 @@ export function simulateRetirement(
     const superResolution = rules.resolveSuper(transactionDate)
     const pensionResolution = rules.resolvePension(transactionDate)
     const superRules = resolveRules(superResolution, 'super', transactionDate)
+    const superEffectiveReturns = calculateSuperEffectiveReturns(superDecomposition, superRules)
+    const monthlyAccumulationReturn = annualEffectiveRateToMonthly(superEffectiveReturns.accumulation)
+    const monthlyRetirementReturn = annualEffectiveRateToMonthly(superEffectiveReturns.retirement)
+    const monthlyAccumulationTaxDragRate = annualRateComponentToMonthly(superEffectiveReturns.incomeTaxDragRate + superEffectiveReturns.cgtDragRate, superEffectiveReturns.accumulation, monthlyAccumulationReturn)
     const openingSuperRules = resolveRules(
       openingSuperResolution,
       'super',

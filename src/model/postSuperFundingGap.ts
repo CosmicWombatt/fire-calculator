@@ -1,4 +1,4 @@
-import { getEarliestModelledSuperAccess } from '../super/preservation'
+import { getEarliestModelledSuperAccess, resolveSuperAccessRules } from '../super/preservation'
 import type { FireInputs, ISODate } from '../types/inputs'
 import {
   buildAccessibilityPeriods,
@@ -52,6 +52,7 @@ export interface PostSuperFundingGapResult {
 interface PreparedFirstAccessState {
   point: AccessibleSuperPoint
   state: RetirementStartingState
+  accessDateByPerson: ReadonlyMap<string, ISODate>
 }
 
 export function calculatePostSuperFundingGap(
@@ -91,11 +92,13 @@ export function evaluatePostSuperFundingGapCandidate(
 function prepareNormalisedFirstAccessState(
   input: PostSuperFundingGapInput,
 ): PreparedFirstAccessState {
+  const superAccessRules = resolveSuperAccessRules(input.inputs.asOfDate, input.rules)
   const accessDates = input.inputs.people.map((person) => ({
     personId: person.id,
     exactAccessDate: getEarliestModelledSuperAccess(
       person.dateOfBirth,
       input.candidateRetirementMonth,
+      superAccessRules,
     ).exactAccessDate,
   }))
   const point = buildAccessibilityPeriods(
@@ -107,10 +110,14 @@ function prepareNormalisedFirstAccessState(
     throw new RangeError('at least one person is required for super access')
   }
 
+  const accessDateByPerson = new Map(
+    accessDates.map(({ personId, exactAccessDate }) => [personId, exactAccessDate]),
+  )
   if (point.instant === 'start_of_month') {
     return {
       point,
       state: cloneWithZeroNonSuper(input.retirementStartingState),
+      accessDateByPerson,
     }
   }
 
@@ -135,9 +142,6 @@ function prepareNormalisedFirstAccessState(
         }),
   })
   const accessMonth = bridge.months.at(-1)!
-  const accessDateByPerson = new Map(
-    accessDates.map(({ personId, exactAccessDate }) => [personId, exactAccessDate]),
-  )
   const accessTransactionDate = lastDayOfMonth(point.month)
   const withdrawalByPersonAndAccount = new Map<string, number>()
   for (const withdrawal of accessMonth.withdrawals) {
@@ -151,6 +155,7 @@ function prepareNormalisedFirstAccessState(
 
   return {
     point,
+    accessDateByPerson,
     state: {
       nonSuperInvestmentsBalanceNominal: 0,
       nonSuperBalanceByPersonNominal: Object.fromEntries(
@@ -211,7 +216,7 @@ function evaluatePreparedCandidate(
       input.inputs.people.map(({ id }) => id),
     )
   } else {
-    const withdrawalState = toWithdrawalState(adjustedState, input, prepared.point)
+    const withdrawalState = toWithdrawalState(adjustedState, input, prepared)
     const removal = removeFromAccessibleAssets(withdrawalState, -x)
     if (!removal.success) {
       return {
@@ -259,19 +264,10 @@ function evaluatePreparedCandidate(
 function toWithdrawalState(
   state: RetirementStartingState,
   input: PostSuperFundingGapInput,
-  point: AccessibleSuperPoint,
+  { point, accessDateByPerson }: PreparedFirstAccessState,
 ): RetirementWithdrawalState {
   const atDate =
     point.instant === 'start_of_month' ? point.month : lastDayOfMonth(point.month)
-  const accessByPerson = new Map(
-    input.inputs.people.map((person) => [
-      person.id,
-      getEarliestModelledSuperAccess(
-        person.dateOfBirth,
-        input.candidateRetirementMonth,
-      ).exactAccessDate,
-    ]),
-  )
 
   return {
     nonSuperInvestmentsBalance: state.nonSuperInvestmentsBalanceNominal,
@@ -289,7 +285,7 @@ function toWithdrawalState(
       accumulationSuperBalance: person.accumulationSuperBalanceNominal,
       retirementPhaseSuperBalance: person.retirementPhaseSuperBalanceNominal,
       isSuperAccessible:
-        compareISODates(accessByPerson.get(person.personId)!, atDate) <= 0,
+        compareISODates(accessDateByPerson.get(person.personId)!, atDate) <= 0,
     })),
   }
 }

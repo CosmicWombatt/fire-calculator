@@ -136,6 +136,26 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1, the reference code
 5. **MODEL §29.** Each item is marked met, with the test that proves it, or recorded as a gap with a follow-up.
 6. **Discrepancies.** Every discrepancy found, including code defects recorded in M1, is resolved one of two ways: the code is fixed (test first), or the spec is changed with your approval. The pull request lists every rebaselined golden value and why it changed.
 
+**M2a progress (handoff, 25 November 2026).** Branch `m2a/engine-fixes`. Commits are one per task; their messages name the defects, the Codex tier and every rebaselined value.
+
+- Done: item 1 (rule checks in `docs/CONFIDENCE.md`, September 2026 Age Pension version added); defects 1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 15, 16, 27, 28, 30, 31, 32, 33, 35, 37, 42, 44 (pension dates), 47, 52, 54, 60, 64, 65 (`CONCESSIONAL_CAP_EXCEEDED` part), 66, 68, 69, 70, 71, 72, 87, 89, 90, 98.
+- Moved to M2c: the engine side of 25 (with the **Your home** UI); 99 (new, Government values used per-value horizon).
+- Remaining M2a tasks, with tier:
+  - D4 per-person working non-super return (34), Sol High
+  - E1 future-additions owner field and its use (26 engine side, 61, 63; couple values change, approved in M1 Q12), Sol High
+  - E2 retirement month order and `pay_off` reclassification (4, 50), Sol High
+  - E3 retained excess offset release (8, 48), Sol High
+  - E4 later-access handoff state (49, 58), Sol High
+  - F1 analytical failure must not block the authoritative result (55, 67), Sol High
+  - F2 reserve-free solver trials and fresh consistency rerun (56, 57), Sol High
+  - G2 opening snapshot, split targeting, one shared conversion, remove `recyclingTrancheStrategy.ts` (39, 40, 51, 53), Sol High
+  - G3 couple tax and negative strategy cash in the standalone engine (41), Sol High
+  - G4 standalone progressive CGT (46; rebaseline approved in M1 Q9), Sol High
+  - Rule values: 44 (remaining source differences between §28 and the rule files), 45 (unlisted values, pension increments), 88 (2027-28 tax sources: rates from C2025A00028, LITO from the ATO page), 59 (pension warnings from the `fireNumberTodayReal` solve), 36 (Medicare warnings), 65 (remaining dead warning codes)
+  - Open question for the user (from B6): preservation and unrestricted-access ages are taken from the rules in force at `asOfDate`. A later rule version that changes the access age would not reach someone who reaches it after that change. MODEL §10 is silent; ask whether the age in force when the person reaches it should apply.
+  - A2 and A3 (Claude: spec-only reference code in `tests/helpers`, official-calculator cases); these may move to M2b.
+- Conventions used so far: briefs follow `docs/codex-brief.md` and give hand-worked expected values; every engine task gets a `model-reviewer` pass before commit; spec gaps found while briefing are decided by the user and written into the spec in the same commit. Rule-value rebaselines from official sources need no separate approval; other rebaselines are named in the commit and the pull request.
+
 **Defects found in M1.** Places where the shipped code differs from the spec and the spec stays as written (D11). M2 fixes each one, test first. Each entry names the spec section and the code location found in M1.
 
 *From G1 (MODEL §1–6, UI_DESIGN §3A inputs, §5–10A):*

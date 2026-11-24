@@ -4,7 +4,8 @@ import {
   firstDayOfMonth,
   isFirstDayOfMonth,
 } from '../model/dates'
-import { superRules2026_27 } from '../rules/super/2026-27'
+import { australianRuleRepository, type RuleRepository, type SuperRuleSet } from '../rules/repository'
+import { ProjectionRuleGapError } from '../rules/ruleGapError'
 import type { ISODate } from '../types/inputs'
 
 export type SuperAccessInstant = 'start_of_month' | 'end_of_month'
@@ -12,7 +13,7 @@ export type SuperAccessInstant = 'start_of_month' | 'end_of_month'
 export interface ModelledSuperAccessPoint {
   preservationAge: number
   preservationDate: ISODate
-  age65Date: ISODate
+  age65Date: ISODate // Historical field name for the unrestricted access date.
   exactAccessDate: ISODate
   accessMonth: ISODate
   accessInstant: SuperAccessInstant
@@ -20,8 +21,17 @@ export interface ModelledSuperAccessPoint {
   accessibleForEndOfMonth: true
 }
 
-export function getPreservationAge(dateOfBirth: ISODate): number {
-  for (const cohort of superRules2026_27.preservationAgeCohorts.value) {
+export function resolveSuperAccessRules(
+  asOfDate: ISODate,
+  rules: Pick<RuleRepository<unknown, SuperRuleSet, unknown>, 'resolveSuper'> = australianRuleRepository,
+): SuperRuleSet {
+  const resolution = rules.resolveSuper(asOfDate)
+  if (resolution.status === 'missing') throw new ProjectionRuleGapError('super', asOfDate)
+  return resolution.value
+}
+
+export function getPreservationAge(dateOfBirth: ISODate, rules: SuperRuleSet): number {
+  for (const cohort of rules.preservationAgeCohorts.value) {
     if (compareISODates(dateOfBirth, cohort.bornFrom) >= 0) {
       return cohort.preservationAge
     }
@@ -30,19 +40,20 @@ export function getPreservationAge(dateOfBirth: ISODate): number {
   throw new RangeError('dateOfBirth is outside the supported date range')
 }
 
-export function getPreservationDate(dateOfBirth: ISODate): ISODate {
-  return addCalendarMonths(dateOfBirth, getPreservationAge(dateOfBirth) * 12)
+export function getPreservationDate(dateOfBirth: ISODate, rules: SuperRuleSet): ISODate {
+  return addCalendarMonths(dateOfBirth, getPreservationAge(dateOfBirth, rules) * 12)
 }
 
 export function isAtOrAbovePreservationAge(
   dateOfBirth: ISODate,
   atDate: ISODate,
+  rules: SuperRuleSet,
 ): boolean {
   if (compareISODates(atDate, dateOfBirth) < 0) {
     throw new RangeError('atDate must not be before dateOfBirth')
   }
 
-  return compareISODates(atDate, getPreservationDate(dateOfBirth)) >= 0
+  return compareISODates(atDate, getPreservationDate(dateOfBirth, rules)) >= 0
 }
 
 function laterDate(left: ISODate, right: ISODate): ISODate {
@@ -56,6 +67,7 @@ function earlierDate(left: ISODate, right: ISODate): ISODate {
 export function getEarliestModelledSuperAccess(
   dateOfBirth: ISODate,
   retirementDate: ISODate,
+  rules: SuperRuleSet,
 ): ModelledSuperAccessPoint {
   if (compareISODates(retirementDate, dateOfBirth) < 0) {
     throw new RangeError('retirementDate must not be before dateOfBirth')
@@ -65,23 +77,23 @@ export function getEarliestModelledSuperAccess(
     throw new RangeError('retirementDate must be a first-of-month date')
   }
 
-  const preservationAge = getPreservationAge(dateOfBirth)
-  const preservationDate = getPreservationDate(dateOfBirth)
-  const age65Date = addCalendarMonths(dateOfBirth, superRules2026_27.unrestrictedAccessAge.value * 12)
+  const preservationAge = getPreservationAge(dateOfBirth, rules)
+  const preservationDate = addCalendarMonths(dateOfBirth, preservationAge * 12)
+  const unrestrictedAccessDate = addCalendarMonths(dateOfBirth, rules.unrestrictedAccessAge.value * 12)
   const retirementConditionAccessDate = laterDate(
     retirementDate,
     preservationDate,
   )
   const exactAccessDate = earlierDate(
     retirementConditionAccessDate,
-    age65Date,
+    unrestrictedAccessDate,
   )
   const accessibleAtStartOfMonth = isFirstDayOfMonth(exactAccessDate)
 
   return {
     preservationAge,
     preservationDate,
-    age65Date,
+    age65Date: unrestrictedAccessDate,
     exactAccessDate,
     accessMonth: firstDayOfMonth(exactAccessDate),
     accessInstant: accessibleAtStartOfMonth

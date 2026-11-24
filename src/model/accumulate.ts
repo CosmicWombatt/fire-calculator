@@ -357,13 +357,11 @@ export function buildWorkingAccumulationPath(
     throw new RangeError('projectionEndDate must not precede projectionStartDate')
   }
 
-  const superEffectiveReturns = calculateSuperEffectiveReturns(decomposeInvestmentReturn(
+  const superDecomposition = decomposeInvestmentReturn(
     inputs.assumptions.superNominalReturnAfterFeesBeforeTax,
     inputs.assumptions.incomeReturnShare,
     inputs.assumptions.frankingCreditRate,
-  ))
-  const monthlySuperReturn = annualEffectiveRateToMonthly(superEffectiveReturns.accumulation)
-  const monthlySuperTaxDragRate = annualRateComponentToMonthly(superEffectiveReturns.incomeTaxDragRate + superEffectiveReturns.cgtDragRate, superEffectiveReturns.accumulation, monthlySuperReturn)
+  )
   const ringfencedOffsetEmergencyCashNominal = inputs.debts.reduce(
     (total, debt) => total + debt.minimumRingfencedOffsetBalance,
     0,
@@ -435,6 +433,9 @@ export function buildWorkingAccumulationPath(
     const medicareResolution = rules.resolveMedicare?.(transactionDate)
     const taxRules = resolveRules(taxResolution, 'tax', transactionDate)
     const superRules = resolveRules(superResolution, 'super', transactionDate)
+    const superEffectiveReturns = calculateSuperEffectiveReturns(superDecomposition, superRules)
+    const monthlySuperReturn = annualEffectiveRateToMonthly(superEffectiveReturns.accumulation)
+    const monthlySuperTaxDragRate = annualRateComponentToMonthly(superEffectiveReturns.incomeTaxDragRate + superEffectiveReturns.cgtDragRate, superEffectiveReturns.accumulation, monthlySuperReturn)
     addRuleResolutionWarnings(warnings, taxResolution)
     addRuleResolutionWarnings(warnings, superResolution)
     if (medicareResolution !== undefined) addRuleResolutionWarnings(warnings, medicareResolution)

@@ -9,10 +9,14 @@ import {
   totalInvestmentState,
 } from '../../src/model/aggregateInvestmentCostBase'
 import type { MarginalInvestmentTaxRate } from '../../src/model/investmentTax'
+import { residentIncomeTaxRules2026_27 } from '../../src/rules/tax/2026-27'
+
+const minimumCapitalGainsTaxRate = residentIncomeTaxRules2026_27.minimumCapitalGainsTaxRate.value
 
 const noTax: MarginalInvestmentTaxRate = {
   incomeTaxRate: 0,
   medicareRate: 0,
+  minimumCapitalGainsTaxRate,
 }
 
 describe('aggregate investment cost-base accounting', () => {
@@ -99,7 +103,7 @@ describe('aggregate investment cost-base accounting', () => {
         frankingCreditRate: 0.17,
         inflation: 0,
       },
-      { a: { incomeTaxRate: 0.3, medicareRate: 0.02 } },
+      { a: { incomeTaxRate: 0.3, medicareRate: 0.02, minimumCapitalGainsTaxRate } },
     )
 
     expect(result.cashIncomeNominal).toBe(0)
@@ -120,7 +124,7 @@ describe('aggregate investment cost-base accounting', () => {
         frankingCreditRate: 0,
         inflation: 0,
       },
-      { a: { incomeTaxRate: 0.3, medicareRate: 0 } },
+      { a: { incomeTaxRate: 0.3, medicareRate: 0, minimumCapitalGainsTaxRate } },
     )
 
     expect(result.cashIncomeNominal).toBeCloseTo(1, 12)
@@ -170,7 +174,7 @@ describe('aggregate investment cost-base accounting', () => {
     // $10 real gain * (30% minimum income-tax rate + 2% Medicare) = $3.20.
     const result = calculateEmbeddedCgtTax(
       { a: { marketValueNominal: 110, aggregateCostBaseNominal: 100 } },
-      { a: { incomeTaxRate: 0.2, medicareRate: 0.02 } },
+      { a: { incomeTaxRate: 0.2, medicareRate: 0.02, minimumCapitalGainsTaxRate } },
     )
 
     expect(result.taxableRealGainNominal).toBe(10)
@@ -180,7 +184,7 @@ describe('aggregate investment cost-base accounting', () => {
   it('does not apply a historical 50% CGT discount', () => {
     const result = calculateEmbeddedCgtTax(
       { a: { marketValueNominal: 120, aggregateCostBaseNominal: 100 } },
-      { a: { incomeTaxRate: 0.4, medicareRate: 0 } },
+      { a: { incomeTaxRate: 0.4, medicareRate: 0, minimumCapitalGainsTaxRate } },
     )
 
     expect(result.cgtTaxNominal).toBe(8)
@@ -191,7 +195,7 @@ describe('aggregate investment cost-base accounting', () => {
     expect(
       calculateEmbeddedCgtTax(
         { a: { marketValueNominal: 100, aggregateCostBaseNominal: 101 } },
-        { a: { incomeTaxRate: 0.45, medicareRate: 0.02 } },
+        { a: { incomeTaxRate: 0.45, medicareRate: 0.02, minimumCapitalGainsTaxRate } },
       ).cgtTaxNominal,
     ).toBe(0)
   })
@@ -199,7 +203,7 @@ describe('aggregate investment cost-base accounting', () => {
   it('annual sale tax reduces proceeds and resets cost base', () => {
     const result = sellAndRebuyInvestment(
       { a: { marketValueNominal: 110, aggregateCostBaseNominal: 100 } },
-      { a: { incomeTaxRate: 0.3, medicareRate: 0 } },
+      { a: { incomeTaxRate: 0.3, medicareRate: 0, minimumCapitalGainsTaxRate } },
     )
 
     expect(result.realisedGainNominal).toBe(10)

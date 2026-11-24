@@ -1,6 +1,4 @@
-import type { ResidentIncomeTaxRuleSet, MedicareRuleSet } from '../rules/repository'
-import { superRules2026_27 } from '../rules/super/2026-27'
-import { residentIncomeTaxRules2026_27 } from '../rules/tax/2026-27'
+import type { ResidentIncomeTaxRuleSet, MedicareRuleSet, SuperRuleSet } from '../rules/repository'
 import { calculateIndividualMedicareLevy, calculateMedicareLevy } from '../tax/calculateMedicareLevy'
 import { annualEffectiveRateToMonthly } from './returns'
 
@@ -13,6 +11,7 @@ export interface ReturnDecomposition {
 export interface MarginalInvestmentTaxRate {
   incomeTaxRate: number
   medicareRate: number
+  minimumCapitalGainsTaxRate: number
 }
 
 export interface InvestmentIncomeReturn {
@@ -79,7 +78,7 @@ export function calculateMarginalInvestmentTaxRate(
     ? calculateIndividualMedicareLevy(value, medicareRules)
     : calculateMedicareLevy(value, { relationshipStatus, householdTaxableIncome: household }, medicareRules)
   const medicareRate = Math.max(0, levy(income + 1, householdTaxableNonInvestmentIncome + 1) - levy(income, householdTaxableNonInvestmentIncome))
-  return { incomeTaxRate, medicareRate }
+  return { incomeTaxRate, medicareRate, minimumCapitalGainsTaxRate: taxRules.minimumCapitalGainsTaxRate.value }
 }
 
 export function calculatePersonNonSuperEffectiveReturn(
@@ -120,7 +119,7 @@ export function calculatePersonInvestmentIncomeReturn(
 export function calculateFutureCgtTaxRate(
   tax: MarginalInvestmentTaxRate,
 ): number {
-  return Math.max(tax.incomeTaxRate, residentIncomeTaxRules2026_27.minimumCapitalGainsTaxRate.value) + tax.medicareRate
+  return Math.max(tax.incomeTaxRate, tax.minimumCapitalGainsTaxRate) + tax.medicareRate
 }
 
 export function calculateHouseholdNonSuperEffectiveReturn(
@@ -156,12 +155,13 @@ export function calculateHouseholdNonSuperReturnDetail(
 
 export function calculateSuperEffectiveReturns(
   decomposition: ReturnDecomposition,
+  superRules: SuperRuleSet,
 ): { accumulation: number; retirement: number; incomeTaxDragRate: number; cgtDragRate: number } {
   const incomeTaxDragRate =
-    superRules2026_27.accumulationEarningsTaxRate.value *
+    superRules.accumulationEarningsTaxRate.value *
       (decomposition.incomeReturnRate + decomposition.frankingCreditRateOnBalance) -
     decomposition.frankingCreditRateOnBalance
-  const cgtDragRate = Math.max(0, decomposition.capitalGrowthRate) * superRules2026_27.accumulationCapitalGainsDragRate.value
+  const cgtDragRate = Math.max(0, decomposition.capitalGrowthRate) * superRules.accumulationCapitalGainsDragRate.value
   return {
     accumulation: decomposition.incomeReturnRate + decomposition.capitalGrowthRate - incomeTaxDragRate - cgtDragRate,
     retirement: decomposition.incomeReturnRate + decomposition.capitalGrowthRate + decomposition.frankingCreditRateOnBalance,

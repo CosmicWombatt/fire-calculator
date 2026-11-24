@@ -59,6 +59,33 @@ function build(modelInputs: FireInputs, end = '2026-08-01') {
 }
 
 describe('buildWorkingAccumulationPath', () => {
+  it('applies a new super earnings tax rate from its first working month', () => {
+    const earningsTax = superRules2026_27.accumulationEarningsTaxRate
+    const metadata = { ...earningsTax.metadata, effectiveFrom: '2027-07-01', effectiveTo: '2028-06-30' }
+    const nextSuperRules = {
+      ...superRules2026_27,
+      accumulationEarningsTaxRate: { ...earningsTax, value: 0.10, metadata },
+    }
+    const rules = ruleRepositoryForTest({
+      super: [
+        { value: superRules2026_27, metadata: superRules2026_27.sgRate.metadata, futurePolicy: 'hold_nominal' },
+        { value: nextSuperRules, metadata, futurePolicy: 'hold_nominal' },
+      ],
+    })
+    const modelInputs = inputs()
+    modelInputs.assumptions.superNominalReturnAfterFeesBeforeTax = 0.08
+    modelInputs.assumptions.incomeReturnShare = 1
+    const { months } = buildWorkingAccumulationPath({
+      inputs: modelInputs, projectionStartDate: '2027-06-01', projectionEndDate: '2027-07-01', rules,
+    })
+    const [june, july] = months.map(({ people: [person] }) =>
+      person!.superInvestmentReturnNominal / person!.openingSuperBalanceNominal,
+    )
+
+    expect(june).toBeCloseTo((1 + 0.08 * (1 - 0.15)) ** (1 / 12) - 1, 15)
+    expect(july).toBeCloseTo((1 + 0.08 * (1 - 0.10)) ** (1 / 12) - 1, 15)
+  })
+
   it('warns when July first uses projected rules and when a statutory method is unsupported', () => {
     const superRules: SuperRuleSet = {
       ...superRules2026_27,

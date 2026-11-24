@@ -1,4 +1,4 @@
-import { getEarliestModelledSuperAccess } from '../super/preservation'
+import { getEarliestModelledSuperAccess, resolveSuperAccessRules } from '../super/preservation'
 import type { FireInputs, ISODate } from '../types/inputs'
 import type { FireCapitalRequirement } from '../types/result'
 import { buildAccessibilityPeriods, type AccessibleSuperPoint } from './accessibilityPeriods'
@@ -47,11 +47,13 @@ export interface FireCapitalRequirementCalculation
 export function calculateFireCapitalRequirement(
   input: FireCapitalRequirementInput,
 ): FireCapitalRequirementCalculation {
+  const superAccessRules = resolveSuperAccessRules(input.inputs.asOfDate, input.rules)
   const personSuperAccessDates = input.inputs.people.map((person) => ({
     personId: person.id,
     exactAccessDate: getEarliestModelledSuperAccess(
       person.dateOfBirth,
       input.candidateRetirementMonth,
+      superAccessRules,
     ).exactAccessDate,
   }))
   const firstAccessPreview = buildAccessibilityPeriods(input.candidateRetirementMonth, personSuperAccessDates).firstAccessibleSuperPointAtCandidate!

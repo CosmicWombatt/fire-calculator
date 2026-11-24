@@ -7,6 +7,7 @@ import { calculateSuperEffectiveReturns, decomposeInvestmentReturn } from '../..
 import { annualEffectiveRateToMonthly } from '../../src/model/returns'
 import { simulateRetirement, type RetirementStartingState } from '../../src/model/retirementSimulation'
 import { createProjectedAustralianRuleRepository } from '../../src/rules/continuation'
+import { superRules2026_27 } from '../../src/rules/super/2026-27'
 import type { FireInputs, ISODate } from '../../src/types/inputs'
 
 const START = '2026-07-01' as const
@@ -49,7 +50,7 @@ describe('super taxation and Transfer Balance Cap FIRE integration', () => {
     expect(month.people[0]!.retirementPhaseCommencedThisMonth).toBe(true)
     expect(month.people[0]!.openingAccumulationSuperBalanceNominal).toBe(eligible)
     expect(month.people[0]!.retirementPhaseReturnNominal).toBeCloseTo(pensionOpening * annualEffectiveRateToMonthly(0.12 + 0.12 * 0.5 * 0.2), 8)
-    expect(month.people[0]!.accumulationReturnNominal).toBeCloseTo(accumulationOpening * annualEffectiveRateToMonthly(calculateSuperEffectiveReturns(decomposeInvestmentReturn(0.12, 0.5, 0.2)).accumulation), 8)
+    expect(month.people[0]!.accumulationReturnNominal).toBeCloseTo(accumulationOpening * annualEffectiveRateToMonthly(calculateSuperEffectiveReturns(decomposeInvestmentReturn(0.12, 0.5, 0.2), superRules2026_27).accumulation), 8)
     expect(month.people[0]!.closingRetirementPhaseSuperBalanceNominal - month.people[0]!.retirementPhaseReturnNominal).toBeCloseTo(pensionOpening, 8)
     expect(month.people[0]!.closingAccumulationSuperBalanceNominal - month.people[0]!.accumulationReturnNominal).toBeCloseTo(accumulationOpening, 8)
     expect(month.progressiveInvestmentTax!.grossedUpInvestmentIncomeNominal).toBe(0)
@@ -115,7 +116,7 @@ describe('super taxation and Transfer Balance Cap FIRE integration', () => {
       return { capital, feasible: result.feasible, first: result.months[0]!.people[0]! }
     })
     expect(trials.filter((trial, index) => index > 0 && trials[index - 1]!.feasible && !trial.feasible)).toHaveLength(0)
-    const effective = calculateSuperEffectiveReturns(decomposeInvestmentReturn(0.12, 0.5, 0.2))
+    const effective = calculateSuperEffectiveReturns(decomposeInvestmentReturn(0.12, 0.5, 0.2), superRules2026_27)
     expect(trials.every(({ first }) => Math.abs(first.retirementPhaseReturnNominal - 2_100_000 * annualEffectiveRateToMonthly(effective.retirement)) < 1e-6)).toBe(true)
     expect(trials.every(({ first }) => Math.abs(first.accumulationReturnNominal - 900_000 * annualEffectiveRateToMonthly(effective.accumulation)) < 1e-6)).toBe(true)
     const solved = solveAuthoritativeCapitalRequirement({ inputs: modelInputs, retirementStartDate: START, projectionEndDate: '2027-06-01', retirementStartingState: fixedState, rules: createProjectedAustralianRuleRepository(0) })
