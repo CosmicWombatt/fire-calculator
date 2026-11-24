@@ -537,13 +537,10 @@ describe('offset and direct-invest baseline comparison', () => {
     expect(result.debtRecycle.afterTaxStrategyWealthNominal).toBe(2_300)
   })
 
-  it('uses completed projection periods for first-day, mid-month and one-month real values', () => {
+  it('uses the as-of calendar month for terminal real values', () => {
     const assumptions = { ...input().assumptions, inflation: 0.12 }
     const firstDay = calculateDebtRecyclingBaselineComparison(
       input({ asOfDate: '2026-07-01', assumptions }),
-    ).directInvest
-    const midMonth = calculateDebtRecyclingBaselineComparison(
-      input({ asOfDate: '2026-07-15', assumptions }),
     ).directInvest
     const oneMonth = calculateDebtRecyclingBaselineComparison(input({
       mortgage: mortgage({
@@ -555,23 +552,77 @@ describe('offset and direct-invest baseline comparison', () => {
       assumptions,
     })).directInvest
 
-    for (const result of [firstDay, midMonth]) {
-      expect(result.monthsSimulated).toBe(12)
-      expect(result.afterTaxStrategyWealthReal).toBeCloseTo(
-        result.afterTaxStrategyWealthNominal / 1.12,
-        12,
-      )
-      expect(result.investmentMarketValueReal).toBeCloseTo(
-        result.investmentMarketValueNominal / 1.12,
-        12,
-      )
-    }
+    expect(firstDay.monthsSimulated).toBe(12)
+    expect(firstDay.afterTaxStrategyWealthReal).toBeCloseTo(
+      firstDay.afterTaxStrategyWealthNominal / 1.12,
+      12,
+    )
+    expect(firstDay.investmentMarketValueReal).toBeCloseTo(
+      firstDay.investmentMarketValueNominal / 1.12,
+      12,
+    )
     expect(oneMonth.monthsSimulated).toBe(12)
     expect(oneMonth.investmentMarketValueReal).toBeCloseTo(
       oneMonth.investmentMarketValueNominal / 1.12,
       12,
     )
     expect(oneMonth.investmentMarketValueNominal).toBe(2_300)
+  })
+
+  it('deflates mid-month terminal wealth and chart snapshots by one additional calendar month', () => {
+    const assumptions = { ...input().assumptions, inflation: 0.03 }
+    const firstDay = calculateDebtRecyclingBaselineComparison(
+      input({ asOfDate: '2026-09-01', assumptions }),
+    )
+    const midMonth = calculateDebtRecyclingBaselineComparison(
+      input({ asOfDate: '2026-08-18', assumptions }),
+    )
+    const extraMonthFactor = 1.03 ** (-1 / 12)
+
+    expect(firstDay.comparisonDate).toBe('2027-09-01')
+    expect(midMonth.comparisonDate).toBe(firstDay.comparisonDate)
+    for (const strategy of ['offset', 'directInvest', 'debtRecycle'] as const) {
+      const first = firstDay[strategy]
+      const mid = midMonth[strategy]
+      expect(first.wealthSnapshots.map(({ date }) => date)).toEqual([
+        '2026-09-01',
+        '2027-09-01',
+      ])
+      expect(mid.afterTaxStrategyWealthNominal).toBe(first.afterTaxStrategyWealthNominal)
+      expect(mid.afterTaxStrategyWealthReal).toBeCloseTo(
+        first.afterTaxStrategyWealthReal * extraMonthFactor,
+        10,
+      )
+      expect(mid.wealthSnapshots).toHaveLength(first.wealthSnapshots.length)
+      for (const [index, snapshot] of first.wealthSnapshots.entries()) {
+        const midSnapshot = mid.wealthSnapshots[index]!
+        expect(midSnapshot.date).toBe(snapshot.date)
+        expect(midSnapshot.afterTaxWealthNominal).toBe(snapshot.afterTaxWealthNominal)
+        expect(midSnapshot.afterTaxWealthReal).toBeCloseTo(
+          snapshot.afterTaxWealthReal * extraMonthFactor,
+          10,
+        )
+      }
+    }
+  })
+
+  it('deflates terminal wealth by 13 calendar months for a July mid-month as-of date', () => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      asOfDate: '2026-07-15',
+      assumptions: { ...input().assumptions, inflation: 0.12 },
+    })).directInvest
+    const extraMonthFactor = 1.12 ** (-1 / 12)
+
+    expect(result.monthsSimulated).toBe(12)
+    expect(result.comparisonDate).toBe('2027-08-01')
+    expect(result.afterTaxStrategyWealthReal).toBeCloseTo(
+      (result.afterTaxStrategyWealthNominal / 1.12) * extraMonthFactor,
+      12,
+    )
+    expect(result.investmentMarketValueReal).toBeCloseTo(
+      (result.investmentMarketValueNominal / 1.12) * extraMonthFactor,
+      12,
+    )
   })
 })
 

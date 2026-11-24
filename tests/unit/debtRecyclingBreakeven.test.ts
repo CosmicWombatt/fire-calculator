@@ -59,6 +59,19 @@ const debtStrategy: BreakevenStrategy = {
 }
 
 describe('generic breakeven solver safeguards', () => {
+  it('finds a linear crossing only within one cent of zero', () => {
+    const difference = (rate: number) => 1_000 * rate
+    const result = solveBreakevenDifference(difference, '2030-01-01')
+
+    expect(result.status).toBe('found')
+    if (result.status !== 'found') return
+    expect(result.breakevenAnnualNominalReturn).toBeCloseTo(0, 5)
+    expect(Math.abs(result.wealthDifferenceAtSolutionReal)).toBeLessThanOrEqual(0.01)
+    expect(result.wealthDifferenceAtSolutionReal).toBe(
+      difference(result.breakevenAnnualNominalReturn),
+    )
+  })
+
   it('finds a deterministic bisection root', () => {
     const result = solveBreakevenDifference(
       (rate) => rate - 0.0375,
@@ -69,6 +82,18 @@ describe('generic breakeven solver safeguards', () => {
     if (result.status !== 'found') return
     expect(result.breakevenAnnualNominalReturn).toBeCloseTo(0.0375, 6)
     expect(result.iterations).toBeLessThanOrEqual(100)
+  })
+
+  it('continues bisecting a smooth steep crossing until its residual is within one cent', () => {
+    const difference = (rate: number) => 1e7 * (rate - 0.0312345)
+    const result = solveBreakevenDifference(difference, '2030-01-01')
+
+    expect(result.status).toBe('found')
+    if (result.status !== 'found') return
+    expect(Math.abs(result.wealthDifferenceAtSolutionReal)).toBeLessThanOrEqual(0.01)
+    expect(result.wealthDifferenceAtSolutionReal).toBe(
+      difference(result.breakevenAnnualNominalReturn),
+    )
   })
 
   it('returns an exact supported-bound endpoint', () => {
@@ -87,11 +112,72 @@ describe('generic breakeven solver safeguards', () => {
 
   it('does not return a root without a valid bracket', () => {
     const result = solveBreakevenDifference(
-      (rate) => rate ** 2 + 1,
+      (rate) => rate + 1,
       '2030-01-01',
     )
 
     expect(result.status).toBe('no_crossing')
+  })
+
+  it('finds a near-zero endpoint without a sign change', () => {
+    const result = solveBreakevenDifference(
+      (rate) => (rate + 0.2) * 1_000 + 0.005,
+      '2030-01-01',
+    )
+
+    expect(result).toMatchObject({
+      status: 'found',
+      breakevenAnnualNominalReturn: -0.2,
+      iterations: 0,
+      wealthDifferenceAtSolutionReal: 0.005,
+    })
+  })
+
+  it('checks monotonicity before returning a near-zero endpoint', () => {
+    const result = solveBreakevenDifference(
+      (rate) => rate ** 2 * 1_000 + 0.005 - 40 + 100 * (rate + 0.2),
+      '2030-01-01',
+    )
+
+    expect(result.status).toBe('non_monotonic')
+  })
+
+  it('checks monotonicity before reporting no sign change', () => {
+    const result = solveBreakevenDifference((rate) => rate ** 2 + 1, '2030-01-01')
+
+    expect(result.status).toBe('non_monotonic')
+  })
+
+  it('rejects a dip that reverses the direction between adjacent samples', () => {
+    const difference = (rate: number) =>
+      1_000 * rate - 5_000 * Math.max(0, 0.1 - Math.abs(rate - 0.05))
+
+    expect(difference(0.2)).toBeGreaterThan(difference(-0.2))
+    expect(difference(-0.1) - difference(0)).toBeGreaterThan(0.01)
+    expect(solveBreakevenDifference(difference, '2030-01-01').status).toBe('non_monotonic')
+  })
+
+  it('rejects a step change whose residual stays outside the wealth tolerance', () => {
+    const result = solveBreakevenDifference(
+      (rate) => (rate < 0.03 ? -10 : 10),
+      '2030-01-01',
+    )
+
+    expect(result.status).toBe('non_monotonic')
+  })
+
+  it('throws for a non-finite interior sample', () => {
+    expect(() => solveBreakevenDifference(
+      (rate) => (rate === 0 ? NaN : rate + 1),
+      '2030-01-01',
+    )).toThrow('breakeven difference must be finite')
+  })
+
+  it('throws for a non-finite midpoint after sampling', () => {
+    expect(() => solveBreakevenDifference(
+      (rate) => (rate === 0.05 ? Infinity : 1_000 * (rate - 0.04)),
+      '2030-01-01',
+    )).toThrow('breakeven difference must be finite')
   })
 
   it('fails safely for a materially non-monotonic bracket', () => {

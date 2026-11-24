@@ -14,7 +14,6 @@ import {
 
 export const BREAKEVEN_LOWER_ANNUAL_RETURN = -0.2
 export const BREAKEVEN_UPPER_ANNUAL_RETURN = 0.2
-export const BREAKEVEN_RETURN_TOLERANCE = 0.000_001
 export const BREAKEVEN_WEALTH_TOLERANCE_REAL = 0.01
 export const BREAKEVEN_MAX_ITERATIONS = 100
 
@@ -95,11 +94,40 @@ export function solveBreakevenDifference(
   ) {
     throw new RangeError('invalid breakeven search bounds')
   }
-  const lowerDifference = difference(lowerBound)
-  const upperDifference = difference(upperBound)
-  if (!Number.isFinite(lowerDifference) || !Number.isFinite(upperDifference)) {
+  const width = upperBound - lowerBound
+  const sampleDifferences = [
+    lowerBound,
+    lowerBound + width * 0.25,
+    lowerBound + width * 0.5,
+    lowerBound + width * 0.75,
+    upperBound,
+  ].map(difference)
+  if (!sampleDifferences.every(Number.isFinite)) {
     throw new RangeError('breakeven difference must be finite')
   }
+  const lowerDifference = sampleDifferences[0]!
+  const upperDifference = sampleDifferences[4]!
+  const bracket = {
+    lowerBound,
+    upperBound,
+    lowerWealthDifferenceReal: lowerDifference,
+    upperWealthDifferenceReal: upperDifference,
+    comparisonDate,
+  }
+  const nonMonotonic = { status: 'non_monotonic', ...bracket } as const
+  const increasing = upperDifference > lowerDifference
+  const materiallyReverses = sampleDifferences.slice(1).some(
+    (value, index) =>
+      increasing
+        ? value <
+          sampleDifferences[index]! - BREAKEVEN_WEALTH_TOLERANCE_REAL
+        : value >
+          sampleDifferences[index]! + BREAKEVEN_WEALTH_TOLERANCE_REAL,
+  )
+  if (materiallyReverses) {
+    return nonMonotonic
+  }
+
   const found = (
     annualReturn: number,
     wealthDifferenceAtSolutionReal: number,
@@ -120,44 +148,7 @@ export function solveBreakevenDifference(
     return found(upperBound, upperDifference, 0)
   }
   if (Math.sign(lowerDifference) === Math.sign(upperDifference)) {
-    return {
-      status: 'no_crossing',
-      lowerBound,
-      upperBound,
-      lowerWealthDifferenceReal: lowerDifference,
-      upperWealthDifferenceReal: upperDifference,
-      comparisonDate,
-    }
-  }
-
-  const sampleReturns = [0, 0.25, 0.5, 0.75, 1].map(
-    (share) => lowerBound + (upperBound - lowerBound) * share,
-  )
-  const sampleDifferences = sampleReturns.map((value, index) =>
-    index === 0
-      ? lowerDifference
-      : index === sampleReturns.length - 1
-        ? upperDifference
-        : difference(value),
-  )
-  const increasing = upperDifference > lowerDifference
-  const materiallyReverses = sampleDifferences.slice(1).some(
-    (value, index) =>
-      increasing
-        ? value <
-          sampleDifferences[index]! - BREAKEVEN_WEALTH_TOLERANCE_REAL
-        : value >
-          sampleDifferences[index]! + BREAKEVEN_WEALTH_TOLERANCE_REAL,
-  )
-  if (materiallyReverses) {
-    return {
-      status: 'non_monotonic',
-      lowerBound,
-      upperBound,
-      lowerWealthDifferenceReal: lowerDifference,
-      upperWealthDifferenceReal: upperDifference,
-      comparisonDate,
-    }
+    return { status: 'no_crossing', ...bracket }
   }
 
   let lower = lowerBound
@@ -169,11 +160,11 @@ export function solveBreakevenDifference(
     if (!Number.isFinite(midpointValue)) {
       throw new RangeError('breakeven difference must be finite')
     }
-    if (
-      Math.abs(midpointValue) <= BREAKEVEN_WEALTH_TOLERANCE_REAL ||
-      upper - lower <= BREAKEVEN_RETURN_TOLERANCE
-    ) {
+    if (Math.abs(midpointValue) <= BREAKEVEN_WEALTH_TOLERANCE_REAL) {
       return found(midpoint, midpointValue, iterations)
+    }
+    if (midpoint === lower || midpoint === upper) {
+      break
     }
     if (Math.sign(midpointValue) === Math.sign(lowerValue)) {
       lower = midpoint
@@ -183,8 +174,7 @@ export function solveBreakevenDifference(
     }
   }
 
-  const midpoint = (lower + upper) / 2
-  return found(midpoint, difference(midpoint), BREAKEVEN_MAX_ITERATIONS)
+  return nonMonotonic
 }
 
 export function calculateBreakevenReturn(

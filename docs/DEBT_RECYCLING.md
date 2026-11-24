@@ -1481,13 +1481,13 @@ For V1:
 - keep Direct ownership, DR ownership and DR approach fixed throughout the search; and
 - solve only when a valid bracket/sign change and supported monotonicity check exist.
 
-Solver contract (`src/model/debtRecyclingBreakeven.ts`): the default bracket is −20% to +20% nominal annual return; the wealth tolerance is $0.01 real and the return tolerance 0.000001; bisection runs at most 100 iterations. Before bisecting, the solver evaluates the wealth difference at five evenly spaced returns across the bracket. The result is one of:
+Solver contract (`src/model/debtRecyclingBreakeven.ts`): the default bracket is −20% to +20% nominal annual return; the wealth tolerance is $0.01 real; bisection runs until the residual is within the wealth tolerance, for at most 100 iterations (enough to exhaust floating-point precision on the bracket). Before bisecting, the solver evaluates the wealth difference at five evenly spaced returns across the bracket. The result is one of:
 
 - `found` — a return, with its iteration count and real wealth residual, where the residual is within the wealth tolerance;
 - `no_crossing` — the wealth differences at both ends of the bracket have the same sign;
 - `non_monotonic` — the sampled differences reverse direction by more than the wealth tolerance.
 
-The checks run in this order: all five samples (any non-finite sample is an error), then monotonicity, then an endpoint within the wealth tolerance (`found` at that endpoint), then the sign check, then bisection. If bisection narrows the interval to the return tolerance, or reaches the iteration limit, without the residual within the wealth tolerance, the result is `non_monotonic`: the crossing is a step change, not a root.
+The checks run in this order: all five samples (any non-finite sample is an error), then monotonicity, then an endpoint within the wealth tolerance (`found` at that endpoint), then the sign check, then bisection. If bisection reaches the iteration limit, or can no longer narrow the interval, without the residual within the wealth tolerance, the result is `non_monotonic`: the crossing is a step change, not a root. A smooth crossing always reaches the wealth tolerance first.
 
 Invalid bounds or a non-finite wealth difference are errors.
 
@@ -2050,7 +2050,7 @@ FIRE debt recycling with `mortgageAtRetirement = 'pay_off'` must be accepted (`M
 
 Defined in §20.
 
-The breakeven solver must return a root only when the specified strategy has a valid bracket/sign change, report no breakeven in range when no crossing exists, and fail safely if materially non-monotonic behaviour is detected over the supported search interval.
+The breakeven solver must return a root only when the specified strategy has a valid bracket/sign change (or, per §20, an endpoint already within the wealth tolerance), report no breakeven in range when no crossing exists, and fail safely if materially non-monotonic behaviour is detected over the supported search interval.
 
 ### 26.22 Local-only processing
 
