@@ -67,7 +67,7 @@ Follow the default unless a different call is recorded here.
 | G0 | Navigation headers, change logs, glossary shell, § reference check | Done |
 | G1 | MODEL §1–6; UI_DESIGN §3A input mapping, §5–10A | Done |
 | G2 | MODEL §7–11, §27–28 | Done |
-| G3 | MODEL §12–13; DEBT_RECYCLING §6–16, §22–23 | Not started |
+| G3 | MODEL §12–13; DEBT_RECYCLING §6–16, §22–23 | Done |
 | G4 | MODEL §14–16 | Not started |
 | G5 | MODEL §17–19, §26; DEBT_RECYCLING §17–21, §27–28; UI_DESIGN §13–16, §14A | Not started |
 | G6 | MODEL §20–25, §29; DEBT_RECYCLING §1–5, §24–26, §29–31; UI_DESIGN §23 | Not started |
@@ -86,6 +86,9 @@ Follow the default unless a different call is recorded here.
 - G5: UI_DESIGN §18 (Visual System) overlaps `STYLE.md`. Ask whether UI_DESIGN §18 becomes a pointer to `STYLE.md` (item 2).
 - G4/G5: MODEL §16.10 warns about the Age Pension rate approximation when projected Age Pension "materially contributes"; §4.7 (G1) sets the condition as any positive payment using a projected maximum rate.
 - G5: MODEL §26 "Concessional headroom" repeats §9.3; make it a pointer.
+- G4: MODEL §14.8 adds trial capital above the actual balance as ordinary holdings under "the configured ordinary ownership setting"; under Q5 later ordinary additions use the future-additions owner (§5.3). Defects 48–49 sit in the §14.3–14.4 analytical paths.
+- G6: MODEL §22 invariant 74 and §23.1 say all future ordinary/direct additions use "ordinary ownership"; under Q5 they use the future-additions owner. Invariant 76D cites §7.11.4A, now a pointer to `DEBT_RECYCLING.md` §15.3A.
+- G6: `DEBT_RECYCLING.md` §2.3 ("may additionally keep") and §24 ("Suggested core types") still need the requirement-word pass. Its §5.1 bullets and UI_DESIGN §3A both restate the interest-rate anchor interaction; pick one home.
 - G6: MODEL §23.1 still lists "ordinary/direct non-super ownership limited to Person A / Person B / Joint 50/50" and "opening and ordinary/direct additions attributed using normal non-super ownership"; Q5 and §5.3 changed both.
 
 **Open questions from M1.** Questions the pass can't settle are listed here until you decide them; each answer is then written into the spec.
@@ -104,9 +107,8 @@ Decided in G2 (24 November 2026):
 - Q9. Standalone Debt Recycling CGT is progressive, as the spec says: a Stepped sale's gain is taxed on top of the baseline taxable income, and embedded CGT on top of $0 (MODEL §7.11.4A, §7.11.5). The code's flat rate is M2 defect 46.
 - Q10. The `MLS_NOT_MODELLED` warning appears on every result; no MLS thresholds are modelled (MODEL §7.7).
 
-Open from G2 (24 November 2026):
-- Q9. Standalone CGT tax context (MODEL §7.11.4A, §7.11.5). The spec taxes an actual Stepped sale on "baseline taxable income plus the realised gain", and embedded CGT on "$0 plus the gain". The code applies one rate, max(marginal income-tax rate at the baseline or at $0, 30%) plus the Medicare marginal rate, to the whole gain, so a large gain never reaches higher brackets and embedded CGT has no Medicare. Default proposed: tax the gain progressively on top of the context income, as FIRE opening-gain sales do (§7.9.4A).
-- Q10. Medicare Levy Surcharge warning (MODEL §7.7). The spec warns only when household income suggests MLS could apply; the code always adds `MLS_NOT_MODELLED`. Default proposed: always show the note, so no MLS thresholds are needed in the rule files.
+Decided in G3 (24 November 2026):
+- Q11. Under `continue_repayments`, offset cash retained above the Emergency fund at retirement keeps reducing interest and is released to non-super each month as principal falls, all of it by payoff; until released it is not accessible capital (MODEL §12.2, §12.3). The code never releases it: M2 defect 8.
 
 ## M2. Accuracy pass
 
@@ -139,7 +141,7 @@ Engine and rules
 5. Reported tax (MODEL §4.5): `householdTaxReal` and `monthlyEmploymentTaxNominal` use gross income tax plus Medicare without LITO/WATO. Net employment cash is correct.
 6. Rule continuation (MODEL §4.7): policy is resolved per family, not per value; CPI-linked values have no non-decrease floor (negative inflation lowers the transfer balance cap); super indexation steps from the rounded snapshot rather than the statutory base quarter; the built-in path never emits `UNSUPPORTED_RULE_INDEXATION`; `ruleSetSummary` lacks member-level policies and horizons; `AGE_PENSION_RATE_INDEXATION_APPROXIMATED` fires for an explicit rule value as well as a projected one (`src/rules/repository.ts`, `src/rules/continuation.ts`).
 7. Negative return inputs produce negative cash income and franking in the shared effective-return decomposition (MODEL §6 and §7.9.1 floor them at zero); retirement-phase super gets −10.595% from a −10% input (`src/model/investmentTax.ts`).
-8. Under `continue_repayments`, excess offset above useful capacity is never released in retirement, even after the principal reaches zero (MODEL §5.5). It stays outside the withdrawal accounts (`src/model/retirementSimulation.ts`). G3 confirms the retirement rule in §12.
+8. Under `continue_repayments`, retained excess offset is never released in retirement, even after the principal reaches zero; it stays outside the withdrawal accounts and ending assets and is still reported as offset cash. MODEL §12.2–12.3 (made explicit in G3) release it to non-super as principal falls (`src/model/retirementSimulation.ts`). (Q11.)
 9. Engine boundary types are looser than §5.5 and §6: `prioritiseOffsetDuringAccumulation` and `retirementCashReserveMonths` are optional, and a missing `currentOffsetBalance` falls back to the Emergency fund (`src/types/inputs.ts`, `src/model/accumulate.ts`).
 10. An unexpected `expected` SOR failure is reported like a stressed-path failure, with no consistency diagnostic (MODEL §6.1.5, `src/model/runSequenceOfReturns.ts`).
 11. `retirementCashReserveShortfallAtFire` subtracts the raw opening reserve, which can exceed the target by floating-point noise, giving a tiny negative shortfall (MODEL §6.2.3, `src/model/runSequenceOfReturns.ts`).
@@ -197,6 +199,22 @@ Rule values and sources (checked against official sources under M2 item 1)
 44. Sources differ between MODEL §28 and `src/rules`: WATO and the standard deduction cite Acts C2026A00049/C2026A00050 rather than the ATO pages; Medicare cites C2026A00058 and Division 296 cites C2026A00008, neither in §28; §28 lists C2026A00050 `/asmade` for the minimum CGT rate while the 2027–28 tax module cites `/latest`. Preservation age and the CGT method have no rule entry or source (item 1). The pension module dates its maximum rates from 1 July 2026, while §16.8 calls them 20 March 2026 rates, and continuation starts the March/September proxy on 20 September 2026 inside that window.
 45. Rule-file values that §27 does not list: Medicare thresholds, 2027–28 bracket base amounts, the Division 296 threshold and its increment, Age Pension income and asset tapers, and the continuation rounding increments. Check each against its source, then add them to §27.
 46. Standalone Debt Recycling CGT uses one flat rate on the whole gain (the higher of the marginal rate and 30%, plus Medicare on sales only), so large gains never reach higher brackets and embedded CGT has no Medicare. MODEL §7.11.4A and §7.11.5 require progressive tax on top of the baseline income (sales) or $0 (embedded) (Q9; `src/model/debtRecyclingComparison.ts`, `src/model/aggregateInvestmentCostBase.ts`). Standalone values change; rebaseline in M2 with this reason.
+
+*From G3 (MODEL §12–13, DEBT_RECYCLING §6–16, §22–23):*
+
+FIRE engine
+47. A missing `prioritiseOffsetDuringAccumulation` is treated as true when `mortgageAtRetirement` is `pay_off` (opening retention, release and surplus allocation), while first-month validation treats it as false. MODEL §5.5 and §13.4: the retirement choice never sets the working strategy (`src/model/accumulate.ts`, `src/model/validateInputs.ts`). Extends item 9.
+48. The analytical pre-super mortgage cash flows under `continue_repayments` ignore retained excess offset and project with the Emergency fund alone, overstating payments (MODEL §12.4, §14.3; `src/model/preSuperCapital.ts`, `src/model/fireCapitalRequirement.ts`).
+49. When first super access is after the retirement start, the analytical handoff passes only debt ID and gross principal, so the resumed simulation drops retained excess offset and rebuilds the private/deductible split from the original inputs (MODEL §12.4, §14.4; `src/model/postSuperFundingGap.ts`, `src/model/retirementSimulation.ts`).
+50. Under `pay_off`, the payoff sale and the reserve carve reclassify deductible debt on the mortgage being paid off before its debt state is cleared later in the month; MODEL §13.5 needs no intermediate reclassification. Visible in the monthly debt-character rows (`src/model/retirementSimulation.ts`).
+
+Shared implementation
+51. The private-to-deductible conversion is implemented more than once: FIRE uses `recycleEligibleWorkingCash` (`src/model/fireInfrastructureState.ts`) instead of `debtRecycling.ts`, the standalone Stepped carry does its debt arithmetic inline (`src/model/debtRecyclingComparison.ts`), and FIRE does not use the shared zero-debt tolerance (DEBT_RECYCLING §23.1).
+52. Investment cash income and franking are built from the return decomposition in two places (`src/model/aggregateInvestmentCostBase.ts` for standalone, `src/model/retirementInvestmentTaxShadow.ts` for FIRE). Only FIRE floors income at zero, so a negative standalone return gives negative distributions and an ordinary-tax reduction (DEBT_RECYCLING §23.1, MODEL §7.9.1). Same root cause as item 7.
+53. `src/model/recyclingTrancheStrategy.ts` still implements an old $25k-doubling target and has only test callers (DEBT_RECYCLING §14, §23.1). Remove it and its test.
+
+Standalone Debt Recycling engine
+54. The baseline payoff count can overrun an exact 12-month anniversary through floating-point residue with no rate edit: a zero-rate $10,513.80 loan at $876.15 a month gives 13 months and a 24-month horizon (DEBT_RECYCLING §6.2; `calculateBaselineMortgagePayoff` in `src/model/debtRecyclingComparison.ts`). Extends item 15.
 
 **How to check.** Read the confidence record. Pick one tax or Age Pension case, enter it into the official calculator and into this app, and compare the two.
 

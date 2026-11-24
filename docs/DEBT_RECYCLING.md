@@ -142,7 +142,7 @@ The supported standalone approaches are:
 
 The more-than-12-month Stepped eligibility rule is an operational sale rule. It does **not** reintroduce the historical individual 50% CGT discount. Every projected realised or terminal gain continues to use the project's assumed future CGT treatment.
 
-Stepped does not sell merely because a financial year ends or because a holding becomes old enough. A sale occurs only as part of a required binary carry into a higher planned standard split, or another explicitly documented terminal residual transition.
+Stepped does not sell merely because a financial year ends or because a holding becomes old enough. A sale occurs only as part of a required binary carry into a higher planned standard split. The final residual split is never a carry target, so it causes no sale (§14.5).
 
 V1 also assumes:
 
@@ -267,7 +267,32 @@ Rules:
 - when the user changes only the mortgage interest rate in the standalone UI, automatically recalculate the scheduled repayment using that same internal amortisation term so the scheduled payoff month stays unchanged;
 - when the user manually changes the mortgage balance or scheduled repayment, derive a new internal amortisation-term anchor from those current mortgage facts, and use that for later interest-rate-only changes.
 
-The interest-rate sensitivity repayment must use the same mortgage convention as the model (`annualInterestRate / 12`) and the shared model term/repayment helpers defined in `MODEL.md`. React must not duplicate the mortgage formula. An interest-rate round trip should restore the original repayment up to normal floating-point precision. Changing the interest rate does not automatically change `monthly excess cash`; that remains the user's independent after-repayment strategy-cash assumption.
+The interest-rate sensitivity repayment uses the same mortgage convention as the model (`annualInterestRate / 12`). From the current opening balance `P`, scheduled repayment `A` and monthly mortgage rate `r = annualInterestRate / 12`, the internal remaining term in months is:
+
+```text
+if r = 0:
+  baselineAmortisationTermMonths = P / A
+else:
+  baselineAmortisationTermMonths =
+    -ln(1 - (P × r / A)) / ln(1 + r)
+```
+
+This requires `A > P × r`, the standalone amortising-loan rule above. When the user changes only the interest rate, `baselineAmortisationTermMonths` stays fixed and the scheduled repayment is recalculated:
+
+```text
+newMonthlyRate = newAnnualInterestRate / 12
+
+if newMonthlyRate = 0:
+  repayment = P / baselineAmortisationTermMonths
+else:
+  repayment =
+    P × newMonthlyRate
+    / (1 - (1 + newMonthlyRate)^(-baselineAmortisationTermMonths))
+```
+
+The shared model helpers in `src/model/debt.ts` own the term and repayment calculations; React must not duplicate the mortgage formula. The repayment helper raises the calculated repayment by one floating-point step (a factor of `1 + Number.EPSILON`) so that month-by-month amortisation of an exact payment cannot leave a microscopic balance and move the payoff into the next month. An interest-rate round trip restores the original repayment up to floating-point precision and keeps the same scheduled payoff month. The scenario calculation uses full precision; display rounding must not move the derived payoff month.
+
+The term anchor is an interaction convenience, not an engine input. The calculation engine is deterministic from the balance, rate and repayment it receives. Changing the interest rate does not automatically change `monthly excess cash`; that remains the user's independent after-repayment strategy-cash assumption.
 
 ### 5.2 Excess cash
 
@@ -308,7 +333,7 @@ Investment returns use the FIRE model's effective annual-to-monthly convention. 
 
 The calculator must **not** apply the historical 50% CGT discount method. Fixed/direct buy-and-hold holdings and any Stepped consolidation sale use the same assumed future CGT rules.
 
-Ordinary/direct and fixed-split holdings use aggregate market value and aggregate future cost base. The Ladder may additionally track the single active cohort state required by §§14–15, including acquisition month and linked deductible principal. This is not general parcel/tax-lot accounting.
+Ordinary/direct and fixed-split holdings use aggregate market value and aggregate future cost base. Stepped additionally tracks one operational holding for each currently deductible planned split (§15.2), including acquisition month and linked deductible principal; several can be held at once. This is not general parcel/tax-lot accounting.
 
 ### 5.5 Ownership
 
@@ -407,7 +432,7 @@ monthly excess cash
 
 Only the strategy allocation differs. No strategy is permitted to assume a higher opening cash amount or savings rate.
 
-Tax and investment cashflows generated **by the strategy itself** may differ and form part of the scenario outcome.
+Tax and investment cashflows generated **by the strategy itself** can differ and form part of the scenario outcome.
 
 ### 6.2 Same fixed comparison date
 
@@ -428,7 +453,11 @@ This comparison date is calculated once before the scenario comparison and does 
 
 The purpose of the rounding is to keep the projection and annual wealth chart on complete 12-month intervals instead of adding a shorter final chart interval solely because the scheduled mortgage payoff falls between anniversaries.
 
-If any strategy repays the mortgage before the comparison date, that scenario continues running until the same comparison date under the post-payoff investment rules.
+If any strategy repays the mortgage before the comparison date, that scenario continues running until the same comparison date under the post-payoff investment rules (§6.3). Rounding the horizon up must not change mortgage amortisation before payoff or create mortgage payments after payoff.
+
+`baselinePayoffMonths` counts the monthly repayment boundaries until the scheduled balance reaches zero, with no offset and no strategy cash. A repayment that does not reduce principal in some month stops the calculation with an error.
+
+The annual wealth chart uses the model start and each 12-month anniversary through `comparisonDate`, with no partial-year final point. Its final point reconciles to the terminal scenario result.
 
 ### 6.3 What happens after early mortgage repayment
 
@@ -468,7 +497,7 @@ Debt recycle
 
 It is not new external cash and must not be counted twice.
 
-The standalone input excludes emergency/protected cash the user does not want allocated. For interest calculations, any residual offset/recycling-pool cash offsets private debt only.
+The standalone input excludes emergency/protected cash the user does not want allocated. For interest calculations, any residual offset/recycling-pool cash offsets private debt only. This input is distinct from FIRE's `currentOffsetBalance`, which includes the Emergency fund (`MODEL.md` §5.5, §12.2); the standalone calculator has no Emergency fund.
 
 ## 7. Monthly simulation order
 
@@ -495,8 +524,12 @@ The conceptual monthly order is:
 10. Apply investment returns using the shared investment model.
 11. Accumulate owner-attributed taxable investment income, franking credits, deductible interest and CGT state.
 12. For ordinary investment income and deductible interest, update the standalone owner-level financial-year accumulators and apply the change in progressive YTD tax liability using the shared annual tax engine; actual Stepped sale CGT remains a separate sale-proceeds calculation.
-13. Route resulting strategy cash according to the scenario and ownership source; any DR pool cash created at this point is eligible for the same planned-split/carry rules at the next supported strategy boundary.
+13. Route resulting strategy cash according to the scenario and ownership source (§16). In Debt Recycle, while private debt remains, that cash joins the pool and the planned-split/carry rules of steps 3–5 run again at this month-end boundary; a holding recycled here has the same acquisition month as one recycled at step 3. It earns its first return, and its debt its first interest, in the next month. Once private debt is zero, the cash and any remaining pool are invested directly.
 14. Store closing balances.
+
+The strict >12-month test (§14.4) compares calendar months: a holding acquired in month `m` is eligible from month `m + 13`. A holding recycled at the end of month `m` has therefore been held for more than 12 months by the start of month `m + 13`.
+
+When private debt is zero at step 2, that month's excess cash is invested directly; once the whole mortgage is repaid, the former scheduled repayment is invested directly as well (§6.3). As a guard, the fixed and Stepped recycling loops stop the calculation with an error after 100,000 recycling events at one boundary. Supported inputs never reach this limit; it is not a cap on the result.
 
 A Stepped holding is not sold merely because a tax year ends or because it has become old enough. A sale occurs only when that holding is part of the lower-rung set required for a permitted carry and the full carry funding test passes.
 
@@ -522,6 +555,8 @@ gross mortgage debt
 + deductible debt
 ```
 
+Debt Recycle treats a private, deductible or gross debt balance at or below $0.0000001 as zero, so floating-point residue cannot keep a repaid component alive. Offset, Invest directly and the baseline payoff count (§6.2) use exact zero.
+
 The standalone calculator starts with:
 
 ```text
@@ -529,7 +564,7 @@ deductible debt = 0
 private debt = current home-loan balance
 ```
 
-The FIRE integration may start with non-zero deductible debt.
+The FIRE integration can start with non-zero deductible debt (`MODEL.md` §5.5).
 
 ---
 
@@ -566,7 +601,7 @@ total interest
 + deductible interest
 ```
 
-The offset never reduces the modelled interest on deductible investment debt.
+In the standalone calculator the offset never reduces the modelled interest on deductible investment debt. FIRE differs: once private debt is fully offset, remaining offset reduces deductible interest (`MODEL.md` §12.1).
 
 ---
 
@@ -577,13 +612,13 @@ All modelled splits are assumed to have:
 - the same interest rate; and
 - the same contractual maturity date.
 
-This allows the engine to avoid modelling lender-specific repayment schedules for every physical split.
+This allows the engine to avoid modelling lender-specific repayment schedules for every physical split. For the planned splits of §14, each month's private principal paid is shared across the currently private splits, and the deductible principal paid across the currently deductible splits, in proportion to their remaining balances. A Stepped holding's linked deductible principal is its split's remaining balance.
 
 Conceptually:
 
 1. calculate the scheduled principal reduction that would occur without an offset;
 2. allocate that baseline principal reduction proportionally across private and deductible debt; and
-3. apply any additional principal reduction created by offset interest savings to private debt.
+3. apply any additional principal reduction created by offset interest savings to private debt. (In FIRE, a saving on deductible debt accelerates deductible principal instead; `MODEL.md` §12.1.)
 
 This means:
 
@@ -594,13 +629,15 @@ This means:
 
 All balances are floored at zero.
 
-The final repayment may be reduced to avoid creating a negative loan balance.
+The final repayment is reduced to the amount that clears the remaining principal plus that month's interest, so no balance goes negative. The standalone mortgage has no annual fees and no Emergency fund (§6.4): the engine takes the shared mortgage input type, sets the Emergency fund to zero and leaves fees out of strategy cashflows, and the input mapping sets both to zero.
+
+`MODEL.md` §12.1 gives the formulas, which `src/model/debt.ts` implements once for both calculators.
 
 ---
 
 ## 11. Strategy A — Offset
 
-The Offset strategy keeps cash in offset only while that cash can reduce mortgage interest.
+The Offset strategy keeps cash in offset only up to the outstanding principal, the most that can reduce mortgage interest. The cap applies at any interest rate, including zero.
 
 Define:
 
@@ -689,21 +726,9 @@ offset cash available to allocate
 recycling pool / offset
 ```
 
-Apply opening pool cash under §6.4 and §14.
+Opening pool cash is applied under §6.4: fixed strategies under §14.2, Stepped under §14.6. Monthly Stepped progression, including the `$25k` binary carry and its >12-month and funding tests, is defined in §14.4, and the final residual split in §14.5.
 
-For fixed strategies, directly recycle planned fixed splits in order while each can be fully funded.
-
-For Stepped, opening cash directly recycles each next private planned split in deterministic ladder order while it can fully fund that split. Do not manufacture a sale/CGT event at model start merely to imitate the later binary-carry process.
-
-During normal monthly progression, Stepped is different:
-
-- the normal fresh-cash increment is `$25k`;
-- the active deductible standard rungs behave like a binary counter;
-- when a carry is required, the exact lower-rung investments dictated by that carry must all satisfy the >12-month condition;
-- if the carry cannot be completed, pool cash waits rather than creating a duplicate standard split; and
-- the optional final residual split is handled separately under §14.5.
-
-Eligible future external excess cash and strategy-generated cash enters the same recycling pool.
+Eligible future external excess cash and strategy-generated cash (§16) enter the same recycling pool.
 
 Residual cash reduces private mortgage interest while waiting. It is distinct from protected cash, which is excluded from the standalone input.
 
@@ -738,7 +763,7 @@ The transaction converts debt character; it does not create additional gross mor
 
 For fixed strategies, the opening loan structure contains one final residual split when the loan is not an exact multiple of the selected fixed split size. That planned residual recycles when its remaining private balance can be fully funded.
 
-For Stepped, the optional final residual split is defined when the opening loan structure is built under §14.3. It is not another standard binary rung. It recycles only when its remaining private balance can be fully funded under §14.5 and may require more than `$25k` of fresh pool cash.
+For Stepped, the optional final residual split is defined when the opening loan structure is built under §14.3. It is not another standard binary rung. It recycles only when its remaining private balance can be fully funded under §14.5 and can require more than `$25k` of fresh pool cash.
 
 Neither strategy creates artificial debt merely to avoid a final residual.
 
@@ -831,11 +856,11 @@ $800k
 ...
 ```
 
-There may be at most one planned physical/modelled split of each standard size.
+There is at most one planned physical/modelled split of each standard size.
 
 There is no repeated set of duplicate `$25k` or `$50k` lender splits.
 
-Existing internal code identifiers named `ladder` may remain for compatibility but must implement this contract.
+Internal code identifiers named `ladder` implement this contract and are not shown to users.
 
 #### Exact loan-balance partition
 
@@ -849,7 +874,7 @@ planned = []
 
 Repeat:
 
-1. If `R <= S`, append `R` as the final split and stop.
+1. If `R <= S`, append `R` as the final split and stop. When `R` equals `S`, that final split is the standard rung `S` (it can be a carry target), not a residual split.
 2. Let `remainderAfterS = R - S`.
 3. If `remainderAfterS` equals a standard split size already in `planned`, or equals `S`, do not append `S`; append the full current `R` as the final residual split and stop.
 4. Otherwise append `S`, set `R = remainderAfterS`, double `S`, and continue.
@@ -866,7 +891,7 @@ $900k → $25k + $50k + $100k + $200k + $400k + $125k final
 $929k → $25k + $50k + $100k + $200k + $400k + $154k final
 ```
 
-The final residual may be non-standard and may be smaller than an earlier rung.
+The final residual can be non-standard and smaller than an earlier rung.
 
 For Stepped:
 
@@ -913,7 +938,7 @@ $200k                               $200k
 
 This is a binary-counter-like carry over the **existing planned loan splits**.
 
-The physical split structure does not change. A standard split may move between private and deductible purpose over time, but there is still only one physical split of that size.
+The physical split structure does not change. A standard split can move between private and deductible purpose over time, but there is still only one physical split of that size.
 
 #### Directly recycling the $25k rung
 
@@ -1014,7 +1039,9 @@ T - L
 
 not `T`.
 
-Realised CGT is paid once from sale proceeds using the entered accumulation-period taxable-income context and the project's future-CGT methodology.
+`T` is the target split's remaining private balance, which scheduled P&I can have reduced below its opening size. Under the ideal principal-only illustration `T - L` is the next `$25k` increment; scheduled P&I and investment returns make the actual amount differ. The funding test uses actual after-tax proceeds, and any proceeds and pool cash left after the target is recycled stay in the pool.
+
+Realised CGT is paid once from sale proceeds, using the actual-sale tax context in §15.4.
 
 The >12-month condition does not invoke the historical individual 50% CGT discount.
 
@@ -1022,11 +1049,11 @@ The >12-month condition does not invoke the historical individual 50% CGT discou
 
 The optional final residual split is not another standard binary rung.
 
-Once no further standard rung in the planned structure can accept the normal `$25k` carry, recycle the final residual split only when its remaining private balance can be fully funded under the normal cash/debt rules.
+The final residual split is next in ladder order only once every standard rung is deductible. It is then recycled directly from pool cash when the pool can fully fund its remaining private balance. It is never a carry target, so no lower-rung holding is sold to fund it; until the pool is large enough, pool cash waits.
 
 Do not create a duplicate standard split to avoid waiting.
 
-Because the final residual exists to keep the physical split structure exact and unique without artificial `$1` debt, the terminal step may require more than `$25k` of fresh pool cash.
+Because the final residual exists to keep the physical split structure exact and unique without artificial `$1` debt, the terminal step can require more than `$25k` of fresh pool cash.
 
 This is an intentional edge-case exception to the normal `$25k` cadence.
 
@@ -1080,7 +1107,7 @@ physical lender split complexity
 
 Do not use generic recycling-event count or maximum simultaneously deductible split count as a substitute.
 
-Internal diagnostics may still retain carry events, sale dates, active deductible rungs and other state needed to validate mechanics.
+Internal diagnostics also keep recycling and carry events, sale dates, active deductible rungs and other state needed to validate mechanics.
 
 ## 15. Investment ownership, realisation and tax
 
@@ -1106,7 +1133,7 @@ Stepped has a fixed planned loan-split structure plus a small operational set of
 Conceptually:
 
 ```ts
-interface LadderHoldingState { // internal legacy name may remain
+interface LadderHoldingState { // internal name
   splitId: string
   splitNominal: number
   acquisitionMonth: YearMonth
@@ -1122,8 +1149,9 @@ This state is permitted only to support:
 - strict >12-month carry-sale eligibility;
 - linked-deductible-principal accounting;
 - deterministic binary carries between planned standard rungs;
-- final residual handling; and
-- transfer to aggregate buy-and-hold state where safe after private debt reaches zero.
+- final residual handling.
+
+When private debt reaches zero, every remaining Stepped holding moves to the aggregate buy-and-hold state of §15.1 under Debt-recycled investment ownership. No further carry is possible then, and the move does not change `loanSplitsRequired`.
 
 It is not a general tax-lot system and must not introduce discretionary parcel optimisation.
 
@@ -1132,7 +1160,7 @@ A successful standard-rung carry:
 - sells every lower-rung recycled holding required by the carry;
 - occurs only when all such holdings are more than 12 months old;
 - occurs only when their after-tax proceeds plus pool cash can fully recycle the higher planned split;
-- pays realised tax from strategy proceeds;
+- pays realised tax from strategy proceeds (§15.4);
 - returns sold holdings' remaining linked deductible principal to private/NDD character before the higher split is recycled; and
 - creates one replacement recycled investment linked to that existing higher planned loan split.
 
@@ -1170,7 +1198,7 @@ The calculator does not validate who is legally a borrower, who owns the securit
 
 ### 15.3A Progressive ordinary investment tax and deductible-interest benefit
 
-The standalone calculator must use the shared progressive annual tax engine for ordinary investment income and deductible-interest effects. It must not apply one balance-independent marginal investment-tax rate to every dollar of distributions.
+The standalone calculator must use the shared progressive annual tax engine for ordinary investment income and deductible-interest effects. It must not apply one balance-independent marginal investment-tax rate (the `MODEL.md` §7.9.2 approximation) to every dollar of distributions. This applies only to the standalone calculator; FIRE keeps its own treatment in `MODEL.md` §7.9 and §7.10.
 
 For each owner and financial year, maintain internal cumulative:
 
@@ -1180,18 +1208,52 @@ franking credits
 deductible interest
 ```
 
-The person's entered annual taxable income is the baseline non-investment income context. No user-facing YTD tax fields are required.
+These are internal projection accumulators only; no user-facing YTD tax fields are required. The person's entered annual taxable income is the baseline non-investment income context for each financial year. The standalone form does not split that amount into labour and other income, so the whole baseline is also treated as net labour income for WATO (`MODEL.md` §7.5). For a partial first or final financial year, only the investment income, franking and deductible interest of the modelled months enter the accumulators; no pre-projection activity is invented.
 
-After each month, calculate the cumulative tax effect using the shared annual tax engine:
+For owner `p`, after each month's investment income and deductible interest have been accumulated:
 
 ```text
-baseline tax
-→ tax on baseline + cumulative grossed-up investment income
-→ subtract cumulative franking credits
-→ calculate the deduction benefit by comparing tax before and after cumulative deductible interest
+baselineTax_p =
+  supportedAnnualTax(baselineTaxableIncome_p)
+
+taxWithInvestmentIncome_p =
+  supportedAnnualTax(
+    baselineTaxableIncome_p
+    + grossedUpInvestmentIncomeYtd_p
+  )
+
+investmentIncomeTaxYtd_p =
+  taxWithInvestmentIncome_p
+  - baselineTax_p
+  - frankingCreditsYtd_p
+
+taxWithIncomeAndDeduction_p =
+  supportedAnnualTax(
+    baselineTaxableIncome_p
+    + grossedUpInvestmentIncomeYtd_p
+    - deductibleInterestYtd_p
+  )
+
+deductibleInterestTaxBenefitYtd_p =
+  taxWithInvestmentIncome_p
+  - taxWithIncomeAndDeduction_p
+
+netOrdinaryStrategyTaxYtd_p =
+  investmentIncomeTaxYtd_p
+  - deductibleInterestTaxBenefitYtd_p
 ```
 
-Apply only the change since the previous month as the current month's strategy tax cashflow. Reset these internal accumulators at the Australian financial-year boundary.
+`supportedAnnualTax` is the shared resident tax engine with its supported offsets and Medicare levy, through the same progressive helper the FIRE retirement simulation uses (`MODEL.md` §7.9.6). Taxable-income floors and other tax-engine details follow that shared implementation rather than being recreated in Debt Recycling code. `investmentIncomeTaxYtd_p` can be negative where refundable franking credits exceed the incremental tax on investment income; a valid refund is not clamped to zero.
+
+The month's cash tax effect is the change in the cumulative YTD amount since the previous modelled month in the same financial year:
+
+```text
+monthlyNetOrdinaryStrategyTax_p =
+  netOrdinaryStrategyTaxYtd_p
+  - priorNetOrdinaryStrategyTaxYtd_p
+```
+
+A positive amount is tax paid from strategy cash; a negative amount is a refund or benefit added to strategy cash. The accumulators reset at the Australian financial-year boundary. This is a smooth accrual convention for long-range modelling, not a prediction of ATO assessment or payment dates.
 
 This must allow sufficiently large investment income to move an owner through supported progressive tax and Medicare thresholds. It also ensures the model captures the interaction between investment income and the value of the interest deduction instead of calculating both from unrelated fixed marginal rates.
 
@@ -1200,13 +1262,13 @@ For reporting, retain separate cumulative:
 - tax/refund attributable to ordinary investment income and franking; and
 - estimated tax benefit attributable to deductible interest.
 
-Those two reported components must reconcile to the net ordinary strategy-tax cashflow.
+Their monthly amounts are the changes in the corresponding cumulative YTD values, and they reconcile exactly to the net ordinary strategy-tax cashflow. The deduction benefit is never calculated separately from a fixed marginal rate.
 
-Joint 50/50 ownership is calculated person-by-person before household aggregation.
+For Joint 50/50 ownership, investment income, franking credits and deductible interest are attributed to each owner before tax is calculated, and the resulting household cash effects are summed.
 
 Actual Stepped consolidation gains are excluded from this ordinary accumulator and remain governed by §15.4.
 
-The investment-distribution model remains intentionally generic. The user supplies **Return paid as income** and **Franking credits as a percentage of distributions**. V1 does not separately model foreign-income tax offsets, fund-distributed capital gains, or AMIT tax-statement cost-base adjustments. These omissions are accepted simplifications, not additional hidden inputs. Because ownership results can be sensitive to the income/franking assumptions, the calculator must not present the selected owner as universally tax-optimal for a specific ETF or fund.
+The investment-distribution model remains intentionally generic. The user supplies **Return paid as income** and **Franking credits as a percentage of distributions**. V1 does not separately model foreign-income tax offsets, fund-distributed capital gains, or AMIT tax-statement cost-base adjustments. These omissions are accepted simplifications, not additional hidden inputs, and are not approximated as extra tax credits or parcel events. Because ownership results can be sensitive to the income/franking assumptions, the calculator must not present the selected owner as universally tax-optimal for a specific ETF or fund.
 
 ### 15.4 CGT tax context: actual Stepped sales vs embedded buy-and-hold liability
 
@@ -1231,7 +1293,7 @@ The resulting tax is paid from the sale proceeds and therefore reduces actual st
 
 #### Embedded CGT for buy-and-hold reporting
 
-For Direct Invest, Offset-mode direct investments, fixed DR holdings, unsold Stepped holdings, and any other unrealised buy-and-hold state:
+For Direct Invest, Offset-mode direct investments, fixed DR holdings, unsold Stepped holdings, and any other unrealised buy-and-hold state, embedded CGT is a reporting assumption about eventual disposal, not a prediction that today's income continues:
 
 ```text
 employment / baseline labour income = $0
@@ -1245,7 +1307,9 @@ Use this retirement-disposal context whenever embedded CGT is calculated for:
 - the fixed comparison-date after-tax wealth result; and
 - intermediate after-tax wealth snapshots used by the wealth-over-time chart.
 
-The projected gain itself remains taxable. Continue to apply the future-CGT assumptions, including the modelled 30% minimum income-tax component and supported Medicare treatment where applicable.
+The projected gain itself remains taxable. Setting baseline income to zero does not make terminal CGT zero.
+
+In both contexts the gain is taxed progressively on top of the context income: the tax on the gain is the shared annual tax on context income plus the gain, less the tax on context income alone. This is the progressive treatment FIRE uses for opening-gain sales (`MODEL.md` §7.9.4A). Both contexts apply the future-CGT rules in `MODEL.md` §7.9.4, including the modelled 30% minimum income-tax component and the supported Medicare treatment. The historical 50% discount is not applied.
 
 Embedded CGT is a **memo liability only**. Calculating it must not:
 
@@ -1278,13 +1342,7 @@ Conceptually:
 
 ### Offset
 
-```text
-strategy cash
-→ offset only until outstanding mortgage principal is fully offset
-→ any cash above the useful offset cap is invested directly using Direct-investment ownership
-```
-
-As scheduled P&I reduces a fully offset loan, newly excess offset cash is also released to direct investment. Direct investing therefore begins as soon as the offset is full; it does not wait for legal mortgage payoff.
+Strategy cash fills the offset up to the useful offset cap and the rest is invested directly, as §11 defines.
 
 ### Direct investment
 
@@ -1292,6 +1350,8 @@ As scheduled P&I reduces a fully offset loan, newly excess offset cash is also r
 strategy cash
 → direct investment using Direct-investment ownership
 ```
+
+After-tax distributions from direct holdings, in any strategy, are reinvested in those direct holdings. When one owner holds both direct and recycled holdings in Debt Recycle, that owner's monthly investment-income tax change (§15.3A) is split between them in proportion to that month's grossed-up income from each. In the Offset strategy direct holdings exist only once the offset is full, so this is the same as the §11 rule.
 
 ### Debt recycling
 
@@ -1304,6 +1364,8 @@ recycled borrowing → recycled investment using DR ownership
 once private debt = 0:
   non-borrowed strategy cash → direct investment using Direct-investment ownership
 ```
+
+Eligible strategy cash in Debt Recycle is the after-tax distributions from recycled holdings plus the deductible-interest tax benefit (§15.3A). It joins the pool at the month-end boundary in §7 step 13.
 
 This allows deductible-interest tax benefits and investment cashflows to accelerate future recycling without adding external household cash.
 
@@ -1523,40 +1585,13 @@ The purpose is to explain both the absolute DR advantage and material split-stra
 
 The standalone engine remains the operational split/timing comparison tool. FIRE integration reuses the shared mortgage/debt mechanics but deliberately models debt recycling continuously so the long-range FIRE result does not depend on tranche size or lender split timing.
 
-`MODEL.md` is authoritative if a shared FIRE rule is described in both documents. This section summarises the approved FIRE-specific contract.
+`MODEL.md` is the home of every FIRE debt-recycling rule. This section lists where each rule lives, so a reader can find it from here; it does not restate them. The headings keep their numbers because tests and other documents cite them.
 
 ### 22.1 FIRE inputs
 
-Ordinary/direct non-super retains its normal ownership choice:
+The engine inputs are the `debtRecycling` block of each mortgage and the non-super ownership maps (`MODEL.md` §5.3, §5.5). Ordinary/direct non-super has a current split and a separate owner for future additions (`MODEL.md` §5.3); debt-recycled investments have their own owner, Person A, Person B or Joint 50/50. The screens and labels are in `UI_DESIGN.md` §9 and §10A. The optional **Current unrealised capital gain** is one household input for the whole non-super portfolio, not a debt-recycling input (`MODEL.md` §5.3, §7.9.4A).
 
-```text
-Investments outside super ownership
-  Person A / Person B / Joint 50/50
-```
-
-The FIRE mortgage area adds:
-
-```text
-Prioritise offset                      Yes / No
-Debt recycling                         Yes / No
-
-[when Debt recycling = Yes]
-Current deductible debt                $ amount
-Current debt-recycled investments      $ amount
-Debt-recycled investments owner        Person A / Person B / Joint 50/50
-```
-
-The FIRE Investments area may also contain the separate optional accuracy input:
-
-```text
-Current unrealised capital gain        $ amount / blank
-```
-
-That gain input applies to the household's existing non-super portfolio as a whole; it is not a DR-specific gain input. FIRE allocates it internally across the opening ordinary/direct and debt-recycled pools by market value under `MODEL.md` §7.9.4A.
-
-For a single-person household both ownership choices are implicitly that person. Joint ownership is exactly 50/50 in V1.
-
-No FIRE input for:
+FIRE has no input for:
 
 - physical split count;
 - recycling trigger;
@@ -1569,204 +1604,35 @@ No FIRE input for:
 
 ### 22.2 FIRE starting state
 
-When debt recycling is enabled, deductible debt is a component of the existing gross mortgage, not an additional liability:
-
-```text
-private / non-deductible debt
-= total mortgage debt - current deductible debt
-
-deductible debt
-= current deductible debt
-
-private debt + deductible debt
-= total mortgage debt
-```
-
-Validation:
-
-```text
-0 <= current deductible debt <= total mortgage debt
-0 <= current debt-recycled investments <= total non-super investments
-```
-
-`Current debt-recycled investments` is a subset of the existing non-super market value, not an additional asset. It is required to initialise the simplified unit-equivalent debt/investment linkage used during later drawdown.
-
-The remaining opening non-super balance is the ordinary/direct pool:
-
-```text
-opening ordinary/direct investments
-= total non-super - current debt-recycled investments
-```
-
-All existing deductible debt and current debt-recycled investments are assumed to use the selected forward **Debt-recycled investments owner**. V1 does not ask for separate historical DR owners.
-
-When Debt recycling is **No**, FIRE calculates with:
-
-```text
-current deductible debt = 0
-current debt-recycled investments = 0
-future recycling = off
-```
-
-The UI may retain the user's draft values while the toggle is off, but those retained drafts do not enter calculation.
+`MODEL.md` §5.5 defines the opening private and deductible debt, and §5.3 the opening ordinary/direct and debt-recycled pools. Validation is in `MODEL.md` §5.5 and §19. When debt recycling is off, the calculation uses zero deductible debt and zero debt-recycled investments (`MODEL.md` §5.5); the UI keeps the draft values (`UI_DESIGN.md` §10A).
 
 ### 22.3 Working-strategy compatibility
 
-`Prioritise offset` and `Debt recycling` are alternative uses of the same working-period cash and are mutually exclusive.
-
-Invalid:
-
-```text
-Prioritise offset = Yes
-Debt recycling = Yes
-```
-
-The UI must prevent/flag the combination without silently changing another user choice. Domain validation must reject stale or direct-engine invalid state independently.
-
-`Mortgage when you retire` is a separate decision. Debt recycling is compatible with both:
-
-```text
-Continue repayments + DR off/on
-Pay off when you retire + DR off/on
-```
-
-`Pay off when you retire` therefore does **not** disable DR during accumulation.
+`MODEL.md` §5.5 and §12.3 define the rules: Prioritise offset and debt recycling are mutually exclusive across the whole household, and debt recycling works with either mortgage choice at retirement. `UI_DESIGN.md` §10A defines how the screen prevents the combination.
 
 ### 22.4 Opening offset allocation
 
-The ring-fenced Emergency fund is never recycled.
-
-At model start:
-
-```text
-current excess offset
-= current offset - Emergency fund
-```
-
-If `Prioritise offset = Yes`, retain useful current excess offset against the mortgage under the FIRE offset rules and do not enable DR.
-
-If `Debt recycling = Yes`, recycle the current excess offset through remaining private debt before the first projected investment return:
-
-```text
-opening recycled amount
-= min(current excess offset, opening private debt)
-
-private debt             -= opening recycled amount
-deductible debt          += opening recycled amount
-debt-recycled investments += opening recycled amount
-```
-
-Any current excess offset above remaining private debt is direct-invested using ordinary/direct ownership. After this opening allocation only the Emergency fund remains in offset unless another approved strategy rule says otherwise.
-
-If neither strategy is enabled, current excess offset is direct-invested at model start.
-
-No dollar may remain simultaneously in offset and in non-super investments.
+`MODEL.md` §12.2 defines how current excess offset is recycled, retained or invested at model start. The Emergency fund is never recycled.
 
 ### 22.5 FIRE future recycling rule
 
-FIRE does not ask for operational split sizes.
-
-During **working accumulation only**, cash that the existing FIRE allocation logic would otherwise invest in accessible non-super is continuously recycled through private mortgage debt first:
-
-```text
-eligible non-super addition = X
-recycled amount = min(X, remaining private debt)
-
-direct remainder = X - recycled amount
-
-private debt             -= recycled amount
-deductible debt          += recycled amount
-debt-recycled investments += recycled amount
-gross mortgage debt        unchanged
-
-ordinary/direct investments += direct remainder
-```
-
-The recycled amount uses DR ownership. The direct remainder uses ordinary/direct ownership.
-
-Once private debt reaches zero, all later additions are ordinary/direct investments. No new recycling transaction is initiated after retirement begins.
-
-Debt recycling must not change the household's external savings rate, super contribution logic, expense assumptions or Emergency-fund ringfencing.
+`MODEL.md` §13.1 defines continuous recycling of working-period additions through private debt, and §13.4 where that cash comes from.
 
 ### 22.6 Offset ordering and mortgage amortisation
 
-Offset cash reduces private/NDD first and deductible/DD only after NDD is fully offset:
-
-```text
-offset → NDD first → DD second
-```
-
-Only deductible interest actually incurred after this ordering enters the tax calculation.
-
-Scheduled P&I continues to reduce gross debt. Baseline scheduled principal is allocated across NDD/DD under the FIRE mortgage rule, while offset-driven interest savings accelerate the corresponding debt character rather than being sent wholly to NDD.
-
-When private debt is zero, the protected Emergency fund may therefore reduce deductible-debt interest even though the Emergency fund itself is never recycled.
+`MODEL.md` §12.1 defines the private-first offset ordering, deductible interest and the amortisation of both debt components.
 
 ### 22.7 FIRE tax treatment
 
-Deductible interest is attributed using the selected DR owner:
-
-```text
-Person A → 100%
-Person B → 100%
-Joint    → 50% / 50%
-```
-
-During working accumulation, FIRE retains its balance-independent investment-return architecture. The deductible-interest tax benefit uses the shared person-specific annual tax/Medicare engine against that person's working non-investment taxable-income context.
-
-During normal retirement, deductible interest enters the same person-level progressive FY tax state as actual ordinary non-super investment income. It is not calculated using a separate fixed marginal-rate shortcut.
-
-The ordinary **Expected total deductions** input must exclude mortgage interest calculated separately by FIRE DR.
-
-Tax benefits are household cash and follow the normal phase-specific cash allocation. During working accumulation that benefit may itself contribute to later continuous recycling while private debt remains.
-
-For simple user-facing confirmation, FIRE reports:
-
-```text
-Estimated tax benefit from deductible interest
-```
-
-as the cumulative modelled tax reduction from the as-of date through final `fireDate`, in today's dollars. It is a planning estimate, not an interest refund or tax-return forecast.
+`MODEL.md` §7.10 defines the deductible-interest tax effect in working accumulation and retirement, and the **Estimated tax benefit from deductible interest** result.
 
 ### 22.8 Drawdown deductibility linkage
 
-FIRE must preserve deductibility when debt-recycled investments are sold down. It does not compare sale proceeds with original borrowing dollars.
-
-Maintain aggregate unit-equivalent linkage:
-
-```text
-linked DR market value
-remaining linked deductible principal
-```
-
-For a gross sale `W` from DR investments with pre-sale market value `V`:
-
-```text
-fraction of linked units sold = min(1, W / V)
-DD reclassified to NDD = remaining linked DD × fraction sold
-```
-
-Then:
-
-```text
-DD  -= reclassified amount
-NDD += reclassified amount
-gross debt unchanged
-```
-
-Retirement withdrawals remain pro rata across current positive owners and, within each owner, pro rata across ordinary/direct and DR sub-balances. FIRE does not preferentially sell direct holdings to preserve deductibility.
-
-If the optional opening unrealised-capital-gain input causes embedded CGT on a DR sale, deductibility reclassification uses the **gross DR market value sold**, including any additional gross sale required to pay that embedded CGT. It does not use after-tax proceeds.
-
-Under `Pay off when you retire`, the opening retirement transition clears both NDD and DD. Surviving DR investments become unleveraged non-super investments with the same owner; no intermediate DD→NDD reclassification is required solely for the payoff event.
+`MODEL.md` §13.5 defines the unit-equivalent linkage, the reclassification on withdrawal and the `pay_off` transition. `MODEL.md` §7.9.4A says that reclassification uses the gross value sold, including any sale that pays opening-gain CGT. `MODEL.md` §14.8 applies the same linkage in capital-solver trials.
 
 ### 22.9 Current embedded gain interaction
 
-The optional FIRE **Current unrealised capital gain** is one aggregate household input, not a DR-specific tax-history field.
-
-At model start FIRE allocates it across the existing ordinary/direct and DR investment pools by opening market value, then by each pool's owner. When opening holdings are later sold, the corresponding opening gain is realised proportionally under the FIRE future-CGT methodology. Future capital growth remains handled by the existing continuous future-CGT drag.
-
-Do not add DR-specific cost-base, acquisition-date or embedded-gain inputs.
+`MODEL.md` §5.3 and §7.9.4A define how the optional opening gain is split across the ordinary/direct and debt-recycled pools and realised on sale. There are no debt-recycling-specific cost-base, acquisition-date or embedded-gain inputs.
 
 ### 22.10 Scope boundary
 
@@ -1776,76 +1642,33 @@ The standalone calculator remains the place to compare practical fixed/Stepped l
 
 ## 23. Shared implementation boundary
 
-There must be only one implementation of the core debt-recycling mechanics.
-
-Suggested fit with the existing repository:
-
-```text
-src/
-  features/
-    calculator/                 # existing FIRE UI
-    debt-recycling/             # standalone DR UI
-
-  model/
-    debtRecycling.ts
-    debtRecyclingComparison.ts
-
-  types/
-    debtRecycling.ts
-
-  rules/
-    tax/
-    ...
-```
-
-Keep this consistent with the existing repository rather than introducing a parallel `src/calculators/...` architecture.
+There is one implementation of each core debt-recycling mechanic, and both calculators use it. The standalone and FIRE calculators must not implement competing versions of shared mortgage, tax-rule, return or money-conversion mechanics. The modules below sit in the existing `src/model` and `src/rules` structure; there is no parallel `src/calculators/...` architecture.
 
 ### 23.1 Responsibilities
 
-Existing `model/debt.ts`
+Shared by both calculators:
 
-- shared mortgage interest and P&I amortisation;
-- current-principal / offset mechanics;
-- private/deductible debt decomposition when debt recycling is enabled;
-- the `annualInterestRate / 12` mortgage convention.
+- `src/model/debt.ts`: mortgage interest with the `annualInterestRate / 12` convention, offset against private and deductible debt, P&I amortisation and its split between the two debt characters, and the amortisation-term and repayment helpers for the standalone interest-rate anchor (§5.1). Two options select the offset rule: the standalone calculator applies offset to private debt only and sends all offset-driven principal to private debt (§9–10); FIRE applies remaining offset to deductible debt and matches the principal to the debt character that saved the interest (`MODEL.md` §12.1).
+- `src/model/debtRecycling.ts`: the recycling transition (private debt down, deductible debt up by the same amount, gross debt unchanged) and the tolerance below which a debt balance is treated as zero.
+- `src/model/progressiveInvestmentTax.ts`: the progressive YTD tax on investment income and the deductible-interest benefit, through the shared resident tax and Medicare rules. FIRE's retirement simulation and the standalone settlement in §15.3A both call it.
+- The shared rules and model helpers: investment-return decomposition, inflation, income tax, Medicare levy, franking, the future-CGT rules, and nominal/as-of-real conversion.
 
-`model/debtRecycling.ts`
+Standalone only:
 
-- recycling state transitions;
-- recycling events;
-- tranche strategies;
-- conversion between private and deductible debt;
-- deductible-interest attribution.
+- `src/model/debtRecyclingComparison.ts`: the Offset, Invest directly and Debt recycle scenarios, Direct and DR ownership, fixed and Stepped recycling and carries, the comparison horizon and result aggregation.
+- `src/model/debtRecyclingLoanSplits.ts`: the planned fixed and Stepped split structures and `loanSplitsRequired` (§14).
+- `src/model/standaloneStrategyTax.ts`: the owner-level YTD settlement (§15.3A).
+- `src/model/aggregateInvestmentCostBase.ts`: aggregate market value and cost base, Stepped sale tax and embedded CGT (§15.1, §15.4).
+- `src/model/debtRecyclingScenarioMatrix.ts` and `src/model/debtRecyclingBreakeven.ts`: the scenario matrix and breakeven return.
 
-`model/debtRecyclingComparison.ts`
+FIRE only:
 
-- offset scenario;
-- direct-invest scenario;
-- debt-recycling scenario;
-- independent Direct/DR ownership permutations;
-- fixed-split and Stepped permutations;
-- Stepped doubling-target/cascade/consolidation orchestration;
-- structural loan-splits-required aggregation;
-- comparison horizon;
-- result aggregation;
-- breakeven calculation.
+- `src/model/fireInfrastructureState.ts`: per-mortgage private, deductible and linked deductible principal, the ordinary/direct and debt-recycled sub-ledgers, and the unit-equivalent linkage (`MODEL.md` §13.5).
+- `src/model/accumulate.ts` and `src/model/retirementSimulation.ts`: when recycling, offset and payoff happen in the working and retirement months.
 
-Existing shared model/rules:
+The core FIRE investment-tax logic keeps the continuous future-CGT drag used by the FIRE PV/solver and does not gain parcel-level tax-lot state.
 
-- investment-return decomposition;
-- inflation;
-- income tax;
-- Medicare levy where applicable;
-- franking;
-- assumed future CGT rules;
-- nominal/as-of-real conversion;
-- other common financial mechanics.
-
-The core FIRE investment-tax logic continues to own the continuous future-CGT drag used by the FIRE PV/solver and does not gain parcel-level tax-lot state.
-
-The standalone comparison may use aggregate future cost-base state for buy-and-hold holdings and a narrowly scoped set of operational Stepped holdings for the conditional consolidation rule. The set may track target amount, acquisition month and linked deductible principal only because those fields are required for Stepped eligibility, debt conservation and split-count accounting. This state must reuse the same tax rules and future-CGT treatment and must not be imported into the core FIRE PV/solver.
-
-The standalone and FIRE calculators must not implement competing versions of shared mortgage, tax-rule, return, or money-conversion mechanics.
+The standalone comparison uses aggregate future cost-base state for buy-and-hold holdings and a narrowly scoped set of operational Stepped holdings (§15.2). That set tracks target split, acquisition month and linked deductible principal only because Stepped eligibility, debt conservation and split-count accounting require them. It reuses the same tax rules and future-CGT treatment and is not imported into the core FIRE PV/solver.
 
 ---
 
@@ -2331,6 +2154,7 @@ Tax-return reconstruction, audit tracing and lender-specific implementation deta
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **24 November 2026 (M1 G3: §6–16, §22–23).** This file is now the single home of the standalone mechanics: the amortisation-term formulas (§5.1), horizon details (§6.2), recycling-event guard (§7), equal-final-split rule (§14.3) and progressive settlement formulas (§15.3A) moved here. §23 describes the actual module split. Clarified, matching the code: month-end strategy cash recycles in the same month (§7), split-level amortisation (§10), carry targets and leftover proceeds (§14.4), the final residual split is recycled only from pool cash and is never a carry target (§2.4, §14.5), Stepped holdings move to aggregate state when private debt reaches zero (§15.2), and progressive CGT in both tax contexts (§15.4). §5.4 now allows several Stepped holdings at once. §16 Offset points to §11. Standalone-versus-FIRE offset differences are stated in §9–10. Permissive "may" removed from §6–16 and §22–23. §22 now lists where each FIRE debt-recycling rule lives instead of restating them, and its ownership text follows the current split plus future-additions owner; the standalone rules that `MODEL.md` §7.11 restated now live here.
 - **24 November 2026 (M1 G2).** §2.2 FIRE ownership now points to `MODEL.md` §5.3: current split, future-additions owner and debt-recycling owner.
 - **24 November 2026 (M1 spec pass, in progress).** Added the navigation header and this change log. Moved the dated status history from the top of the file to this log.
 - **1 September 2026.** Aligned the simplified FIRE integration contract with `MODEL.md`.
