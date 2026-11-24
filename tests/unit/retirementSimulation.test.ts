@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { calculateDebtMortgageMonth } from '../../src/model/debt'
 import { resolveRetiredNonSuperMonthlyReturn } from '../../src/model/nonSuperReturnSchedule'
 import {
   simulateRetirement,
@@ -209,6 +210,159 @@ describe('simulateRetirement cash flow and access', () => {
       month.debts[0]!.closingPrincipalBalanceNominal,
     )
   })
+
+  it.each([300_000, 375_000])('reclassifies opening debt at the tax sale before amortising and funding spending (configured principal: %s)', (configuredPrincipal) => {
+    const modelOptions = options({ nonSuperTaxation: 'person_progressive_ytd' })
+    const owner = 'person-a'
+    const debt = mortgage({
+      currentPrincipalBalance: configuredPrincipal,
+      currentOffsetBalance: 150_000,
+      minimumRingfencedOffsetBalance: 150_000,
+      scheduledMonthlyRepaymentExcludingFees: 2_000,
+      annualInterestRate: 0.06,
+      annualFees: 0,
+      debtRecycling: {
+        enabled: true,
+        currentDeductibleDebt: configuredPrincipal * 2 / 3,
+        currentDebtRecycledInvestmentsBalance: 1_500_000,
+        ownershipShareByPerson: { [owner]: 1 },
+      },
+    })
+    modelOptions.inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.12
+    modelOptions.inputs.assumptions.incomeReturnShare = 1
+    modelOptions.inputs.debts = [debt]
+    modelOptions.inputs.nonSuper.balance = 3_000_000
+    modelOptions.startingState.nonSuperInvestmentsBalanceNominal = 3_000_000
+    modelOptions.startingState.debts = [{ debtId: debt.id, principalBalanceNominal: 300_000 }]
+
+    const month = simulateRetirement(modelOptions).months[0]!
+    const row = month.debts[0]!
+    const opening = row.openingDebtCharacterState
+    const ownerOpeningAssets = month.returnBearingOpeningNonSuperBalanceByPersonNominal[owner]!
+    const ownerAssetsAtTaxSale = ownerOpeningAssets + month.nonSuperInvestmentReturnByPersonNominal[owner]!
+    const recycledShare = month.openingFireNonSuperState.debtRecycled.balanceByPersonNominal[owner]! /
+      ownerOpeningAssets
+    const recycledAssetsAtTaxSale = ownerAssetsAtTaxSale * recycledShare
+    const taxSale = -month.progressiveTaxApplicationByPerson[owner]!.ownerNonSuperBalanceChangeNominal
+    const recycledTaxSale = taxSale * recycledShare
+    expect(recycledTaxSale).toBeGreaterThan(0)
+    const expectedTaxReclassification = opening.linkedDeductiblePrincipalByPersonNominal[owner]! *
+      (recycledTaxSale / recycledAssetsAtTaxSale)
+
+    const spendingSale = month.grossPortfolioWithdrawalsNominal
+    expect(spendingSale).toBe(2_000)
+    const spendingSaleFraction = spendingSale * recycledShare /
+      (recycledAssetsAtTaxSale - recycledTaxSale)
+    const closing = row.closingDebtCharacterState
+    const deductibleAfterRepayment = closing.deductibleDebtNominal / (1 - spendingSaleFraction)
+    // Reverse the baseline reduction and the $250 deductible offset saving to
+    // measure the actual reclassification at settlement separately from spending.
+    const baselinePrincipal = row.repaymentExcludingFeesNominal - row.openingPrincipalBalanceNominal * 0.005
+    const actualTaxReclassification = opening.deductibleDebtNominal -
+      (deductibleAfterRepayment + 250) / (1 - baselinePrincipal / row.openingPrincipalBalanceNominal)
+    expect(actualTaxReclassification).toBeCloseTo(expectedTaxReclassification, 9)
+
+    const repayment = calculateDebtMortgageMonth(debt, {
+      privateDebt: opening.privateDebtNominal,
+      deductibleDebt: opening.deductibleDebtNominal,
+      offset: month.ringfencedOffsetEmergencyCashNominal,
+    }, {
+      offsetAllocation: 'private_then_deductible',
+      offsetPrincipalAcceleration: 'matched_character',
+      debtStateBeforeRepayment: {
+        privateDebt: opening.privateDebtNominal + expectedTaxReclassification,
+        deductibleDebt: opening.deductibleDebtNominal - expectedTaxReclassification,
+      },
+    })
+    const spendingReclassification = repayment.closingDebtState.deductibleDebt * spendingSaleFraction
+    expect(row.deductibleInterestNominal).toBe(750)
+    expect(month.progressiveInvestmentTax!.byPerson[owner]!.deductibleInterestYtd).toBe(750)
+    expect(closing.privateDebtNominal).toBeCloseTo(repayment.closingDebtState.privateDebt + spendingReclassification, 9)
+    expect(closing.deductibleDebtNominal).toBeCloseTo(repayment.closingDebtState.deductibleDebt - spendingReclassification, 9)
+    expect(closing.linkedDeductiblePrincipalByPersonNominal[owner]).toBeCloseTo(closing.deductibleDebtNominal, 9)
+  })
+
+  it.each([false, true])('clears the paid-off mortgage before payoff and reserve sales (continuing mortgage: %s)', (hasContinuingMortgage) => {
+    const modelOptions = options({
+      nonSuperTaxation: 'person_progressive_ytd',
+      requireFullRetirementCashReserve: true,
+    })
+    const owner = 'person-a'
+    const paidOff = mortgage({
+      id: 'paid-off',
+      currentPrincipalBalance: 100_000,
+      mortgageAtRetirement: 'pay_off',
+      prioritiseOffsetDuringAccumulation: false,
+      debtRecycling: {
+        enabled: true,
+        currentDeductibleDebt: 40_000,
+        currentDebtRecycledInvestmentsBalance: 120_000,
+        ownershipShareByPerson: { [owner]: 1 },
+      },
+    })
+    const continuing = mortgage({
+      id: 'continuing',
+      currentPrincipalBalance: 200_000,
+      scheduledMonthlyRepaymentExcludingFees: 1_500,
+      annualInterestRate: 0.06,
+      annualFees: 0,
+      debtRecycling: {
+        enabled: true,
+        currentDeductibleDebt: 80_000,
+        currentDebtRecycledInvestmentsBalance: 80_000,
+        ownershipShareByPerson: { [owner]: 1 },
+      },
+    })
+    modelOptions.inputs.debts = hasContinuingMortgage ? [paidOff, continuing] : [paidOff]
+    modelOptions.inputs.nonSuper.balance = 300_000
+    modelOptions.inputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 120_000 }]
+    modelOptions.inputs.assumptions.retirementCashReserveMonths = 2
+    modelOptions.startingState.nonSuperInvestmentsBalanceNominal = 300_000
+    modelOptions.startingState.debts = modelOptions.inputs.debts.map((debt) => ({
+      debtId: debt.id,
+      principalBalanceNominal: debt.currentPrincipalBalance,
+    }))
+
+    const month = simulateRetirement(modelOptions).months[0]!
+    const paidOffRow = month.debts[0]!
+    const openingAssets = month.openingNonSuperBalanceNominal
+    const payoffSale = month.openingMortgagePayoffFundedNominal
+    const reserveSale = month.openingRetirementCashReserveNominal
+    expect(payoffSale).toBe(100_000)
+    expect(reserveSale).toBe(20_000)
+    const openingRecycled = month.openingFireNonSuperState.debtRecycled.balanceByPersonNominal[owner]!
+    const recycledPayoffSale = openingRecycled * payoffSale / openingAssets
+    const recycledAfterPayoff = openingRecycled - recycledPayoffSale
+    const recycledReserveSale = recycledAfterPayoff * reserveSale / (openingAssets - payoffSale)
+    expect(recycledPayoffSale).toBeGreaterThan(0)
+    expect(recycledReserveSale).toBeGreaterThan(0)
+
+    expect(paidOffRow.openingDebtCharacterState).toEqual({
+      privateDebtNominal: 60_000,
+      deductibleDebtNominal: 40_000,
+      linkedDeductiblePrincipalNominal: 40_000,
+      linkedDeductiblePrincipalByPersonNominal: { [owner]: 40_000 },
+    })
+    expect(paidOffRow.closingDebtCharacterState).toEqual({
+      privateDebtNominal: 0,
+      deductibleDebtNominal: 0,
+      linkedDeductiblePrincipalNominal: 0,
+      linkedDeductiblePrincipalByPersonNominal: { [owner]: 0 },
+    })
+    const continuingRow = month.debts[1]
+    if (continuingRow) {
+      const payoffReclassification = 80_000 * recycledPayoffSale / openingRecycled
+      const reserveReclassification = (80_000 - payoffReclassification) * recycledReserveSale / recycledAfterPayoff
+      const reclassified = payoffReclassification + reserveReclassification
+      const opening = continuingRow.openingDebtCharacterState
+      expect(opening.privateDebtNominal - 120_000).toBeCloseTo(reclassified, 9)
+      expect(80_000 - opening.deductibleDebtNominal).toBeCloseTo(reclassified, 9)
+      expect(opening.linkedDeductiblePrincipalByPersonNominal[owner]).toBeCloseTo(80_000 - reclassified, 9)
+    }
+    expect(month.closingFireNonSuperState.linkedDeductiblePrincipalByPersonNominal[owner])
+      .toBe(continuingRow?.closingDebtCharacterState.linkedDeductiblePrincipalNominal ?? 0)
+  })
+
   it('resolves the dated non-super tax context in each production retirement month', () => {
     const modelOptions = options()
     modelOptions.projectionEndDate = '2026-09-01'

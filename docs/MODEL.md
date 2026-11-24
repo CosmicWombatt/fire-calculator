@@ -2353,6 +2353,8 @@ deductibleOffsetInterestSaving =
 
 Allocate `baselinePrincipalPaid` pro rata across opening private and deductible debt; in the final repayment month it is first capped at the principal actually paid. Apply the private-offset interest saving as additional private principal reduction and the deductible-offset interest saving as additional deductible principal reduction. Cap all reductions so neither component becomes negative and their sum equals closing gross principal: any principal paid that these caps leave unallocated goes to remaining private debt first, then to remaining deductible debt.
 
+Events apply in the §4.2 order. Interest, `offsetAgainstPrivate`, `offsetAgainstDeductible` and both offset savings use the debt at the start of the month, after any start-of-month transition. A reclassification earlier in the same month (a retirement tax-funded sale, §13.5) acts on that start-of-month debt. The end-of-month repayment then splits `baselinePrincipalPaid` pro rata across the private and deductible debt as they stand after that reclassification, with the same caps (decided 25 November 2026).
+
 A recycling transaction changes debt character but not gross debt:
 
 ```text

@@ -138,10 +138,9 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1, the reference code
 
 **M2a progress (handoff, 25 November 2026).** Branch `m2a/engine-fixes`. Commits are one per task; their messages name the defects, the Codex tier and every rebaselined value.
 
-- Done: item 1 (rule checks in `docs/CONFIDENCE.md`, September 2026 Age Pension version added); defects 1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 15, 16, 26 (engine side), 27, 28, 30, 31, 32, 33, 34, 35, 37, 42, 44 (pension dates), 47, 52, 54, 60, 61, 63, 64, 65 (`CONCESSIONAL_CAP_EXCEEDED` part), 66, 68, 69, 70, 71, 72, 87, 89, 90, 98.
+- Done: item 1 (rule checks in `docs/CONFIDENCE.md`, September 2026 Age Pension version added); defects 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 13, 15, 16, 26 (engine side), 27, 28, 30, 31, 32, 33, 34, 35, 37, 42, 44 (pension dates), 47, 50, 52, 54, 60, 61, 63, 64, 65 (`CONCESSIONAL_CAP_EXCEEDED` part), 66, 68, 69, 70, 71, 72, 87, 89, 90, 98.
 - Moved to M2c: the engine side of 25 (with the **Your home** UI); 99 (new, Government values used per-value horizon).
 - Remaining M2a tasks, with tier:
-  - E2 retirement month order and `pay_off` reclassification (4, 50), Sol High
   - E3 retained excess offset release (8, 48), Sol High
   - E4 later-access handoff state (49, 58), Sol High
   - F1 analytical failure must not block the authoritative result (55, 67), Sol High
@@ -317,6 +316,8 @@ Tests (MODEL §22–24, DEBT_RECYCLING §26; M2 item 2)
 
 98. The super investment-tax rates, preservation cohorts and unrestricted access age (`src/model/investmentTax.ts`, `src/super/preservation.ts`), and the continuous-drag minimum CGT rate (`calculateFutureCgtTaxRate`), are read from the 2026-27 rule files directly rather than the version in force at the date. A later explicit super or tax version would be ignored by those paths while the repository returns it elsewhere (MODEL §20). Pass the resolved rules through.
 99. Government values used reads only the family-level rule fields, so it shows the Age Pension family as projected only after 2027-06-30, although the maximum rate is approximated from 2027-03-20. Read the per-value `explicitHorizonEnd` and status from `ruleSetSummary.values` (MODEL §18; `src/App.tsx`). M2c, with defect 77.
+100. In the first retired month with `requireFullRetirementCashReserve` and no `pay_off` mortgage, the reserve carve runs before linked deductible principal is synced to the debt states, so a starting state whose non-super linkage disagrees with the supplied debts reclassifies against the unsynced linkage (MODEL §13.5; `src/model/retirementSimulation.ts`, reserve carve before the settlement sync). Found in the E2 review; pre-existing.
+101. In the final repayment month, floating-point differences between opening gross debt and the split components can leave a residual principal of about 1e-13, which charges one more month's fee (MODEL §12.1, §22 invariant 4; `src/model/debt.ts`). Seen in a JavaScript copy of the split in the E2 review, not yet confirmed in the engine; pre-existing.
 
 **How to check.** Read the confidence record. Pick one tax or Age Pension case, enter it into the official calculator and into this app, and compare the two.
 

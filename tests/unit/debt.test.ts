@@ -299,6 +299,44 @@ describe('FIRE private/deductible mortgage mechanics', () => {
     )
   })
 
+  it('uses opening offset savings and splits baseline principal after reclassification', () => {
+    const loan = mortgage({
+      currentPrincipalBalance: 300_000,
+      scheduledMonthlyRepaymentExcludingFees: 2_000,
+      annualInterestRate: 0.06,
+      annualFees: 0,
+    })
+    const opening = { privateDebt: 100_000, deductibleDebt: 200_000, offset: 150_000 }
+    const unchanged = calculateDebtMortgageMonth(loan, opening, fireOptions)
+    const reclassified = calculateDebtMortgageMonth(loan, opening, {
+      ...fireOptions,
+      debtStateBeforeRepayment: { privateDebt: 120_000, deductibleDebt: 180_000 },
+    })
+
+    for (const month of [unchanged, reclassified]) {
+      expect(month).toMatchObject({
+        monthlyLoanRate: 0.005,
+        privateInterest: 0,
+        deductibleInterest: 750,
+        interest: 750,
+        principalPaid: 1_250,
+        baselinePrincipalPaid: 500,
+        additionalPrivatePrincipalPaid: 500,
+        additionalDeductiblePrincipalPaid: 250,
+        closingGrossDebt: 298_750,
+      })
+    }
+    expect(unchanged.closingDebtState.privateDebt).toBeCloseTo(99_333.333333, 6)
+    expect(unchanged.closingDebtState.deductibleDebt).toBeCloseTo(199_416.666667, 6)
+    expect(reclassified.privatePrincipalPaid - reclassified.additionalPrivatePrincipalPaid).toBe(200)
+    expect(reclassified.deductiblePrincipalPaid - reclassified.additionalDeductiblePrincipalPaid).toBe(300)
+    expect(reclassified.closingDebtState).toEqual({
+      privateDebt: 119_300,
+      deductibleDebt: 179_450,
+      offset: 150_000,
+    })
+  })
+
   it('caps the final repayment and clears both debt characters exactly', () => {
     const result = calculateDebtMortgageMonth(
       mortgage({ scheduledMonthlyRepaymentExcludingFees: 110, annualInterestRate: 0.12 }),
