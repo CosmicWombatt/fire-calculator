@@ -667,7 +667,7 @@ export interface NonSuperInputs {
 Ordinary/direct non-super ownership has two parts:
 
 - `nonSuper.ownershipShareByPerson` is the **current split** of the opening ordinary/direct pool. For a couple it is any split from `0/100` to `100/0`; the UI collects it as one editable percentage for the first person, with the partner's share derived as the remainder (`UI_DESIGN.md` §7).
-- `nonSuper.futureAdditionsOwnershipShareByPerson` is the owner of every future ordinary/direct addition to non-super, including released excess offset and the direct remainder after debt recycling. For a couple it is one of three choices: Person A, Person B or Joint 50/50 (`1/0`, `0/1`, `0.5/0.5`).
+- `nonSuper.futureAdditionsOwnershipShareByPerson` is the owner of every future ordinary/direct addition to non-super, including excess offset invested at model start (§12.2) or released later, and the direct remainder after debt recycling. For a couple it is one of three choices: Person A, Person B or Joint 50/50 (`1/0`, `0/1`, `0.5/0.5`).
 
 Debt-recycled investments use their own owner choice (§5.5), also limited to those three choices. For a single person every ownership map is 100% that person.
 
@@ -1136,7 +1136,7 @@ Then run the ordinary/base retirement feasibility logic using:
 - the remaining invested assets,
 - the reserve held outside investment returns,
 - the reserve unavailable to ordinary/base withdrawals,
-- the reserve still included in Age Pension financial-asset/deeming treatment and ending accessible wealth where applicable.
+- the reserve still included in Age Pension financial-asset/deeming treatment and ending investable assets where applicable.
 
 A candidate qualifies only if the full reserve is funded **and** the ordinary/base retirement plan remains feasible.
 
@@ -2443,6 +2443,8 @@ openingOrdinaryNonSuper += openingDirectRemainder
 openingOffsetBalance = Emergency fund
 ```
 
+In every case above, excess offset added to `openingOrdinaryNonSuper` at model start is owned by the future-additions owner (§5.3), not the current ownership split.
+
 This is one asset/debt-character reallocation. The same current excess-offset dollar must not remain in offset and also appear as an investment.
 
 #### Useful offset capacity
@@ -2589,7 +2591,7 @@ The engine retains ordinary/direct and debt-recycled sub-balances internally whe
 
 Neither the Emergency fund nor useful offset cash retained under `prioritiseOffsetDuringAccumulation` is part of `openingNonSuper` or `closingNonSuper`.
 
-When `prioritiseOffsetDuringAccumulation === false` and debt recycling is disabled, current excess offset and later eligible positive working surplus are invested directly using ordinary/direct ownership.
+When `prioritiseOffsetDuringAccumulation === false` and debt recycling is disabled, current excess offset and later eligible positive working surplus are invested directly, owned by the future-additions owner (§5.3).
 
 When debt recycling is enabled, the portion of each **working-period** positive surplus that the FIRE allocation (§13.4) would otherwise invest in non-super is continuously recycled while private debt remains. Current excess offset at model start goes through the same rule (§12.2):
 
@@ -2659,7 +2661,7 @@ Once the useful offset target is full, all further positive working surplus is i
 
 When `prioritiseOffsetDuringAccumulation === false`, positive working surplus that the ordinary FIRE allocation would send to non-super is not retained in offset:
 
-- with debt recycling disabled, invest it directly using ordinary/direct ownership;
+- with debt recycling disabled, invest it directly, owned by the future-additions owner (§5.3);
 - with debt recycling enabled, route it through the continuous recycling rule in §13.1 while private debt remains, then invest any remainder directly.
 
 The working-period deductible-interest tax benefit in §7.10 is household cash. When positive, it joins the normal working cash-surplus calculation and can therefore itself be recycled while private debt remains. Do not add it a second time as an investment contribution.
@@ -3872,7 +3874,7 @@ The following must hold for every valid projection. Each invariant restates a ru
 63. before first recovery, reserve cash is inserted before invested withdrawals whenever the reference index remains below `1.0`, including zero/positive recovery periods (§6.2.5),
 64. reserve protection ends permanently when the reference index first reaches or exceeds `1.0` (§6.2.5),
 65. reserve exhaustion falls back to the ordinary invested-asset order and the reserve never becomes negative (§6.2.5),
-66. remaining retirement reserve is included in applicable Age Pension financial-asset/deeming calculations and ending accessible wealth (§6.2.7),
+66. remaining retirement reserve is included in applicable Age Pension financial-asset/deeming calculations and ending investable assets (§6.2.7),
 67. SOR results contain no pass fraction, probability, confidence score or aggregate risk grade (§6.1).
 68. deductible debt is always a component of gross mortgage principal; `privateDebt + deductibleDebt = grossDebt` (§12.1, §13.1).
 69. a recycling transaction reduces private debt and increases deductible debt by the same amount, increases the debt-recycled non-super pool by that amount, and does not change gross debt at the transaction instant (§13.1).
@@ -3947,7 +3949,7 @@ Required dedicated tests. Each names, in parentheses, the section that defines t
 - the minimum income-tax rate on modelled real capital gains, at its §27 value (§7.9.4),
 - `CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED` when Age Pension and the simplified minimum-rate CGT treatment overlap (§7.9.4, §19),
 - zero future CGT drag where modelled capital growth does not exceed inflation (§7.9.4),
-- no tax attributed to capital gains already embedded in the opening non-super balance when `currentUnrealisedCapitalGain` is zero or blank (§7.9.4A) (§7.9.4A),
+- no tax attributed to capital gains already embedded in the opening non-super balance when `currentUnrealisedCapitalGain` is zero or blank (§7.9.4A),
 - super-accumulation income tax with franking credits (§7.9.8),
 - super-accumulation capital-growth tax-drag approximation (§7.9.8),
 - retirement-phase super ordinary earnings tax of zero with franking-credit value retained (§7.9.9),
@@ -4051,7 +4053,7 @@ Required dedicated tests:
 - rejection of partial reserve candidates (§6.2.3),
 - no reserve funding from super or Emergency cash (§6.2.3),
 - working accumulation unchanged by reserve selection (§6.2.1),
-- zero reserve giving a `fireDate` exactly `additionalWorkAfterFireMonths` after core FI (§14.11),
+- zero reserve giving a `fireDate` exactly `additionalWorkAfterFireMonths` after core FI when that candidate is feasible (§14.11),
 - reserve selection not moving `financialIndependenceDate`, `fireNumberTodayReal` or core capital requirement (§14.11),
 - positive reserve being able to delay `strategyReadyDate` and `fireDate` (§14.11),
 - extra-work months measured from core FI rather than added after strategy readiness (§14.11),
@@ -4070,7 +4072,7 @@ Required dedicated tests:
 - reserve exhaustion before recovery falling back to investments (§6.2.5),
 - no reserve replenishment and no negative reserve balance (§6.2.6),
 - Emergency cash unchanged even when an SOR scenario fails (§6.2),
-- remaining reserve included in Age Pension assets/deeming and ending accessible wealth (§6.2.7),
+- remaining reserve included in Age Pension assets/deeming and ending investable assets (§6.2.7),
 - first-unfunded-month failure versus ending-balance-only failure (§14.10),
 - no aggregate probability/pass-rate output (§6.1),
 - an integrated 96-month-reserve `calculateFirePlan` result confirming reserve use is governed by cumulative recovery rather than the sign of one year (§6.2.5).
@@ -4166,7 +4168,7 @@ At minimum:
 54. super already accessible at retirement opening: first-access state uses zero return periods and super can fund an opening `pay_off` (§12.3, §14.1),
 55. production sequential-feasibility search returns the same FIRE date as the exhaustive full-simulation reference search (§14.9),
 56. a deliberately temporary early feasible window followed by later infeasibility confirms the sequential search returns the true earliest feasible month and guards against reintroducing coarse candidate skipping (§14.9),
-57. zero retirement reserve gives a `fireDate` exactly `additionalWorkAfterFireMonths` after core FI (§14.11),
+57. zero retirement reserve gives a `fireDate` exactly `additionalWorkAfterFireMonths` after core FI when that candidate is feasible (§14.11),
 58. a reserve target larger than available non-super at core FI delays `strategyReadyDate`/`fireDate` rather than partially funding the reserve (§6.2.3),
 59. a 96-month reserve under Early downturn remains available through underwater zero/positive recovery periods and expected returns still pass (§6.2.5),
 60. continuing mortgage under SOR while Emergency cash remains untouched (§6.1, §12.2),
@@ -4757,6 +4759,7 @@ This section defines each engine term once. Other sections use the term and link
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **24 November 2026 (M1 D13 review).** Q19: excess offset invested at model start is owned by the future-additions owner (§5.3, §12.2, §13.1). Golden case 57 and its §23.1 test require the exact extra-work `fireDate` only when that candidate is feasible. Invariant 66 and §23 use "ending investable assets" (Q3).
 - **24 November 2026 (M1 G7: whole file).** Added the requirement-words convention to the header and replaced the remaining permissive or soft wording in §2.6–2.8, §3, §4.3, §4.6–4.8, §5.5, §6, §6.2.5, §18, §21 and invariant 88, without changing a rule. §6 says the Emergency fund is reported separately. §16 lists its tests, user-facing wording and sources. §23.2 cites the section for each threshold boundary. The §30 Glossary is complete: it adds `projectionStartDate`, core FI, extra work, the ending-balance target, homeownership, the retirement multiplier, mortgage offset, Prioritise offset, the retirement mortgage strategy, SOR and the reference market index, the future-additions owner, the opening embedded gain, income share and franking, LITO and WATO, Medicare and MLS, the YTD settlement, SG, Divisions 293 and 296, NDD and DD, candidate months, the standalone strategies, monthly excess cash, the fixed and Stepped approaches, the baseline payoff and calculation phases. Its assessable-assets row now matches §16.4. §6 cites the current heading of the v6 return migration in `UI_DESIGN.md` §23.
 - **24 November 2026 (M1 G6: §20–25, §29).** The optimistic pre-super estimate never rejects a candidate: §2.6, §2.8, §3, §7.9, §21, §22 (invariants 29, 32–33), §23.1, §23.3 (cases 37–38), §24 and §29 (items 12–13) now agree with §14.2 and §14.9. §20 lists the rule files that exist, says which other government values belong there, makes `effectiveTiming` and `roundingMethod` optional as in the code, and points to §4.7 for the proxies. §21 describes the shipped module layout, the stages `calculateFirePlan` runs and the purity rule for every engine directory. Every §22 invariant, §23.1–23.3 test and golden case now names its defining section. Invariants 37 and golden case 40 name `AUTHORITATIVE_SIMULATION_INCONSISTENCY` for a failed rerun or `expected` SOR scenario, and `SOLVER_FAILED_TO_BRACKET` for a solver failure. Invariants 42 and 74, §23.1 and golden cases 71–72 use the current split and the future-additions owner (§5.3). Invariant 34 reports at `fireDate`; invariant 75 and §29 item 32 note the investment-tax sale exception. Golden cases 10 and 19–22 follow the working strategy, not the retirement choice; case 55 uses the full-simulation reference search. §23.1 requires a test for each §19 validation error and warning. §23.2 and the golden hardening list no longer restate government values. §23.4–23.5 require a recorded derivation and a named reason for each rebaselined value. §24 sets no wall-clock budget and lists what `pnpm test:performance` records. §25 is the testable privacy list, adds no console logging and the browser network test, and says export and import do not exist in v1. History and permissive wording removed from §20–25 and §29. Added glossary rows for the rule, test, persistence and example terms (§30). Invariant 76D now cites `DEBT_RECYCLING.md` §15.3A.
 - **24 November 2026 (M1 G5: §17–19, §26).** §19 is now the single list of warning codes, with the condition for each, and of input-validation errors, including those §5–6 state (fees, the household-wide debt-recycled total, the household-wide strategy exclusion, the first-month interest rule, the homeowner rule and the bounds that were missing). `INSUFFICIENT_PRE_SUPER_LIQUIDITY`, `TRANSFER_BALANCE_HISTORY_REQUIRED` and `MORTGAGE_NEGATIVE_AMORTISATION` (as a warning) were removed: nothing emits them, and the last is a validation error. A failed `expected` SOR scenario raises `AUTHORITATIVE_SIMULATION_INCONSISTENCY` (§6.1.5). Clarified, matching the code: the projection rows and their real conversion (§17); `retirementPortfolioWithdrawalsReal`, `householdEmploymentIncomeReal` and `retirementFeasibleFromHere` (§17); `superAccessByPerson`, `balancesAtFire`, `mortgagesAtFire`, the no-`fireDate` offset fields, `projectedEndingBalanceAtFireReal`, `additionalProjectedLegacyFromAdditionalWorkReal`, `ruleSetSummary` and `assumptionsSummary` (§18); the headroom field holds headroom after salary sacrifice, and the maximum comes from `getMaximumModelledExtraContribution` (§18); validation-error delivery and rule-gap errors (§19). §26 now uses the UI's names: **Investments needed to retire today**, the simulation adjustment shown inside **Living costs before super is available** rather than as its own row, and **Estimated surplus**; its offset note follows §5.5 and §12.1; concessional headroom, display rounding and the regulatory position point to §9.3, §4.8 and §2.7. Advice wording rules now list ASIC approval claims. Added glossary rows for the §17–19 and §26 terms and the standalone results terms (§30). Decided Q16: when a person's super access is after `projectionEndDate`, `projectedBalanceAtAccessReal` is `null` (§18).

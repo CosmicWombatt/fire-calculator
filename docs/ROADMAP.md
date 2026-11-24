@@ -105,6 +105,9 @@ Decided in G5 (24 November 2026), all written into the spec:
 Decided in G6 (24 November 2026):
 - Q18. A saved draft that exists but can't be restored (other than a pre-v6 FIRE draft) shows the labelled example with the notice **Your saved scenario couldn't be restored. The example scenario is shown instead.**, keeping the unreadable value until the user edits or resets (UI_DESIGN §23): M2 defect 84.
 
+Decided in the D13 review (24 November 2026):
+- Q19. Excess offset invested at model start is owned by the future-additions owner, with or without debt recycling (MODEL §5.3, §12.2, §13.1): part of M2 defect 26.
+
 ## M2. Accuracy pass
 
 **Goal.** Every number the engine produces matches the spec, every government value matches its official source as at the audit date, and the project says plainly how far each part has been independently checked.
@@ -163,7 +166,7 @@ FIRE UI
 *From G1 decisions (spec changed in M1; the code must follow):*
 
 25. **Your home** (Renting / Own with a mortgage / Own outright) replaces Homeownership, and Mortgage and its Your plan strategies appear only for Own with a mortgage. Today a household cannot model having no mortgage (Q1; UI_DESIGN §5, §9, §10A). The engine rejects a mortgage for a `nonHomeowner` household (MODEL §5.1).
-26. Couples: the current split stays an editable percentage; a new `nonSuper.futureAdditionsOwnershipShareByPerson` (Person A / Person B / Joint 50/50) owns all later ordinary/direct additions. Today one map does both (Q5; MODEL §5.3, UI_DESIGN §7).
+26. Couples: the current split stays an editable percentage; a new `nonSuper.futureAdditionsOwnershipShareByPerson` (Person A / Person B / Joint 50/50) owns all later ordinary/direct additions, including excess offset invested at model start (Q19). Today one map does both (Q5; MODEL §5.3, UI_DESIGN §7).
 27. A repayment equal to the first month's interest must be rejected; FIRE accepts it today (Q6; MODEL §5.5, `src/model/validateInputs.ts`).
 28. Prioritise offset on any mortgage excludes debt recycling on every mortgage; today the check is per mortgage (Q7; MODEL §5.5).
 29. Money display precision: headline projected amounts to 3 significant figures and detailed future amounts to the nearest $100; today whole dollars are shown (Q2; MODEL §4.8, §26; `src/App.tsx`, `fireResultView.ts`, `SecondaryFireResults.tsx`). The standalone Debt Recycling page also shows whole dollars (DEBT_RECYCLING §28; `DebtRecyclingPage.tsx`).
