@@ -3,6 +3,7 @@ import type {
   MedicareRuleSet,
   PensionRuleSet,
   ResidentIncomeTaxRuleSet,
+  RuleKind,
   RuleResolution,
   SuperRuleSet,
 } from '../rules/repository'
@@ -278,10 +279,10 @@ interface MutablePersonState extends RetirementStartingPersonState {
 }
 
 export class RetirementProjectionRuleGapError extends Error {
-  readonly ruleKind: 'super' | 'pension'
+  readonly ruleKind: RuleKind
   readonly transactionDate: ISODate
 
-  constructor(ruleKind: 'super' | 'pension', transactionDate: ISODate) {
+  constructor(ruleKind: RuleKind, transactionDate: ISODate) {
     super(`No ${ruleKind} rule coverage for ${transactionDate}`)
     this.name = 'RetirementProjectionRuleGapError'
     this.ruleKind = ruleKind

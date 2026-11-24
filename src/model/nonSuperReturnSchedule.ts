@@ -1,4 +1,5 @@
 import { australianRuleRepository, type MedicareRuleSet, type ResidentIncomeTaxRuleSet, type RuleResolution } from '../rules/repository'
+import { ProjectionRuleGapError } from '../rules/ruleGapError'
 import type { FireInputs, ISODate } from '../types/inputs'
 import { lastDayOfMonth } from './dates'
 import { calculateFutureCgtTaxRate, calculateHouseholdNonSuperReturnDetail, calculateMarginalInvestmentTaxRate, calculatePersonNonSuperEffectiveReturn, decomposeInvestmentReturn } from './investmentTax'
@@ -122,9 +123,8 @@ export function resolveRetiredInvestmentTaxRules(
   const date = lastDayOfMonth(month)
   const taxResolution = (rules.resolveTax ?? australianRuleRepository.resolveTax)(date)
   const medicareResolution = (rules.resolveMedicare ?? australianRuleRepository.resolveMedicare)(date)
-  if (taxResolution.status === 'missing' || medicareResolution.status === 'missing') {
-    throw new RangeError(`Missing investment-tax rules for ${date}`)
-  }
+  if (taxResolution.status === 'missing') throw new ProjectionRuleGapError('tax', date)
+  if (medicareResolution.status === 'missing') throw new ProjectionRuleGapError('medicare', date)
   return {
     taxRules: taxResolution.value,
     medicareRules: medicareResolution.value,

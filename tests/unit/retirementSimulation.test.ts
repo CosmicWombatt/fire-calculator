@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { resolveRetiredNonSuperMonthlyReturn } from '../../src/model/nonSuperReturnSchedule'
 import {
   simulateRetirement,
   type RetirementSimulationOptions,
@@ -11,6 +12,7 @@ import {
   createFireMortgageDebtCharacterState,
   createFireNonSuperState,
 } from '../../src/model/fireInfrastructureState'
+import { ruleRepositoryForTest } from '../helpers/ruleRepositoryForTest'
 
 function person(
   id = 'person-a',
@@ -102,6 +104,19 @@ function options(
     ...overrides,
   }
 }
+
+describe('resolveRetiredNonSuperMonthlyReturn', () => {
+  it.each(['tax', 'medicare'] as const)('reports a %s rule gap at the transaction date', (ruleKind) => {
+    const rules = ruleRepositoryForTest({ [ruleKind]: [] })
+
+    expect(() => resolveRetiredNonSuperMonthlyReturn(options().inputs, '2026-08-01', rules))
+      .toThrow(expect.objectContaining({
+        ruleKind,
+        transactionDate: '2026-08-31',
+        message: `No ${ruleKind} rule coverage for 2026-08-31`,
+      }))
+  })
+})
 
 describe('simulateRetirement cash flow and access', () => {
   it('carries DR state through retirement without initiating new recycling', () => {

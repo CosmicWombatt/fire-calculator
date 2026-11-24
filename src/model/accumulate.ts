@@ -4,6 +4,7 @@ import type {
   SuperRuleSet,
 } from '../rules/repository'
 import { australianRuleRepository } from '../rules/repository'
+import { ProjectionRuleGapError } from '../rules/ruleGapError'
 import { calculateContributions } from '../super/calculateContributions'
 import { calculateDivision293 } from '../super/calculateDivision293'
 import { calculateEmploymentCashflow } from '../tax/calculateEmploymentCashflow'
@@ -173,17 +174,7 @@ export interface BuildWorkingAccumulationPathOptions {
   rules?: AccumulationRuleResolver
 }
 
-export class ProjectionRuleGapError extends Error {
-  readonly ruleKind: 'tax' | 'super'
-  readonly transactionDate: ISODate
-
-  constructor(ruleKind: 'tax' | 'super', transactionDate: ISODate) {
-    super(`No ${ruleKind} rule coverage for ${transactionDate}`)
-    this.name = 'ProjectionRuleGapError'
-    this.ruleKind = ruleKind
-    this.transactionDate = transactionDate
-  }
-}
+export { ProjectionRuleGapError }
 
 function requireProjectionMonth(date: ISODate, name: string): void {
   if (!isFirstDayOfMonth(date)) {
@@ -455,7 +446,7 @@ export function buildWorkingAccumulationPath(
     }, 0)
 
     const effectiveMedicareResolution = medicareResolution ?? australianRuleRepository.resolveMedicare(transactionDate)
-    if (effectiveMedicareResolution.status === 'missing') throw new ProjectionRuleGapError('tax', transactionDate)
+    if (effectiveMedicareResolution.status === 'missing') throw new ProjectionRuleGapError('medicare', transactionDate)
     const taxableIncomeByPerson = Object.fromEntries([...peopleForMonth.values()].map((person) => {
       const gross = person.annualSalaryExcludingSuper + person.annualBonus - person.annualSalarySacrifice
       const standard = taxRules.standardWorkExpenseDeduction.value
@@ -503,7 +494,7 @@ export function buildWorkingAccumulationPath(
         taxRules,
         (taxableIncome) => {
           if (calculateMedicareLevy !== undefined) return calculateMedicareLevy(taxableIncome, transactionDate, person.id)
-          if (medicareResolution === undefined || medicareResolution.status === 'missing') throw new ProjectionRuleGapError('tax', transactionDate)
+          if (medicareResolution === undefined || medicareResolution.status === 'missing') throw new ProjectionRuleGapError('medicare', transactionDate)
           return calculateProductionMedicareLevy(taxableIncome, {
             relationshipStatus: inputs.household.relationshipStatus,
             householdTaxableIncome,

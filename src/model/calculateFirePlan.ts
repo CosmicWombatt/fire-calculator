@@ -1,6 +1,7 @@
 import { createProjectedAustralianRuleRepository } from '../rules/continuation'
 import { NATIONAL_REAL_WAGE_GROWTH } from '../rules/indexation'
 import type { PensionRuleSet, ResidentIncomeTaxRuleSet, RuleRepository, RuleResolution, SuperRuleSet } from '../rules/repository'
+import { ProjectionRuleGapError } from '../rules/ruleGapError'
 import { calculateContributions } from '../super/calculateContributions'
 import { getEarliestModelledSuperAccess } from '../super/preservation'
 import type { FireInputs, ISODate } from '../types/inputs'
@@ -553,7 +554,7 @@ function buildNoStrategyReadyResult(input: {
 
 function calculateHeadroom(inputs: FireInputs, rules: FirePlanRuleRepository): Record<string, number> {
   const resolution = rules.resolveSuper(inputs.asOfDate)
-  if (resolution.status === 'missing') throw new RangeError('No super rule coverage at asOfDate')
+  if (resolution.status === 'missing') throw new ProjectionRuleGapError('super', inputs.asOfDate)
   return Object.fromEntries(inputs.people.map((person) => [person.id, calculateContributions(person, resolution.value).additionalConcessionalContributionHeadroom]))
 }
 

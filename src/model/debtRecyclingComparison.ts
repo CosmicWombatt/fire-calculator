@@ -4,6 +4,7 @@ import {
   type ResidentIncomeTaxRuleSet,
   type RuleResolution,
 } from '../rules/repository'
+import { ProjectionRuleGapError } from '../rules/ruleGapError'
 import type {
   DebtRecyclingBaselineStrategy,
   DebtRecyclingComparisonInput,
@@ -241,11 +242,11 @@ function resolveInvestmentTaxRules(
   const medicareResolution = (
     rules.resolveMedicare ?? australianRuleRepository.resolveMedicare
   )(transactionDate)
-  if (
-    taxResolution.status === 'missing' ||
-    medicareResolution.status === 'missing'
-  ) {
-    throw new RangeError(`Missing investment-tax rules for ${transactionDate}`)
+  if (taxResolution.status === 'missing') {
+    throw new ProjectionRuleGapError('tax', transactionDate)
+  }
+  if (medicareResolution.status === 'missing') {
+    throw new ProjectionRuleGapError('medicare', transactionDate)
   }
   return {
     taxRules: taxResolution.value,

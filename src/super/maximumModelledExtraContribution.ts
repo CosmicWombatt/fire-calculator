@@ -1,4 +1,5 @@
 import { createProjectedAustralianRuleRepository } from '../rules/continuation'
+import { ProjectionRuleGapError } from '../rules/ruleGapError'
 import type { ISODate, PersonInputs } from '../types/inputs'
 import { calculateMaximumModelledExtraContribution } from './calculateContributions'
 
@@ -22,7 +23,7 @@ export function getMaximumModelledExtraContribution(
     input.inflation,
   ).resolveSuper(input.asOfDate)
   if (resolution.status === 'missing') {
-    throw new RangeError('No super rule coverage at asOfDate')
+    throw new ProjectionRuleGapError('super', input.asOfDate)
   }
   return calculateMaximumModelledExtraContribution(input.person, resolution.value)
 }

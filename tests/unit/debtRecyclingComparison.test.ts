@@ -11,6 +11,7 @@ import { medicareRules2026_27 } from '../../src/rules/medicare/2026-27'
 import { residentIncomeTaxRules2026_27 } from '../../src/rules/tax/2026-27'
 import { calculateResidentIncomeTax } from '../../src/tax/calculateIncomeTax'
 import { calculateIndividualMedicareLevy } from '../../src/tax/calculateMedicareLevy'
+import { ruleRepositoryForTest } from '../helpers/ruleRepositoryForTest'
 
 function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
   return {
@@ -192,6 +193,17 @@ describe('baseline comparison horizon', () => {
 })
 
 describe('offset and direct-invest baseline comparison', () => {
+  it.each(['tax', 'medicare'] as const)('reports a %s rule gap at the transaction date', (ruleKind) => {
+    const rules = ruleRepositoryForTest({ [ruleKind]: [] })
+
+    expect(() => calculateDebtRecyclingBaselineComparison(input(), rules))
+      .toThrow(expect.objectContaining({
+        ruleKind,
+        transactionDate: '2026-07-31',
+        message: `No ${ruleKind} rule coverage for 2026-07-31`,
+      }))
+  })
+
   it('records payoff at the shared horizon when only rounding residue remains (§6.2, §23.1)', () => {
     const result = calculateDebtRecyclingBaselineComparison(input({
       mortgage: mortgage({

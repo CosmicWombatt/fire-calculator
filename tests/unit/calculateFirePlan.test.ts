@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   calculateFirePlan,
   FireInputValidationError,
 } from '../../src/model/calculateFirePlan'
+import * as continuation from '../../src/rules/continuation'
+import { superRules2026_27 } from '../../src/rules/super/2026-27'
+import { getMaximumModelledExtraContribution } from '../../src/super/maximumModelledExtraContribution'
 import type { FireInputs } from '../../src/types/inputs'
+import { ruleRepositoryForTest } from '../helpers/ruleRepositoryForTest'
 
 function inputs(): FireInputs {
   return {
@@ -44,6 +48,24 @@ function inputs(): FireInputs {
 }
 
 describe('calculateFirePlan', () => {
+  it('reports a super rule gap at asOfDate when projection months have coverage', () => {
+    const modelInputs = inputs()
+    modelInputs.asOfDate = '2026-08-02'
+    const rules = ruleRepositoryForTest({
+      super: [{
+        value: superRules2026_27,
+        metadata: { ...superRules2026_27.sgRate.metadata, effectiveFrom: '2026-09-01' },
+        futurePolicy: 'hold_nominal',
+      }],
+    })
+
+    expect(() => calculateFirePlan(modelInputs, { rules })).toThrow(expect.objectContaining({
+      ruleKind: 'super',
+      transactionDate: '2026-08-02',
+      message: 'No super rule coverage for 2026-08-02',
+    }))
+  })
+
   it('produces a complete deterministic FireResult for valid inputs', () => {
     const modelInputs = inputs()
     const result = calculateFirePlan(modelInputs)
@@ -294,6 +316,29 @@ describe('calculateFirePlan', () => {
       expect(requests).toBe(0)
     } finally {
       globalThis.fetch = originalFetch
+    }
+  })
+})
+
+describe('getMaximumModelledExtraContribution', () => {
+  it('reports a super rule gap at asOfDate', () => {
+    const rules = ruleRepositoryForTest({ super: [] })
+    const repositoryFactory = vi.spyOn(continuation, 'createProjectedAustralianRuleRepository')
+      .mockReturnValue(rules)
+    const modelInputs = inputs()
+
+    try {
+      expect(() => getMaximumModelledExtraContribution({
+        asOfDate: modelInputs.asOfDate,
+        inflation: modelInputs.assumptions.inflation,
+        person: modelInputs.people[0]!,
+      })).toThrow(expect.objectContaining({
+        ruleKind: 'super',
+        transactionDate: '2026-08-01',
+        message: 'No super rule coverage for 2026-08-01',
+      }))
+    } finally {
+      repositoryFactory.mockRestore()
     }
   })
 })

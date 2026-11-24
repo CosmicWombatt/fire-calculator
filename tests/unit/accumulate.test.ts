@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
 import { toRetirementOpeningState } from '../../src/model/candidateFireSearch'
 import type { FireInputs, PersonInputs } from '../../src/types/inputs'
+import { ruleRepositoryForTest } from '../helpers/ruleRepositoryForTest'
 
 function person(overrides: Partial<PersonInputs> = {}): PersonInputs {
   return {
@@ -55,6 +56,21 @@ function build(modelInputs: FireInputs, end = '2026-08-01') {
 }
 
 describe('buildWorkingAccumulationPath', () => {
+  it('reports a Medicare rule gap at the working month transaction date', () => {
+    const rules = ruleRepositoryForTest({ medicare: [] })
+
+    expect(() => buildWorkingAccumulationPath({
+      inputs: inputs(),
+      projectionStartDate: '2026-08-01',
+      projectionEndDate: '2026-08-01',
+      rules,
+    })).toThrow(expect.objectContaining({
+      ruleKind: 'medicare',
+      transactionDate: '2026-08-31',
+      message: 'No medicare rule coverage for 2026-08-31',
+    }))
+  })
+
   it('builds a single-person working month with no debt', () => {
     const month = build(inputs()).months[0]!
 
