@@ -244,18 +244,18 @@ function ImportantAssumptions({ result }: { result: FireResult }) {
     projectionEnd?: Record<string, { metadata?: { sourceName?: string; effectiveFrom?: string; effectiveTo?: string }; appliedFuturePolicy?: string | null; projectedBeyondKnownHorizon?: boolean }>
     methodology?: { cpiProxy?: number; nationalNominalWageGrowthProxy?: number }
   }
-  const attentionCodes = new Set(['CONCESSIONAL_CAP_EXCEEDED', 'MORTGAGE_NEGATIVE_AMORTISATION', 'PV_SIMULATION_MISMATCH', 'SOLVER_FAILED_TO_BRACKET', 'UNSUPPORTED_RULE_INDEXATION', 'INSUFFICIENT_PRE_SUPER_LIQUIDITY'])
+  const attentionCodes = new Set(['MORTGAGE_NEGATIVE_AMORTISATION', 'PV_SIMULATION_MISMATCH', 'SOLVER_FAILED_TO_BRACKET', 'UNSUPPORTED_RULE_INDEXATION', 'INSUFFICIENT_PRE_SUPER_LIQUIDITY'])
   const attention = result.warnings.filter(({ code }) => attentionCodes.has(code))
   const notes = result.warnings.filter(({ code }) => !attentionCodes.has(code) && !['NEGATIVE_INVESTABLE_SURPLUS', 'RULES_PROJECTED_BEYOND_KNOWN_HORIZON'].includes(code))
   return <div className="important-assumptions">
     {attention.length > 0 && <details className="attention-disclosure">
       <summary><span>Needs attention</span><strong>{attention.length}</strong></summary>
-      <ul className="model-warning-list">{attention.map((warning) => <li key={`${warning.code}-${warning.message}`}><strong>{warningTitle(warning.code)}</strong><span>{warningDetail(warning, result)}</span></li>)}</ul>
+      <ul className="model-warning-list">{attention.map((warning) => <li key={`${warning.code}-${warning.message}`}><strong>{warningTitle(warning.code)}</strong><span>{warningDetail(warning)}</span></li>)}</ul>
     </details>}
     <details>
       <summary><span>Important assumptions</span></summary>
       <div className="important-assumptions__body">
-      {notes.length > 0 && <ul className="model-warning-list">{notes.map((warning) => <li key={`${warning.code}-${warning.message}`}><strong>{warningTitle(warning.code)}</strong><span>{warningDetail(warning, result)}</span></li>)}</ul>}
+      {notes.length > 0 && <ul className="model-warning-list">{notes.map((warning) => <li key={`${warning.code}-${warning.message}`}><strong>{warningTitle(warning.code)}</strong><span>{warningDetail(warning)}</span></li>)}</ul>}
       <ul className="assumption-list">
         <li>The main retirement estimate uses your return assumptions. Sequence risk uses fixed stress scenarios and is not a probability estimate.</li>
         <li>Core financial independence is calculated separately from the selected retirement cash reserve. A reserve may delay the estimated retirement date, while Sequence risk outcomes do not move it.</li>
@@ -275,7 +275,6 @@ function ImportantAssumptions({ result }: { result: FireResult }) {
 
 function warningTitle(code: string): string {
   return ({
-    CONCESSIONAL_CAP_EXCEEDED: 'Current-year concessional contributions exceed the cap',
     DIV293_APPLIES: 'Additional tax applies to concessional super contributions',
     DIV296_NOT_MODELLED: 'Tax on large super balances is not included',
     MLS_NOT_MODELLED: 'Medicare Levy Surcharge is not included',
@@ -295,14 +294,8 @@ function warningTitle(code: string): string {
   } as Record<string, string>)[code] ?? 'Calculation issue'
 }
 
-function warningDetail(warning: ModelWarning, result?: FireResult): string {
+function warningDetail(warning: ModelWarning): string {
   const { code } = warning
-  if (code === 'CONCESSIONAL_CAP_EXCEEDED' && warning.concessionalCapBreach !== undefined) {
-    const breach = warning.concessionalCapBreach
-    const personIndex = result === undefined ? -1 : Object.keys(result.concessionalCapHeadroomRealByPerson).indexOf(breach.personId)
-    const label = personIndex === 0 ? 'You' : personIndex === 1 ? 'Partner' : 'This person'
-    return `${label}: employer super and extra concessional contributions exceed the current-year concessional cap by ${new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', maximumFractionDigits: 0 }).format(breach.capExcess)}.`
-  }
   return ({
     DIV293_APPLIES: 'Division 293 may apply based on the income included in the calculation.',
     DIV296_NOT_MODELLED: 'The calculation does not separately estimate Division 296 tax on large super balances.',

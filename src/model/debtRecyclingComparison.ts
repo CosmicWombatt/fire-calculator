@@ -127,8 +127,21 @@ function validateInput(input: DebtRecyclingComparisonInput): void {
   ) {
     throw new RangeError('inflation must be finite and greater than -1')
   }
-  if (input.people.length === 0) {
-    throw new RangeError('at least one person is required')
+  const expectedPeople = input.relationshipStatus === 'single' ? 1 : 2
+  if (input.people.length !== expectedPeople) {
+    throw new RangeError(`${input.relationshipStatus} households require ${expectedPeople === 1 ? 'one person' : 'two people'}`)
+  }
+  const expectedReturn = input.assumptions.nonSuperNominalReturnAfterFeesBeforeTax
+  if (!Number.isFinite(expectedReturn) || expectedReturn <= -1) {
+    throw new RangeError('expected return must be finite and greater than -100%')
+  }
+  for (const [name, value] of [
+    ['incomeReturnShare', input.assumptions.incomeReturnShare],
+    ['frankingCreditRate', input.assumptions.frankingCreditRate],
+  ] as const) {
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      throw new RangeError(`${name} must be finite and between 0% and 100%`)
+    }
   }
   const ids = new Set<string>()
   for (const person of input.people) {

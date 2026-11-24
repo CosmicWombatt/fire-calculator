@@ -1,5 +1,4 @@
 export type ModelWarningCode =
-  | 'CONCESSIONAL_CAP_EXCEEDED'
   | 'DIV293_APPLIES'
   | 'DIV296_NOT_MODELLED'
   | 'MLS_NOT_MODELLED'
@@ -20,14 +19,4 @@ export type ModelWarningCode =
 export interface ModelWarning {
   code: ModelWarningCode
   message: string
-  concessionalCapBreach?: {
-    personId: string
-    firstBreachTransactionDate: string
-    financialYear: string
-    generalConcessionalCap: number
-    employerContribution: number
-    voluntaryConcessionalContribution: number
-    totalConcessionalContributions: number
-    capExcess: number
-  }
 }

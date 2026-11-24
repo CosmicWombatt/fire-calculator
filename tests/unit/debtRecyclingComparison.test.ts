@@ -597,3 +597,48 @@ describe('buy-and-hold investment treatment', () => {
   })
 
 })
+
+
+describe('standalone input validation', () => {
+  it.each([
+    ['couple', 1], ['couple', 3], ['single', 2],
+  ] as const)('rejects a %s with %s people', (relationshipStatus, count) => {
+    const model = input({
+      relationshipStatus,
+      people: Array.from({ length: count }, (_, index) => ({
+        personId: index === 0 ? 'a' : String(index),
+        taxableNonInvestmentIncome: 0,
+      })),
+    })
+    expect(() => calculateDebtRecyclingBaselineComparison(model)).toThrow(/households require (one person|two people)/)
+  })
+
+  it.each([
+    ['nonSuperNominalReturnAfterFeesBeforeTax', -1],
+    ['incomeReturnShare', 1.01],
+    ['incomeReturnShare', -0.01],
+    ['frankingCreditRate', -0.01],
+    ['frankingCreditRate', 1.01],
+    ['inflation', -1],
+  ] as const)('rejects %s of %s', (field, value) => {
+    const model = input()
+    model.assumptions[field] = value
+    expect(() => calculateDebtRecyclingBaselineComparison(model, {
+      resolveTax: () => { throw new Error('calculation started before validation') },
+    })).toThrow(RangeError)
+  })
+
+  it.each(['cash', 'offset', 'income'] as const)('rejects negative %s', (field) => {
+    const model = input()
+    if (field === 'cash') model.monthlyExcessCash = -1
+    if (field === 'offset') model.mortgage.currentOffsetBalance = -1
+    if (field === 'income') model.people = [{ personId: 'a', taxableNonInvestmentIncome: -1 }]
+    expect(() => calculateDebtRecyclingBaselineComparison(model)).toThrow(RangeError)
+  })
+
+  it('reports the first broken rule', () => {
+    const model = input({ monthlyExcessCash: -1 })
+    model.assumptions.incomeReturnShare = 1.01
+    expect(() => calculateDebtRecyclingBaselineComparison(model)).toThrow('monthlyExcessCash')
+  })
+})

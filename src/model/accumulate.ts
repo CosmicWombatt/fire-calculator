@@ -568,24 +568,6 @@ export function buildWorkingAccumulationPath(
       }
       superBalances.set(person.id, closingSuperBalanceNominal)
 
-      if (contributions.capExcess > 0) {
-        const [year, monthNumber] = transactionDate.split('-').map(Number)
-        const financialYearStart = monthNumber! >= 7 ? year! : year! - 1
-        warnings.push({
-          code: 'CONCESSIONAL_CAP_EXCEEDED',
-          message: `Projected full-year concessional contributions exceed the cap for ${person.id}.`,
-          concessionalCapBreach: {
-            personId: person.id,
-            firstBreachTransactionDate: transactionDate,
-            financialYear: `${financialYearStart}-${String((financialYearStart + 1) % 100).padStart(2, '0')}`,
-            generalConcessionalCap: superRules.generalConcessionalCap.value,
-            employerContribution: contributions.employerContribution,
-            voluntaryConcessionalContribution: personForMonth.annualSalarySacrifice,
-            totalConcessionalContributions: contributions.grossConcessional,
-            capExcess: contributions.capExcess,
-          },
-        })
-      }
       if (division293.division293Tax > 0) {
         addWarning(
           warnings,

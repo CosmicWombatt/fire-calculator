@@ -58,6 +58,191 @@ function errorCodes(inputs: FireInputs): string[] {
 }
 
 describe('validateInputs', () => {
+
+  it('rejects an expense start after its end and a negative retirement multiplier', () => {
+    const model = validInputs()
+    model.expenses[0] = { ...model.expenses[0]!, startDate: '2027-01-01', endDate: '2026-12-31', retirementMultiplier: -1 }
+    expect(validateInputs(model)).toMatchObject({
+      valid: false,
+      errors: expect.arrayContaining([
+        expect.objectContaining({ code: 'EXPENSE_START_AFTER_END', path: 'expenses[0].startDate' }),
+        expect.objectContaining({ code: 'NEGATIVE_RETIREMENT_MULTIPLIER', path: 'expenses[0].retirementMultiplier' }),
+      ]),
+    })
+  })
+
+  it.each([
+    ['annualTaxDeductions', 'NEGATIVE_TAX_DEDUCTIONS'],
+    ['annualSalarySacrifice', 'NEGATIVE_SALARY_SACRIFICE'],
+    ['employerSuperRate', 'NEGATIVE_EMPLOYER_SUPER_RATE'],
+  ] as const)('rejects negative %s', (field, code) => {
+    const model = validInputs()
+    model.people[0]![field] = -1
+    expect(validateInputs(model)).toMatchObject({
+      valid: false,
+      errors: expect.arrayContaining([expect.objectContaining({ code, path: `people[0].${field}` })]),
+    })
+  })
+
+  it('rejects duplicate person and mortgage IDs at the duplicate field', () => {
+    const model = validInputs()
+    model.household.relationshipStatus = 'couple'
+    model.people.push({ ...model.people[0]! })
+    model.debts.push({ ...model.debts[0]! })
+    expect(validateInputs(model)).toMatchObject({
+      valid: false,
+      errors: expect.arrayContaining([
+        expect.objectContaining({ code: 'DUPLICATE_PERSON_ID', path: 'people[1].id' }),
+        expect.objectContaining({ code: 'DUPLICATE_MORTGAGE_ID', path: 'debts[1].id' }),
+      ]),
+    })
+  })
+
+  it.each([60.5, 60])('validates whole target age %s', (targetAge) => {
+    const model = validInputs()
+    model.assumptions.targetAge = targetAge
+    if (targetAge === 60) {
+      expect(validateInputs(model)).toEqual({ valid: true, errors: [] })
+    } else {
+      expect(validateInputs(model)).toMatchObject({
+        valid: false,
+        errors: expect.arrayContaining([expect.objectContaining({ code: 'INVALID_TARGET_AGE', path: 'assumptions.targetAge' })]),
+      })
+    }
+  })
+
+  it('rejects a target-age month before the first projection month', () => {
+    const model = validInputs()
+    model.people[0]!.dateOfBirth = '1966-08-20'
+    model.assumptions.targetAge = 60
+    expect(validateInputs(model)).toMatchObject({
+      valid: false,
+      errors: expect.arrayContaining([expect.objectContaining({ code: 'TARGET_AGE_BEFORE_PROJECTION_START', path: 'assumptions.targetAge' })]),
+    })
+    model.asOfDate = '2026-08-01'
+    expect(validateInputs(model)).toEqual({ valid: true, errors: [] })
+  })
+
+  it.each([-1, 1.5, 0, 12])('validates additional work months %s', (months) => {
+    const model = validInputs()
+    model.assumptions.additionalWorkAfterFireMonths = months
+    if (months === 0 || months === 12) {
+      expect(validateInputs(model)).toEqual({ valid: true, errors: [] })
+    } else {
+      expect(validateInputs(model)).toMatchObject({
+        valid: false,
+        errors: expect.arrayContaining([expect.objectContaining({ code: 'INVALID_ADDITIONAL_WORK_AFTER_FIRE_MONTHS', path: 'assumptions.additionalWorkAfterFireMonths' })]),
+      })
+    }
+  })
+
+  it.each([-1, -0.99])('validates inflation %s', (inflation) => {
+    const model = validInputs()
+    model.assumptions.inflation = inflation
+    if (inflation === -0.99) {
+      expect(validateInputs(model)).toEqual({ valid: true, errors: [] })
+    } else {
+      expect(validateInputs(model)).toMatchObject({
+        valid: false,
+        errors: expect.arrayContaining([expect.objectContaining({ code: 'INVALID_RETURN_ASSUMPTION', path: 'assumptions.inflation' })]),
+      })
+    }
+  })
+
+  it('rejects negative current offset independently of the Emergency fund', () => {
+    const model = validInputs()
+    model.debts[0]!.currentOffsetBalance = -1
+    model.debts[0]!.minimumRingfencedOffsetBalance = -2
+    expect(validateInputs(model)).toMatchObject({
+      valid: false,
+      errors: expect.arrayContaining([expect.objectContaining({ code: 'NEGATIVE_CURRENT_OFFSET', path: 'debts[0].currentOffsetBalance' })]),
+    })
+  })
+
+  it('returns a validation error for negative current offset while prioritising offset', () => {
+    const model = validInputs()
+    model.debts[0]!.currentOffsetBalance = -1
+    model.debts[0]!.prioritiseOffsetDuringAccumulation = true
+    expect(validateInputs(model)).toMatchObject({
+      valid: false,
+      errors: expect.arrayContaining([expect.objectContaining({ code: 'NEGATIVE_CURRENT_OFFSET', path: 'debts[0].currentOffsetBalance' })]),
+    })
+  })
+
+  it.each([2_500, 2_500.01])('requires repayment above first-month interest for %s', (repayment) => {
+    const model = validInputs()
+    Object.assign(model.debts[0]!, {
+      currentPrincipalBalance: 500_000,
+      annualInterestRate: 0.06,
+      currentOffsetBalance: 0,
+      minimumRingfencedOffsetBalance: 0,
+      annualFees: 0,
+      scheduledMonthlyRepaymentExcludingFees: repayment,
+    })
+    if (repayment === 2_500.01) {
+      expect(validateInputs(model)).toEqual({ valid: true, errors: [] })
+    } else {
+      expect(validateInputs(model)).toMatchObject({
+        valid: false,
+        errors: expect.arrayContaining([expect.objectContaining({ code: 'MORTGAGE_NEGATIVE_AMORTISATION', path: 'debts[0].scheduledMonthlyRepaymentExcludingFees' })]),
+      })
+    }
+  })
+
+  it.each([0, 1])('rejects recycling when mortgage %s prioritises offset', (offsetIndex) => {
+    const model = validInputs()
+    model.debts.push({ ...model.debts[0]!, id: 'mortgage-2' })
+    model.debts[offsetIndex]!.prioritiseOffsetDuringAccumulation = true
+    model.debts[0]!.debtRecycling = {
+      enabled: true,
+      currentDeductibleDebt: 0,
+      currentDebtRecycledInvestmentsBalance: 0,
+      ownershipShareByPerson: { 'person-1': 1 },
+    }
+    expect(validateInputs(model)).toMatchObject({
+      valid: false,
+      errors: expect.arrayContaining([expect.objectContaining({ code: 'INCOMPATIBLE_WORKING_MORTGAGE_STRATEGIES', path: 'debts[0].debtRecycling.enabled' })]),
+    })
+  })
+
+  it('rejects current salary sacrifice above the modelled maximum', () => {
+    const model = validInputs()
+    model.people[0]!.annualSalarySacrifice = 30_000
+    expect(validateInputs(model)).toMatchObject({
+      valid: false,
+      errors: expect.arrayContaining([expect.objectContaining({
+        code: 'CONCESSIONAL_CONTRIBUTION_EXCEEDS_MODELLED_MAXIMUM',
+        path: 'people[0].annualSalarySacrifice',
+      })]),
+    })
+  })
+
+  it('accepts salary sacrifice equal to the modelled maximum and rejects one cent more', () => {
+    // $221,000 salary at the 12% SG rate gives $26,520 employer super, so the
+    // 2026-27 cap of $32,500 leaves $5,980 (MODEL §9.3). The bonus does not
+    // attract super, so it does not reduce the headroom.
+    const model = validInputs()
+    model.people[0]!.annualSalaryExcludingSuper = 221_000
+    model.people[0]!.annualBonus = 39_865
+    model.people[0]!.bonusQualifiesForSuper = false
+    model.people[0]!.annualSalarySacrifice = 5_980
+    expect(validateInputs(model)).toEqual({ valid: true, errors: [] })
+    model.people[0]!.annualSalarySacrifice = 5_980.01
+    expect(validateInputs(model).errors).toContainEqual(expect.objectContaining({
+      code: 'CONCESSIONAL_CONTRIBUTION_EXCEEDS_MODELLED_MAXIMUM',
+      path: 'people[0].annualSalarySacrifice',
+    }))
+  })
+
+  it('reports an over-maximum salary sacrifice alongside an unrelated error', () => {
+    const model = validInputs()
+    model.people[0]!.annualSalarySacrifice = 30_000
+    model.people[0]!.annualTaxDeductions = -1
+    const codes = validateInputs(model).errors.map(({ code }) => code)
+    expect(codes).toContain('NEGATIVE_TAX_DEDUCTIONS')
+    expect(codes).toContain('CONCESSIONAL_CONTRIBUTION_EXCEEDS_MODELLED_MAXIMUM')
+  })
+
   it('rejects a current offset below the Emergency fund', () => {
     const model = validInputs()
     model.debts[0]!.currentOffsetBalance = 49_999
@@ -165,13 +350,6 @@ describe('validateInputs', () => {
       path: 'debts[0].annualFees',
       message: 'Annual mortgage fees must not be negative.',
     })
-  })
-
-  it('accepts a repayment exactly equal to modelled interest', () => {
-    const inputs = validInputs()
-    inputs.debts[0]!.scheduledMonthlyRepaymentExcludingFees = 1_250
-
-    expect(errorCodes(inputs)).not.toContain('MORTGAGE_NEGATIVE_AMORTISATION')
   })
 
   it('rejects household/person-count mismatches', () => {
