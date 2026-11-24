@@ -146,7 +146,7 @@ describe('buildWorkingAccumulationPath', () => {
     expect(higherInflationMonth.people[0]!.monthlyGrossConcessionalContributionsNominal).toBeCloseTo(1_260, 10)
   })
 
-  it('leaves the existing bonus-growth behaviour unchanged', () => {
+  it('grows bonus additively, like salary (MODEL §4.6)', () => {
     const modelInputs = inputs()
     modelInputs.assumptions.inflation = 0.025
     modelInputs.people[0] = person({
@@ -156,9 +156,9 @@ describe('buildWorkingAccumulationPath', () => {
     })
 
     const monthAfterOneYear = build(modelInputs, '2027-08-01').months[12]!
-    // Salary uses additive 3.5% growth ($124,200). Bonus retains its prior
-    // compounded 3.525% growth ($12,423). Combined SG is $1,366.23/month.
-    expect(monthAfterOneYear.people[0]!.monthlyGrossConcessionalContributionsNominal).toBeCloseTo(1_366.23, 10)
+    // Salary and bonus both use additive 3.5% growth: $124,200 and $12,420.
+    // Combined SG is 12% x $136,620 / 12 = $1,366.20/month.
+    expect(monthAfterOneYear.people[0]!.monthlyGrossConcessionalContributionsNominal).toBeCloseTo(1_366.2, 10)
   })
 
   it('amortises a mortgage while working', () => {

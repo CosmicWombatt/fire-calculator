@@ -248,12 +248,8 @@ function nominalEmploymentInputs(
   const yearsFromAsOfDate = monthsFromAsOfDate / 12
   const salaryNominalGrowth =
     inputs.assumptions.inflation + (person.realSalaryGrowth ?? 0)
-  // Bonus growth is deliberately unchanged by the salary-only semantic
-  // correction in MODEL.md §4.6.
-  const bonusNominalGrowth =
-    (1 + inputs.assumptions.inflation) *
-      (1 + (person.realSalaryGrowth ?? 0)) -
-    1
+  // MODEL §4.6: bonus uses the same additive growth as salary.
+  const bonusNominalGrowth = salaryNominalGrowth
 
   return {
     ...person,
