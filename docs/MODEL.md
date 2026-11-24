@@ -1,9 +1,51 @@
 # Australian FIRE Calculator — Model Specification
 
-**Status:** Authoritative calculation contract for the web application — investment-return tax treatment and non-super ownership split revised 25 August 2026; deterministic sequence-of-returns stress testing and reserve-aware retirement strategy added 26 August 2026; standalone debt-recycling split strategy revised 30 August 2026; standalone debt-recycling progressive investment-tax settlement, annual-anniversary comparison horizon and rate-sensitivity repayment anchoring revised 31 August 2026; hybrid simulation-authoritative FIRE feasibility and progressive retirement ordinary investment taxation specified 31 August 2026; simplified FIRE debt-recycling integration contract and optional opening embedded-CGT input revised 1 September 2026
+**Status:** Authoritative calculation contract for the FIRE calculator. Changes are recorded in [§31 Change log](#31-change-log).
 **Rule reference date:** 18 August 2026
 **Base jurisdiction:** Australia
 **Primary implementation:** Pure TypeScript calculation engine running entirely in the browser
+
+**Purpose.** This file defines the financial model of the FIRE calculator: its inputs, rules, calculations, results, invariants and tests. §1 states the question the model answers.
+
+**Covers.** Time, money and numeric conventions; inputs and assumptions; tax, Medicare and superannuation; mortgages and offset; the monthly accumulation simulation; the FIRE capital requirement and FIRE date; retirement spending and withdrawal order; Age Pension; projection state and results; warnings and validation; rule and calculation architecture; invariants (§22) and required tests (§23); performance; privacy (§25); user-facing interpretation and wording (§26); the current rule values and their sources (§27–28). Engine terms are defined in the [§30 Glossary](#30-glossary).
+
+**Doesn't cover.** The standalone Debt Recycling calculator and the debt-recycling mechanics FIRE shares with it (`DEBT_RECYCLING.md`, with the FIRE integration contract in its §22–23). Screens, interaction, wording and browser persistence (`UI_DESIGN.md`). Visual style (`STYLE.md`). What to build next (`ROADMAP.md`).
+
+**Precedence.** Where the specs differ, this file wins, then `DEBT_RECYCLING.md`, then `UI_DESIGN.md`, then `STYLE.md`. Section numbers are stable because code and tests cite them; new sections are added at the end.
+
+**Contents**
+
+- [1. Purpose](#1-purpose)
+- [2. Design principles](#2-design-principles)
+- [3. Scope for v1](#3-scope-for-v1)
+- [4. Time, money, annualisation, and numeric conventions](#4-time-money-annualisation-and-numeric-conventions)
+- [5. Input model](#5-input-model)
+- [6. Model assumptions](#6-model-assumptions)
+- [7. Tax model](#7-tax-model)
+- [8. Employment cash flow](#8-employment-cash-flow)
+- [9. Superannuation contributions](#9-superannuation-contributions)
+- [10. Super preservation and access](#10-super-preservation-and-access)
+- [11. Super retirement phase and transfer balance cap](#11-super-retirement-phase-and-transfer-balance-cap)
+- [12. Mortgage/debt model](#12-mortgagedebt-model)
+- [13. Monthly accumulation simulation](#13-monthly-accumulation-simulation)
+- [14. FIRE capital requirement and FIRE date](#14-fire-capital-requirement-and-fire-date)
+- [15. Retirement spending and withdrawal order](#15-retirement-spending-and-withdrawal-order)
+- [16. Age Pension](#16-age-pension)
+- [17. Projection state](#17-projection-state)
+- [18. Result model](#18-result-model)
+- [19. Warnings and validation](#19-warnings-and-validation)
+- [20. Rule architecture](#20-rule-architecture)
+- [21. Calculation architecture](#21-calculation-architecture)
+- [22. Core invariants](#22-core-invariants)
+- [23. Testing requirements](#23-testing-requirements)
+- [24. Performance](#24-performance)
+- [25. Privacy requirements](#25-privacy-requirements)
+- [26. User-facing interpretation](#26-user-facing-interpretation)
+- [27. Current rule snapshot used to bootstrap implementation](#27-current-rule-snapshot-used-to-bootstrap-implementation)
+- [28. Authoritative sources](#28-authoritative-sources)
+- [29. Definition of a working v1 engine](#29-definition-of-a-working-v1-engine)
+- [30. Glossary](#30-glossary)
+- [31. Change log](#31-change-log)
 
 ---
 
@@ -5201,3 +5243,27 @@ Additional v1 hardening conditions:
 - browser-level regression coverage protects hydration, warning visibility,
   results hierarchy and both mortgage strategies.
 
+
+---
+
+## 30. Glossary
+
+This section defines each engine term once. Other sections use the term and link here, rather than redefining it. The user-facing name is the wording the UI uses, from §26; a dash means the term is not shown to users. "Defined in" points to the section that holds the full rule.
+
+*In progress (M1 spec pass). Terms are added as each group of sections is reviewed; the M1 list must include at least `financialIndependenceDate`, `strategyReadyDate`, `fireDate`, real, nominal and accessible capital.*
+
+| Term | Meaning | User-facing name (§26) | Defined in |
+| --- | --- | --- | --- |
+
+---
+
+## 31. Change log
+
+This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
+
+- **24 November 2026 (M1 spec pass, in progress).** Added the navigation header, the §30 Glossary and this change log. Moved the dated status history from the top of the file to this log.
+- **1 September 2026.** Revised the simplified FIRE debt-recycling integration contract and the optional opening embedded-CGT input.
+- **31 August 2026.** Specified hybrid simulation-authoritative FIRE feasibility and progressive taxation of ordinary investment income in retirement. Revised the standalone debt-recycling progressive investment-tax settlement, annual-anniversary comparison horizon and rate-sensitivity repayment anchoring.
+- **30 August 2026.** Revised the standalone debt-recycling split strategy.
+- **26 August 2026.** Added deterministic sequence-of-returns stress testing and the reserve-aware retirement strategy.
+- **25 August 2026.** Revised investment-return tax treatment and the non-super ownership split.

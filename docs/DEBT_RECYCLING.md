@@ -1,10 +1,49 @@
 # Debt Recycling Model
 
-Status: **Standalone V1 model specification — revised 31 August 2026 for unique Stepped loan-split structure, $25k binary-carry progression, structural lender split count, opening-offset allocation, progressive ordinary investment taxation, annual-anniversary comparison horizon and interest-rate sensitivity repayment anchoring; simplified FIRE integration contract aligned with `MODEL.md` on 1 September 2026**
+**Status:** Authoritative model specification for the standalone Debt Recycling calculator and its integration into the FIRE calculator. Changes are recorded in [§32 Change log](#32-change-log).
 
-This document is the source of truth for the standalone debt recycling calculator and the later simplified integration into the FIRE calculator.
+**Purpose.** This file defines the standalone Debt Recycling calculator's modelling assumptions and comparison rules, and the contract by which the FIRE calculator uses the same debt-recycling mechanics. §1 states the questions the calculator answers.
 
-It defines the modelling assumptions and comparison rules. It is **not** intended to determine whether a user's actual loan arrangement produces deductible interest, reconstruct historical loan use, prepare a tax return, or provide audit records.
+**Covers.** Inputs and validation; the common comparison rules and monthly simulation order; mortgage state, interest and amortisation; the Offset, Invest directly and Debt recycle strategies; loan-split strategies, including Stepped; investment ownership, realisation and tax; the comparison metric, headline result, scenario matrix and breakeven return; results to expose; FIRE integration (§22) and the implementation shared with FIRE (§23); acceptance and invariant tests (§26); rounding and performance.
+
+**Doesn't cover.** Whether a user's actual loan arrangement produces deductible interest, reconstructing historical loan use, preparing a tax return, or providing audit records. The FIRE model itself (`MODEL.md`). Screens and wording for this calculator (`UI_DESIGN.md` §3A). Visual style (`STYLE.md`).
+
+**Precedence.** `MODEL.md` wins where the two differ; this file is corrected to match. Section numbers are stable because code and tests cite them; new sections are added at the end.
+
+**Contents**
+
+- [1. Purpose](#1-purpose)
+- [2. V1 decisions](#2-v1-decisions)
+- [3. Tax-law modelling boundary](#3-tax-law-modelling-boundary)
+- [4. Standalone calculator scope](#4-standalone-calculator-scope)
+- [5. Standalone inputs](#5-standalone-inputs)
+- [6. Common comparison rules](#6-common-comparison-rules)
+- [7. Monthly simulation order](#7-monthly-simulation-order)
+- [8. Mortgage state](#8-mortgage-state)
+- [9. Mortgage interest](#9-mortgage-interest)
+- [10. Scheduled principal amortisation](#10-scheduled-principal-amortisation)
+- [11. Strategy A — Offset](#11-strategy-a--offset)
+- [12. Strategy B — Invest directly](#12-strategy-b--invest-directly)
+- [13. Strategy C — Debt recycle](#13-strategy-c--debt-recycle)
+- [14. Loan-split strategies](#14-loan-split-strategies)
+- [15. Investment ownership, realisation and tax](#15-investment-ownership-realisation-and-tax)
+- [16. Strategy-generated cashflows](#16-strategy-generated-cashflows)
+- [17. Primary comparison metric](#17-primary-comparison-metric)
+- [18. Headline result](#18-headline-result)
+- [19. Scenario matrix](#19-scenario-matrix)
+- [20. Breakeven investment return](#20-breakeven-investment-return)
+- [21. Results to expose](#21-results-to-expose)
+- [22. FIRE integration](#22-fire-integration)
+- [23. Shared implementation boundary](#23-shared-implementation-boundary)
+- [24. Suggested core types](#24-suggested-core-types)
+- [25. Explicit V1 exclusions](#25-explicit-v1-exclusions)
+- [26. Acceptance and invariant tests](#26-acceptance-and-invariant-tests)
+- [27. Validation rules](#27-validation-rules)
+- [28. Rounding](#28-rounding)
+- [29. Performance](#29-performance)
+- [30. Implementation order](#30-implementation-order)
+- [31. Design principle](#31-design-principle)
+- [32. Change log](#32-change-log)
 
 ---
 
@@ -2285,3 +2324,13 @@ The key question is:
 Tax-law mechanics are included only where they materially affect that comparison.
 
 Tax-return reconstruction, audit tracing and lender-specific implementation detail are intentionally outside scope.
+
+---
+
+## 32. Change log
+
+This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
+
+- **24 November 2026 (M1 spec pass, in progress).** Added the navigation header and this change log. Moved the dated status history from the top of the file to this log.
+- **1 September 2026.** Aligned the simplified FIRE integration contract with `MODEL.md`.
+- **31 August 2026.** Revised the unique Stepped loan-split structure, $25k binary-carry progression, structural lender split count, opening-offset allocation, progressive ordinary investment taxation, annual-anniversary comparison horizon and interest-rate sensitivity repayment anchoring.

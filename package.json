@@ -13,7 +13,8 @@
     "typecheck:tests": "tsc -p tsconfig.tests.json",
     "test:e2e": "playwright test",
     "test:coverage": "vitest run --coverage",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check:spec-refs": "node scripts/check-spec-refs.mjs"
   },
   "dependencies": {
     "react": "^19.2.8",

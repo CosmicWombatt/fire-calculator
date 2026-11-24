@@ -1,6 +1,48 @@
 # UI Design
 
-**Status:** Authoritative product/UX specification — investment-return and ownership input revision (25 August 2026); deterministic sequence-risk and reserve-aware retirement strategy added 26 August 2026; standalone Debt Recycling calculator UX revised through 30 August 2026; standalone ownership-tax assumptions, annual-anniversary comparison horizon and interest-rate sensitivity interaction clarified 31 August 2026; FIRE progressive-retirement-tax and simulation-authoritative capital-result UX specified 31 August 2026; simplified FIRE Debt Recycling, opening embedded-CGT input and reconciled capital-breakdown presentation revised 1 September 2026; FIRE mortgage strategy controls returned to Your plan 3 September 2026
+**Status:** Authoritative product and UX specification. Changes are recorded in [§26 Change log](#26-change-log).
+
+**Purpose.** This file defines the screens, interaction, wording, persistence and in-browser privacy of the product and its calculators, FIRE Planner and Debt Recycling. §1 sets out its role.
+
+**Covers.** The product shell; the Debt Recycling calculator UI (§3A); the FIRE inputs and how they map to engine inputs (§4–12); the calculation lifecycle (§13); results, assumptions and warnings (§14–16); responsive behaviour; component architecture and frontend dependencies (§19–20); accessibility; open design decisions (§22); local persistence and data privacy (§23); implementation sequence and guardrails (§24–25).
+
+**Doesn't cover.** Financial logic and calculations (`MODEL.md`, `DEBT_RECYCLING.md`); this file maps drafts to engine inputs and displays engine results. The detailed visual style (`STYLE.md`).
+
+**Precedence.** `MODEL.md` wins, then `DEBT_RECYCLING.md`, then this file, then `STYLE.md`. Where this file disagrees with a model spec it is corrected to match. Section numbers are stable because code and tests cite them; new sections are added at the end.
+
+**Contents**
+
+- [1. Purpose](#1-purpose)
+- [2. Product Principles](#2-product-principles)
+- [3. Product Shell and Application Structure](#3-product-shell-and-application-structure)
+- [3A. Debt Recycling Calculator](#3a-debt-recycling-calculator)
+- [4. Input Information Architecture](#4-input-information-architecture)
+- [5. Household](#5-household)
+- [6. Income & super](#6-income--super)
+- [7. Investments](#7-investments)
+- [8. Spending](#8-spending)
+- [9. Mortgage](#9-mortgage)
+- [10. Returns & horizon](#10-returns--horizon)
+- [10A. Your plan](#10a-your-plan)
+- [11. Input Design Rules](#11-input-design-rules)
+- [12. Initial State](#12-initial-state)
+- [13. Calculation Lifecycle](#13-calculation-lifecycle)
+- [14. Results Information Architecture](#14-results-information-architecture)
+- [14A. Assumptions, warnings and government-rule detail](#14a-assumptions-warnings-and-government-rule-detail)
+- [15. Secondary Results](#15-secondary-results)
+- [16. Detailed and Diagnostic Results](#16-detailed-and-diagnostic-results)
+- [17. Responsive Behaviour](#17-responsive-behaviour)
+- [18. Visual System](#18-visual-system)
+- [19. Component Architecture](#19-component-architecture)
+- [20. Frontend Dependencies](#20-frontend-dependencies)
+- [21. Accessibility](#21-accessibility)
+- [22. Open Design Decisions](#22-open-design-decisions)
+- [23. Local Persistence and Data Privacy](#23-local-persistence-and-data-privacy)
+- [24. Implementation Sequence](#24-implementation-sequence)
+- [25. Implementation Guardrails](#25-implementation-guardrails)
+- [26. Change log](#26-change-log)
+
+---
 
 ## 1. Purpose
 
@@ -3458,3 +3500,17 @@ When implementing the UI:
 
 - prefer simple explicit components over premature abstraction
 - review each stage visually before expanding the component system
+
+---
+
+## 26. Change log
+
+This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
+
+- **24 November 2026 (M1 spec pass, in progress).** Added the navigation header and this change log. Moved the dated status history from the top of the file to this log.
+- **3 September 2026.** Returned the FIRE mortgage strategy controls to Your plan.
+- **1 September 2026.** Revised simplified FIRE Debt Recycling, the opening embedded-CGT input and the reconciled capital-breakdown presentation.
+- **31 August 2026.** Clarified the standalone ownership-tax assumptions, the annual-anniversary comparison horizon and the interest-rate sensitivity interaction. Specified the FIRE UX for progressive retirement tax and simulation-authoritative capital results.
+- **Up to 30 August 2026.** Revised the standalone Debt Recycling calculator UX.
+- **26 August 2026.** Added deterministic sequence-risk and the reserve-aware retirement strategy.
+- **25 August 2026.** Revised the investment-return and ownership inputs.

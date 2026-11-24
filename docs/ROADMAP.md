@@ -8,7 +8,7 @@ Each milestone is one branch and one pull request. Start each by checking the cu
 
 | Milestone | Status |
 | --- | --- |
-| M1. Spec pass | Not started |
+| M1. Spec pass | In progress (branch `m1/spec-pass`) |
 | M2. Accuracy pass | Not started |
 | M3. Privacy pass | Not started |
 | M4. Ethical analytics | Not started (needs spec additions first) |
@@ -34,6 +34,10 @@ Follow the default unless a different call is recorded here.
 | D7 | Detail level of the projection table in M5. | One row per financial year in the UI. The CSV export has one row per month. |
 | D8 | Scenario import in M5. | Export only. Import (MODEL §25: parsed locally) waits for a later milestone. |
 | D9 | Legal position before public release. MODEL §2.7 says reliance on ASIC relief is "not established". The superannuation calculator instrument it cites (2022/603) is due to be repealed on 1 July 2027. The app is free, but that doesn't by itself settle whether it gives financial product advice or needs a licence. | No paid legal review. Start now with three steps:<br>1. Claude researches and writes a self-assessment against ASIC's published guidance: on licensing and financial product advice, on information versus general advice, RG 276 on superannuation forecasts, and ASIC's current relief instruments for generic and superannuation calculators, checked as current at the time.<br>2. The design takes the cautious choice wherever the self-assessment is unsure: factual and general information only, product-neutral, no recommendations, a prominent general-advice warning, the assumptions shown, and the user in control of every assumption.<br>3. Send the self-assessment to ASIC's Innovation Hub, which gives free informal guidance.<br>Record the result, and the risk you accept, in MODEL §2.7, and the required wording in UI_DESIGN.md. This is not legal advice. Its value depends on how cautious the design is. |
+| D10 | Where M1 puts the new glossary and change logs without renumbering (D6). | Decided: the glossary is MODEL §30. Each spec ends with a change log: MODEL §31, DEBT_RECYCLING §32, UI_DESIGN §26. |
+| D11 | Where M1 records code that differs from the spec (M1 item 3). | Decided: in "Defects found in M1" under M2 in this file. |
+| D12 | Whether the D9 self-assessment is part of M1. | Decided: no. It runs on its own branch. Its wording reaches MODEL §2.7 and UI_DESIGN.md in a later pull request, so M1 doesn't wait for ASIC's reply. |
+| D13 | Review of M1's spec changes. | Decided: before the M1 pull request, the `model-reviewer` agent reviews the whole spec diff for rules whose meaning changed by accident. |
 
 ## M1. Spec pass
 
@@ -56,6 +60,25 @@ Follow the default unless a different call is recorded here.
 
 **How to check.** Read the change log and the list of decisions you made. Then give a fresh session one feature, for example the Age Pension means test, and see that it can locate the full rule, its tests and its user-facing wording without asking.
 
+**Work plan.** One group of sections per session and one commit per group. For each group, Codex (Sol, High) first writes a report-only comparison of the spec sections with the matching code; then Claude edits. After every group, `pnpm check:spec-refs` must pass (every § reference points at a heading that exists).
+
+| Group | Sections | Status |
+| --- | --- | --- |
+| G0 | Navigation headers, change logs, glossary shell, § reference check | Done |
+| G1 | MODEL §1–6; UI_DESIGN §3A input mapping, §5–10A | Not started |
+| G2 | MODEL §7–11, §27–28 | Not started |
+| G3 | MODEL §12–13; DEBT_RECYCLING §6–16, §22–23 | Not started |
+| G4 | MODEL §14–16 | Not started |
+| G5 | MODEL §17–19, §26; DEBT_RECYCLING §17–21, §27–28; UI_DESIGN §13–16, §14A | Not started |
+| G6 | MODEL §20–25, §29; DEBT_RECYCLING §1–5, §24–26, §29–31; UI_DESIGN §23 | Not started |
+| G7 | Finish the glossary and change logs, final pass on requirement words, "How to check" | Not started |
+
+**Notes for later groups**
+- G3: FIRE's debt-recycling rules are spread through MODEL §5, §7 and §12–14, with no single home (item 2).
+- G5: UI_DESIGN §18 (Visual System) overlaps `STYLE.md`. Ask whether UI_DESIGN §18 becomes a pointer to `STYLE.md` (item 2).
+
+**Open questions from M1.** Questions the pass can't settle are listed here until you decide them; each answer is then written into the spec. None yet.
+
 ## M2. Accuracy pass
 
 **Goal.** Every number the engine produces matches the spec, every government value matches its official source as at the audit date, and the project says plainly how far each part has been independently checked.
@@ -64,7 +87,7 @@ Follow the default unless a different call is recorded here.
 
 **Done means**
 1. **Rule values.** Every value in `src/rules` has been checked against its source URL. The check date and result are recorded for each rule file. Values that changed are fixed, test first. For example, check whether the Age Pension rule file (`2026-07.ts`) misses the September 2026 indexation.
-2. **Traceability.** Every MODEL §22 invariant, every MODEL §23 required test and every DEBT_RECYCLING §26 test maps to a named test. `tests/golden/TRACEABILITY.md` is extended to hold the map (today it covers only the §23.3 golden scenarios). Each gap is either filled or recorded as not representable, with the reason.
+2. **Traceability.** Every MODEL §22 invariant, every MODEL §23 required test and every DEBT_RECYCLING §26 test maps to a named test. `tests/golden/TRACEABILITY.md` is extended to hold the map (today it covers only the MODEL §23.3 golden scenarios). Each gap is either filled or recorded as not representable, with the reason.
 3. **Independent checks (D4).** There are no hand-worked full-household examples, so use these layers instead:
    - **Official calculators.** Check the parts against official tools and published examples: income tax, LITO, Medicare levy, super contributions tax and caps, Division 293, Age Pension income and assets tests, and deeming. Use the ATO calculators, Services Australia's payment estimator and the worked examples the ATO and Services Australia publish.
    - **Formula cases.** Use scenarios simple enough to have an exact answer, for example zero returns, zero inflation, no tax, a single person with no mortgage, or a mortgage alone. The engine must match the formula.
@@ -74,6 +97,8 @@ Follow the default unless a different call is recorded here.
 4. **Reference search.** The production FIRE search matches the exhaustive reference search on every golden and property scenario (MODEL §29 item 34).
 5. **MODEL §29.** Each item is marked met, with the test that proves it, or recorded as a gap with a follow-up.
 6. **Discrepancies.** Every discrepancy found, including code defects recorded in M1, is resolved one of two ways: the code is fixed (test first), or the spec is changed with your approval. The pull request lists every rebaselined golden value and why it changed.
+
+**Defects found in M1.** Places where the shipped code differs from the spec and the spec stays as written (D11). M2 fixes each one, test first. None yet.
 
 **How to check.** Read the confidence record. Pick one tax or Age Pension case, enter it into the official calculator and into this app, and compare the two.
 
