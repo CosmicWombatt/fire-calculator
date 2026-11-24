@@ -7,7 +7,7 @@ import {
   type RetirementStartingPersonState,
 } from '../../src/model/retirementSimulation'
 import type { FireInputs, MortgageInput, PersonInputs } from '../../src/types/inputs'
-import { createProjectedRuleRepository } from '../../src/rules/continuation'
+import { createProjectedAustralianRuleRepository, createProjectedRuleRepository } from '../../src/rules/continuation'
 import { medicareRules2026_27 } from '../../src/rules/medicare/2026-27'
 import { australianRuleRepository } from '../../src/rules/repository'
 import { residentIncomeTaxRules2026_27 } from '../../src/rules/tax/2026-27'
@@ -646,6 +646,49 @@ describe('simulateRetirement mortgages', () => {
 })
 
 describe('simulateRetirement pension and feasibility', () => {
+  it('warns about pension rate indexation starting with the first projected payment', () => {
+    const modelOptions = options({
+      retirementStartDate: '2026-10-01',
+      projectionEndDate: '2027-03-01',
+      rules: createProjectedAustralianRuleRepository(0.03),
+    })
+    modelOptions.inputs.household.assumeAgePensionResidenceEligible = true
+    modelOptions.inputs.assumptions.inflation = 0.03
+    modelOptions.inputs.people = [person('person-a', '1950-01-01')]
+
+    const { months } = simulateRetirement(modelOptions)
+    expect(months.map(({ transactionDate }) => transactionDate)).toEqual([
+      '2026-10-31', '2026-11-30', '2026-12-31', '2027-01-31', '2027-02-28', '2027-03-31',
+    ])
+    for (const month of months) {
+      const projectedRate = month.transactionDate === '2027-03-31'
+      const codes = month.warnings.map(({ code }) => code)
+      expect(month.agePensionIncomeNominal).toBeGreaterThan(0)
+      expect(codes).toContain('AGE_PENSION_TAX_APPROXIMATED')
+      expect(codes.includes('AGE_PENSION_RATE_INDEXATION_APPROXIMATED')).toBe(projectedRate)
+      expect(codes.includes('RULES_PROJECTED_BEYOND_KNOWN_HORIZON')).toBe(projectedRate)
+    }
+  })
+
+  it('omits the rate warning when the projected maximum rate yields no pension', () => {
+    const modelOptions = options({
+      retirementStartDate: '2027-03-01',
+      projectionEndDate: '2027-03-01',
+      rules: createProjectedAustralianRuleRepository(0.03),
+      assessableIncomePerFortnightExcludingDeemingNominal: 3_000,
+    })
+    modelOptions.inputs.household.assumeAgePensionResidenceEligible = true
+    modelOptions.inputs.assumptions.inflation = 0.03
+    modelOptions.inputs.people = [person('person-a', '1950-01-01')]
+
+    const { months } = simulateRetirement(modelOptions)
+    const month = months[0]!
+    const codes = month.warnings.map(({ code }) => code)
+    expect(month.agePensionIncomeNominal).toBe(0)
+    expect(codes).toContain('RULES_PROJECTED_BEYOND_KNOWN_HORIZON')
+    expect(codes).not.toContain('AGE_PENSION_RATE_INDEXATION_APPROXIMATED')
+  })
+
   it('starts Age Pension in the month age eligibility is reached', () => {
     const modelOptions = options()
     modelOptions.projectionEndDate = '2026-09-01'
@@ -658,7 +701,7 @@ describe('simulateRetirement pension and feasibility', () => {
     const result = simulateRetirement(modelOptions)
 
     expect(result.months[0]!.agePensionIncomeNominal).toBe(0)
-    expect(result.months[1]!.agePensionIncomeNominal).toBeCloseTo(2_601.95, 10)
+    expect(result.months[1]!.agePensionIncomeNominal).toBeCloseTo(1_237.70 * 26 / 12, 10)
     expect(result.warnings.map(({ code }) => code)).toContain(
       'AGE_PENSION_TAX_APPROXIMATED',
     )

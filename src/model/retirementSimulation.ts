@@ -1152,7 +1152,10 @@ export function simulateRetirement(
         'AGE_PENSION_TAX_APPROXIMATED',
         'Age Pension is treated as available cash without detailed retirement tax or SAPTO.',
       )
-      if (compareISODates(transactionDate, '2026-09-20') >= 0) {
+      if (
+        pensionResolution.status === 'resolved' &&
+        pensionResolution.values.maximumPensionPerFortnight?.status === 'approximated'
+      ) {
         addWarning(
           warnings,
           'AGE_PENSION_RATE_INDEXATION_APPROXIMATED',

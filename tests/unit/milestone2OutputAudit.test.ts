@@ -20,7 +20,7 @@ it('audits the Milestone 5 authoritative-capital production output', () => {
     capitalRequirementAtFire: {
       preSuperLivingCapitalAtFireReal: 727_905.3086261187,
       preSuperMortgageCapitalAtFireReal: 264_215.2659661856,
-      postSuperFundingGapAtFirstAccessReal: -473_695.3927986099,
+      postSuperFundingGapAtFirstAccessReal: -479_024.46437454404,
       positivePostSuperGapCapitalAtFireReal: 0,
       analyticalTotalRequiredAccessibleCapitalAtFireReal: 992_120.5745923042,
       simulationAdjustmentReal: -369.3827810343355,
@@ -28,7 +28,7 @@ it('audits the Milestone 5 authoritative-capital production output', () => {
     },
   })
   expect(result.projectedEndingBalanceAtFireReal).toBeCloseTo(
-    581_252.3417116408,
+    594_597.8447828296,
     8,
   )
   expect(
@@ -59,10 +59,10 @@ it('audits the Milestone 5 authoritative-capital production output', () => {
     { id: 'extended_downturn', passed: false, failureDate: '2040-06-01' },
   ])
   const expectedScenarioEndings = [
-    581_252.3417116408,
-    572_807.2045643798,
-    572_807.2045643942,
-    572_807.2045643954,
+    594_597.8447828296,
+    586_427.7081903539,
+    586_427.7081903681,
+    586_427.7081903699,
   ]
   result.sequenceOfReturns!.scenarios.forEach((scenario, index) => {
     expect(scenario.projectedEndingAssetsReal).toBeCloseTo(

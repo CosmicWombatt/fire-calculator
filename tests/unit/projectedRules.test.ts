@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createProjectedAustralianRuleRepository, createProjectedRuleRepository, indexationRegistry } from '../../src/rules/continuation'
 import { medicareRules2026_27 } from '../../src/rules/medicare/2026-27'
 import { pensionRules2026_07 } from '../../src/rules/pension/2026-07'
+import { pensionRules2026_09, pensionRules2026_09Metadata } from '../../src/rules/pension/2026-09'
 import type { RuleIndexation, SuperRuleSet, VersionedRuleValue } from '../../src/rules/repository'
 import { superRules2026_27 } from '../../src/rules/super/2026-27'
 import { residentIncomeTaxRules2026_27 } from '../../src/rules/tax/2026-27'
@@ -279,6 +280,84 @@ describe('approved rule continuation', () => {
       expect(pensionResult.value.incomeFreeAreasPerFortnight.value.single % 2).toBe(0)
       expect(pensionResult.value.assetThresholds.value.homeowner.single % 500).toBe(0)
       expect(pensionResult.value.maximumPensionPerFortnight.value.single).toBeGreaterThan(1_200.9)
+    }
+  })
+
+  it('keeps the September pension thresholds and maximum rates under negative inflation', () => {
+    const result = createProjectedAustralianRuleRepository(-0.02).resolvePension('2030-07-01')
+    expect(result).toMatchObject({
+      value: {
+        deemingThresholds: { value: { single: 66_800, coupleCombined: 110_600 } },
+        incomeFreeAreasPerFortnight: { value: { single: 226, coupleCombined: 396 } },
+        assetThresholds: { value: {
+          homeowner: { single: 333_000, coupleCombined: 499_000 },
+          nonHomeowner: { single: 600_000, coupleCombined: 766_000 },
+        } },
+        maximumPensionPerFortnight: { value: { single: 1_237.70, coupleEach: 933 } },
+      },
+      values: {
+        deemingThresholds: { status: 'indexed', adjustmentsApplied: 4 },
+        incomeFreeAreasPerFortnight: { status: 'indexed', adjustmentsApplied: 4 },
+        assetThresholds: { status: 'indexed', adjustmentsApplied: 4 },
+        maximumPensionPerFortnight: { status: 'approximated', adjustmentsApplied: 7 },
+      },
+    })
+  })
+
+  it('registers the September pension indexation methods with their member horizons', () => {
+    const indexedHorizons = {
+      deemingThresholds: '2027-06-30',
+      incomeFreeAreasPerFortnight: '2027-06-30',
+      assetThresholds: '2027-06-30',
+      maximumPensionPerFortnight: '2027-03-19',
+    } as const
+    for (const name of Object.keys(indexedHorizons) as (keyof typeof indexedHorizons)[]) {
+      const member = pensionRules2026_09[name]
+      expect(member.futurePolicy).toBe('statutory_indexation')
+      expect(member.indexation.basis).toBe(indexationRegistry.pension[name]?.basis)
+      expect(member.metadata.effectiveTo).toBe(indexedHorizons[name])
+    }
+    for (const member of Object.values(pensionRules2026_09)) {
+      expect(member.metadata.retrievedAt).toBe('2026-11-24')
+    }
+  })
+
+  it('starts the maximum-rate projection after the later explicit rate horizon', () => {
+    const september = pensionRules2026_09
+    const later = {
+      ...september,
+      maximumPensionPerFortnight: {
+        ...september.maximumPensionPerFortnight,
+        value: { single: 1_300, coupleEach: 980 },
+        metadata: {
+          ...september.maximumPensionPerFortnight.metadata,
+          effectiveFrom: '2027-03-20',
+          effectiveTo: '2027-09-19',
+        },
+      },
+    } as const
+    const rules = createProjectedRuleRepository(ruleRepositoryForTest({
+      pension: [
+        { value: pensionRules2026_07, metadata: pensionRules2026_07.deemingThresholds.metadata, futurePolicy: 'hold_nominal' },
+        { value: september, metadata: { ...pensionRules2026_09Metadata, effectiveTo: '2027-03-19' }, futurePolicy: 'hold_nominal' },
+        { value: later, metadata: { ...pensionRules2026_09Metadata, effectiveFrom: '2027-03-20' }, futurePolicy: 'hold_nominal' },
+      ],
+    }), 0.03)
+
+    for (const [date, status, adjustmentsApplied, single, coupleEach] of [
+      ['2027-03-20', 'explicit', 0, 1_300, 980],
+      ['2027-09-19', 'explicit', 0, 1_300, 980],
+      ['2027-09-20', 'approximated', 1, 1_319.355903, 994.591373],
+      ['2028-03-20', 'approximated', 2, 1_339, 1_009.40],
+    ] as const) {
+      const result = rules.resolvePension(date)
+      if (result.status === 'missing') throw new Error('pension rules unavailable')
+      expect(result.value.maximumPensionPerFortnight.value.single).toBeCloseTo(single, 6)
+      expect(result.value.maximumPensionPerFortnight.value.coupleEach).toBeCloseTo(coupleEach, 6)
+      expect(result.values.maximumPensionPerFortnight).toMatchObject({
+        status, adjustmentsApplied, explicitHorizonEnd: '2027-09-19',
+      })
+      expect(result.values.maximumPensionPerFortnight?.metadata).toBe(later.maximumPensionPerFortnight.metadata)
     }
   })
 })

@@ -1,7 +1,7 @@
 import type { PensionRuleSet } from '../repository'
 
 const effectiveFrom = '2026-07-01'
-const effectiveTo = '2027-06-30'
+const effectiveTo = '2026-09-19'
 const retrievedAt = '2026-08-18'
 
 const servicesAustraliaDeemingMetadata = {
@@ -96,9 +96,9 @@ export const pensionRules2026_07 = {
       coupleEach: 905.2,
     },
     metadata: {
-      sourceName: 'Services Australia — How much Age Pension you can get',
+      sourceName: 'Services Australia — How much Age Pension you can get (rates from 20 March 2026)',
       sourceUrl: 'https://www.servicesaustralia.gov.au/how-much-age-pension-you-can-get',
-      effectiveFrom,
+      effectiveFrom: '2026-03-20',
       effectiveTo,
       retrievedAt,
     },

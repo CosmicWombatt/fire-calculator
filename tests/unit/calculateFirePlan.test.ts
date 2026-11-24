@@ -62,6 +62,41 @@ function buildWorkingPath(
 }
 
 describe('calculateFirePlan', () => {
+  it('reports current and projected Age Pension values in the rule set summary', () => {
+    const modelInputs = inputs()
+    modelInputs.assumptions.inflation = 0.03
+    const result = calculateFirePlan(modelInputs)
+    expect(result.ruleSetSummary).toMatchObject({
+      asOf: {
+        pension: {
+          requestedDate: '2026-08-01',
+          projectedBeyondKnownHorizon: false,
+          values: {
+            agePensionAge: { status: 'explicit' },
+            deemingThresholds: { status: 'explicit' },
+            lowerDeemingRate: { status: 'explicit' },
+            upperDeemingRate: { status: 'explicit' },
+            incomeFreeAreasPerFortnight: { status: 'explicit' },
+            incomeTaperPerDollarByEligiblePerson: { status: 'explicit' },
+            assetThresholds: { status: 'explicit' },
+            assetTaperPerFortnightPerThousandByEligiblePerson: { status: 'explicit' },
+            maximumPensionPerFortnight: { status: 'explicit', metadata: { effectiveFrom: '2026-03-20' } },
+          },
+        },
+      },
+      projectionEnd: {
+        pension: {
+          projectedBeyondKnownHorizon: true,
+          values: {
+            maximumPensionPerFortnight: { status: 'approximated', proxy: 'cpi' },
+            deemingThresholds: { status: 'indexed' },
+            lowerDeemingRate: { status: 'held' },
+          },
+        },
+      },
+    })
+  })
+
   it('reports the explicit source and continuation method for each resolved rule member', () => {
     const modelInputs = inputs()
     modelInputs.assumptions.inflation = 0.03

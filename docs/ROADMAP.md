@@ -298,6 +298,7 @@ Tests (MODEL §22–24, DEBT_RECYCLING §26; M2 item 2)
 *From M2a:*
 
 98. The super investment-tax rates, preservation cohorts and unrestricted access age (`src/model/investmentTax.ts`, `src/super/preservation.ts`), and the continuous-drag minimum CGT rate (`calculateFutureCgtTaxRate`), are read from the 2026-27 rule files directly rather than the version in force at the date. A later explicit super or tax version would be ignored by those paths while the repository returns it elsewhere (MODEL §20). Pass the resolved rules through.
+99. Government values used reads only the family-level rule fields, so it shows the Age Pension family as projected only after 2027-06-30, although the maximum rate is approximated from 2027-03-20. Read the per-value `explicitHorizonEnd` and status from `ruleSetSummary.values` (MODEL §18; `src/App.tsx`). M2c, with defect 77.
 
 **How to check.** Read the confidence record. Pick one tax or Age Pension case, enter it into the official calculator and into this app, and compare the two.
 

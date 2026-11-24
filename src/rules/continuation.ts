@@ -1,10 +1,10 @@
 import { compareISODates } from '../model/dates'
 import type { ISODate } from '../types/inputs'
 import { NATIONAL_REAL_WAGE_GROWTH, annualFactor, julyAdjustmentCount, pensionAdjustmentCount, roundDownToIncrement, roundToIncrement } from './indexation'
-import { pensionRules2026_07 as initialPensionRules } from './pension/2026-07'
 import {
   australianRuleRepository,
   type MedicareRuleSet,
+  type PensionRelationshipAmounts,
   type PensionRuleSet,
   type ResidentIncomeTaxRuleSet,
   type RuleIndexation,
@@ -54,11 +54,31 @@ function annualIndexation<Family>(
   }
 }
 
+type PensionAmounts = RuleAmounts<PensionRuleSet>
+
+function indexPensionThresholds(amounts: PensionRelationshipAmounts, factor: number, increment: number): PensionRelationshipAmounts {
+  if (factor === 1) return amounts
+  return {
+    single: Math.max(amounts.single, roundToIncrement(amounts.single * factor, increment)),
+    coupleCombined: Math.max(amounts.coupleCombined, roundToIncrement(amounts.coupleCombined * factor, increment)),
+  }
+}
+
+function pensionThresholdIndexation(increment: number): IndexationMethod<PensionRelationshipAmounts, PensionAmounts> {
+  return {
+    basis: 'cpi',
+    countAdjustments: julyAdjustmentCount,
+    project(rule, proxyRate, adjustments) {
+      return indexPensionThresholds(rule.value, annualFactor(proxyRate, adjustments), increment)
+    },
+  }
+}
+
 export const indexationRegistry: {
   tax: IndexationRegistry<RuleAmounts<ResidentIncomeTaxRuleSet>>
   medicare: IndexationRegistry<RuleAmounts<MedicareRuleSet>>
   super: IndexationRegistry<RuleAmounts<SuperRuleSet>>
-  pension: IndexationRegistry<RuleAmounts<PensionRuleSet>>
+  pension: IndexationRegistry<PensionAmounts>
 } = {
   tax: {},
   medicare: {},
@@ -76,7 +96,31 @@ export const indexationRegistry: {
       },
     },
   },
-  pension: {},
+  pension: {
+    deemingThresholds: pensionThresholdIndexation(100),
+    incomeFreeAreasPerFortnight: pensionThresholdIndexation(2),
+    assetThresholds: {
+      basis: 'cpi',
+      countAdjustments: julyAdjustmentCount,
+      project(rule, proxyRate, adjustments) {
+        const factor = annualFactor(proxyRate, adjustments)
+        const increment = 500
+        return {
+          homeowner: indexPensionThresholds(rule.value.homeowner, factor, increment),
+          nonHomeowner: indexPensionThresholds(rule.value.nonHomeowner, factor, increment),
+        }
+      },
+    },
+    maximumPensionPerFortnight: {
+      basis: 'cpi',
+      status: 'approximated',
+      countAdjustments: pensionAdjustmentCount,
+      project(rule, proxyRate, adjustments) {
+        const factor = annualFactor(proxyRate, adjustments / 2)
+        return { single: rule.value.single * factor, coupleEach: rule.value.coupleEach * factor }
+      },
+    },
+  },
 }
 
 function projectedValue<T>(rule: VersionedRuleValue<T>, value: T): VersionedRuleValue<T> {
@@ -148,42 +192,6 @@ function projectMembers<T>(
   }
 }
 
-function projectPension(resolution: RuleResolution<PensionRuleSet>, date: ISODate, inflation: number): RuleResolution<PensionRuleSet> {
-  if (resolution.status === 'missing') return resolution
-  // The pension calculation still uses its original projection base.
-  const baseDate = initialPensionRules.deemingThresholds.metadata.effectiveFrom
-  const years = julyAdjustmentCount(baseDate, date)
-  const adjustments = pensionAdjustmentCount(baseDate, date)
-  if (years === 0 && adjustments === 0) return resolution
-  const cpiFactor = annualFactor(inflation, years)
-  const pensionFactor = annualFactor(inflation, adjustments / 2)
-  const base = resolution.value
-  const relationship = (values: { single: number; coupleCombined: number }, increment: number) => ({
-    single: roundToIncrement(values.single * cpiFactor, increment),
-    coupleCombined: roundToIncrement(values.coupleCombined * cpiFactor, increment),
-  })
-  const value: PensionRuleSet = {
-    ...base,
-    deemingThresholds: projectedValue(base.deemingThresholds, relationship(base.deemingThresholds.value, 100)),
-    incomeFreeAreasPerFortnight: projectedValue(base.incomeFreeAreasPerFortnight, relationship(base.incomeFreeAreasPerFortnight.value, 2)),
-    assetThresholds: projectedValue(base.assetThresholds, {
-      homeowner: relationship(base.assetThresholds.value.homeowner, 500),
-      nonHomeowner: relationship(base.assetThresholds.value.nonHomeowner, 500),
-    }),
-    maximumPensionPerFortnight: projectedValue(base.maximumPensionPerFortnight, {
-      single: base.maximumPensionPerFortnight.value.single * pensionFactor,
-      coupleEach: base.maximumPensionPerFortnight.value.coupleEach * pensionFactor,
-    }),
-  }
-  return {
-    ...resolution,
-    value,
-    appliedFuturePolicy: 'statutory_indexation',
-    projectedBeyondKnownHorizon: true,
-    unsupportedStatutoryIndexation: false,
-  }
-}
-
 /**
  * A projected repository belongs to one calculation and one immutable
  * inflation assumption. Exact requested dates are therefore complete cache
@@ -209,7 +217,7 @@ export function createProjectedRuleRepository(base: AustralianRuleRepository, in
     resolveTax: memoizeExactDate((date) => projectMembers(base.resolveTax(date), indexationRegistry.tax, inflation)),
     resolveMedicare: memoizeExactDate((date) => projectMembers(base.resolveMedicare(date), indexationRegistry.medicare, inflation)),
     resolveSuper: memoizeExactDate((date) => projectMembers(base.resolveSuper(date), indexationRegistry.super, inflation)),
-    resolvePension: memoizeExactDate((date) => projectPension(base.resolvePension(date), date, inflation)),
+    resolvePension: memoizeExactDate((date) => projectMembers(base.resolvePension(date), indexationRegistry.pension, inflation)),
   }
 }
 

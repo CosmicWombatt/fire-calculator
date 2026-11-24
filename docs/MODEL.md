@@ -3271,15 +3271,18 @@ Each month with a positive payment adds an `AGE_PENSION_TAX_APPROXIMATED` warnin
 
 ### 16.10 Future Age Pension rule projection
 
-The current Age Pension values are versioned normally (§20, §27). For dates after the latest explicit rule version, each value is projected as below (§4.7).
+The current Age Pension values are versioned normally (§20, §27). After each value's own explicit horizon (its `effectiveTo`), it is projected as below, following the per-value conventions in §4.7.
 
 #### CPI-linked thresholds
 
-The assets-test thresholds, income-test free areas and deeming thresholds use `statutory_indexation`, with the inflation assumption as the CPI proxy. They change on each 1 July after the latest explicit rule version:
+The assets-test thresholds, income-test free areas and deeming thresholds use `statutory_indexation`, with the inflation assumption as the CPI proxy. They change on each 1 July after the value's `effectiveTo`, and never fall below the explicit value:
 
 ```text
 projectedValue =
-  roundToIncrement(explicitValue × (1 + inflation)^yearsSinceExplicitVersion, increment)
+  max(explicitValue,
+      roundToIncrement(explicitValue × (1 + max(0, inflation))^n, increment))
+
+n = number of 1 July dates after effectiveTo, up to the transaction date
 ```
 
 Each value is compounded from the explicit value and then rounded to its statutory increment; the increments are held with the continuation rules in `src/rules`.
@@ -3294,7 +3297,7 @@ Deeming rates are set by the government, not by a CPI formula. Hold the latest k
 
 The model does not reproduce the component-by-component CPI/PBLCI/MTAWE benchmarking process.
 
-Instead, the maximum rates (§16.8) are multiplied by `(1 + inflation)^(n / 2)`, where `n` is the number of 20 March and 20 September adjustment dates after the latest explicit maximum-rate value, up to the transaction date. The projected rate is not rounded.
+Instead, the maximum rates (§16.8) are multiplied by `(1 + max(0, inflation))^(n / 2)`, where `n` is the number of 20 March and 20 September adjustment dates after the explicit maximum-rate value's `effectiveTo`, up to the transaction date (§4.7 conventions). The projected rate is not rounded and never falls below the explicit rate.
 
 This is a deliberate deterministic approximation. The `AGE_PENSION_RATE_INDEXATION_APPROXIMATED` warning follows the condition in §4.7: a positive Age Pension payment in any month whose maximum rate was projected rather than taken from a rule version.
 
@@ -3625,7 +3628,7 @@ A warning has no severity field. The UI assigns each code to one of the three re
 | `AGE_PENSION_TAX_APPROXIMATED` | Any month pays a positive Age Pension. | §16.9 |
 | `AGE_PENSION_RATE_INDEXATION_APPROXIMATED` | Any month pays a positive Age Pension using a projected maximum rate. | §4.7, §16.10 |
 | `AGE_PENSION_RESIDENCE_ASSUMED` | Any month pays a positive Age Pension. | §16.2 |
-| `RULES_PROJECTED_BEYOND_KNOWN_HORIZON` | A month uses a rule value projected beyond the latest explicit rule version. | §4.7 |
+| `RULES_PROJECTED_BEYOND_KNOWN_HORIZON` | A month uses a rule value past its own explicit horizon, whether indexed, approximated or held. | §4.7 |
 | `NEGATIVE_INVESTABLE_SURPLUS` | A working month's cash surplus is negative; the message gives any amount non-super cannot fund. | §13.4 |
 | `AUTHORITATIVE_SIMULATION_INCONSISTENCY` | The fresh deterministic rerun of the selected candidate, or the `expected` SOR scenario, fails. | §6.1.5, §14.9 |
 | `SOLVER_FAILED_TO_BRACKET` | The authoritative capital solver for `fireDate` or for `fireNumberTodayReal` fails; the result value is then `null`. | §14.5, §14.8, §14.12 |
@@ -3684,6 +3687,7 @@ src/
       2026-27.ts
     pension/
       2026-07.ts
+      2026-09.ts
     repository.ts
     continuation.ts
     indexation.ts
@@ -4485,15 +4489,15 @@ v1 models future CGT as the simplified return drag in §7.9 rather than tax-lot 
 
 Division 296 applies from 2026–27. §9.6 defines the warning-only treatment.
 
-### Age Pension — current on 18 August 2026
+### Age Pension — current on 20 September 2026
 
 - Age Pension age: 67,
-- deeming: 1.25% / 3.25%,
+- deeming: 1.75% / 3.75% (1.25% / 3.25% before 20 September 2026),
 - single deeming threshold: $66,800,
 - pension-couple combined deeming threshold: $110,600,
 - standard income free area: $226/fortnight single; $396/fortnight couple combined,
 - income taper: $0.50 per $1 over the free area single; $0.25 per $1 of combined income for each age-eligible partner in a couple,
-- maximum normal pension: $1,200.90/fortnight single; $905.20/fortnight for each person in a couple ($1,810.40 combined),
+- maximum normal pension from 20 September 2026: $1,237.70/fortnight single; $933.00/fortnight for each person in a couple ($1,866.00 combined). From 20 March to 19 September 2026: $1,200.90 single, $905.20 each in a couple,
 - full-pension assets threshold, homeowner: $333,000 single; $499,000 couple combined,
 - full-pension assets threshold, non-homeowner: $600,000 single; $766,000 couple combined,
 - assets taper: $3.00/fortnight per $1,000 over the threshold single; $1.50/fortnight per $1,000 of combined assets for each age-eligible partner in a couple.
@@ -4772,6 +4776,7 @@ This section defines each engine term once. Other sections use the term and link
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **25 November 2026 (M2a B3–B4, decision D18).** Rule continuation is per value: each value is explicit until its own `effectiveTo`, then indexed, held or flagged unsupported by its own policy, stepping from its latest explicit value at `max(0, proxy)`. The conventions are in §4.7, and the registry in §20. The maximum contribution base is derived from the cap and SG rate (§9.5). `ruleSetSummary` gives per-value provenance (§18). `RULES_PROJECTED_BEYOND_KNOWN_HORIZON` follows each value's horizon (§19). Added `pension/2026-09.ts`: the 20 September 2026 maximum rates and 1.75% / 3.75% deeming (§20, §27). The 2026-07 version now ends on 19 September 2026, and its maximum rate is dated from 20 March 2026. §16.10 projects each Age Pension value from its own horizon, with the non-decrease floor. The MODEL §20 note on the wage and CPI proxies, and the B1 rule fields, are also from M2a.
 - **24 November 2026 (M1 D13 review).** Q19: excess offset invested at model start is owned by the future-additions owner (§5.3, §12.2, §13.1). Golden case 57 and its §23.1 test require the exact extra-work `fireDate` only when that candidate is feasible. Invariant 66 and §23 use "ending investable assets" (Q3).
 - **24 November 2026 (M1 G7: whole file).** Added the requirement-words convention to the header and replaced the remaining permissive or soft wording in §2.6–2.8, §3, §4.3, §4.6–4.8, §5.5, §6, §6.2.5, §18, §21 and invariant 88, without changing a rule. §6 says the Emergency fund is reported separately. §16 lists its tests, user-facing wording and sources. §23.2 cites the section for each threshold boundary. The §30 Glossary is complete: it adds `projectionStartDate`, core FI, extra work, the ending-balance target, homeownership, the retirement multiplier, mortgage offset, Prioritise offset, the retirement mortgage strategy, SOR and the reference market index, the future-additions owner, the opening embedded gain, income share and franking, LITO and WATO, Medicare and MLS, the YTD settlement, SG, Divisions 293 and 296, NDD and DD, candidate months, the standalone strategies, monthly excess cash, the fixed and Stepped approaches, the baseline payoff and calculation phases. Its assessable-assets row now matches §16.4. §6 cites the current heading of the v6 return migration in `UI_DESIGN.md` §23.
 - **24 November 2026 (M1 G6: §20–25, §29).** The optimistic pre-super estimate never rejects a candidate: §2.6, §2.8, §3, §7.9, §21, §22 (invariants 29, 32–33), §23.1, §23.3 (cases 37–38), §24 and §29 (items 12–13) now agree with §14.2 and §14.9. §20 lists the rule files that exist, says which other government values belong there, makes `effectiveTiming` and `roundingMethod` optional as in the code, and points to §4.7 for the proxies. §21 describes the shipped module layout, the stages `calculateFirePlan` runs and the purity rule for every engine directory. Every §22 invariant, §23.1–23.3 test and golden case now names its defining section. Invariants 37 and golden case 40 name `AUTHORITATIVE_SIMULATION_INCONSISTENCY` for a failed rerun or `expected` SOR scenario, and `SOLVER_FAILED_TO_BRACKET` for a solver failure. Invariants 42 and 74, §23.1 and golden cases 71–72 use the current split and the future-additions owner (§5.3). Invariant 34 reports at `fireDate`; invariant 75 and §29 item 32 note the investment-tax sale exception. Golden cases 10 and 19–22 follow the working strategy, not the retirement choice; case 55 uses the full-simulation reference search. §23.1 requires a test for each §19 validation error and warning. §23.2 and the golden hardening list no longer restate government values. §23.4–23.5 require a recorded derivation and a named reason for each rebaselined value. §24 sets no wall-clock budget and lists what `pnpm test:performance` records. §25 is the testable privacy list, adds no console logging and the browser network test, and says export and import do not exist in v1. History and permissive wording removed from §20–25 and §29. Added glossary rows for the rule, test, persistence and example terms (§30). Invariant 76D now cites `DEBT_RECYCLING.md` §15.3A.

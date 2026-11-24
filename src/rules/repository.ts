@@ -4,6 +4,7 @@ import { superRules2026_27 } from './super/2026-27'
 import { residentIncomeTaxRules2026_27 } from './tax/2026-27'
 import { residentIncomeTaxRules2027_28 } from './tax/2027-28'
 import { pensionRules2026_07 } from './pension/2026-07'
+import { pensionRules2026_09, pensionRules2026_09Metadata } from './pension/2026-09'
 import { medicareRules2026_27 } from './medicare/2026-27'
 
 export interface RuleMetadata {
@@ -319,6 +320,11 @@ export const australianRuleRepository: RuleRepository<
     {
       value: pensionRules2026_07,
       metadata: pensionRules2026_07.deemingThresholds.metadata,
+      futurePolicy: 'hold_nominal',
+    },
+    {
+      value: pensionRules2026_09,
+      metadata: pensionRules2026_09Metadata,
       futurePolicy: 'hold_nominal',
     },
   ],

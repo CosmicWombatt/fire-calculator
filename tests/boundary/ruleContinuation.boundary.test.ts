@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
+import { calculateAgePension, type AgePensionInput } from '../../src/pension/calculateAgePension'
+import { calculateDeemedIncome } from '../../src/pension/calculateDeemedIncome'
 import { createProjectedAustralianRuleRepository, deriveMaximumContributionBase } from '../../src/rules/continuation'
+import { pensionRules2026_09 } from '../../src/rules/pension/2026-09'
 import type { ISODate } from '../../src/types/inputs'
 
 const indexedSuperNames = [
@@ -86,6 +89,113 @@ describe('maximum contribution base derivation (MODEL §9.5)', () => {
     [82_500, 0.1375, 600_000],
   ])('cap %d at SG %d gives %d', (cap, sgRate, expected) => {
     expect(deriveMaximumContributionBase(cap, sgRate)).toBe(expected)
+  })
+})
+
+const pensionThresholdNames = ['deemingThresholds', 'incomeFreeAreasPerFortnight', 'assetThresholds'] as const
+const nominalPensionNames = [
+  'lowerDeemingRate', 'upperDeemingRate', 'agePensionAge',
+  'incomeTaperPerDollarByEligiblePerson', 'assetTaperPerFortnightPerThousandByEligiblePerson',
+] as const
+
+describe('Age Pension continuation boundaries', () => {
+  const rules = createProjectedAustralianRuleRepository(0.03)
+
+  it.each([
+    ['2026-09-19', 0, 0, 1_200.90, 905.20, 0.0125, 0.0325, [66_800, 110_600, 226, 396, 333_000, 499_000, 600_000, 766_000]],
+    ['2026-09-20', 0, 0, 1_237.70, 933.00, 0.0175, 0.0375, [66_800, 110_600, 226, 396, 333_000, 499_000, 600_000, 766_000]],
+    ['2027-03-19', 0, 0, 1_237.70, 933.00, 0.0175, 0.0375, [66_800, 110_600, 226, 396, 333_000, 499_000, 600_000, 766_000]],
+    ['2027-03-20', 1, 0, 1_256.128309, 946.891583, 0.0175, 0.0375, [66_800, 110_600, 226, 396, 333_000, 499_000, 600_000, 766_000]],
+    ['2027-07-01', 1, 1, 1_256.128309, 946.891583, 0.0175, 0.0375, [68_800, 113_900, 232, 408, 343_000, 514_000, 618_000, 789_000]],
+    ['2027-09-19', 1, 1, 1_256.128309, 946.891583, 0.0175, 0.0375, [68_800, 113_900, 232, 408, 343_000, 514_000, 618_000, 789_000]],
+    ['2027-09-20', 2, 1, 1_274.831, 960.99, 0.0175, 0.0375, [68_800, 113_900, 232, 408, 343_000, 514_000, 618_000, 789_000]],
+    ['2028-07-01', 3, 2, 1_293.812158, 975.298331, 0.0175, 0.0375, [70_900, 117_300, 240, 420, 353_500, 529_500, 636_500, 812_500]],
+    ['2035-07-01', 17, 9, 1_591.225760, 1_199.493928, 0.0175, 0.0375, [87_200, 144_300, 294, 516, 434_500, 651_000, 783_000, 999_500]],
+  ] as const)('resolves pension on %s after %i maximum-rate and %i July adjustments', (
+    date, rateAdjustments, julyAdjustments, singleRate, coupleRate, lowerDeeming, upperDeeming, thresholds,
+  ) => {
+    const result = rules.resolvePension(date)
+    if (result.status === 'missing') throw new Error('pension rules unavailable')
+
+    const { value, values } = result
+    expect(value.maximumPensionPerFortnight.value.single).toBeCloseTo(singleRate, 6)
+    expect(value.maximumPensionPerFortnight.value.coupleEach).toBeCloseTo(coupleRate, 6)
+    expect(values.maximumPensionPerFortnight).toMatchObject({
+      status: rateAdjustments === 0 ? 'explicit' : 'approximated',
+      adjustmentsApplied: rateAdjustments,
+      proxy: rateAdjustments === 0 ? null : 'cpi',
+    })
+    const { homeowner, nonHomeowner } = value.assetThresholds.value
+    expect([
+      value.deemingThresholds.value.single, value.deemingThresholds.value.coupleCombined,
+      value.incomeFreeAreasPerFortnight.value.single, value.incomeFreeAreasPerFortnight.value.coupleCombined,
+      homeowner.single, homeowner.coupleCombined, nonHomeowner.single, nonHomeowner.coupleCombined,
+    ]).toEqual(thresholds)
+    for (const name of pensionThresholdNames) {
+      expect(values[name]).toMatchObject({
+        status: julyAdjustments === 0 ? 'explicit' : 'indexed',
+        adjustmentsApplied: julyAdjustments,
+      })
+    }
+    expect(nominalPensionNames.map((name) => value[name].value)).toEqual([lowerDeeming, upperDeeming, 67, 0.25, 1.5])
+    for (const name of nominalPensionNames) {
+      expect(values[name]).toMatchObject({
+        status: julyAdjustments === 0 ? 'explicit' : 'held',
+        adjustmentsApplied: 0,
+        proxy: null,
+      })
+    }
+    expect(result.explicitKnownHorizonEnd).toBe(date === '2026-09-19' ? '2026-09-19' : '2027-06-30')
+    expect(result.projectedBeyondKnownHorizon).toBe(rateAdjustments > 0)
+    expect(result.unsupportedStatutoryIndexation).toBe(false)
+  })
+})
+
+function singleHomeownerInput(): AgePensionInput {
+  return {
+    relationshipStatus: 'single',
+    homeownership: 'homeowner',
+    assumeAgePensionResidenceEligible: true,
+    assets: {
+      nonSuperInvestmentsNominal: 0,
+      ringfencedOffsetEmergencyCashNominal: 0,
+      principalHomeValueNominal: 1_000_000,
+      people: [{
+        personId: 'person-a',
+        exactAge: 67,
+        accumulationSuperBalanceNominal: 0,
+        retirementPhaseSuperBalanceNominal: 0,
+      }],
+    },
+  }
+}
+
+describe('September 2026 Age Pension means tests', () => {
+  it.each([
+    { income: 2_700.4, expectedPension: 0.5 },
+    { income: 2_701.4, expectedPension: 0 },
+  ])('pays $expectedPension at single income of $income per fortnight', ({ income, expectedPension }) => {
+    const input = singleHomeownerInput()
+    input.assessableIncomePerFortnightExcludingDeemingNominal = income
+    expect(calculateAgePension(input, pensionRules2026_09).pensionPayablePerFortnightNominal)
+      .toBeCloseTo(expectedPension, 12)
+  })
+
+  it('reaches the single homeowner asset cut-off at $745,566.67 to the cent', () => {
+    const input = singleHomeownerInput()
+    const cutoff = 333_000 + (1_237.70 / 3) * 1_000
+    expect(cutoff).toBeCloseTo(745_566.67, 2)
+    input.assets.nonSuperInvestmentsNominal = cutoff - 1_000
+    expect(calculateAgePension(input, pensionRules2026_09).pensionPayablePerFortnightNominal)
+      .toBeCloseTo(3, 10)
+    input.assets.nonSuperInvestmentsNominal = cutoff
+    expect(calculateAgePension(input, pensionRules2026_09).pensionPayablePerFortnightNominal)
+      .toBeCloseTo(0, 10)
+  })
+
+  it('deems $2,414 a year on $100,000 of single assessable assets', () => {
+    expect(calculateDeemedIncome(100_000, 'single', pensionRules2026_09).annualDeemedIncomeNominal)
+      .toBeCloseTo(2_414, 10)
   })
 })
 
