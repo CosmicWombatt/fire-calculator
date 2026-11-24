@@ -2182,6 +2182,8 @@ For anyone born after 30 June 1964, preservation age is 60.
 
 Do not hard-code `60` globally because older DOBs have different preservation ages.
 
+Preservation age and the unrestricted-access age (65 today) are rule values (§20). Each is read from the rule version in force when the person reaches it, not from the version in force at `asOfDate`. A person's access date is the first month-end at which their age is at least the age given by the rule version in force at that month-end. Once reached, access is not withdrawn by a later version that raises the age. Beyond the known rule horizon the value follows its continuation policy (§4.7).
+
 ### 10.2 FIRE condition-of-release assumption
 
 For v1, retiring means the person ceases gainful employment and is assumed to satisfy the ordinary retirement condition of release once preservation age is reached.

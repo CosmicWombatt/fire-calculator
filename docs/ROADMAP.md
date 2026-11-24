@@ -152,7 +152,7 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1, the reference code
   - G3 couple tax and negative strategy cash in the standalone engine (41), Sol High
   - G4 standalone progressive CGT (46; rebaseline approved in M1 Q9), Sol High
   - Rule values: 44 (remaining source differences between §28 and the rule files), 45 (unlisted values, pension increments), 88 (2027-28 tax sources: rates from C2025A00028, LITO from the ATO page), 59 (pension warnings from the `fireNumberTodayReal` solve), 36 (Medicare warnings), 65 (remaining dead warning codes)
-  - Open question for the user (from B6): preservation and unrestricted-access ages are taken from the rules in force at `asOfDate`. A later rule version that changes the access age would not reach someone who reaches it after that change. MODEL §10 is silent; ask whether the age in force when the person reaches it should apply.
+  - B7 access ages from the version in force when reached (MODEL §10.1, decided by the user 25 November 2026; from B6 review), Sol Medium
   - A2 and A3 (Claude: spec-only reference code in `tests/helpers`, official-calculator cases); these may move to M2b.
 - Conventions used so far: briefs follow `docs/codex-brief.md` and give hand-worked expected values; every engine task gets a `model-reviewer` pass before commit; spec gaps found while briefing are decided by the user and written into the spec in the same commit. Rule-value rebaselines from official sources need no separate approval; other rebaselines are named in the commit and the pull request.
 
