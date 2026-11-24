@@ -8,8 +8,10 @@ Each milestone is one branch and one pull request. Start each by checking the cu
 
 | Milestone | Status |
 | --- | --- |
-| M1. Spec pass | In review (branch `m1/spec-pass`) |
-| M2. Accuracy pass | Not started |
+| M1. Spec pass | Done (PR #2) |
+| M2a. Accuracy pass: engine and rule fixes | In progress (branch `m2a/engine-fixes`) |
+| M2b. Accuracy pass: verification | Not started |
+| M2c. Accuracy pass: UI and saved drafts | Not started |
 | M3. Privacy pass | Not started |
 | M4. Ethical analytics | Not started (needs spec additions first) |
 | M5. Verifiable output pass | Not started (needs spec additions first) |
@@ -38,6 +40,10 @@ Follow the default unless a different call is recorded here.
 | D11 | Where M1 records code that differs from the spec (M1 item 3). | Decided: in "Defects found in M1" under M2 in this file. |
 | D12 | Whether the D9 self-assessment is part of M1. | Decided: no. It runs on its own branch. Its wording reaches MODEL §2.7 and UI_DESIGN.md in a later pull request, so M1 doesn't wait for ASIC's reply. |
 | D13 | Review of M1's spec changes. | Decided: before the M1 pull request, the `model-reviewer` agent reviews the whole spec diff for rules whose meaning changed by accident. |
+| D14 | Where the privacy and persistence defects from M1 (items 81–86) are fixed. | Decided: in M3, under its items 1–7. M2 does not fix them. |
+| D15 | Whether M2 is one pull request. | Decided: no. M2 is split into three sub-milestones, each with its own branch, pull request and session: M2a (rule values, independent reference code and official-calculator cases, engine and Debt Recycling engine defects), M2b (traceability, test gaps, golden scenarios, direction and reference tests, confidence record, MODEL §29), M2c (UI and saved-draft defects). M2 is done when all three are. |
+| D16 | Where each rule file's check date and result are recorded (M2 item 1). | Decided: in a "Rule checks" table in `docs/CONFIDENCE.md` (the confidence record, M2 item 3), one row per rule file, and `retrievedAt` in the metadata is updated to the check date. The metadata type does not change. |
+| D17 | Defect 77 overlaps M5 item 1. | Decided: M2c fixes **Government values used** to the current UI_DESIGN §14A. Source links wait for M5. |
 
 ## M1. Spec pass
 
@@ -109,6 +115,8 @@ Decided in the D13 review (24 November 2026):
 - Q19. Excess offset invested at model start is owned by the future-additions owner, with or without debt recycling (MODEL §5.3, §12.2, §13.1): part of M2 defect 26.
 
 ## M2. Accuracy pass
+
+M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1, the reference code and official-calculator cases for item 3, and the engine and Debt Recycling engine defects below. M2b covers items 2–5 and the test defects (38, 73, 92–97). M2c covers the UI and saved-draft defects. Items 81–86 move to M3 (D14). Item 6 applies to all three.
 
 **Goal.** Every number the engine produces matches the spec, every government value matches its official source as at the audit date, and the project says plainly how far each part has been independently checked.
 

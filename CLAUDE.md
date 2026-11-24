@@ -44,7 +44,7 @@ Codex writes the code. Claude plans the work, writes the briefs, reviews the res
 
 **Overseer settings.**
 - Run the Claude session on Opus 5.5 at medium effort.
-- Switch to high for milestone planning, and after Codex has failed review twice on the same task.
+- Keep the session on medium. Work that needs high effort (milestone planning, or a task Codex has failed review on twice) goes to a subagent spawned at high effort.
 - Don't use Fable, max effort or fast mode for overseeing.
 - Start a fresh session for each milestone. Long sessions cost more than any effort setting.
 
@@ -66,7 +66,7 @@ Read only the report file and `git diff`, not Codex's event stream. Send review 
 | Tier | Use for |
 | --- | --- |
 | Sol, Medium (default) | Everything not listed below |
-| Sol, High | Tax, Medicare, super, Division 293, Age Pension and rule-continuation logic; the FIRE candidate search, capital solvers and retirement simulation; debt-recycling loan-split and Stepped ladder logic; saved-draft migration and hydration; a task that failed review twice on Medium |
+| Sol, High | Tasks where Codex must work out the logic itself in: tax, Medicare, super, Division 293, Age Pension and rule continuation; the FIRE candidate search, capital solvers and retirement simulation; debt-recycling loan-split and Stepped ladder logic; saved-draft migration and hydration. Also a task that failed review twice on Medium. A task in these areas stays on Medium when the brief pins down the change and its expected values, or the change is small or mechanical (moving values, encoding given test cases, reporting-only fields). |
 | Astra (`gpt-6.2-astra`), High | A bug that spans several parts (engine, worker, UI), or a task that failed review twice on Sol High |
 | Claude does it | Fails on Astra; changes of a few lines; docs and spec edits; rule-value research; anything where the brief would cost more than the change |
 
