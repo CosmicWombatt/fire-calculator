@@ -294,6 +294,8 @@ else:
 
 The shared model helpers in `src/model/debt.ts` own the term and repayment calculations; React must not duplicate the mortgage formula. The repayment helper raises the calculated repayment by one floating-point step (a factor of `1 + Number.EPSILON`) so that month-by-month amortisation of an exact payment cannot leave a microscopic balance and move the payoff into the next month. An interest-rate round trip restores the original repayment up to floating-point precision and keeps the same scheduled payoff month. The scenario calculation uses full precision; display rounding must not move the derived payoff month.
 
+If a manual edit leaves loan facts from which no term can be derived (for example, while the user is typing a repayment), there is no anchor. On a later interest-rate-only change with no anchor, derive the anchor from the balance, the previous interest rate and the repayment as they were just before that change. If a term can be derived from them, recalculate the repayment from it; otherwise leave the repayment unchanged.
+
 The term anchor is an interaction convenience, not an engine input. The calculation engine is deterministic from the balance, rate and repayment it receives. Changing the interest rate does not automatically change `monthly excess cash`; that remains the user's independent after-repayment strategy-cash assumption.
 
 ### 5.2 Excess cash
@@ -2079,7 +2081,7 @@ and:
 - for a couple, Direct-investment ownership and debt-recycled investment ownership are each one of 100% Person A, 100% Person B or 50% / 50%; for a single person both are 100% that person;
 - a fixed loan-split size is one of $25k, $50k, $100k or $200k.
 
-If the model cannot calculate a finite baseline payoff month count from the loan inputs, calculation is blocked with an error that the entered repayment does not repay the loan at the entered rate.
+If the model cannot calculate a finite baseline payoff month count from the loan inputs, calculation is blocked with an error that the entered repayment does not repay the loan at the entered rate. This includes a month in which the stored principal does not fall, and a count above 1,200 months (100 years). A closing principal at or below the shared zero-debt tolerance (§23.1) counts as repaid.
 
 The engine throws an error on the first rule an input breaks. The draft adapter (`src/features/debt-recycling/debtRecyclingDraft.ts`) checks the same rules first and returns `{ field, message }` errors, which the page shows at the matching input. The draft rejects return and inflation inputs below −99.999%.
 
