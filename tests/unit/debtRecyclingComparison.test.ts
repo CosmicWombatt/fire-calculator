@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { calculateMortgageRepaymentForTerm } from '../../src/model/debt'
 import {
   calculateBaselineMortgagePayoff,
   calculateDebtRecyclingBaselineComparison,
@@ -96,6 +97,42 @@ describe('baseline comparison horizon', () => {
     expect(result.comparisonDate).toBe('2056-08-01')
   })
 
+  it('keeps an exact 12-month payoff on its anniversary despite residue (§6.2)', () => {
+    const result = calculateBaselineMortgagePayoff(
+      mortgage({
+        currentPrincipalBalance: 10_513.80,
+        scheduledMonthlyRepaymentExcludingFees: 876.15,
+        annualInterestRate: 0,
+      }),
+      '2026-07-01',
+    )
+
+    expect(result.monthsUntilPayoff).toBe(12)
+    expect(result.comparisonMonths).toBe(12)
+  })
+
+  it.each([0, ...Array.from({ length: 13 }, (_, step) => (500 + 25 * step) / 10_000)])(
+    'preserves the 300-month payoff at annual rate %s (UI_DESIGN §3A)',
+    (annualInterestRate) => {
+      const currentPrincipalBalance = 600_000
+      const repayment = calculateMortgageRepaymentForTerm(
+        currentPrincipalBalance,
+        annualInterestRate,
+        300,
+      )
+      const result = calculateBaselineMortgagePayoff(
+        mortgage({
+          currentPrincipalBalance,
+          annualInterestRate,
+          scheduledMonthlyRepaymentExcludingFees: repayment,
+        }),
+        '2026-07-01',
+      )
+
+      expect(result.monthsUntilPayoff).toBe(300)
+    },
+  )
+
   it('rounds a 20-year-and-one-month payoff to year 21', () => {
     const result = calculateBaselineMortgagePayoff(
       mortgage({
@@ -119,9 +156,58 @@ describe('baseline comparison horizon', () => {
       ),
     ).toThrow('scheduled monthly repayment does not amortise the mortgage')
   })
+
+  it.each([
+    { principal: 500_000, rate: 0.06, repayment: 2_500 },
+    { principal: 1e15, rate: 0, repayment: 0.01 },
+  ])('rejects a stalled stored principal of $principal promptly (§27)', ({ principal, rate, repayment }) => {
+    const started = performance.now()
+    expect(() =>
+      calculateBaselineMortgagePayoff(
+        mortgage({
+          currentPrincipalBalance: principal,
+          annualInterestRate: rate,
+          scheduledMonthlyRepaymentExcludingFees: repayment,
+        }),
+        '2026-07-01',
+      ),
+    ).toThrow('scheduled monthly repayment does not amortise the mortgage')
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+
+  it('allows payoff in month 1,200 and rejects payoff in month 1,201 (§27)', () => {
+    const payoff = (currentPrincipalBalance: number) => calculateBaselineMortgagePayoff(
+      mortgage({
+        currentPrincipalBalance,
+        annualInterestRate: 0,
+        scheduledMonthlyRepaymentExcludingFees: 1,
+      }),
+      '2026-07-01',
+    )
+
+    expect(payoff(1_200).monthsUntilPayoff).toBe(1_200)
+    expect(() => payoff(1_201)).toThrow('scheduled monthly repayment does not amortise the mortgage')
+  })
 })
 
 describe('offset and direct-invest baseline comparison', () => {
+  it('records payoff at the shared horizon when only rounding residue remains (§6.2, §23.1)', () => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: mortgage({
+        currentPrincipalBalance: 10_513.80,
+        scheduledMonthlyRepaymentExcludingFees: 876.15,
+        annualInterestRate: 0,
+      }),
+      monthlyExcessCash: 0,
+    }))
+
+    expect(result.comparisonDate).toBe('2027-07-01')
+    for (const scenario of [result.offset, result.directInvest, result.debtRecycle]) {
+      expect(scenario.mortgagePayoffDate).toBe('2027-06-01')
+      expect(scenario.mortgageDebtNominal).toBe(0)
+    }
+  })
+
   it('uses balance-dependent progressive tax when investment income crosses a threshold', () => {
     const scenario = (openingInvestment: number) =>
       calculateDebtRecyclingBaselineComparison(input({

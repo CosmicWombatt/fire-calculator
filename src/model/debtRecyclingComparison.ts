@@ -91,16 +91,19 @@ export function calculateBaselineMortgagePayoff(
     throw new RangeError('current mortgage balance must be greater than zero')
   }
 
-  while (principal > 0) {
+  const maxPayoffMonths = 1_200
+  const nonAmortisingMessage = 'scheduled monthly repayment does not amortise the mortgage'
+  do {
+    if (monthsUntilPayoff === maxPayoffMonths) {
+      throw new RangeError(nonAmortisingMessage)
+    }
     const month = calculateMortgageMonth(baselineMortgage, principal, 0)
-    if (month.principalPaid <= 0) {
-      throw new RangeError(
-        'scheduled monthly repayment does not amortise the mortgage',
-      )
+    if (month.closingPrincipalBalance >= principal) {
+      throw new RangeError(nonAmortisingMessage)
     }
     principal = month.closingPrincipalBalance
     monthsUntilPayoff += 1
-  }
+  } while (hasMeaningfulDebt(principal))
 
   const projectionStart = getProjectionStartMonth(asOfDate)
   const comparisonMonths = Math.ceil(monthsUntilPayoff / 12) * 12
@@ -385,7 +388,7 @@ export function simulateBaselineScenario(
         mortgageDebt,
         cashOffset,
       )
-      mortgageDebt = mortgageMonth.closingPrincipalBalance
+      mortgageDebt = normalizeDebtBalance(mortgageMonth.closingPrincipalBalance)
       if (mortgageDebt === 0) {
         mortgagePayoffDate = month
         const unusedScheduledRepayment = Math.max(
