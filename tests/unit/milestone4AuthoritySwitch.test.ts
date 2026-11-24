@@ -46,6 +46,7 @@ function inputs(args: {
       frankingCreditRate: args.franking ?? 0,
       targetAge: 100,
       targetEndingBalanceReal: 0,
+      retirementCashReserveMonths: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people,

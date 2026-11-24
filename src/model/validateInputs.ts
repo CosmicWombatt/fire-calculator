@@ -8,7 +8,11 @@ import {
   getMonthTargetAgeReached,
   getProjectionStartMonth,
 } from './dates'
-import { calculateMonthlyMortgageInterest } from './debt'
+import { allocateOpeningMortgageOffset, calculateDebtMortgageInterest } from './debt'
+import {
+  calculateWorkingDebtRecycling,
+  createFireMortgageDebtCharacterState,
+} from './fireInfrastructureState'
 
 export type InputValidationErrorCode =
   | 'EXPENSE_START_AFTER_END'
@@ -119,7 +123,7 @@ function validateFiniteNumbers(
     'assumptions.additionalWorkAfterFireMonths':
       inputs.assumptions.additionalWorkAfterFireMonths,
     'assumptions.retirementCashReserveMonths':
-      inputs.assumptions.retirementCashReserveMonths ?? 0,
+      inputs.assumptions.retirementCashReserveMonths,
     'nonSuper.balance': inputs.nonSuper.balance,
     'nonSuper.currentUnrealisedCapitalGain':
       inputs.nonSuper.currentUnrealisedCapitalGain ?? 0,
@@ -171,7 +175,7 @@ function validateFiniteNumbers(
       ],
       ['annualInterestRate', debt.annualInterestRate],
       ['annualFees', debt.annualFees],
-      ['currentOffsetBalance', debt.currentOffsetBalance ?? debt.minimumRingfencedOffsetBalance],
+      ['currentOffsetBalance', debt.currentOffsetBalance],
       [
         'minimumRingfencedOffsetBalance',
         debt.minimumRingfencedOffsetBalance,
@@ -190,7 +194,7 @@ export function validateInputs(
 ): InputValidationResult {
   const errors: InputValidationError[] = []
   validateFiniteNumbers(inputs, errors)
-  if ((inputs.assumptions.retirementCashReserveMonths ?? 0) < 0) {
+  if (inputs.assumptions.retirementCashReserveMonths < 0) {
     addError(
       errors,
       'INVALID_RETIREMENT_CASH_RESERVE_MONTHS',
@@ -437,7 +441,8 @@ export function validateInputs(
       addError(errors, 'DUPLICATE_MORTGAGE_ID', `${prefix}.id`, 'Mortgage IDs must be unique.')
     }
     seenMortgageIds.add(debt.id)
-    if (Number.isFinite(debt.currentOffsetBalance) && debt.currentOffsetBalance < 0) {
+    const currentOffsetValid = Number.isFinite(debt.currentOffsetBalance)
+    if (currentOffsetValid && debt.currentOffsetBalance < 0) {
       addError(errors, 'NEGATIVE_CURRENT_OFFSET', `${prefix}.currentOffsetBalance`, 'Current offset balance must not be negative.')
     }
     const principalValid = Number.isFinite(debt.currentPrincipalBalance)
@@ -480,8 +485,8 @@ export function validateInputs(
     }
     if (
       offsetValid &&
-      Number.isFinite(debt.currentOffsetBalance ?? debt.minimumRingfencedOffsetBalance) &&
-      (debt.currentOffsetBalance ?? debt.minimumRingfencedOffsetBalance) < debt.minimumRingfencedOffsetBalance
+      currentOffsetValid &&
+      debt.currentOffsetBalance < debt.minimumRingfencedOffsetBalance
     ) {
       addError(
         errors,
@@ -576,25 +581,25 @@ export function validateInputs(
       debt.scheduledMonthlyRepaymentExcludingFees > 0 &&
       offsetValid &&
       debt.minimumRingfencedOffsetBalance >= 0 &&
-      (debt.prioritiseOffsetDuringAccumulation !== true ||
-        (Number.isFinite(debt.currentOffsetBalance) && debt.currentOffsetBalance >= 0)) &&
+      currentOffsetValid &&
+      debt.currentOffsetBalance >= debt.minimumRingfencedOffsetBalance &&
+      (debtRecycling?.enabled !== true ||
+        (Number.isFinite(debtRecycling.currentDeductibleDebt) &&
+          debtRecycling.currentDeductibleDebt >= 0 &&
+          debtRecycling.currentDeductibleDebt <= debt.currentPrincipalBalance)) &&
       rateValid &&
       debt.annualInterestRate > -1
     ) {
-      const { interest } = calculateMonthlyMortgageInterest({
-        openingPrincipalBalance: debt.currentPrincipalBalance,
-        annualInterestRate: debt.annualInterestRate,
-        minimumRingfencedOffsetBalance:
-          debt.prioritiseOffsetDuringAccumulation === true
-            ? Math.min(
-                debt.currentOffsetBalance,
-                Math.max(
-                  debt.minimumRingfencedOffsetBalance,
-                  debt.currentPrincipalBalance,
-                ),
-              )
-            : debt.minimumRingfencedOffsetBalance,
-      })
+      const { openingOffset, cashForInvestment } = allocateOpeningMortgageOffset(debt)
+      const debtState = createFireMortgageDebtCharacterState(debt)
+      const { privateDebtNominal, deductibleDebtNominal } = debtRecycling?.enabled === true
+        ? calculateWorkingDebtRecycling(debtState, cashForInvestment)
+        : debtState
+      const { interest } = calculateDebtMortgageInterest(
+        { privateDebt: privateDebtNominal, deductibleDebt: deductibleDebtNominal, offset: openingOffset },
+        debt.annualInterestRate,
+        'private_then_deductible',
+      )
 
       if (debt.scheduledMonthlyRepaymentExcludingFees <= interest) {
         addError(

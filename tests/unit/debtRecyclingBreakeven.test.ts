@@ -28,6 +28,7 @@ function input(overrides: Partial<DebtRecyclingComparisonInput> = {}): DebtRecyc
       repaymentType: 'principalAndInterest',
       currentOffsetBalance: 0,
       minimumRingfencedOffsetBalance: 0,
+      prioritiseOffsetDuringAccumulation: false,
       mortgageAtRetirement: 'continue_repayments',
     },
     monthlyExcessCash: 1_000,

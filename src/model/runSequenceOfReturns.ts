@@ -23,7 +23,7 @@ export interface RunSequenceOfReturnsOptions {
 export function runSequenceOfReturns(
   options: RunSequenceOfReturnsOptions,
 ): SequenceOfReturnsResult {
-  const reserveMonths = options.inputs.assumptions.retirementCashReserveMonths ?? 0
+  const reserveMonths = options.inputs.assumptions.retirementCashReserveMonths
   const simulations = SEQUENCE_OF_RETURNS_SCENARIOS.map((scenario) => ({
     scenario,
     simulation: simulateRetirement({

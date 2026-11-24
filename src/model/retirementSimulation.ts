@@ -671,7 +671,7 @@ export function simulateRetirement(
         ).totalNominalMonthlyCashFlow
         targetRetirementCashReserveAtFireNominal =
           firstRetiredMonthLivingExpenses *
-          (inputs.assumptions.retirementCashReserveMonths ?? 0)
+          inputs.assumptions.retirementCashReserveMonths
         const reserveOpeningTotal = nonSuperBalanceNominal
         const reserveSaleState = {
           nonSuper: fireNonSuperState,

@@ -51,6 +51,7 @@ function fixture(): FireInputs {
       frankingCreditRate: 0.3,
       targetAge: 90,
       targetEndingBalanceReal: 0,
+      retirementCashReserveMonths: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people: [

@@ -19,7 +19,7 @@ import {
   isFirstDayOfMonth,
   lastDayOfMonth,
 } from './dates'
-import { calculateDebtMortgageMonth } from './debt'
+import { allocateOpeningMortgageOffset, calculateDebtMortgageMonth } from './debt'
 import { calculateHouseholdExpensesForMonth } from './expenses'
 import { toNominalAtDate } from './money'
 import { annualEffectiveRateToMonthly } from './returns'
@@ -384,49 +384,31 @@ export function buildWorkingAccumulationPath(
   let openingRecycledNominal = 0
   let openingDirectRemainderNominal = 0
   for (const debt of inputs.debts) {
-    const emergencyFund = debt.minimumRingfencedOffsetBalance
-    const currentOffset = debt.currentOffsetBalance ?? emergencyFund
-    const currentExcessOffset = currentOffset - emergencyFund
+    const { retainedExcessOffset, cashForInvestment } = allocateOpeningMortgageOffset(debt)
+    excessOffsets.set(debt.id, retainedExcessOffset)
     const debtRecycling = debt.debtRecycling
     if (debtRecycling?.enabled === true) {
       const transition = recycleEligibleWorkingCash(
         debtCharacterStates.get(debt.id)!,
         fireNonSuperState,
-        currentExcessOffset,
+        cashForInvestment,
         debtRecycling.ownershipShareByPerson,
         inputs.nonSuper.ownershipShareByPerson,
       )
       debtCharacterStates.set(debt.id, transition.debtState)
       fireNonSuperState = transition.nonSuperState
-      excessOffsets.set(debt.id, 0)
       openingRecycledNominal += transition.recycledAmountNominal
       openingDirectRemainderNominal += transition.directRemainderNominal
       continue
     }
 
-    const retainsUsefulOffset =
-      debt.prioritiseOffsetDuringAccumulation === true ||
-      (debt.prioritiseOffsetDuringAccumulation === undefined &&
-        debt.mortgageAtRetirement === 'pay_off')
-    const targetOffsetBalance = Math.max(
-      emergencyFund,
-      debt.currentPrincipalBalance,
-    )
-    const openingOffsetBalance = retainsUsefulOffset
-      ? Math.min(currentOffset, targetOffsetBalance)
-      : emergencyFund
-    const directOpeningAddition = currentOffset - openingOffsetBalance
     fireNonSuperState = addUnlinkedToFireNonSuperPool(
       fireNonSuperState,
       'ordinary',
-      directOpeningAddition,
+      cashForInvestment,
       inputs.nonSuper.ownershipShareByPerson,
     )
-    excessOffsets.set(
-      debt.id,
-      Math.max(0, openingOffsetBalance - emergencyFund),
-    )
-    openingDirectRemainderNominal += directOpeningAddition
+    openingDirectRemainderNominal += cashForInvestment
   }
   fireNonSuperState = setFireLinkedDeductiblePrincipalFromDebts(
     fireNonSuperState,
@@ -644,11 +626,7 @@ export function buildWorkingAccumulationPath(
       )
       debtCharacterStates.set(debt.id, closingDebtCharacterState)
       const emergencyApplied = Math.min(debt.minimumRingfencedOffsetBalance, mortgageMonth.closingPrincipalBalance)
-      const retainsUsefulOffset =
-        debt.prioritiseOffsetDuringAccumulation === true ||
-        (debt.prioritiseOffsetDuringAccumulation === undefined &&
-          debt.mortgageAtRetirement === 'pay_off')
-      const maximumUsefulReserve = retainsUsefulOffset
+      const maximumUsefulReserve = debt.prioritiseOffsetDuringAccumulation
         ? Math.max(0, mortgageMonth.closingPrincipalBalance - emergencyApplied)
         : 0
       const closingMortgageExcessOffsetNominal = Math.min(openingMortgageExcessOffsetNominal, maximumUsefulReserve)
@@ -793,11 +771,7 @@ export function buildWorkingAccumulationPath(
     let workingOffsetAllocationNominal = 0
     for (const debt of debts) {
       const inputDebt = inputs.debts.find(({ id }) => id === debt.id)!
-      const retainsUsefulOffset =
-        inputDebt.prioritiseOffsetDuringAccumulation === true ||
-        (inputDebt.prioritiseOffsetDuringAccumulation === undefined &&
-          inputDebt.mortgageAtRetirement === 'pay_off')
-      if (!retainsUsefulOffset) continue
+      if (!inputDebt.prioritiseOffsetDuringAccumulation) continue
       const emergencyApplied = Math.min(inputDebt.minimumRingfencedOffsetBalance, debt.closingPrincipalBalanceNominal)
       const capacity = Math.max(0, debt.closingPrincipalBalanceNominal - emergencyApplied - debt.closingMortgageExcessOffsetNominal)
       const allocation = Math.min(surplusRemainingNominal, capacity)

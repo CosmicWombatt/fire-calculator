@@ -20,6 +20,7 @@ function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
     repaymentType: 'principalAndInterest',
     currentOffsetBalance: 0,
     minimumRingfencedOffsetBalance: 0,
+    prioritiseOffsetDuringAccumulation: overrides.mortgageAtRetirement === 'pay_off',
     mortgageAtRetirement: 'continue_repayments',
     ...overrides,
   }

@@ -71,8 +71,8 @@ export interface MortgageInput {
   currentOffsetBalance: number
   // Minimum offset cash maintained as a ring-fenced Emergency fund.
   minimumRingfencedOffsetBalance: number
-  /** Optional during legacy-draft migration; omission retains legacy allocation. */
-  prioritiseOffsetDuringAccumulation?: boolean
+  /** Working-period strategy for retaining useful offset cash. */
+  prioritiseOffsetDuringAccumulation: boolean
   mortgageAtRetirement: 'continue_repayments' | 'pay_off'
   debtRecycling?: {
     enabled: boolean
@@ -93,7 +93,6 @@ export interface ModelAssumptions {
   targetEndingBalanceReal: number
   // Optional work after financial independence; shifts the public FIRE date.
   additionalWorkAfterFireMonths: number
-  // SOR-only cash sleeve. Optional for backwards-compatible persisted inputs;
-  // the calculation boundary treats a missing value as zero.
-  retirementCashReserveMonths?: number
+  // SOR-only cash sleeve. Zero means no dedicated reserve.
+  retirementCashReserveMonths: number
 }

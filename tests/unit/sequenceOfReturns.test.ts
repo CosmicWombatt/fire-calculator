@@ -438,6 +438,7 @@ describe('SOR retirement cash reserve', () => {
       currentPrincipalBalance: 500, scheduledMonthlyRepaymentExcludingFees: 10,
       annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
       currentOffsetBalance: 100, minimumRingfencedOffsetBalance: 100,
+      prioritiseOffsetDuringAccumulation: true,
       mortgageAtRetirement: 'pay_off',
     }
     modelInputs.debts = [debt]
@@ -462,7 +463,7 @@ describe('SOR retirement cash reserve', () => {
       id: 'mortgage', name: 'Mortgage', type: 'mortgage', currentPrincipalBalance: 1,
       scheduledMonthlyRepaymentExcludingFees: 1, annualInterestRate: 0, annualFees: 0,
       repaymentType: 'principalAndInterest', currentOffsetBalance: 500,
-      minimumRingfencedOffsetBalance: 500, mortgageAtRetirement: 'continue_repayments',
+      minimumRingfencedOffsetBalance: 500, prioritiseOffsetDuringAccumulation: false, mortgageAtRetirement: 'continue_repayments',
     }]
     const options = simulation(modelInputs)
     options.requireFullRetirementCashReserve = true
@@ -607,6 +608,7 @@ describe('SOR retirement cash reserve', () => {
       annualInterestRate: 0, annualFees: 0,
       repaymentType: 'principalAndInterest', currentOffsetBalance: 500,
       minimumRingfencedOffsetBalance: 500,
+      prioritiseOffsetDuringAccumulation: false,
       mortgageAtRetirement: 'continue_repayments',
     }]
     const options = simulation(modelInputs)
@@ -647,7 +649,7 @@ describe('SOR retirement cash reserve', () => {
     ]
     modelInputs.nonSuper.ownershipShareByPerson = { older: 0.5, younger: 0.5 }
     modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 12_000 }]
-    modelInputs.debts = [{ id: 'mortgage', name: 'Mortgage', type: 'mortgage', currentPrincipalBalance: 1, scheduledMonthlyRepaymentExcludingFees: 1, annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest', currentOffsetBalance: 2_000, minimumRingfencedOffsetBalance: 2_000, mortgageAtRetirement: 'continue_repayments' }]
+    modelInputs.debts = [{ id: 'mortgage', name: 'Mortgage', type: 'mortgage', currentPrincipalBalance: 1, scheduledMonthlyRepaymentExcludingFees: 1, annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest', currentOffsetBalance: 2_000, minimumRingfencedOffsetBalance: 2_000, prioritiseOffsetDuringAccumulation: false, mortgageAtRetirement: 'continue_repayments' }]
     const options = simulation(modelInputs)
     options.projectionEndDate = '2031-12-01'
     options.startingState.nonSuperInvestmentsBalanceNominal = 7_000
@@ -728,7 +730,7 @@ describe('SOR retirement cash reserve', () => {
   it('keeps continuing mortgage cash flows and reports an ending-target-only stress failure', () => {
     const modelInputs = inputs({ retirementCashReserveMonths: 12, nonSuperNominalReturnAfterFeesBeforeTax: 0.07, targetEndingBalanceReal: 50_000 })
     modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 1_200 }]
-    modelInputs.debts = [{ id: 'mortgage', name: 'Mortgage', type: 'mortgage', currentPrincipalBalance: 2_400, scheduledMonthlyRepaymentExcludingFees: 100, annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest', currentOffsetBalance: 500, minimumRingfencedOffsetBalance: 500, mortgageAtRetirement: 'continue_repayments' }]
+    modelInputs.debts = [{ id: 'mortgage', name: 'Mortgage', type: 'mortgage', currentPrincipalBalance: 2_400, scheduledMonthlyRepaymentExcludingFees: 100, annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest', currentOffsetBalance: 500, minimumRingfencedOffsetBalance: 500, prioritiseOffsetDuringAccumulation: false, mortgageAtRetirement: 'continue_repayments' }]
     const startingState = {
       nonSuperInvestmentsBalanceNominal: 30_000,
       people: [{ personId: 'person', accumulationSuperBalanceNominal: 0, retirementPhaseSuperBalanceNominal: 0, retirementPhaseCommenced: false }],

@@ -255,6 +255,7 @@ function controlledSolverInputs(
     repaymentType: 'principalAndInterest',
     currentOffsetBalance: 0,
     minimumRingfencedOffsetBalance: 0,
+    prioritiseOffsetDuringAccumulation: strategy === 'pay_off',
     mortgageAtRetirement: strategy,
     debtRecycling: {
       enabled: true,

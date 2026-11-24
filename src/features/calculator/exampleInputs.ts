@@ -60,6 +60,7 @@ export const exampleInputs: FireInputs = {
       repaymentType: 'principalAndInterest',
       currentOffsetBalance: 30_000,
       minimumRingfencedOffsetBalance: 30_000,
+      prioritiseOffsetDuringAccumulation: false,
       mortgageAtRetirement: 'continue_repayments',
     },
   ],

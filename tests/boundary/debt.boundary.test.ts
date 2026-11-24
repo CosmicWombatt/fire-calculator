@@ -15,6 +15,7 @@ function mortgageWithRepayment(repayment: number): MortgageInput {
     repaymentType: 'principalAndInterest',
     currentOffsetBalance: 0,
     minimumRingfencedOffsetBalance: 0,
+    prioritiseOffsetDuringAccumulation: false,
     mortgageAtRetirement: 'continue_repayments',
   }
 }

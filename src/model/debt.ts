@@ -216,6 +216,58 @@ export function calculateMortgageMonth(
   })
 }
 
+export function allocateOpeningMortgageOffset(mortgage: MortgageInput) {
+  const emergencyFund = mortgage.minimumRingfencedOffsetBalance
+  const targetOffset = Math.max(emergencyFund, mortgage.currentPrincipalBalance)
+  const prioritisesOffset = mortgage.prioritiseOffsetDuringAccumulation &&
+    mortgage.debtRecycling?.enabled !== true
+  const retainedOffset = prioritisesOffset
+    ? Math.min(mortgage.currentOffsetBalance, targetOffset)
+    : emergencyFund
+  const retainedExcessOffset = Math.max(0, retainedOffset - emergencyFund)
+
+  return {
+    retainedExcessOffset,
+    openingOffset: emergencyFund + retainedExcessOffset,
+    cashForInvestment: mortgage.currentOffsetBalance - retainedOffset,
+  }
+}
+
+export function calculateDebtMortgageInterest(
+  openingDebtState: MortgageDebtState,
+  annualInterestRate: number,
+  offsetAllocation: DebtMortgageCalculationOptions['offsetAllocation'],
+) {
+  const monthlyLoanRate = annualInterestRate / 12
+  const offsetAgainstPrivate = Math.min(
+    openingDebtState.privateDebt,
+    openingDebtState.offset,
+  )
+  const offsetAgainstDeductible =
+    offsetAllocation === 'private_then_deductible'
+      ? Math.min(
+          openingDebtState.deductibleDebt,
+          Math.max(0, openingDebtState.offset - offsetAgainstPrivate),
+        )
+      : 0
+  const interestBearingBalance =
+    openingDebtState.privateDebt - offsetAgainstPrivate +
+    openingDebtState.deductibleDebt - offsetAgainstDeductible
+  const privateInterest =
+    (openingDebtState.privateDebt - offsetAgainstPrivate) * monthlyLoanRate
+  const deductibleInterest =
+    (openingDebtState.deductibleDebt - offsetAgainstDeductible) * monthlyLoanRate
+  return {
+    monthlyLoanRate,
+    offsetAgainstPrivate,
+    offsetAgainstDeductible,
+    interestBearingBalance,
+    privateInterest,
+    deductibleInterest,
+    interest: privateInterest + deductibleInterest,
+  }
+}
+
 export function calculateDebtMortgageMonth(
   mortgage: MortgageInput,
   openingDebtState: MortgageDebtState,
@@ -229,27 +281,20 @@ export function calculateDebtMortgageMonth(
     openingDebtState.privateDebt + openingDebtState.deductibleDebt
   validateMortgage(mortgage, openingGrossDebt)
 
-  const monthlyLoanRate = mortgage.annualInterestRate / 12
-  const offsetAgainstPrivate = Math.min(
-    openingDebtState.privateDebt,
-    openingDebtState.offset,
+  const {
+    monthlyLoanRate,
+    offsetAgainstPrivate,
+    offsetAgainstDeductible,
+    interestBearingBalance,
+    privateInterest,
+    deductibleInterest,
+    interest,
+  } = calculateDebtMortgageInterest(
+    openingDebtState,
+    mortgage.annualInterestRate,
+    options.offsetAllocation,
   )
-  const offsetAgainstDeductible =
-    options.offsetAllocation === 'private_then_deductible'
-      ? Math.min(
-          openingDebtState.deductibleDebt,
-          Math.max(0, openingDebtState.offset - offsetAgainstPrivate),
-        )
-      : 0
   const usefulOffset = offsetAgainstPrivate + offsetAgainstDeductible
-  const interestBearingBalance =
-    openingDebtState.privateDebt - offsetAgainstPrivate +
-    openingDebtState.deductibleDebt - offsetAgainstDeductible
-  const privateInterest =
-    (openingDebtState.privateDebt - offsetAgainstPrivate) * monthlyLoanRate
-  const deductibleInterest =
-    (openingDebtState.deductibleDebt - offsetAgainstDeductible) * monthlyLoanRate
-  const interest = privateInterest + deductibleInterest
   const grossInterestWithoutOffset = openingGrossDebt * monthlyLoanRate
 
   if (openingGrossDebt === 0) {

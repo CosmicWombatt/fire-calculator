@@ -195,7 +195,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     calculateCapitalRequirement: false,
     knownCandidateSimulation: search.winningCandidate ?? undefined,
   })
-  const reserveMonths = inputs.assumptions.retirementCashReserveMonths ?? 0
+  const reserveMonths = inputs.assumptions.retirementCashReserveMonths
   const strategySearch = reserveMonths === 0
     ? null
     : searchReserveAwareRetirementDate({

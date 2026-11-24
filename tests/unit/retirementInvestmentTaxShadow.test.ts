@@ -237,7 +237,7 @@ function simulationOptions(
   const inputs: FireInputs = {
     asOfDate: '2026-08-01',
     household: { relationshipStatus: people.length === 1 ? 'single' : 'couple', homeownership: 'homeowner', assumeAgePensionResidenceEligible: false },
-    assumptions: { inflation: 0.025, nonSuperNominalReturnAfterFeesBeforeTax: 0.08, superNominalReturnAfterFeesBeforeTax: 0.06, incomeReturnShare: 0.5, frankingCreditRate: 0.3, targetAge: 70, targetEndingBalanceReal: 0, additionalWorkAfterFireMonths: 0 },
+    assumptions: { inflation: 0.025, nonSuperNominalReturnAfterFeesBeforeTax: 0.08, superNominalReturnAfterFeesBeforeTax: 0.06, incomeReturnShare: 0.5, frankingCreditRate: 0.3, targetAge: 70, targetEndingBalanceReal: 0, retirementCashReserveMonths: 0, additionalWorkAfterFireMonths: 0 },
     people,
     nonSuper: { balance: total, ownershipShareByPerson: Object.fromEntries(people.map(({ id }) => [id, 1 / people.length])) },
     expenses: [],

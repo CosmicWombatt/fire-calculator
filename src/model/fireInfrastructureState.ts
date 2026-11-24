@@ -215,6 +215,18 @@ export interface FireRecyclingTransition {
   directRemainderNominal: number
 }
 
+export function calculateWorkingDebtRecycling(
+  debtState: Pick<FireMortgageDebtCharacterState, 'privateDebtNominal' | 'deductibleDebtNominal'>,
+  eligibleAdditionNominal: number,
+) {
+  const recycledAmountNominal = Math.min(eligibleAdditionNominal, debtState.privateDebtNominal)
+  return {
+    recycledAmountNominal,
+    privateDebtNominal: debtState.privateDebtNominal - recycledAmountNominal,
+    deductibleDebtNominal: debtState.deductibleDebtNominal + recycledAmountNominal,
+  }
+}
+
 /** Converts debt character and invests one eligible cash amount exactly once. */
 export function recycleEligibleWorkingCash(
   debtState: FireMortgageDebtCharacterState,
@@ -226,17 +238,13 @@ export function recycleEligibleWorkingCash(
   if (!Number.isFinite(eligibleAdditionNominal) || eligibleAdditionNominal < 0) {
     throw new RangeError('eligible working addition must be finite and non-negative')
   }
-  const recycledAmountNominal = Math.min(
-    eligibleAdditionNominal,
-    debtState.privateDebtNominal,
-  )
+  const { recycledAmountNominal, privateDebtNominal, deductibleDebtNominal } =
+    calculateWorkingDebtRecycling(debtState, eligibleAdditionNominal)
   const directRemainderNominal =
     eligibleAdditionNominal - recycledAmountNominal
   const nextDebtState = {
-    privateDebtNominal:
-      debtState.privateDebtNominal - recycledAmountNominal,
-    deductibleDebtNominal:
-      debtState.deductibleDebtNominal + recycledAmountNominal,
+    privateDebtNominal,
+    deductibleDebtNominal,
     linkedDeductiblePrincipalNominal:
       debtState.linkedDeductiblePrincipalNominal + recycledAmountNominal,
     linkedDeductiblePrincipalByPersonNominal: {

@@ -39,6 +39,7 @@ function inputs(
       frankingCreditRate: 0,
       targetAge,
       targetEndingBalanceReal: 0,
+      retirementCashReserveMonths: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people,
@@ -150,6 +151,7 @@ describe('calculation engine acceptance scenarios', () => {
       repaymentType: 'principalAndInterest',
       currentOffsetBalance: 0,
       minimumRingfencedOffsetBalance: 0,
+      prioritiseOffsetDuringAccumulation: false,
       mortgageAtRetirement: 'continue_repayments',
     }]
 

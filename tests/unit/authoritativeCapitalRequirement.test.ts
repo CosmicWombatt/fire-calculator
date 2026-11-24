@@ -371,6 +371,7 @@ describe('authoritative candidate-start capital requirement', () => {
       repaymentType: 'principalAndInterest',
       currentOffsetBalance: 0,
       minimumRingfencedOffsetBalance: 0,
+      prioritiseOffsetDuringAccumulation: false,
       mortgageAtRetirement: 'continue_repayments',
     }]
     const continueState = state({ owner: 2_000 })
@@ -391,6 +392,7 @@ describe('authoritative candidate-start capital requirement', () => {
 
     const payoffInputs = structuredClone(continueInputs)
     payoffInputs.debts[0]!.mortgageAtRetirement = 'pay_off'
+    payoffInputs.debts[0]!.prioritiseOffsetDuringAccumulation = true
     payoffInputs.debts[0]!.currentOffsetBalance = 300
     const payoffState = structuredClone(continueState)
     payoffState.debts[0]!.mortgageExcessOffsetNominal = 300
@@ -504,6 +506,7 @@ describe('authoritative candidate-start capital requirement', () => {
       repaymentType: 'principalAndInterest',
       currentOffsetBalance: 20_000,
       minimumRingfencedOffsetBalance: 10_000,
+      prioritiseOffsetDuringAccumulation: false,
       mortgageAtRetirement: 'continue_repayments',
     }]
     const mortgageState = state({ owner: 3_000_000 })
@@ -511,6 +514,7 @@ describe('authoritative candidate-start capital requirement', () => {
     scenarios.push({ name: 'mortgage continue', inputs: continuedMortgage, state: mortgageState, end: '2027-06-01' })
     const payoffMortgage = structuredClone(continuedMortgage)
     payoffMortgage.debts[0]!.mortgageAtRetirement = 'pay_off'
+    payoffMortgage.debts[0]!.prioritiseOffsetDuringAccumulation = true
     scenarios.push({ name: 'mortgage payoff', inputs: payoffMortgage, state: mortgageState, end: '2027-06-01' })
 
     for (const scenario of scenarios) {

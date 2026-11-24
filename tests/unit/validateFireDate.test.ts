@@ -23,6 +23,7 @@ function inputs(): FireInputs {
       frankingCreditRate: 0,
       targetAge: 100,
       targetEndingBalanceReal: 0,
+      retirementCashReserveMonths: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people: [

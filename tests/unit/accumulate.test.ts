@@ -34,6 +34,7 @@ function inputs(overrides: Partial<FireInputs> = {}): FireInputs {
       frankingCreditRate: 0,
       targetAge: 100,
       targetEndingBalanceReal: 0,
+      retirementCashReserveMonths: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people: [person()],
@@ -175,6 +176,7 @@ describe('buildWorkingAccumulationPath', () => {
         repaymentType: 'principalAndInterest',
         currentOffsetBalance: 0,
         minimumRingfencedOffsetBalance: 0,
+        prioritiseOffsetDuringAccumulation: false,
         mortgageAtRetirement: 'continue_repayments',
       },
     ]
@@ -205,6 +207,7 @@ describe('buildWorkingAccumulationPath', () => {
         repaymentType: 'principalAndInterest',
         currentOffsetBalance: 400,
         minimumRingfencedOffsetBalance: 400,
+        prioritiseOffsetDuringAccumulation: false,
         mortgageAtRetirement: 'continue_repayments',
       },
     ]
@@ -224,7 +227,7 @@ describe('buildWorkingAccumulationPath', () => {
       currentPrincipalBalance: 1_000, scheduledMonthlyRepaymentExcludingFees: 110,
       annualInterestRate: 0.12, annualFees: 0, repaymentType: 'principalAndInterest',
       currentOffsetBalance: 100,
-      minimumRingfencedOffsetBalance: 100, mortgageAtRetirement: 'pay_off',
+      minimumRingfencedOffsetBalance: 100, prioritiseOffsetDuringAccumulation: true, mortgageAtRetirement: 'pay_off',
     }]
     const path = build(modelInputs, '2026-09-01')
     expect(path.months[0]!.closingMortgageExcessOffsetNominal).toBe(799)
@@ -239,7 +242,7 @@ describe('buildWorkingAccumulationPath', () => {
       currentPrincipalBalance: 1_000, scheduledMonthlyRepaymentExcludingFees: 110,
       annualInterestRate: 0.12, annualFees: 0, repaymentType: 'principalAndInterest',
       currentOffsetBalance: 100,
-      minimumRingfencedOffsetBalance: 100, mortgageAtRetirement: 'continue_repayments',
+      minimumRingfencedOffsetBalance: 100, prioritiseOffsetDuringAccumulation: false, mortgageAtRetirement: 'continue_repayments',
     }]
     expect(build(modelInputs).months[0]!.closingMortgageExcessOffsetNominal).toBe(0)
   })
@@ -253,6 +256,7 @@ describe('buildWorkingAccumulationPath', () => {
       currentPrincipalBalance: 10_000, scheduledMonthlyRepaymentExcludingFees: 100,
       annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
       currentOffsetBalance: 4_000, minimumRingfencedOffsetBalance: 1_000,
+      prioritiseOffsetDuringAccumulation: false,
       mortgageAtRetirement: 'continue_repayments',
     }]
     const month = build(modelInputs).months[0]!
@@ -271,6 +275,7 @@ describe('buildWorkingAccumulationPath', () => {
       currentPrincipalBalance: 5_000, scheduledMonthlyRepaymentExcludingFees: 100,
       annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
       currentOffsetBalance: 7_000, minimumRingfencedOffsetBalance: 1_000,
+      prioritiseOffsetDuringAccumulation: true,
       mortgageAtRetirement: 'pay_off',
     }]
     const month = build(modelInputs).months[0]!
@@ -296,6 +301,24 @@ describe('buildWorkingAccumulationPath', () => {
 
     const month = build(modelInputs).months[0]!
     expect(month.openingNonSuperBalanceNominal).toBe(4_000)
+    expect(month.openingMortgageExcessOffsetNominal).toBe(0)
+  })
+
+  it('invests the $30,000 opening excess when offset prioritisation is off and retirement payoff is selected', () => {
+    const modelInputs = inputs()
+    modelInputs.nonSuper.balance = 0
+    modelInputs.debts = [{
+      id: 'mortgage', name: 'Mortgage', type: 'mortgage',
+      currentPrincipalBalance: 100_000, scheduledMonthlyRepaymentExcludingFees: 100,
+      annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
+      currentOffsetBalance: 50_000, minimumRingfencedOffsetBalance: 20_000,
+      prioritiseOffsetDuringAccumulation: false,
+      mortgageAtRetirement: 'pay_off',
+    }]
+
+    const month = build(modelInputs).months[0]!
+    expect(month.debts[0]!.openingOffsetBalanceNominal).toBe(20_000)
+    expect(month.openingNonSuperBalanceNominal).toBe(30_000)
     expect(month.openingMortgageExcessOffsetNominal).toBe(0)
   })
 
@@ -455,6 +478,7 @@ describe('buildWorkingAccumulationPath', () => {
       annualInterestRate: 0.12, annualFees: 0,
       repaymentType: 'principalAndInterest' as const,
       currentOffsetBalance: 1_000, minimumRingfencedOffsetBalance: 100,
+      prioritiseOffsetDuringAccumulation: false,
       mortgageAtRetirement: 'continue_repayments' as const,
     }
     const direct = structuredClone(base)

@@ -262,6 +262,7 @@ export function debtRecyclingInputFromDraft(
         repaymentType: 'principalAndInterest',
         currentOffsetBalance: offset!,
         minimumRingfencedOffsetBalance: 0,
+        prioritiseOffsetDuringAccumulation: false,
         mortgageAtRetirement: 'continue_repayments',
       },
       monthlyExcessCash: excess!,

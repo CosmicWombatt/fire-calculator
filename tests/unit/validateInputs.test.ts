@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
+import { getProjectionStartMonth } from '../../src/model/dates'
 import { validateInputs } from '../../src/model/validateInputs'
 import type { FireInputs } from '../../src/types/inputs'
 
@@ -19,6 +21,7 @@ function validInputs(): FireInputs {
       frankingCreditRate: 0,
       targetAge: 100,
       targetEndingBalanceReal: 0,
+      retirementCashReserveMonths: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people: [
@@ -47,6 +50,7 @@ function validInputs(): FireInputs {
         repaymentType: 'principalAndInterest',
         currentOffsetBalance: 50_000,
         minimumRingfencedOffsetBalance: 50_000,
+        prioritiseOffsetDuringAccumulation: false,
         mortgageAtRetirement: 'continue_repayments',
       },
     ],
@@ -187,6 +191,49 @@ describe('validateInputs', () => {
         errors: expect.arrayContaining([expect.objectContaining({ code: 'MORTGAGE_NEGATIVE_AMORTISATION', path: 'debts[0].scheduledMonthlyRepaymentExcludingFees' })]),
       })
     }
+  })
+
+  it.each([
+    { strategy: 'prioritised offset above principal', prioritise: true, recycle: false, offset: 350_000, interestBearingBalance: 0 },
+    { strategy: 'ordinary investing', prioritise: false, recycle: false, offset: 80_000, interestBearingBalance: 250_000 },
+    { strategy: 'debt recycling', prioritise: false, recycle: true, offset: 80_000, interestBearingBalance: 250_000 },
+  ])('validates repayment against the first projected interest with $strategy', ({ prioritise, recycle, offset, interestBearingBalance }) => {
+    const model = validInputs()
+    const debt = model.debts[0]!
+    debt.prioritiseOffsetDuringAccumulation = prioritise
+    debt.currentOffsetBalance = offset
+    debt.annualInterestRate = 0.05
+    if (recycle) {
+      debt.debtRecycling = {
+        enabled: true,
+        currentDeductibleDebt: 100_000,
+        currentDebtRecycledInvestmentsBalance: 100_000,
+        ownershipShareByPerson: { 'person-1': 1 },
+      }
+    }
+
+    const firstMonth = getProjectionStartMonth(model.asOfDate)
+    const projectedDebt = buildWorkingAccumulationPath({
+      inputs: model,
+      projectionStartDate: firstMonth,
+      projectionEndDate: firstMonth,
+      calculateMedicareLevy: () => 0,
+    }).months[0]!.debts[0]!
+    expect(projectedDebt.interestBearingBalanceNominal).toBe(interestBearingBalance)
+
+    const interest = projectedDebt.interestNominal
+    if (interest > 0) {
+      debt.scheduledMonthlyRepaymentExcludingFees = interest
+      expect(errorCodes(model)).toContain('MORTGAGE_NEGATIVE_AMORTISATION')
+    } else {
+      expect(interest).toBe(0)
+      debt.scheduledMonthlyRepaymentExcludingFees = 0
+      expect(errorCodes(model)).toContain('DEBT_REPAYMENT_NOT_POSITIVE')
+    }
+    // Use the next representable repayment to check the unrounded boundary.
+    debt.scheduledMonthlyRepaymentExcludingFees =
+      interest + Math.max(1, interest) * Number.EPSILON / 2
+    expect(validateInputs(model)).toEqual({ valid: true, errors: [] })
   })
 
   it.each([0, 1])('rejects recycling when mortgage %s prioritises offset', (offsetIndex) => {

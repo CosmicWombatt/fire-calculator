@@ -68,6 +68,7 @@ function inputs(
       frankingCreditRate: 0,
       targetAge,
       targetEndingBalanceReal: 0,
+      retirementCashReserveMonths: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people,
@@ -89,6 +90,7 @@ function mortgage(): MortgageInput {
     repaymentType: 'principalAndInterest',
     currentOffsetBalance: 10_000,
     minimumRingfencedOffsetBalance: 10_000,
+    prioritiseOffsetDuringAccumulation: false,
     mortgageAtRetirement: 'continue_repayments',
   }
 }
@@ -152,6 +154,7 @@ function scenarios(): PerformanceScenario[] {
   ]
   const payoffDebt = mortgage()
   payoffDebt.mortgageAtRetirement = 'pay_off'
+  payoffDebt.prioritiseOffsetDuringAccumulation = true
   payoffDebt.currentOffsetBalance = 40_000
   payoffDebt.minimumRingfencedOffsetBalance = 15_000
   payoffMortgage.debts = [payoffDebt]

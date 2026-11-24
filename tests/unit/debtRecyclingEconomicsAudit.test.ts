@@ -17,6 +17,7 @@ const largeLoanInput: DebtRecyclingComparisonInput = {
     repaymentType: 'principalAndInterest',
     currentOffsetBalance: 100_000,
     minimumRingfencedOffsetBalance: 0,
+    prioritiseOffsetDuringAccumulation: false,
     mortgageAtRetirement: 'continue_repayments',
   },
   monthlyExcessCash: 3_000,

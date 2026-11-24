@@ -52,6 +52,7 @@ function baseInputs(people: PersonInputs[]): FireInputs {
       frankingCreditRate: 0,
       targetAge: 100,
       targetEndingBalanceReal: 0,
+      retirementCashReserveMonths: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people,
@@ -73,6 +74,7 @@ function mortgage(strategy: 'continue_repayments' | 'pay_off'): MortgageInput {
     repaymentType: 'principalAndInterest',
     currentOffsetBalance: 0,
     minimumRingfencedOffsetBalance: 0,
+    prioritiseOffsetDuringAccumulation: strategy === 'pay_off',
     mortgageAtRetirement: strategy,
   }
 }
