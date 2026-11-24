@@ -3396,6 +3396,8 @@ export interface PersonProjection {
   canAccessSuper: boolean;
 
   grossConcessionalContributionsReal: number;
+  // Full financial-year headroom (§9.3) under this month's rules, in real
+  // dollars at this month; not a monthly amount.
   additionalConcessionalContributionHeadroomReal: number;
   contributionsTaxReal: number;
   division293TaxReal: number;

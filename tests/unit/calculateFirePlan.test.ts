@@ -1,13 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
 import {
   calculateFirePlan,
   FireInputValidationError,
 } from '../../src/model/calculateFirePlan'
+import { calendarMonthsBetween, firstDayOfMonth } from '../../src/model/dates'
+import { toNominalAtDate } from '../../src/model/money'
+import { validateFireDate } from '../../src/model/validateFireDate'
 import * as continuation from '../../src/rules/continuation'
 import { superRules2026_27 } from '../../src/rules/super/2026-27'
 import { getMaximumModelledExtraContribution } from '../../src/super/maximumModelledExtraContribution'
 import type { FireInputs } from '../../src/types/inputs'
+import type { FireResult } from '../../src/types/result'
 import { ruleRepositoryForTest } from '../helpers/ruleRepositoryForTest'
 
 function inputs(): FireInputs {
@@ -47,7 +52,179 @@ function inputs(): FireInputs {
   }
 }
 
+function buildWorkingPath(
+  inputs: FireInputs,
+  { projectionStartDate, projectionEndDate }: FireResult,
+) {
+  const rules = continuation.createProjectedAustralianRuleRepository(inputs.assumptions.inflation)
+  const accumulationPath = buildWorkingAccumulationPath({ inputs, projectionStartDate, projectionEndDate, rules })
+  return { rules, accumulationPath }
+}
+
 describe('calculateFirePlan', () => {
+  it.each([
+    ['2026-07-15', 4_020, 0],
+    ['2027-07-15', 3_752, 250],
+  ] as const)('reports employment tax after offsets from %s', (asOfDate, baseTax, wato) => {
+    const modelInputs = inputs()
+    modelInputs.asOfDate = asOfDate
+    modelInputs.assumptions.inflation = 0.025
+    modelInputs.assumptions.additionalWorkAfterFireMonths = 1
+    modelInputs.people[0]!.annualSalaryExcludingSuper = 50_000
+    modelInputs.people[0]!.realSalaryGrowth = -modelInputs.assumptions.inflation
+    const result = calculateFirePlan(modelInputs)
+    const month = result.projection[0]!
+    const { accumulationPath } = buildWorkingPath(modelInputs, result)
+    const annualTax = baseTax + 0.3 * 4_000 - (325 - 0.015 * 4_000) - wato + 980
+    const deflator = 1.025 ** (1 / 12)
+    expect(month.hasRetired).toBe(false)
+    expect(month.householdTaxReal).toBeCloseTo(annualTax / 12 / deflator, 10)
+    expect(month.householdEmploymentIncomeReal).toBeCloseTo((50_000 - annualTax) / 12 / deflator, 10)
+    expect(accumulationPath.months[0]!.people[0]!.monthlyEmploymentTaxNominal).toBeCloseTo(annualTax / 12, 10)
+  })
+
+  it('reports annual concessional headroom in the working month’s real dollars', () => {
+    const modelInputs = inputs()
+    modelInputs.asOfDate = '2026-07-15'
+    modelInputs.assumptions.inflation = 0.025
+    modelInputs.assumptions.additionalWorkAfterFireMonths = 1
+    modelInputs.people[0]!.annualSalaryExcludingSuper = 100_000
+    modelInputs.people[0]!.realSalaryGrowth = -modelInputs.assumptions.inflation
+
+    const month = calculateFirePlan(modelInputs).projection[0]!
+
+    expect(month.hasRetired).toBe(false)
+    expect(month.people[0]!.additionalConcessionalContributionHeadroomReal).toBeCloseTo(
+      (32_500 - 12_000) / 1.025 ** (1 / 12),
+      10,
+    )
+  })
+
+  it.each([
+    ['1960-01-15', true],
+    ['1961-08-15', true],
+    ['1964-01-15', false],
+    ['1967-01-15', false],
+  ] as const)('reports working super access for a person born %s', (dateOfBirth, canAccessSuper) => {
+    const modelInputs = inputs()
+    modelInputs.people[0]!.dateOfBirth = dateOfBirth
+    modelInputs.assumptions.additionalWorkAfterFireMonths = 1
+
+    const month = calculateFirePlan(modelInputs).projection[0]!
+
+    expect(month.hasRetired).toBe(false)
+    expect(month.people[0]!.canAccessSuper).toBe(canAccessSuper)
+  })
+
+  it.each(['single', 'couple'] as const)('reports balances and progressive retirement tax by owner for a %s household', (relationshipStatus) => {
+    const modelInputs = inputs()
+    modelInputs.household.relationshipStatus = relationshipStatus
+    modelInputs.nonSuper.balance = 3_000_000
+    modelInputs.assumptions.inflation = 0.025
+    modelInputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.08
+    modelInputs.assumptions.incomeReturnShare = 1
+    modelInputs.assumptions.additionalWorkAfterFireMonths = 2
+    if (relationshipStatus === 'couple') {
+      modelInputs.people.push({ ...modelInputs.people[0]!, id: 'person-b' })
+      modelInputs.nonSuper.ownershipShareByPerson = { 'person-a': 0.7, 'person-b': 0.3 }
+    }
+
+    const result = calculateFirePlan(modelInputs)
+    const { projectionEndDate, fireDate } = result
+    expect(fireDate).toBe('2026-10-01')
+    const { rules, accumulationPath } = buildWorkingPath(modelInputs, result)
+    const { retirementSimulation } = validateFireDate({
+      inputs: modelInputs, accumulationPath, fireDate: fireDate!, projectionEndDate, rules,
+      calculateCapitalRequirement: false,
+    })
+    const simulationMonths = retirementSimulation!.months
+    const expectedTax = simulationMonths.reduce(
+      (sum, month) => sum + month.progressiveInvestmentTax!.monthlyProgressiveTaxSettlementNominal,
+      0,
+    )
+    expect(expectedTax).toBeGreaterThan(0)
+    let reportedTax = 0
+    for (const month of result.projection) {
+      const years = calendarMonthsBetween(firstDayOfMonth(modelInputs.asOfDate), month.date) / 12
+      const nominal = (real: number) => toNominalAtDate(real, years, modelInputs.assumptions.inflation)
+      expect(sumValues(month.nonSuperBalanceRealByPerson)).toBeCloseTo(month.nonSuperBalanceReal, 6)
+      for (const person of month.people) {
+        expect(person.nonSuperBalanceReal).toBe(month.nonSuperBalanceRealByPerson[person.id])
+      }
+      if (!month.hasRetired) {
+        const workingMonth = accumulationPath.months.find(({ month: date }) => date === month.date)!
+        expect(month.nonSuperOrdinaryInvestmentTaxReal).toBe(0)
+        for (const person of month.people) {
+          expect(person.retirementOrdinaryInvestmentTaxReal).toBeUndefined()
+          expect(nominal(person.nonSuperBalanceReal!)).toBeCloseTo(
+            workingMonth.closingNonSuperBalanceByPersonNominal[person.id]!,
+            6,
+          )
+        }
+        continue
+      }
+      const simulationMonth = simulationMonths.find(({ month: date }) => date === month.date)!
+      expect(month.householdTaxReal).toBe(0)
+      expect(nominal(month.nonSuperOrdinaryInvestmentTaxReal)).toBeCloseTo(
+        simulationMonth.progressiveInvestmentTax!.monthlyProgressiveTaxSettlementNominal,
+        6,
+      )
+      for (const person of month.people) {
+        expect(nominal(person.retirementOrdinaryInvestmentTaxReal!)).toBeCloseTo(
+          simulationMonth.progressiveInvestmentTax!.byPerson[person.id]!.monthlyProgressiveTaxSettlementNominal,
+          6,
+        )
+        expect(nominal(person.nonSuperBalanceReal!)).toBeCloseTo(
+          simulationMonth.closingNonSuperBalanceByPersonNominal[person.id]!,
+          6,
+        )
+      }
+      reportedTax += nominal(month.nonSuperOrdinaryInvestmentTaxReal)
+    }
+    expect(reportedTax).toBeCloseTo(expectedTax, 6)
+    const balances = result.balancesAtFire!
+    expect(sumValues(balances.nonSuperRealByPerson)).toBeCloseTo(balances.nonSuperReal, 6)
+    const openingBalances = simulationMonths[0]!.openingNonSuperBalanceByPersonNominal
+    for (const [id, balanceReal] of Object.entries(balances.nonSuperRealByPerson)) {
+      expect(toNominalAtDate(balanceReal, 2 / 12, modelInputs.assumptions.inflation)).toBeCloseTo(openingBalances[id]!, 6)
+    }
+  })
+
+  it.each([
+    { reserve: 12, extraWork: 0, strategyReadyDate: null },
+    { reserve: 0, extraWork: 24, strategyReadyDate: '2026-08-01' },
+  ])('preserves core FI validation with $reserve reserve months and $extraWork extra work months', ({ reserve, extraWork, strategyReadyDate }) => {
+    const modelInputs = inputs()
+    modelInputs.household.assumeAgePensionResidenceEligible = true
+    modelInputs.nonSuper.balance = 0
+    modelInputs.people[0]!.superBalance = 20_000
+    modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 1_200 }]
+    modelInputs.assumptions.retirementCashReserveMonths = reserve
+    modelInputs.assumptions.additionalWorkAfterFireMonths = extraWork
+
+    const result = calculateFirePlan(modelInputs)
+    const { rules, accumulationPath } = buildWorkingPath(modelInputs, result)
+    const core = validateFireDate({
+      inputs: modelInputs,
+      accumulationPath,
+      fireDate: result.financialIndependenceDate!,
+      projectionEndDate: result.projectionEndDate,
+      rules,
+      calculateCapitalRequirement: false,
+    })
+
+    expect(result).toMatchObject({
+      financialIndependenceDate: '2026-08-01',
+      strategyReadyDate,
+      fireDate: null,
+      validation: { authoritativeRetirementSimulationValidated: true },
+    })
+    expect(result.validation).toEqual(core.validation)
+    const coreWarnings = [...core.warnings, ...core.retirementSimulation!.warnings]
+    expect(coreWarnings.map(({ code }) => code)).toContain('AGE_PENSION_TAX_APPROXIMATED')
+    expect(result.warnings).toEqual(expect.arrayContaining(coreWarnings))
+  })
+
   it('reports a super rule gap at asOfDate when projection months have coverage', () => {
     const modelInputs = inputs()
     modelInputs.asOfDate = '2026-08-02'
@@ -110,6 +287,7 @@ describe('calculateFirePlan', () => {
       12,
     )
     expect(month.householdTaxReal).toBe(0)
+    expect(month.nonSuperOrdinaryInvestmentTaxReal).toBeCloseTo(-firstMonthFrankingRefund, 12)
     expect(month.superInvestmentTaxDragReal).toBe(0)
     const nextMonth = calculateFirePlan(modelInputs).projection[1]!
     const nextOpeningNominal =
@@ -247,7 +425,10 @@ describe('calculateFirePlan', () => {
 
     expect(result.financialIndependenceDate).toBe('2026-08-01')
     expect(result.fireDate).toBeNull()
-    expect(result.validation.authoritativeRetirementSimulationValidated).toBeNull()
+    expect(result.validation).toEqual({
+      authoritativeRetirementSimulationValidated: false,
+      firstUnfundedMonth: '2026-08-01',
+    })
     expect(result.warnings.map(({ code }) => code)).toContain(
       'AUTHORITATIVE_SIMULATION_INCONSISTENCY',
     )
@@ -319,6 +500,10 @@ describe('calculateFirePlan', () => {
     }
   })
 })
+
+function sumValues(amounts: Record<string, number>): number {
+  return Object.values(amounts).reduce((sum, amount) => sum + amount, 0)
+}
 
 describe('getMaximumModelledExtraContribution', () => {
   it('reports a super rule gap at asOfDate', () => {

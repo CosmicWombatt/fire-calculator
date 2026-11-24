@@ -2,6 +2,7 @@ import { createProjectedAustralianRuleRepository } from '../rules/continuation'
 import { NATIONAL_REAL_WAGE_GROWTH } from '../rules/indexation'
 import type { PensionRuleSet, ResidentIncomeTaxRuleSet, RuleRepository, RuleResolution, SuperRuleSet } from '../rules/repository'
 import { ProjectionRuleGapError } from '../rules/ruleGapError'
+import { superRules2026_27 } from '../rules/super/2026-27'
 import { calculateContributions } from '../super/calculateContributions'
 import { getEarliestModelledSuperAccess } from '../super/preservation'
 import type { FireInputs, ISODate } from '../types/inputs'
@@ -546,7 +547,7 @@ function buildNoStrategyReadyResult(input: {
     },
     superAccessByPerson: buildSuperAccessSummary(input.inputs, null, undefined),
     sequenceOfReturns: null,
-    validation: { authoritativeRetirementSimulationValidated: null },
+    validation: input.thresholdValidation.validation,
     warnings,
     projection: buildWorkingProjection(input.inputs, input.accumulationPath),
   }
@@ -608,6 +609,10 @@ function buildBalancesAtFire(inputs: FireInputs, candidate: WorkingAccumulationM
   const real = (amount: number) => toAsOfReal(amount, years, inputs.assumptions.inflation)
   return {
     nonSuperReal: real(candidate.openingNonSuperBalanceNominal),
+    nonSuperRealByPerson: Object.fromEntries(
+      Object.entries(candidate.openingNonSuperBalanceByPersonNominal)
+        .map(([id, balance]) => [id, real(balance)]),
+    ),
     ringfencedOffsetEmergencyCashReal: real(candidate.ringfencedOffsetEmergencyCashNominal),
     mortgageExcessOffsetReal: real(candidate.openingMortgageExcessOffsetNominal),
     mortgageOffsetBalanceReal: real(candidate.ringfencedOffsetEmergencyCashNominal + candidate.openingMortgageExcessOffsetNominal),
@@ -624,12 +629,20 @@ function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPa
   const working = path.months.filter(({ month }) => compareISODates(month, retirementDate) < 0).map((month) => workingProjectionMonth(inputs, month))
   const retirement: ProjectionMonth[] = simulation.months.map((month) => {
     const real = realAtMonth(inputs, month.month)
+    const nonSuperBalanceRealByPerson = Object.fromEntries(
+      Object.entries(month.closingNonSuperBalanceByPersonNominal)
+        .map(([id, balance]) => [id, real(balance)]),
+    )
     const accessibleSuper = month.people.reduce((sum, person) => sum + (person.superAccessibleForEndOfMonth ? person.closingAccumulationSuperBalanceNominal + person.closingRetirementPhaseSuperBalanceNominal : 0), 0)
     return {
       date: month.month,
       people: month.people.map((person) => ({
         id: person.personId,
         exactAge: person.exactAgeAtMonthEnd,
+        nonSuperBalanceReal: nonSuperBalanceRealByPerson[person.personId]!,
+        retirementOrdinaryInvestmentTaxReal: real(
+          month.progressiveInvestmentTax?.byPerson[person.personId]?.monthlyProgressiveTaxSettlementNominal ?? 0,
+        ),
         superAccumulationBalanceReal: real(person.closingAccumulationSuperBalanceNominal),
         superRetirementBalanceReal: real(person.closingRetirementPhaseSuperBalanceNominal),
         canAccessSuper: person.superAccessibleForEndOfMonth,
@@ -639,10 +652,14 @@ function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPa
         division293TaxReal: 0,
       })),
       nonSuperBalanceReal: real(sumNonSuperLedger(month.closingNonSuperBalanceByPersonNominal)),
+      nonSuperBalanceRealByPerson,
       ringfencedOffsetEmergencyCashReal: real(month.ringfencedOffsetEmergencyCashNominal),
       debtBalanceReal: real(month.debts.reduce((sum, debt) => sum + debt.closingPrincipalBalanceNominal, 0)),
       householdEmploymentIncomeReal: 0,
       householdTaxReal: 0,
+      nonSuperOrdinaryInvestmentTaxReal: real(
+        month.progressiveInvestmentTax?.monthlyProgressiveTaxSettlementNominal ?? 0,
+      ),
       nonSuperInvestmentTaxDragReal: real(month.nonSuperInvestmentTaxDragNominal),
       superInvestmentTaxDragReal: real(month.superInvestmentTaxDragNominal),
       estimatedFutureCgtDragReal: real(month.estimatedFutureCgtDragNominal),
@@ -677,21 +694,31 @@ function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPa
 
 function workingProjectionMonth(inputs: FireInputs, month: WorkingAccumulationMonth): ProjectionMonth {
   const real = realAtMonth(inputs, month.month)
+  const nonSuperBalanceRealByPerson = Object.fromEntries(
+    Object.entries(month.closingNonSuperBalanceByPersonNominal)
+      .map(([id, balance]) => [id, real(balance)]),
+  )
   const totalSuper = month.people.reduce((sum, person) => sum + person.closingSuperBalanceNominal, 0)
   return {
     date: month.month,
-    people: month.people.map((person) => ({
-      id: person.id,
-      exactAge: calculateExactAge(inputs.people.find(({ id }) => id === person.id)!.dateOfBirth, month.transactionDate),
-      superAccumulationBalanceReal: real(person.closingSuperBalanceNominal),
-      superRetirementBalanceReal: 0,
-      canAccessSuper: false,
-      grossConcessionalContributionsReal: real(person.monthlyGrossConcessionalContributionsNominal),
-      additionalConcessionalContributionHeadroomReal: 0,
-      contributionsTaxReal: real(person.monthlyStandardContributionsTaxNominal),
-      division293TaxReal: real(person.monthlyDivision293TaxNominal),
-    })),
+    people: month.people.map((person) => {
+      const { dateOfBirth } = inputs.people.find(({ id }) => id === person.id)!
+      const exactAge = calculateExactAge(dateOfBirth, month.transactionDate)
+      return {
+        id: person.id,
+        exactAge,
+        nonSuperBalanceReal: nonSuperBalanceRealByPerson[person.id]!,
+        superAccumulationBalanceReal: real(person.closingSuperBalanceNominal),
+        superRetirementBalanceReal: 0,
+        canAccessSuper: exactAge >= superRules2026_27.unrestrictedAccessAge.value,
+        grossConcessionalContributionsReal: real(person.monthlyGrossConcessionalContributionsNominal),
+        additionalConcessionalContributionHeadroomReal: real(person.annualConcessionalContributionHeadroomNominal),
+        contributionsTaxReal: real(person.monthlyStandardContributionsTaxNominal),
+        division293TaxReal: real(person.monthlyDivision293TaxNominal),
+      }
+    }),
     nonSuperBalanceReal: real(sumNonSuperLedger(month.closingNonSuperBalanceByPersonNominal)),
+    nonSuperBalanceRealByPerson,
     ringfencedOffsetEmergencyCashReal: real(month.ringfencedOffsetEmergencyCashNominal),
     debtBalanceReal: real(month.debts.reduce((sum, debt) => sum + debt.closingPrincipalBalanceNominal, 0)),
     householdEmploymentIncomeReal: real(
@@ -700,13 +727,11 @@ function workingProjectionMonth(inputs: FireInputs, month: WorkingAccumulationMo
     ),
     householdTaxReal: real(
       month.people.reduce(
-        (sum, person) =>
-          sum +
-          person.monthlyEmploymentTaxNominal +
-          person.monthlyMedicareLevyNominal,
+        (sum, person) => sum + person.monthlyEmploymentTaxNominal,
         0,
       ) - (month.deductibleInterestTaxBenefitNominal ?? 0),
     ),
+    nonSuperOrdinaryInvestmentTaxReal: 0,
     nonSuperInvestmentTaxDragReal: real(month.nonSuperInvestmentTaxDragNominal),
     superInvestmentTaxDragReal: real(month.people.reduce((sum, person) => sum + person.superInvestmentTaxDragNominal, 0)),
     estimatedFutureCgtDragReal: real(month.estimatedFutureCgtDragNominal),

@@ -89,6 +89,7 @@ export interface FireResult {
 
   balancesAtFire?: {
     nonSuperReal: number
+    nonSuperRealByPerson: Record<string, number>
     ringfencedOffsetEmergencyCashReal: number
     mortgageExcessOffsetReal: number
     mortgageOffsetBalanceReal: number

@@ -7,9 +7,9 @@ import type { ProjectionMonth } from '../../src/types/projection'
 function month(overrides: Partial<ProjectionMonth> = {}): ProjectionMonth {
   return {
     date: '2030-01-01', people: [{ id: 'you', exactAge: 50, superAccumulationBalanceReal: 500_000, superRetirementBalanceReal: 0, canAccessSuper: false, grossConcessionalContributionsReal: 0, additionalConcessionalContributionHeadroomReal: 0, contributionsTaxReal: 0, division293TaxReal: 0 }],
-    nonSuperBalanceReal: 400_000, ringfencedOffsetEmergencyCashReal: 80_000,
+    nonSuperBalanceReal: 400_000, nonSuperBalanceRealByPerson: { you: 400_000 }, ringfencedOffsetEmergencyCashReal: 80_000,
     debtBalanceReal: 180_000, householdEmploymentIncomeReal: 0,
-    householdTaxReal: 0, nonSuperInvestmentTaxDragReal: 0, superInvestmentTaxDragReal: 0, estimatedFutureCgtDragReal: 0, expensesReal: 5_000, debtRepaymentsReal: 2_000,
+    householdTaxReal: 0, nonSuperOrdinaryInvestmentTaxReal: 0, nonSuperInvestmentTaxDragReal: 0, superInvestmentTaxDragReal: 0, estimatedFutureCgtDragReal: 0, expensesReal: 5_000, debtRepaymentsReal: 2_000,
     agePensionReal: 0, householdSpendingReal: 7_000, retirementPortfolioWithdrawalsReal: 7_000,
     mortgageExcessOffsetReal: 0, retirementCashReserveReal: 0, cashReservesReal: 80_000,
     accessibleInvestableAssetsReal: 400_000, totalInvestableAssetsReal: 900_000,

@@ -76,6 +76,7 @@ export interface WorkingPersonMonthState {
   superInvestmentReturnNominal: number
   superInvestmentTaxDragNominal: number
   monthlyGrossEmploymentCashNominal: number
+  /** Income tax after offsets, including Medicare levy. */
   monthlyEmploymentTaxNominal: number
   monthlyMedicareLevyNominal: number
   monthlyNetEmploymentCashNominal: number
@@ -84,6 +85,7 @@ export interface WorkingPersonMonthState {
   annualTaxWithModelledDrDeductionNominal?: number
   monthlyDeductibleInterestTaxBenefitNominal?: number
   monthlyGrossConcessionalContributionsNominal: number
+  annualConcessionalContributionHeadroomNominal: number
   monthlyStandardContributionsTaxNominal: number
   monthlyNetConcessionalContributionsNominal: number
   monthlyDivision293TaxNominal: number
@@ -560,7 +562,8 @@ export function buildWorkingAccumulationPath(
         monthlyGrossEmploymentCashNominal:
           employmentCashflow.monthly.grossCashIncome,
         monthlyEmploymentTaxNominal:
-          employmentCashflow.monthly.grossResidentIncomeTax,
+          employmentCashflow.monthly.incomeTaxAfterOffsets +
+          employmentCashflow.monthly.medicareLevy,
         monthlyMedicareLevyNominal: employmentCashflow.monthly.medicareLevy,
         monthlyNetEmploymentCashNominal:
           employmentCashflow.monthly.netEmploymentCash,
@@ -574,6 +577,8 @@ export function buildWorkingAccumulationPath(
         monthlyDeductibleInterestTaxBenefitNominal: 0,
         monthlyGrossConcessionalContributionsNominal:
           contributions.grossConcessional / 12,
+        annualConcessionalContributionHeadroomNominal:
+          contributions.additionalConcessionalContributionHeadroom,
         monthlyStandardContributionsTaxNominal:
           contributions.standardContributionsTax / 12,
         monthlyNetConcessionalContributionsNominal,

@@ -133,6 +133,7 @@ function workingMonth(
       monthlyMedicareLevyNominal: 0,
       monthlyNetEmploymentCashNominal: 0,
       monthlyGrossConcessionalContributionsNominal: 0,
+      annualConcessionalContributionHeadroomNominal: 0,
       monthlyStandardContributionsTaxNominal: 0,
       monthlyNetConcessionalContributionsNominal: 0,
       monthlyDivision293TaxNominal: 0,
