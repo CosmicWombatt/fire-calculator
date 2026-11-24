@@ -226,7 +226,7 @@ describe('calculateFirePlan', () => {
     expect(result.fireDate).toBeNull()
     expect(result.validation.authoritativeRetirementSimulationValidated).toBeNull()
     expect(result.warnings.map(({ code }) => code)).toContain(
-      'PV_SIMULATION_MISMATCH',
+      'AUTHORITATIVE_SIMULATION_INCONSISTENCY',
     )
   })
 

@@ -259,7 +259,7 @@ describe('Milestone 4 progressive FIRE authority', () => {
     expect(validation.authoritativeCapitalRequirementFeasible).toBe(true)
     expect(validation.authoritativeRequirementAgreesWithProduction).toBe(true)
     expect(validation.capitalRequirement!.simulationAdjustmentReal).toBeLessThan(0)
-    expect(validation.warnings.some(({ code }) => code === 'PV_SIMULATION_MISMATCH')).toBe(false)
+    expect(validation.warnings.some(({ code }) => code === 'AUTHORITATIVE_SIMULATION_INCONSISTENCY')).toBe(false)
   })
 
   it('moves the extra-work minimum exactly once from the progressive core FI month', () => {

@@ -114,7 +114,7 @@ export function validateFireDate(
     productionCandidateFeasible && forwardSimulationFeasible
   if (!progressiveCandidateValidated) {
     warnings.push({
-      code: 'PV_SIMULATION_MISMATCH',
+      code: 'AUTHORITATIVE_SIMULATION_INCONSISTENCY',
       message: buildAuthoritativeValidationMessage(
         productionCandidateFeasible,
         retirementSimulation,

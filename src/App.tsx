@@ -244,7 +244,7 @@ function ImportantAssumptions({ result }: { result: FireResult }) {
     projectionEnd?: Record<string, { metadata?: { sourceName?: string; effectiveFrom?: string; effectiveTo?: string }; appliedFuturePolicy?: string | null; projectedBeyondKnownHorizon?: boolean }>
     methodology?: { cpiProxy?: number; nationalNominalWageGrowthProxy?: number }
   }
-  const attentionCodes = new Set(['MORTGAGE_NEGATIVE_AMORTISATION', 'PV_SIMULATION_MISMATCH', 'SOLVER_FAILED_TO_BRACKET', 'UNSUPPORTED_RULE_INDEXATION', 'INSUFFICIENT_PRE_SUPER_LIQUIDITY'])
+  const attentionCodes = new Set(['MORTGAGE_NEGATIVE_AMORTISATION', 'AUTHORITATIVE_SIMULATION_INCONSISTENCY', 'SOLVER_FAILED_TO_BRACKET', 'UNSUPPORTED_RULE_INDEXATION', 'INSUFFICIENT_PRE_SUPER_LIQUIDITY'])
   const attention = result.warnings.filter(({ code }) => attentionCodes.has(code))
   const notes = result.warnings.filter(({ code }) => !attentionCodes.has(code) && !['NEGATIVE_INVESTABLE_SURPLUS', 'RULES_PROJECTED_BEYOND_KNOWN_HORIZON'].includes(code))
   return <div className="important-assumptions">
@@ -285,7 +285,7 @@ function warningTitle(code: string): string {
     TRANSFER_BALANCE_HISTORY_REQUIRED: 'Previous retirement-phase super history is not included',
     MORTGAGE_NEGATIVE_AMORTISATION: 'Mortgage balance grows under these assumptions',
     INSUFFICIENT_PRE_SUPER_LIQUIDITY: 'Accessible investments may be insufficient before super',
-    PV_SIMULATION_MISMATCH: 'This result could not be verified reliably',
+    AUTHORITATIVE_SIMULATION_INCONSISTENCY: 'This result could not be verified reliably',
     SOLVER_FAILED_TO_BRACKET: 'This result could not be verified reliably',
     UNSUPPORTED_RULE_INDEXATION: 'A future government value could not be estimated',
     RULES_PROJECTED_BEYOND_KNOWN_HORIZON: 'Future government values are estimated',
@@ -308,7 +308,7 @@ function warningDetail(warning: ModelWarning): string {
     RULES_PROJECTED_BEYOND_KNOWN_HORIZON: 'Values beyond published schedules use the method shown under Government values used.',
     NEGATIVE_INVESTABLE_SURPLUS: 'Income after tax is below current spending and commitments, so accessible investments reduce while you are working.',
     INSUFFICIENT_PRE_SUPER_LIQUIDITY: 'Accessible investments may run out before super becomes available.',
-    PV_SIMULATION_MISMATCH: 'Part of this result could not be checked reliably. Review the inputs before relying on it.',
+    AUTHORITATIVE_SIMULATION_INCONSISTENCY: 'Part of this result could not be checked reliably. Review the inputs before relying on it.',
     SOLVER_FAILED_TO_BRACKET: 'A reliable retirement funding requirement could not be found for these inputs.',
     UNSUPPORTED_RULE_INDEXATION: 'A required future government value could not be estimated using a supported method.',
     MORTGAGE_NEGATIVE_AMORTISATION: 'Scheduled repayments do not cover the projected mortgage interest and fees.',

@@ -41,7 +41,7 @@ previously missing complete-engine household scenarios.
 | 33 | `tests/unit/candidateFireSearch.test.ts` — assets $1 below bridge |
 | 34 | `tests/unit/candidateFireSearch.test.ts` — assets exactly equal to bridge |
 | 35 | `tests/unit/validateFireDate.test.ts`, `tests/unit/calculateFirePlan.test.ts` — defined FIRE date validates |
-| 36 | `tests/unit/validateFireDate.test.ts`, `tests/unit/calculateFirePlan.test.ts` — explicit `PV_SIMULATION_MISMATCH` |
+| 36 | `tests/unit/validateFireDate.test.ts`, `tests/unit/calculateFirePlan.test.ts` — explicit `AUTHORITATIVE_SIMULATION_INCONSISTENCY` |
 | 37 | `tests/unit/calculateFirePlan.test.ts` — zero additional work |
 | 38 | `tests/unit/calculateFirePlan.test.ts` — 12 additional working months, unchanged FIRE date |
 | 39 | `tests/unit/accumulate.test.ts` — negative working savings flow |

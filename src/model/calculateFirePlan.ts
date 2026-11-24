@@ -333,6 +333,16 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     endingYears,
     inputs.assumptions.inflation,
   )
+  const sequenceOfReturns = runSequenceOfReturns({
+    inputs,
+    fireDate,
+    projectionEndDate,
+    startingState: toRetirementOpeningState(fireCandidate),
+    rules,
+  })
+  const expectedScenarioFailed = sequenceOfReturns.scenarios.some(
+    ({ id, passed }) => id === 'expected' && !passed,
+  )
   const warnings = mergeWarnings(mergeWarnings(
     collectWorkingWarnings(accumulationPath, fireDate),
     modelLimitationWarnings,
@@ -341,6 +351,10 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     ...validation.warnings,
     ...validation.retirementSimulation!.warnings,
     ...(immediate.warning === undefined ? [] : [immediate.warning]),
+    ...(expectedScenarioFailed ? [{
+      code: 'AUTHORITATIVE_SIMULATION_INCONSISTENCY' as const,
+      message: 'The expected sequence-of-returns scenario failed.',
+    }] : []),
   ])
   const immediateSolveWasReused = fireDate === projectionStartDate
   const signedGapSolverCalls = validation.capitalRequirement === undefined ? 0 : 1
@@ -360,13 +374,6 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
   const fireNumberTodaySimulations = immediateSolveWasReused
     ? 0
     : immediate.authoritative?.simulationsExecuted ?? 0
-  const sequenceOfReturns = runSequenceOfReturns({
-    inputs,
-    fireDate,
-    projectionEndDate,
-    startingState: toRetirementOpeningState(fireCandidate),
-    rules,
-  })
   const reserveAwareCandidateMonthsExamined = [
     ...(strategySearch?.candidateMonthsExamined ?? []),
     ...(finalStrategySearch?.candidateMonthsExamined ?? []),

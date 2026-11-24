@@ -134,7 +134,7 @@ describe('validateFireDate', () => {
     expect(result.forwardSimulationFeasible).toBe(true)
     expect(result.validation.authoritativeRetirementSimulationValidated).toBe(false)
     expect(result.warnings).toEqual([
-      expect.objectContaining({ code: 'PV_SIMULATION_MISMATCH' }),
+      expect.objectContaining({ code: 'AUTHORITATIVE_SIMULATION_INCONSISTENCY' }),
     ])
   })
 
@@ -155,7 +155,7 @@ describe('validateFireDate', () => {
       firstUnfundedMonth: '2026-08-01',
     })
     expect(result.warnings[0]).toMatchObject({
-      code: 'PV_SIMULATION_MISMATCH',
+      code: 'AUTHORITATIVE_SIMULATION_INCONSISTENCY',
     })
   })
 
@@ -180,7 +180,7 @@ describe('validateFireDate', () => {
       authoritativeRetirementSimulationValidated: false,
     })
     expect(result.warnings[0]).toMatchObject({
-      code: 'PV_SIMULATION_MISMATCH',
+      code: 'AUTHORITATIVE_SIMULATION_INCONSISTENCY',
     })
   })
 })
