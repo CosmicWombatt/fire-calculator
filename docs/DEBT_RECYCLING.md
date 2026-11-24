@@ -111,7 +111,7 @@ A household may therefore model ordinary/direct investing in one person's name a
 
 Changing Direct-investment ownership must be capable of changing the Debt Recycle outcome whenever that Debt Recycle path contains non-borrowed/direct investments. Changing Debt-recycled investment ownership must not re-attribute those direct investments.
 
-For FIRE integration, the opening non-super pool and future ordinary/direct additions use the normal non-super ownership choice, while future debt-recycled additions and deductible-interest attribution use the debt-recycling ownership choice. The FIRE engine may retain person-attributed non-super balances internally while continuing to report one combined accessible non-super balance.
+For FIRE integration, MODEL §5.3 defines ownership: the opening ordinary/direct pool uses the current split, future ordinary/direct additions use the future-additions owner, and the current and future debt-recycled pools and deductible-interest attribution use the debt-recycling owner. The FIRE engine keeps person-attributed non-super balances internally and reports one combined accessible non-super balance.
 
 This is a modelling simplification. The calculator does not determine whether a user's actual borrower, security, title or account structure supports that tax allocation.
 
@@ -2331,6 +2331,7 @@ Tax-return reconstruction, audit tracing and lender-specific implementation deta
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **24 November 2026 (M1 G2).** §2.2 FIRE ownership now points to `MODEL.md` §5.3: current split, future-additions owner and debt-recycling owner.
 - **24 November 2026 (M1 spec pass, in progress).** Added the navigation header and this change log. Moved the dated status history from the top of the file to this log.
 - **1 September 2026.** Aligned the simplified FIRE integration contract with `MODEL.md`.
 - **31 August 2026.** Revised the unique Stepped loan-split structure, $25k binary-carry progression, structural lender split count, opening-offset allocation, progressive ordinary investment taxation, annual-anniversary comparison horizon and interest-rate sensitivity repayment anchoring.

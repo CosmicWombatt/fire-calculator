@@ -366,35 +366,10 @@ person's **expected total annual deductible amount for the modelled income
 year**, rather than an itemised tax-return breakdown.
 
 From the 2026–27 income year, the engine applies the enacted standard
-work-expense deduction as a minimum where the person has sufficient modelled
-labour income:
-
-```text
-statutoryStandardWorkDeduction =
-  min(1_000, max(0, assessableLabourIncome))
-
-effectiveAnnualTaxDeductions =
-  max(
-    annualTaxDeductions,
-    statutoryStandardWorkDeduction
-  )
-```
-
-This is an intentional v1 simplification.
-
-The statutory rules can produce a different total where a person has a mixture
-of covered work-related deductions and other deductions that do not reduce the
-standard-deduction top-up. v1 does **not** ask the user to classify deductions
-into multiple categories. The input asks a user with more complicated deductions
-to enter their expected **total** annual deduction after taking the standard deduction
-into account.
-
-For WATO purposes, v1 also treats `effectiveAnnualTaxDeductions` as reducing
-modelled labour income. This can differ from the statutory result where a
-material part of the person's deductions is unrelated to labour income. Because
-WATO is capped at a relatively small amount, v1 accepts this approximation in
-order to avoid tax-return-level input complexity. The assumption must be
-documented in the assumptions/methodology summary.
+work-expense deduction as a minimum. §7.1 defines `effectiveAnnualTaxDeductions`
+and the single-input simplification, and §7.5 defines how the same deductions
+reduce labour income for WATO. Both approximations must be documented in the
+assumptions/methodology summary.
 
 Use annual figures as annualised/end-of-year scenario assumptions. Derive
 monthly employment cash flows by dividing by 12 and apply them only in projected
@@ -1277,9 +1252,10 @@ This avoids asking the user to classify deductions into work-related versus
 other tax-return categories.
 
 The statutory standard deduction can interact differently with mixed deduction
-types. v1 accepts that approximation. Users with material non-work deductions
-should enter their expected total annual deduction after considering the
-standard deduction.
+types, for example covered work-related deductions alongside deductions that do
+not reduce the standard-deduction top-up. v1 accepts that approximation. The
+deductions input asks users with material non-work deductions to enter their
+expected total annual deduction after considering the standard deduction.
 
 Employer SG contributions are not included as ordinary taxable employment
 income.
@@ -1308,8 +1284,12 @@ calculateMedicareLevy(
 ```
 
 The employment-tax orchestration combines those components into `TaxBreakdown`.
+Callers pass net labour income and the Medicare levy explicitly. In the
+low-level income-tax helper, an omitted net labour income defaults to taxable
+income, and an omitted Medicare levy or effective deduction defaults to zero;
+production callers always supply them.
 
-`TaxBreakdown` should expose at least:
+`TaxBreakdown` must expose at least:
 
 ```ts
 interface TaxBreakdown {
@@ -1405,15 +1385,21 @@ netLabourIncome =
 
 v1 intentionally treats the same `effectiveAnnualTaxDeductions` as labour
 deductions for WATO. This avoids adding work-related versus other deduction
-inputs. It may differ from the exact statutory outcome where a material part of
-the person's deductions is unrelated to labour income.
+inputs. The result can differ from the exact statutory outcome where a material
+part of the person's deductions is unrelated to labour income. Because WATO is
+capped at a small amount, v1 accepts this approximation.
+
+During working accumulation with FIRE debt recycling, the deductible interest
+added to deductions under §7.10 also reduces net labour income for WATO. This
+is the same approximation applied to an investment deduction.
 
 The WATO amount is:
 
 - non-refundable,
-- capped at the statutory maximum (currently $250),
+- capped at the statutory maximum in the rule file (§27),
 - based on the statutory hypothetical basic income-tax liability on net labour
-  income.
+  income: `min(maximum, gross resident income tax on netLabourIncome)`, and
+  limited to the income tax remaining after LITO.
 
 Encode the exact enacted formula in date-versioned tax rules and test it
 independently.
@@ -1437,6 +1423,32 @@ Implement:
 
 The 2026–27 rule version must use the enacted/ATO values for that income year.
 
+The levy for one person with taxable income `I` is:
+
+```text
+individualLevy =
+  0                                               if I <= individualThreshold
+  min(levyRate × I, phaseInRate × (I - individualThreshold))
+                                                  if I < individualPhaseInLimit
+  levyRate × I                                    otherwise
+```
+
+For a couple, with household taxable income `H` (the sum of both people's
+taxable income, each floored at zero):
+
+```text
+levy_p =
+  0                                               if H <= familyThreshold
+  min(individualLevy_p,
+      phaseInRate × (H - familyThreshold) × I_p / H)
+                                                  otherwise
+```
+
+The family phase-in is shared between the two people in proportion to their
+taxable income. The family threshold is not increased for dependants, because
+v1 collects none. The levy rate, thresholds and phase-in rate are rule values
+(§2.3).
+
 v1 does not collect dependent-child counts or enough information to reproduce
 every dependant/SAPTO/special-exemption case. Those cases remain outside the
 ordinary supported path and must be identified in methodology/limitations where
@@ -1455,9 +1467,8 @@ zero-production default.
 
 MLS is not modelled in v1.
 
-The result must produce a warning when household income suggests MLS could be
-relevant unless the feature is explicitly disabled in the UI because the user
-confirms appropriate hospital cover.
+Every result includes the `MLS_NOT_MODELLED` warning, whatever the household
+income. v1 has no MLS income thresholds and no hospital-cover input.
 
 ### 7.8 Other tax items
 
@@ -1480,9 +1491,9 @@ Authoritative normal retirement simulation
 → person-attributed progressive financial-year tax settlement
 ```
 
-The analytical layer remains useful for accumulation, PV estimation and a rigorously optimistic pre-super rejection bound. It no longer defines retirement feasibility. The normal forward retirement simulation taxes the modelled investment income actually generated by each person's attributed balance.
+The analytical layer is used for accumulation, PV estimation and a rigorously optimistic pre-super rejection bound. It does not define retirement feasibility. The normal forward retirement simulation taxes the modelled investment income actually generated by each person's attributed balance.
 
-A standalone debt-recycling strategy calculator may maintain its separately specified aggregate future cost-base and Stepped operational state under `DEBT_RECYCLING.md`. That standalone state remains outside the core FIRE capital-gains approximation.
+The standalone Debt Recycling calculator maintains its own aggregate future cost-base and Stepped operational state under `DEBT_RECYCLING.md`. That state is outside the core FIRE capital-gains approximation.
 
 #### 7.9.1 Return decomposition and negative returns
 
@@ -1513,7 +1524,7 @@ This is a deterministic modelling convention, not a claim that real funds stop d
 
 `incomeReturnShare` and `frankingCreditRate` must each be between `0` and `1`.
 
-Franking credits are additional tax credits/value **outside** the entered after-fee return. If a source return already includes franking-credit value, the user should enter `frankingCreditRate = 0` to avoid double counting.
+Franking credits are additional tax credits/value **outside** the entered after-fee return. The return input therefore excludes franking-credit value. A source return that already includes franking-credit value would count it twice unless `frankingCreditRate` is 0.
 
 The effective monthly total gross return still uses the standard annual-to-monthly conversion. The ordinary-income and capital components applied to a month must sum to that month's gross non-super return before ordinary tax and future-CGT drag.
 
@@ -1540,6 +1551,11 @@ calculateMarginalInvestmentTaxRate(
 
 This approximation must remain independent of the absolute portfolio balance.
 
+The marginal rates are evaluated as follows:
+
+- `incomeTaxRate` is the marginal rate of the resident-tax bracket containing the person's non-investment taxable income; at an exact bracket threshold the higher bracket's rate applies. LITO and WATO tapers are not included;
+- `medicareRate` is the forward difference in the person's Medicare levy (§7.6) when both the person's and the household's taxable income rise by $1, floored at zero. Near a phase-in threshold this captures the phase-in rate rather than the full levy rate.
+
 #### 7.9.3 Analytical non-super income and franking
 
 For owner `p` with analytical marginal rate `T_p` including the supported Medicare component:
@@ -1557,7 +1573,7 @@ afterTaxIncomeRate_p =
   cashIncomeRate - incomeTaxDragRate_p
 ```
 
-`incomeTaxDragRate_p` may be negative where refundable franking credits exceed the analytical tax on grossed-up income. Do not clamp a valid franking benefit to zero.
+`incomeTaxDragRate_p` can be negative where refundable franking credits exceed the analytical tax on grossed-up income. Do not clamp a valid franking benefit to zero.
 
 For the retirement analytical bound, zero non-investment income plus full refundable franking is intentionally optimistic relative to the authoritative progressive ordinary-tax calculation as long as the supported retirement tax context contains no additional taxable non-investment income. This direction is used only as specified in §14.9.
 
@@ -1565,7 +1581,7 @@ For the retirement analytical bound, zero non-investment income plus full refund
 
 To keep the long-range FIRE model simple and internally consistent, all capital growth generated by the projection uses the future individual CGT methodology, regardless of whether the projected gain accrues before or after the legislation's 1 July 2027 commencement date.
 
-This is a deliberate modelling simplification. The calculator does not maintain a short transitional period under the former 50% individual discount.
+This is a deliberate modelling simplification. The calculator has no transitional calculation under the 50% individual discount that applies to gains accrued before 1 July 2027.
 
 For the analytical return layer, approximate the taxable future real capital-growth rate as:
 
@@ -1587,9 +1603,9 @@ estimatedCgtDragRate_p =
 
 The 30% floor applies to the income-tax component; Medicare remains separate.
 
-For the authoritative retirement simulation, continue to use the same **continuous future-CGT drag approximation** on projected capital return. Ordinary investment income becomes progressive; CGT does not become parcel/sale based. Do not add realised-withdrawal CGT to ordinary retirement withdrawals after reserving this continuous drag.
+The authoritative retirement simulation uses the same **continuous future-CGT drag approximation** on projected capital return. Ordinary investment income becomes progressive; CGT does not become parcel/sale based. Do not add realised-withdrawal CGT to ordinary retirement withdrawals after reserving this continuous drag.
 
-The model deliberately does not implement the statutory minimum-CGT-rate exemptions for Age Pension and other listed income-support recipients. Where the existing warning condition applies, continue to emit `CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED`.
+The model deliberately does not implement the statutory minimum-CGT-rate exemptions for Age Pension and other listed income-support recipients. The normal retirement simulation emits `CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED` in any month that pays a positive Age Pension while the annual non-super capital-growth rate exceeds inflation (so the 30% floor can apply).
 
 If modelled capital return does not exceed inflation, future-CGT drag for that period is zero. Do not create a tax credit or capital-loss carry-forward.
 
@@ -1625,7 +1641,23 @@ realisedOpeningEmbeddedGain =
 
 Reduce the remaining linked market value and remaining opening embedded gain by those same unit-equivalent fractions.
 
-Tax `realisedOpeningEmbeddedGain` using the same owner-specific FIRE future-CGT methodology in §7.9.4, including the 30% minimum income-tax component and supported Medicare treatment. This opening-gain tax is a separate CGT cashflow; do not add the realised opening gain to the progressive ordinary-investment-income accumulator and do not apply the future-CGT drag to the opening gain a second time.
+Tax `realisedOpeningEmbeddedGain` for each owner with the future-CGT methodology of §7.9.4 (the 30% minimum income-tax component and supported Medicare), applied progressively to the gain in the owner's tax context rather than at a fixed marginal rate:
+
+```text
+openingGainTax_p =
+  max(
+    incomeTaxAfterOffsets(context_p + gain_p) - incomeTaxAfterOffsets(context_p),
+    30% × gain_p
+  )
+  + max(0, medicareLevy(context_p + gain_p) - medicareLevy(context_p))
+```
+
+The owner's context is:
+
+- while working: that year's annualised taxable employment income less annualised deductible interest (§7.10), floored at zero. Each sale is taxed on its own gain;
+- in normal retirement: the person's §7.9.6 financial-year state (grossed-up investment income less deductible interest, year to date). Realised opening gains accumulate for the financial year, and each sale pays the increase in cumulative opening-gain tax.
+
+This opening-gain tax is a separate CGT cashflow; do not add the realised opening gain to the progressive ordinary-investment-income accumulator and do not apply the future-CGT drag to the opening gain a second time.
 
 The sale event must provide the required **after-tax** household cash. If embedded-CGT tax is due, gross up the investment sale as needed so the requested payoff, reserve transfer, spending withdrawal or other explicit cash use is fully funded. Tax on the additional gross sale must itself be included in that deterministic gross-up. Do not let a sale silently provide less after-tax cash than the requested transfer.
 
@@ -1633,9 +1665,9 @@ For debt-recycled holdings, deductibility reclassification under §13.5 is based
 
 If opening gain-linked holdings remain invested at the projection end, no terminal liquidation is assumed and their remaining opening embedded gain is not deducted from the target ending balance. This keeps the FIRE target as a market-value target rather than an after-tax estate-liquidation target.
 
-For authoritative capital-solver trials, preserve the candidate state's opening-gain composition along with its owner/direct/DR composition. Scale remaining opening-gain-linked market value and remaining opening embedded gain proportionally with the trial non-super balance so each trial represents the same embedded-gain ratio as the actual candidate state. The solver must not create an unrelated fixed-dollar tax liability when scaling the portfolio.
+For authoritative capital-solver trials, scale remaining opening-gain-linked market value and remaining opening embedded gain proportionally with the trial non-super balance, so each trial keeps the candidate state's household embedded-gain ratio. §14.8 defines how the trial keeps or extends the owner and direct/debt-recycled composition; above the actual balance the added capital is ordinary holdings carrying the household-average linked-value and gain ratios. The solver must not create an unrelated fixed-dollar tax liability when scaling the portfolio.
 
-This is an optional planning refinement intended to distinguish otherwise identical market-value portfolios with materially different existing gains. It deliberately does not request or reconstruct acquisition dates, original cost bases, parcels, historical losses or actual tax-lot selection.
+This optional input distinguishes otherwise identical market-value portfolios with materially different existing gains. It deliberately does not request or reconstruct acquisition dates, original cost bases, parcels, historical losses or actual tax-lot selection.
 
 #### 7.9.5 Person-attributed non-super ledger
 
@@ -1651,17 +1683,15 @@ Household non-super is always the derived sum:
 householdNonSuper = sum(nonSuperByPerson)
 ```
 
-At model start, attribute `nonSuper.balance` using `nonSuper.ownershipShareByPerson`.
-
-Future additions are attributed by source under the applicable model contract. Ordinary/direct additions use the ordinary non-super ownership choice. Any later approved FIRE debt-recycled additions use their separately specified ownership choice.
+§5.3 defines attribution. At model start the opening ordinary/direct pool is attributed by `nonSuper.ownershipShareByPerson` and the opening debt-recycled pool by the debt-recycling owner. Later ordinary/direct additions use `nonSuper.futureAdditionsOwnershipShareByPerson`, and later debt-recycled additions use the debt-recycling owner. Each person's balance therefore holds that person's share of both sub-ledgers.
 
 For Joint, the supported public choice is exactly 50/50.
 
-Working accumulation compounds each attributed balance using the person's working-period analytical effective return.
+Working accumulation compounds each person's attributed balance, including that person's debt-recycled holdings, using that person's working-period analytical effective return. A different debt-recycled owner therefore changes the household's working return when the owners' marginal rates differ.
 
 Retirement withdrawals from non-super are pro rata across positive attributed balances. If one person's balance is zero, that person contributes zero to the withdrawal and the remaining positive attributed balances bear the available non-super withdrawal proportionally. This is a deterministic withdrawal rule, not tax optimisation.
 
-Any scalar household non-super return schedule required by the analytical/PV layer may depend on fixed ownership composition but must remain independent of absolute portfolio scale. The authoritative normal retirement simulation does not use that scale-independent scalar ordinary-tax approximation for pass/fail.
+A scalar household non-super return schedule used by the analytical/PV layer is allowed to depend on fixed ownership composition but must remain independent of absolute portfolio scale. The authoritative normal retirement simulation does not use that scale-independent scalar ordinary-tax approximation for pass/fail.
 
 #### 7.9.6 Progressive ordinary investment tax in normal retirement
 
@@ -1674,14 +1704,14 @@ interface RetirementOrdinaryTaxState {
   financialYearEnding: number;
   grossedUpInvestmentIncomeYtd: number;
   frankingCreditsYtd: number;
-  deductibleInterestYtd: number; // reserved for later FIRE DR integration
+  deductibleInterestYtd: number; // FIRE debt recycling (§7.10); 0 otherwise
   investmentIncomeTaxYtd: number;
   deductibleInterestBenefitYtd: number;
   netOrdinaryStrategyTaxYtd: number;
 }
 ```
 
-For current non-DR retirement taxation, `deductibleInterestYtd = 0`.
+Without FIRE debt recycling, `deductibleInterestYtd = 0`. The shared helper computes `investmentIncomeTaxYtd` and `deductibleInterestBenefitYtd` each month; the retirement state needs to retain only their net, `netOrdinaryStrategyTaxYtd`, plus the separate opening-gain CGT state (§7.9.4A).
 
 The current supported retirement non-investment taxable-income context is zero. Do not treat household expenses, tax-free super withdrawals or Age Pension as ordinary taxable income merely to choose a tax bracket.
 
@@ -1697,9 +1727,9 @@ investmentIncomeTaxYtd =
   - frankingCreditsYtd
 ```
 
-When later FIRE debt recycling is implemented, deductible interest must be evaluated in the same cumulative taxable-income context rather than through a separate fixed marginal-rate shortcut.
+With FIRE debt recycling, deductible interest is evaluated in the same cumulative taxable-income context (§7.10), not through a separate fixed marginal-rate shortcut.
 
-The monthly ordinary tax/refund cashflow is the change in cumulative YTD liability since the previous modelled month of that financial year. Positive tax reduces that person's attributed non-super balance; a legitimate negative amount/refund increases it. Do not clamp refundable franking to zero.
+The monthly ordinary tax/refund cashflow is the change in cumulative net YTD liability (`netOrdinaryStrategyTaxYtd`) since the previous modelled month of that financial year. Positive tax reduces that person's attributed non-super balance; a legitimate negative amount/refund is added to that person's ordinary/direct non-super. Do not clamp refundable franking to zero.
 
 At the July boundary, reset only the retirement YTD tax accumulators. Do not reverse tax/refund cash already accrued in the previous financial year.
 
@@ -1713,11 +1743,11 @@ For the partial first retirement financial year:
 - do not reconstruct salary earned before retirement, tax withheld, pre-retirement investment YTD amounts or YTD deductions;
 - do not ask the user for YTD tax inputs.
 
-This is an explicit long-range transition approximation. The final working month continues to use the working-period balance-independent return-tax approximation; the first retired month uses progressive retirement settlement. No month's return or ordinary investment tax may be counted twice.
+This is an explicit long-range transition approximation. The final working month continues to use the working-period balance-independent return-tax approximation; the first retired month uses progressive retirement settlement. No month's return or ordinary investment tax is counted twice.
 
 #### 7.9.8 Super accumulation
 
-For super accumulation, use `superNominalReturnAfterFeesBeforeTax` with the same positive-return income/capital composition convention and the existing super tax approximation:
+For super accumulation, use `superNominalReturnAfterFeesBeforeTax` with the same positive-return income/capital composition convention and this super tax approximation:
 
 ```text
 superIncomeRate = max(0, superReturn * incomeReturnShare)
@@ -1762,7 +1792,7 @@ Do not divide annual returns by 12.
 
 Working accumulation and analytical/PV helpers must use the same balance-independent derived return conventions. The authoritative normal retirement simulation must use the same gross market-return assumption, ownership attribution, franking assumption and continuous future-CGT approximation, but settles ordinary non-super tax progressively as specified above.
 
-The analytical and authoritative paths are therefore intentionally not required to produce the same retirement balance. Their roles are different: analytical calculations estimate/explain and may provide a proven safe lower bound; the authoritative normal simulation determines feasibility.
+The analytical and authoritative paths are therefore intentionally not required to produce the same retirement balance. Their roles are different: analytical calculations estimate and explain, and supply the optional proven lower bound of §14.9; the authoritative normal simulation determines feasibility.
 
 ### 7.10 Debt-recycling deductible-interest tax effect
 
@@ -1772,7 +1802,7 @@ The tax treatment depends on phase.
 
 #### Working accumulation
 
-Working accumulation retains the balance-independent FIRE tax architecture. The deductible-interest cash-tax effect may therefore be calculated as an incremental annualised tax difference using the person's working non-investment tax context for that projection month, without adding actual portfolio investment income to the bracket calculation.
+Working accumulation uses the balance-independent FIRE tax architecture. The deductible-interest cash-tax effect is therefore calculated as an incremental annualised tax difference using the person's working non-investment tax context for that projection month, without adding actual portfolio investment income to the bracket calculation.
 
 Conceptually for owner `p`:
 
@@ -1825,16 +1855,16 @@ Do not calculate the retirement deduction using a separate fixed marginal rate o
 
 The resulting working or retirement tax benefit is strategy-generated household cash and follows the applicable phase-specific cash-allocation rules.
 
-For user-facing FIRE reporting when debt recycling is enabled and a final `fireDate` exists, accumulate the modelled deductible-interest tax benefit from `asOfDate` through the final retirement date and convert each monthly benefit to today's dollars using the normal model convention:
+For user-facing FIRE reporting when debt recycling is enabled and a final `fireDate` exists, sum the modelled deductible-interest tax benefit over the projection months before `fireDate` (the working months), converting each monthly benefit to today's dollars using the normal model convention:
 
 ```text
 estimatedDebtRecyclingTaxBenefitToFireReal =
   sum(real monthly deductible-interest tax benefit through fireDate)
 ```
 
-This is labelled **Estimated tax benefit from deductible interest**. It is not interest refunded by the lender and it is not a tax-return forecast. Do not include ordinary investment-tax refunds or CGT effects in this metric. If debt recycling is disabled or no final `fireDate` exists, the public metric may be null/omitted.
+This is labelled **Estimated tax benefit from deductible interest**. It is not interest refunded by the lender and it is not a tax-return forecast. Do not include ordinary investment-tax refunds or CGT effects in this metric. If debt recycling is disabled or no final `fireDate` exists, the public metric is `null` or omitted.
 
-This remains a planning approximation rather than a legal deductibility/audit calculation. Borrower/title/tracing and other debt-recycling legal mechanics are specified separately when FIRE debt-recycling integration is implemented.
+This is a planning approximation, not a legal deductibility or audit calculation. `DEBT_RECYCLING.md` §3 sets the tax-law modelling boundary; borrower, title and tracing mechanics are not modelled.
 
 ### 7.11 Standalone debt-recycling allocation and loan-split strategy contract
 
@@ -1862,19 +1892,9 @@ Debt Recycle
 → continue in the same opening boundary while another permitted direct recycling action can be fully funded or private debt reaches zero
 ```
 
-For the user-facing **Stepped** approach (the implementation may retain an internal `ladder` identifier), the loan is first represented by a planned set of purpose-specific loan splits. There is at most one standard Stepped split of each size:
+For the user-facing **Stepped** approach, §7.11.4 defines the planned split structure, the `$25k` carry cadence, the waiting rules and the opening-cash order.
 
-```text
-$25k, $50k, $100k, $200k, $400k, $800k, ...
-```
-
-plus at most one final residual split required to make the split structure sum exactly to the opening loan balance.
-
-The Stepped strategy is not "save the whole next doubled target". Its normal cadence is a `$25k` fresh-cash increment. Existing lower-rung recycled investments may be sold and their linked debt returned to private character so that, together with the new cash, the next higher existing loan split can be recycled. This produces binary-counter-like active rung states such as `$50k + $25k`, then `$100k`, rather than duplicate `$25k` splits.
-
-If an existing lower-rung investment needed for a carry is not yet eligible under the strict >12-month sale condition, new cash remains in the recycling pool until the carry can be executed. The model must never create a second physical `$25k`, `$50k`, `$100k`, etc. Stepped loan split.
-
-It must not remain common offset cash after being invested or recycled. This standalone input is distinct from FIRE's `currentOffsetBalance`, which includes the Emergency-fund decomposition defined in §5.5.
+Opening cash that is invested or recycled must not also remain as offset cash. In Debt Recycle, opening cash left once private debt reaches zero is invested directly in the same opening boundary, under Direct-investment ownership. This standalone input is distinct from FIRE's `currentOffsetBalance`, which includes the Emergency-fund decomposition defined in §5.5.
 
 #### 7.11.1A Standalone Offset useful-cap rule
 
@@ -1896,7 +1916,7 @@ cash available to Offset
 
 When scheduled P&I reduces the mortgage while the loan is already fully offset, any offset cash that becomes surplus to the lower outstanding principal is released to direct investment rather than remaining as economically useless offset cash.
 
-Therefore direct investing may begin before legal mortgage payoff. Once the mortgage reaches zero, all remaining and future investable strategy cash continues as direct investment under Direct-investment ownership.
+Therefore direct investing can begin before legal mortgage payoff. Once the mortgage reaches zero, all remaining and future investable strategy cash continues as direct investment under Direct-investment ownership.
 
 #### 7.11.1B Standalone comparison horizon and interest-rate sensitivity anchor
 
@@ -1919,7 +1939,7 @@ If the baseline payoff already falls exactly on a 12-month anniversary, do not e
 
 All standalone strategies continue to this same comparison date. If a mortgage is repaid before that date, the released scheduled repayment and other eligible cash follow the post-payoff direct-investment rules. Rounding the comparison horizon must not change mortgage amortisation before payoff or create synthetic mortgage payments after payoff.
 
-The annual wealth chart may therefore use model-start and 12-month-anniversary checkpoints through `comparisonDate` without a partial-year terminal point, and its final point must reconcile to the terminal scenario result.
+The annual wealth chart therefore uses model-start and 12-month-anniversary checkpoints through `comparisonDate`, with no partial-year terminal point, and its final point must reconcile to the terminal scenario result.
 
 For standalone interest-rate sensitivity, preserve the mortgage's internally derived **amortisation term**, rather than forcing the user to calculate a new repayment manually.
 
@@ -1933,7 +1953,7 @@ else:
     -ln(1 - (P × r / A)) / ln(1 + r)
 ```
 
-This requires `A > P × r`, consistent with the existing amortising-loan validation.
+This requires `A > P × r`, consistent with the standalone amortising-loan validation.
 
 When the user changes only the mortgage interest rate, keep `baselineAmortisationTermMonths` fixed and recalculate the scheduled repayment:
 
@@ -1948,9 +1968,9 @@ else:
     / (1 - (1 + newMonthlyRate)^(-baselineAmortisationTermMonths))
 ```
 
-Preserving the continuous amortisation term makes an interest-rate round trip return to the original repayment up to floating-point precision, while preserving the same scheduled payoff month. Use full numeric precision for the scenario calculation. Any display rounding must not cause the derived payoff month to move. A shared pure model helper should own the term/repayment calculation; React must not implement independent mortgage algebra.
+Preserving the continuous amortisation term makes an interest-rate round trip return to the original repayment up to floating-point precision, while preserving the same scheduled payoff month. Use full numeric precision for the scenario calculation. Any display rounding must not cause the derived payoff month to move. A shared pure model helper owns the term/repayment calculation; React must not implement independent mortgage algebra.
 
-This term anchor is an interaction convenience, not a new engine input. The calculation engine remains deterministic from the mortgage balance, rate and repayment it receives. When the user manually changes the balance or scheduled repayment, the UI establishes a new `baselineAmortisationTermMonths` from those current mortgage facts. Subsequent interest-rate-only changes preserve that new term. The separate monthly-excess-cash assumption is not automatically changed by an interest-rate edit; it remains the user's stated amount available after the recalculated scheduled repayment.
+This term anchor is an interaction convenience, not an engine input. The calculation engine remains deterministic from the mortgage balance, rate and repayment it receives. When the user manually changes the balance or scheduled repayment, the UI re-derives `baselineAmortisationTermMonths` from those current mortgage facts. Subsequent interest-rate-only changes preserve that re-derived term. The separate monthly-excess-cash assumption is not automatically changed by an interest-rate edit; it remains the user's stated amount available after the recalculated scheduled repayment.
 
 #### 7.11.2 Ownership source follows funding source
 
@@ -2018,7 +2038,7 @@ Product-specific lender limits, fees, minimum split sizes, account-closing mecha
 
 #### 7.11.4 Stepped loan structure and $25k carry/consolidation mechanics
 
-The user-facing name is **Stepped**. Existing internal enum/type identifiers containing `ladder` may remain implementation details and must not leak into the UI.
+The user-facing name is **Stepped**. Internal enum/type identifiers containing `ladder` are implementation details and must not appear in the UI.
 
 ##### Planned Stepped loan split structure
 
@@ -2034,7 +2054,7 @@ $800k
 ...
 ```
 
-There may be **at most one physical/modelled split of each standard size**.
+There is **at most one physical/modelled split of each standard size**.
 
 Do not create duplicate standard Stepped splits such as:
 
@@ -2056,7 +2076,7 @@ R = loan balance still unallocated to planned splits
 remainderAfterS = R - S
 ```
 
-If `R <= S`, make `R` the final split and stop.
+If `R <= S`, make `R` the final split and stop. When `R` equals `S`, that final split is the standard rung `S` (it can be a carry target), not a residual split.
 
 Otherwise, if adding `S` would leave `remainderAfterS` equal to a standard split size already included in the structure or equal to `S` itself, do **not** add `S`; make the full current `R` the final residual split and stop.
 
@@ -2088,7 +2108,7 @@ $929k loan
 → 6 loan splits required
 ```
 
-A final residual split may be non-standard and may be smaller than an earlier standard split. It exists only to make the planned loan structure sum exactly to the opening loan balance.
+A final residual split can be non-standard and smaller than an earlier standard split. It exists only to make the planned loan structure sum exactly to the opening loan balance.
 
 ##### Structural split count
 
@@ -2102,7 +2122,7 @@ This number is fixed from model start.
 
 Changing a split's debt purpose from private to deductible, selling a linked investment, or carrying recycled debt into a higher rung does not create or destroy the underlying modelled lender split.
 
-The operational simulation may separately know which planned splits are currently private or deductible, but the user-facing lender-complexity metric remains the structural `loanSplitsRequired`.
+The operational simulation tracks separately which planned splits are currently private or deductible, but the user-facing lender-complexity metric remains the structural `loanSplitsRequired`.
 
 ##### Direct cash-funded recycling and normal $25k carry cadence
 
@@ -2117,6 +2137,8 @@ Cash that can directly fund the next private planned split in Stepped order does
 At each supported strategy boundary, process the planned Stepped structure in deterministic ladder order rather than optimising across arbitrary subsets. Directly recycle the next private planned split when pool cash can fully fund it. Continue while the next permitted planned split can be directly funded.
 
 Do not skip ahead merely because a larger private split also fits the pool; the Stepped strategy is a defined sequence, not a cash-allocation optimiser.
+
+As a guard, the recycling loops for fixed and Stepped approaches stop the calculation with an error after 100,000 recycling events in one month. Supported inputs never reach this limit; it is not a cap on the result.
 
 After immediately permitted cash-funded actions, the normal incremental Stepped mechanism uses the remaining pool cash and the binary carry rules below.
 
@@ -2179,7 +2201,7 @@ $100k
 
 This is why the strategy can normally progress after another `$25k` of fresh cash without requiring dozens of permanent `$25k` loan splits.
 
-Actual required pool cash may differ from exactly `$25k` because investment returns and realised tax affect sale proceeds. The funding test uses actual after-tax proceeds.
+Actual required pool cash can differ from exactly `$25k` because investment returns and realised tax affect sale proceeds. The funding test uses actual after-tax proceeds.
 
 ##### Carry blocked by holding age or funding
 
@@ -2242,17 +2264,17 @@ T - L
 
 not gross target `T`.
 
-Under the ideal principal-only illustration, `T - L` is normally the next `$25k` increment. Scheduled P&I and the final residual case may make the actual amount differ.
+Under the ideal principal-only illustration, `T - L` is normally the next `$25k` increment. Scheduled P&I and the final residual case can make the actual amount differ.
 
 ##### Final residual split
 
 The optional final residual split is a terminal edge-case split, not another standard binary rung.
 
-Once no further standard rung in the planned structure can accept a normal `$25k` carry, the residual split is recycled only when the strategy can fully fund its remaining private balance under the existing cash/debt rules.
+Once no further standard rung in the planned structure can accept a normal `$25k` carry, the residual split is recycled only when the strategy can fully fund its remaining private balance under the cash/debt rules above.
 
 Do not create a duplicate standard split to avoid waiting.
 
-Because the final residual exists specifically to avoid duplicate physical split sizes and artificial `$1` debt, this terminal step may require more than `$25k` of fresh pool cash.
+Because the final residual exists specifically to avoid duplicate physical split sizes and artificial `$1` debt, this terminal step can require more than `$25k` of fresh pool cash.
 
 This is an accepted edge-case trade-off.
 
@@ -2289,7 +2311,7 @@ With identical ownership and no fees, this full-opening case must remain economi
 
 ##### Operational holding state
 
-Stepped may maintain narrowly scoped state for the recycled investment linked to each currently deductible planned split:
+Stepped maintains narrowly scoped state for the recycled investment linked to each currently deductible planned split:
 
 ```text
 planned split identifier / size
@@ -2304,13 +2326,13 @@ This is strategy-operational state only, not arbitrary brokerage tax-lot account
 
 The physical planned split structure persists even when its debt purpose changes between private and deductible.
 
-When all private debt reaches zero, ordinary aggregate investment state may be used for future compounding/reporting where safe, but doing so must not change `loanSplitsRequired`.
+When all private debt reaches zero, the model is allowed (optional) to move the remaining holdings to ordinary aggregate investment state for later compounding and reporting, but doing so must not change `loanSplitsRequired`.
 
 #### 7.11.4A Standalone progressive ordinary investment-tax settlement
 
 This subsection applies **only** to the standalone Debt Recycling calculator. It does not change the core FIRE return-drag architecture in §7.9 or the FIRE deductible-interest treatment in §7.10.
 
-The standalone calculator explicitly simulates gross investment balances, distributions, franking credits and deductible interest. Because it is not inside the FIRE PV/funding-gap solver, its ordinary investment-tax calculation may and should depend on the dollar amount of investment income.
+The standalone calculator explicitly simulates gross investment balances, distributions, franking credits and deductible interest. Because it is not inside the FIRE PV/funding-gap solver, its ordinary investment-tax calculation depends on the dollar amount of investment income.
 
 Do **not** use the §7.9.2 fixed marginal investment-tax-rate approximation for standalone ordinary investment income. Investment income must be allowed to move an owner through supported progressive income-tax and Medicare thresholds.
 
@@ -2322,7 +2344,7 @@ franking credits YTD
 deductible interest YTD
 ```
 
-These are internal projection accumulators only. Do not add user-facing YTD tax inputs. The entered annual taxable income remains the person's baseline **non-investment** taxable-income context for the financial year. For a partial first or final financial year, use only investment income, franking and deductible interest generated by the modelled months; do not invent pre-projection YTD investment activity.
+These are internal projection accumulators only. Do not add user-facing YTD tax inputs. The entered annual taxable income remains the person's baseline **non-investment** taxable-income context for the financial year. The standalone form does not split that amount into labour and other income, so the whole baseline is also treated as net labour income for WATO (§7.5). For a partial first or final financial year, use only investment income, franking and deductible interest generated by the modelled months; do not invent pre-projection YTD investment activity.
 
 For owner `p`, after each month's investment income and deductible interest have been accumulated, conceptually calculate:
 
@@ -2359,7 +2381,7 @@ netOrdinaryStrategyTaxYtd_p =
 
 Use the shared resident tax engine, supported offsets and Medicare logic. Taxable-income floors and other tax-engine details must follow the shared tax implementation rather than being recreated in Debt Recycling code.
 
-`investmentIncomeTaxYtd_p` may be negative where refundable franking credits exceed the incremental tax attributable to investment income. Do not clamp a valid refund to zero.
+`investmentIncomeTaxYtd_p` can be negative where refundable franking credits exceed the incremental tax attributable to investment income. Do not clamp a valid refund to zero.
 
 The monthly cash tax effect is the change in the cumulative YTD liability since the previous modelled month in the same financial year:
 
@@ -2496,7 +2518,7 @@ netConcessional = grossConcessional - standardContributionsTax
 
 ### 9.3 Concessional cap and contribution headroom
 
-For 2026–27 the general concessional cap is $32,500.
+§27 gives the 2026–27 general concessional cap.
 
 For future years, project the general cap using its statutory AWOTE-linked
 indexation mechanism, the v1 national wage-growth proxy in §4.7, and the
@@ -2516,13 +2538,13 @@ maximumModelledExtraConcessionalContribution =
 capExcess = max(0, projectedConcessionalContributions - generalCap)
 ```
 
-`additionalConcessionalContributionHeadroom` retains its existing meaning: unused general-cap headroom **after** the currently modelled voluntary contribution.
+`additionalConcessionalContributionHeadroom` is the unused general-cap headroom **after** the currently modelled voluntary contribution.
 
 `maximumModelledExtraConcessionalContribution` is the maximum voluntary concessional contribution included by the current full-financial-year scenario for that person after expected employer contributions. The employer contribution used here must use §9.1, including the person's `bonusQualifiesForSuper` choice and the maximum contribution base.
 
 The engine/domain boundary must make `maximumModelledExtraConcessionalContribution` available to the UI without requiring a successful calculation using an over-limit salary-sacrifice draft. Reuse the same contribution/rule logic used by the engine; do not duplicate SG/cap formulas in React.
 
-The normal UI must expose this as **Maximum extra contribution included** or equivalent plain-language wording.
+The UI shows this as **Maximum extra contribution included** (§26).
 
 It is:
 
@@ -2539,7 +2561,7 @@ It is:
 
 In the supported v1 UI, a current entered voluntary concessional contribution above the person's current-year modelled headroom is an unsupported draft.
 
-The UI may allow the user to type the value while editing, but it must remain invalid for calculation until:
+The UI lets the user type the value while editing, but it remains invalid for calculation until:
 
 ```text
 salarySacrifice <= maximumModelledExtraConcessionalContribution
@@ -2549,10 +2571,10 @@ The UI must:
 
 - show the applicable maximum included amount immediately,
 - explain that carry-forward cap amounts are not modelled,
-- offer a convenience action such as **Use maximum included amount** if useful,
+- offer the convenience action **Use maximum included amount**, which sets the draft to the maximum without exceeding it,
 - never silently clamp or rewrite the user's draft.
 
-The UI may retain a dormant salary-sacrifice value while the **Extra super contributions** strategy is Off. In that state the adapter must pass:
+The UI retains a dormant salary-sacrifice value while the **Extra super contributions** strategy is Off. In that state the adapter must pass:
 
 ```text
 salarySacrifice = 0
@@ -2560,7 +2582,7 @@ salarySacrifice = 0
 
 to the calculation engine. Switching the strategy back On restores the retained UI draft value.
 
-This On/Off state is presentation/draft state and does not require a new financial-engine strategy field.
+This On/Off state is presentation/draft state, not an engine input.
 
 For couples, values and headroom remain person-specific even when the UI uses one household-level Extra super contributions toggle.
 
@@ -2574,7 +2596,7 @@ Future rule values and employer contributions must still be projected using the 
 
 The engine must not silently rewrite the user's current contribution input. Future projected contribution amounts also remain scenario cash-flow assumptions; v1 does not attempt to forecast future user decisions to resize salary sacrifice in response to changing cap headroom.
 
-This is an explicit v1 simplification. The model does not reproduce the future excess concessional contributions assessment process, and projected future cap headroom should not be presented as a statement of what the person will legally be able to contribute in that future year.
+This is an explicit v1 simplification. The model does not reproduce the future excess concessional contributions assessment process, and projected future cap headroom must not be presented as a statement of what the person will legally be able to contribute in that future year.
 
 ### 9.4 Division 293
 
@@ -2599,7 +2621,7 @@ The additional tax is 15% of the lesser of:
 - the concessional contributions subject to Division 293, and
 - the amount above the Division 293 threshold.
 
-The default 2026–27 threshold is $250,000.
+§27 gives the 2026–27 threshold; §9.5 holds it nominally.
 
 The liability is attributed according to `division293PaymentSource` (default `'cash'` — see §5.2):
 
@@ -2627,21 +2649,15 @@ shared source = each affected person's super
 
 When `super` is selected, any Division 293 liability remains person-specific and reduces **that affected person's own super balance**. When `cash` is selected, applicable liabilities reduce household surplus cash as described above.
 
-The engine may retain per-person `division293PaymentSource` support for calculation modularity and low-level tests, but the supported public UI must not create a mixed-source couple scenario. This is a product-input constraint; the Division 293 tax formula itself is unchanged.
+The engine keeps per-person `division293PaymentSource` for calculation modularity and low-level tests, but the supported public UI must not create a mixed-source couple scenario. This is a product-input constraint; the Division 293 tax formula itself is unchanged.
 
 Per-person sources existed only in draft schemas before v6, which are not migrated (`UI_DESIGN.md` §23).
 
 ### 9.5 2026–27 reference values and future continuation
 
-The 2026–27 rule module includes at least:
+The 2026–27 super rule module includes at least the SG rate, general concessional cap, maximum contribution base (annual qualifying earnings), Division 293 threshold and general transfer balance cap. §27 lists their values.
 
-- SG rate: **12%**,
-- general concessional cap: **$32,500**,
-- maximum contribution base: **$270,830** annual qualifying earnings,
-- Division 293 threshold: **$250,000**,
-- general transfer balance cap: **$2.1 million**.
-
-Future treatment:
+This subsection is the one home for their future treatment:
 
 - SG remains **12%** until legislation changes it,
 - concessional cap uses statutory AWOTE indexation with its legislated increment,
@@ -2665,7 +2681,7 @@ Reason:
 - the calculation requires substantially more super-tax state than the rest of
   the deterministic v1 model,
 - it affects a minority of scenarios,
-- and the new super return input is intentionally **before** super investment tax,
+- and the super return input is intentionally **before** super investment tax,
   so Division 296 cannot be assumed to be hidden inside a user-supplied after-tax return.
 
 Instead, the engine must project the applicable Division 296 balance thresholds
@@ -2673,8 +2689,14 @@ using their statutory CPI indexation/increment rules and emit
 `DIV296_NOT_MODELLED` when a person's modelled super balance reaches the
 applicable large-balance region.
 
+The large-balance region starts at the lowest Division 296 threshold, so the
+rule file holds that one threshold (`division296LargeBalanceThreshold`) and
+continuation projects it under §4.7. The check uses each person's closing super
+balance in each working month and the balance after returns, before
+withdrawals, in each retirement month.
+
 The warning must explain that Division 296 is not calculated and that projected
-super balances may therefore be overstated for an affected person.
+super balances can therefore be overstated for an affected person.
 
 Do not reject high-balance scenarios solely because Division 296 is not
 separately modelled.
@@ -2713,7 +2735,7 @@ For a couple with different dates of birth:
 
 - when Person A satisfies the modelled condition of release, Person A's super becomes accessible,
 - Person B's super remains inaccessible until Person B independently satisfies the condition of release,
-- accessible super belonging to either person may fund household expenses,
+- accessible super belonging to either person can fund household expenses,
 - inaccessible super continues to compound and cannot be used to fund the household,
 - retirement-phase commencement and transfer-balance-cap treatment are applied separately to each person.
 
@@ -2736,8 +2758,6 @@ Reasons:
 - person-specific access dates,
 - future withdrawal-strategy features.
 
-The spreadsheet's permanent merge into one accessible balance is not retained.
-
 ---
 
 ## 11. Super retirement phase and transfer balance cap
@@ -2758,20 +2778,20 @@ retirementPhaseOpeningBalance = min(eligibleSuper, remainingPersonalTransferBala
 remainingAccumulationSuper = eligibleSuper - retirementPhaseOpeningBalance
 ```
 
-For a person who has never previously used their cap, the projected general
-cap applicable at retirement may be used. The 2026–27 general transfer balance
-cap is $2.1 million.
+For a person who has never used their cap, the projected general cap
+applicable at the commencement date is used. §27 gives the 2026–27 general
+transfer balance cap.
 
 Future general transfer balance caps are projected using the statutory CPI
 indexation mechanism, the user's inflation assumption as the deterministic CPI
 proxy, and the statutory $100,000 increment. An explicit official future cap,
 when known, overrides the proxy.
 
-The engine must not use a future nominal $2.1 million cap indefinitely.
+The engine must not hold the 2026–27 cap nominally.
 
-v1 does not attempt to reconstruct historical personal-transfer-balance-cap usage. If a user indicates prior retirement-phase usage, the calculator must either accept a user-entered remaining personal cap or mark the scenario unsupported.
+v1 does not attempt to reconstruct historical personal-transfer-balance-cap usage. The public inputs have no prior-usage field, so every person is modelled as never having used their cap; the assumptions summary must say so. The low-level retirement-phase helper also accepts a known remaining personal cap, or an unknown-history status that marks the scenario unsupported, for future inputs and tests.
 
-Balances remaining in accumulation phase use the derived super-accumulation effective return from §7.9.6. Retirement-phase balances use the derived retirement-phase effective return from §7.9.7.
+Balances remaining in accumulation phase use the derived super-accumulation effective return from §7.9.8. Retirement-phase balances use the derived retirement-phase effective return from §7.9.9.
 
 There is no user-selectable retirement-phase commencement timing strategy in v1.
 
@@ -4485,7 +4505,7 @@ Required dedicated tests:
 - 30% minimum income-tax rate on modelled real capital gains,
 - `CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED` when Age Pension and the simplified minimum-rate CGT treatment overlap,
 - zero future CGT drag where modelled capital growth does not exceed inflation,
-- no tax attributed to capital gains already embedded in the opening non-super balance,
+- no tax attributed to capital gains already embedded in the opening non-super balance when `currentUnrealisedCapitalGain` is zero or blank (§7.9.4A),
 - super-accumulation income tax with franking credits,
 - super-accumulation 10% capital-growth tax-drag approximation,
 - retirement-phase super ordinary earnings tax of zero with franking-credit value retained,
@@ -4948,7 +4968,7 @@ The UI should make accessible, where relevant:
 
 - inflation and after-fee-before-tax investment return assumptions, including income/capital-growth split and franking-credit assumption,
 - ordinary/direct and, where enabled, debt-recycled non-super ownership choices for couples and the investment-tax methodology, including progressive ordinary investment tax in the normal retirement projection and the balance-independent working/PV approximation,
-- future-CGT approximation, including the exclusion of gains already embedded in the opening balance and the loss of actual CGT deferral benefit,
+- future-CGT approximation, including that gains already embedded in the opening balance are taxed only through the optional opening-gain estimate (§7.9.4A), and the loss of actual CGT deferral benefit,
 - plan-through age and youngest-person policy,
 - target ending balance,
 - the base deterministic-return assumption and separate SOR stress methodology, including the temporary convention that stressed SOR paths retain effective tax-adjusted return overrides rather than receiving the normal progressive retirement ordinary-tax settlement,
@@ -4974,27 +4994,18 @@ Normal browser printing should remain usable. Dedicated export/compliance retent
 
 ## 27. Current rule snapshot used to bootstrap implementation
 
-This section is a bootstrap reference only. The executable source of truth is
-the versioned rule files and their tests. Official enacted/updated values always
-take precedence over this prose snapshot.
+This section is the one place the specs list current government values; other
+sections define the rules and point here for the numbers. It summarises the
+versioned rule files, which are the executable source of truth together with
+their tests. Official enacted or updated values always take precedence over
+this snapshot. The rule files hold further values not listed here (for example
+the Medicare thresholds, the Division 296 threshold, the Age Pension tapers and
+the indexation increments).
 
 ### Australian resident income tax
 
-#### 2026–27
-
-- tax-free threshold: $18,200,
-- 15% marginal rate from $18,201 to $45,000,
-- 30% from $45,001 to $135,000,
-- 37% from $135,001 to $190,000,
-- 45% over $190,000.
-
-#### 2027–28
-
-- separate enacted rule version,
-- first marginal rate from $18,201 to $45,000: **14%**,
-- other thresholds/rates from the enacted schedule.
-
-Do not CPI-index tax brackets after the final enacted schedule.
+§7.3 gives the 2026–27 schedule and the 2027–28 change, and how the final
+enacted schedule is continued.
 
 ### Employment-tax items
 
@@ -5015,14 +5026,7 @@ Do not CPI-index tax brackets after the final enacted schedule.
 - general transfer balance cap: $2.1 million,
 - preservation age: 60 for people born after 30 June 1964.
 
-Future treatment:
-
-- concessional cap: AWOTE-linked statutory indexation using the v1 national
-  wage-growth proxy and statutory increment,
-- maximum contribution base: AWOTE-linked statutory indexation/rounding,
-- transfer balance cap: CPI-linked statutory indexation using the user's
-  inflation assumption as proxy and statutory increment,
-- SG/Division 293: hold unless legislation changes them.
+Future treatment: §9.5 (and §4.7 for the projection proxies).
 
 ### Capital gains — individual investment approximation
 
@@ -5034,17 +5038,11 @@ The enacted reform applying from 1 July 2027:
 
 For modelling simplicity, v1 uses that **future CGT methodology for all capital growth generated by the projection**, including projected gains before 1 July 2027. This is an explicit prospective modelling assumption rather than a representation of the legal treatment of gains accruing before commencement. The model therefore has no transitional 50%-discount calculation.
 
-v1 models future CGT as the simplified return drag in §7.9 rather than tax-lot accounting. Existing unrealised gains embedded in the opening non-super balance are not reconstructed.
+v1 models future CGT as the simplified return drag in §7.9 rather than tax-lot accounting. Gains already embedded in the opening non-super balance are taxed only through the optional opening-gain approximation (§7.9.4A).
 
 ### Division 296
 
-Division 296 applies from 2026–27 to sufficiently large total superannuation
-balances.
-
-v1 does not calculate Division 296 tax separately. It projects the applicable
-large-balance thresholds using their statutory CPI indexation/increments and
-warns that projected super balances may be overstated for affected people. The
-before-tax super return input must not be described as already including this tax.
+Division 296 applies from 2026–27. §9.6 defines the warning-only treatment.
 
 ### Age Pension — current on 18 August 2026
 
@@ -5085,7 +5083,7 @@ These are product methodology constants rather than government rule values.
 
 ## 28. Authoritative sources
 
-Rule modules should cite the exact authoritative source used. Initial sources:
+Each rule-file value must cite the exact source used, with its effective date (§2.3). The list below is the set of sources the specs rely on. The product-default, ASIC and Department of Social Services entries support the specs' reasoning and are not rule-file sources.
 
 ### Australian Taxation Office
 
@@ -5236,6 +5234,24 @@ This section defines each engine term once. Other sections use the term and link
 
 | Term | Meaning | User-facing name (§26) | Defined in |
 | --- | --- | --- | --- |
+| `asOfDate` | The date the inputs describe. Today's dollars are dollars at this date. Projection activity starts on the first day of the following month when it is not the first of a month. | — (set from the device's date; not shown as an input) | §4.1, §5 |
+| `projectionEndDate` | First day of the month in which the youngest person reaches `targetAge`. That month is the last projected month. | Plan-through age (the age, not the date) | §6 |
+| Nominal | Dollars at the date of the cash flow. Every internal balance and cash flow is nominal. | Future dollars, only where a value is labelled as such | §2.5, §4.4 |
+| Real | Nominal dollars converted to dollars at `asOfDate` using the inflation assumption. Headline results are real. | Today's dollars | §2.5, §4.4 |
+| `financialIndependenceDate` | Earliest candidate month whose normal retirement simulation passes, ignoring the retirement cash reserve and extra work. | Financially independent from | §14.11 |
+| `strategyReadyDate` | Earliest month at or after `financialIndependenceDate` in which the full retirement cash reserve can be split out and the remaining plan still passes. Equals `financialIndependenceDate` when no reserve is selected. | Retirement plan ready from | §14.11 |
+| `fireDate` | The first retired month: the earliest reserve-aware feasible month at or after both `strategyReadyDate` and `financialIndependenceDate + additionalWorkAfterFireMonths`. | Estimated retirement date | §14.11 |
+| Emergency fund | `minimumRingfencedOffsetBalance`: offset cash kept aside while a mortgage exists. Never spent on ordinary retirement costs, never used for the retirement-date payoff, never recycled and never counted as accessible capital. | Emergency cash kept aside | §5.5, §12.2 |
+| Current excess offset | `currentOffsetBalance - minimumRingfencedOffsetBalance` at `asOfDate`. The working-period strategy decides whether it stays in offset, is recycled or is invested. | — | §5.5, §12.2 |
+| Retirement cash reserve | Months of modelled retirement spending split from accessible non-super into cash at `fireDate`, kept outside ordinary returns and withdrawals, and used only on stressed paths while the market is below its starting level. Not replenished. | Retirement cash reserve | §6.2 |
+| Ordinary/direct non-super | Non-super investments not funded by recycled borrowing: the opening ordinary pool and every later non-borrowed addition. Owned by the current split and then the future-additions owner. | Direct investments; Investments outside super (with debt-recycled) | §5.3 |
+| Debt-recycled non-super | Non-super investments linked to deductible (recycled) debt, held in their own sub-ledger with their own owner. Included in `nonSuper.balance`. | Debt-recycled investments | §5.3, §5.5, §13.5 |
+| Accessible capital | Assets the household can spend at a given month: non-super investments, plus each person's super once that person meets a condition of release. Excludes the Emergency fund, offset cash and inaccessible super. | Investments needed when you retire (for the requirement at `fireDate`); Capital needed to retire today (for `fireNumberTodayReal`) | §12.5, §14.1, §14.8 |
+| Effective return | The after-fee, before-tax return input less the modelled investment tax for one tax environment: person-specific non-super, super accumulation, or retirement-phase super. | — | §6, §7.9 |
+| Concessional-cap headroom | `maximumModelledExtraConcessionalContribution`: the general concessional cap less expected employer super for the current full financial year. `additionalConcessionalContributionHeadroom` is what remains after the entered salary sacrifice. | Maximum extra contribution included | §9.3 |
+| Preservation age | The age from which a person's super can be released on retirement, set from date of birth. | — | §10.1 |
+| Condition of release | The model's assumption that retiring at or after preservation age, or reaching 65, releases that person's super. | Expected super access (the resulting date) | §10.2, §10.3 |
+| Transfer balance cap | The limit on super a person can move into tax-free retirement phase. Super above it stays in accumulation phase. | — | §11 |
 
 ---
 
@@ -5243,6 +5259,7 @@ This section defines each engine term once. Other sections use the term and link
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **24 November 2026 (M1 G2: §7–11, §27–28).** The `MLS_NOT_MODELLED` warning appears on every result (§7.7). §7.9.5 now follows §5.3: the opening debt-recycled pool and later additions keep their own owner, later ordinary/direct additions use the future-additions owner, and working returns are person-specific on each attributed balance. Clarified, matching the code: low-level tax-helper defaults (§7.2), the Medicare individual and couple formulas (§7.6), WATO limits and its use with debt-recycling interest and the standalone baseline (§7.5, §7.11.4A), the marginal-rate convention (§7.9.2), the CGT minimum-rate warning condition (§7.9.4), progressive opening-gain sale tax and capital-trial gain scaling (§7.9.4A), retirement tax state and refund routing (§7.9.6), the deductible-interest metric window (§7.10), opening Debt Recycle cash after payoff (§7.11.1), an equal final Stepped split being a standard rung and the recycling-event guard (§7.11.4), the Division 296 threshold and check timing (§9.6), and that no prior transfer-balance-cap use is modelled (§11). §11 now cites §7.9.8–7.9.9 for super returns. Current government values now live only in §27, which points to §7.3 and §9.5 for schedules and continuation; §4.5 points to §7.1 and §7.5. §27 no longer says opening gains are not reconstructed; §23.1 and §26 agree with §7.9.4A. §28 says which sources are rule-file sources. History wording, "should" and permissive "may" removed from §7–11, §27–28. Added the first glossary rows (§30).
 - **24 November 2026 (M1 G1: §1–6).** Couple ownership now has a current % split and a separate Person A / Person B / Joint 50/50 owner for future direct additions (`futureAdditionsOwnershipShareByPerson`, §5.3). A mortgage requires a homeowner household (§5.1). Mortgage repayments must exceed the first month's interest, and Prioritise offset excludes debt recycling across the whole household (§5.5). The ending-balance target counts all investable assets (§6, §6.2.7). Percentage inputs display up to 2 decimal places (§4.8). Bonus growth uses the additive salary relationship (§4.6). The Age Pension rate-approximation warning condition is defined (§4.7). Per-person Division 293 draft migration removed (§9.4). Clarified, matching the code: whole-month elapsed time (§4.4), salary-sacrifice and deduction escalation (§4.6), expense date inclusion and the `retirementMultiplier` default (§5.4), `projectionEndDate` (§6), reserve-sale tax and unfunded payoff (§6.2.2–6.2.3), and the tax-funded sale exception (§5.3). §3 no longer excludes the opening-gain approximation. Retirement-date definitions now live only in §14.11 and the wage proxy only in §4.7. History wording and "should" removed from §1–6.
 - **24 November 2026 (M1 G0).** Added the navigation header, the §30 Glossary and this change log. Moved the dated status history from the top of the file to this log.
 - **1 September 2026.** Revised the simplified FIRE debt-recycling integration contract and the optional opening embedded-CGT input.

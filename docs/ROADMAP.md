@@ -66,7 +66,7 @@ Follow the default unless a different call is recorded here.
 | --- | --- | --- |
 | G0 | Navigation headers, change logs, glossary shell, § reference check | Done |
 | G1 | MODEL §1–6; UI_DESIGN §3A input mapping, §5–10A | Done |
-| G2 | MODEL §7–11, §27–28 | Not started |
+| G2 | MODEL §7–11, §27–28 | Done |
 | G3 | MODEL §12–13; DEBT_RECYCLING §6–16, §22–23 | Not started |
 | G4 | MODEL §14–16 | Not started |
 | G5 | MODEL §17–19, §26; DEBT_RECYCLING §17–21, §27–28; UI_DESIGN §13–16, §14A | Not started |
@@ -76,12 +76,17 @@ Follow the default unless a different call is recorded here.
 **Notes for later groups**
 - G2: MODEL §7.9.5 attributes the whole `nonSuper.balance` by the ordinary ownership map, while §5.3 gives the debt-recycled pool its own owner. The working-period code follows §7.9.5: it fixes the household return from ordinary shares and applies it to the whole balance, so a different debt-recycled owner doesn't change the working return. Decide which is right; the other becomes an M2 defect.
 - G3: FIRE's debt-recycling rules are spread through MODEL §5, §7 and §12–14, with no single home (item 2).
+- G3: MODEL §7.11 and DEBT_RECYCLING §6–16 define the standalone mechanics twice (opening allocation, useful cap, horizon, ownership, fixed and Stepped splits, progressive tax, CGT context). G2 left MODEL §7.11 in place; pick one home and point the other to it.
+- G3: when strategy-generated cash arrives at month end, the code reruns recycling in the same month, which starts a holding's 12-month clock one month earlier than reading "the next supported strategy boundary" (DEBT_RECYCLING §7) as next month. Also DEBT_RECYCLING §5.4 says "single active cohort" for Stepped, while §15.2 allows several, and §2.4 allows "another explicitly documented terminal residual transition" that §14.5 does not define.
 - G3: MODEL §12.5 describes the model-start excess-offset transfer for `continue_repayments` without the working-strategy qualification in §5.5 and §12.3.
 - G5: Add to MODEL §19 the validation rules §5–6 now state but §19 lacks: `annualFees >= 0`, the household-wide sum of debt-recycled investments, and the bounds in the G1 defects list (item 2).
 - G5: `DEBT_RECYCLING.md` §27 still describes three ownership splits for ordinary FIRE ownership, and §27 and §26.20 still reject FIRE debt recycling with `pay_off`. MODEL §5.3 and §5.5 allow both.
 - G5: MODEL §26 describes the offset as benefiting private debt only; §5.5 and §12.1 let remaining offset reduce deductible interest.
 - G5/G6: MODEL §19 treats failed SOR scenarios generally as scenario results; §6.1.5 says an `expected` failure is a consistency defect.
 - G5: UI_DESIGN §18 (Visual System) overlaps `STYLE.md`. Ask whether UI_DESIGN §18 becomes a pointer to `STYLE.md` (item 2).
+- G4/G5: MODEL §16.10 warns about the Age Pension rate approximation when projected Age Pension "materially contributes"; §4.7 (G1) sets the condition as any positive payment using a projected maximum rate.
+- G5: MODEL §26 "Concessional headroom" repeats §9.3; make it a pointer.
+- G6: MODEL §23.1 still lists "ordinary/direct non-super ownership limited to Person A / Person B / Joint 50/50" and "opening and ordinary/direct additions attributed using normal non-super ownership"; Q5 and §5.3 changed both.
 
 **Open questions from M1.** Questions the pass can't settle are listed here until you decide them; each answer is then written into the spec.
 
@@ -94,6 +99,14 @@ Decided in G1 (24 November 2026), all written into the spec:
 - Q6. A FIRE mortgage repayment must exceed the first month's modelled interest (MODEL §5.5).
 - Q7. Prioritise offset and debt recycling are exclusive across the whole household (MODEL §5.5).
 - Q8. Bonus growth follows the salary rule: inflation plus real salary growth, added, not compounded (MODEL §4.6).
+
+Decided in G2 (24 November 2026):
+- Q9. Standalone Debt Recycling CGT is progressive, as the spec says: a Stepped sale's gain is taxed on top of the baseline taxable income, and embedded CGT on top of $0 (MODEL §7.11.4A, §7.11.5). The code's flat rate is M2 defect 46.
+- Q10. The `MLS_NOT_MODELLED` warning appears on every result; no MLS thresholds are modelled (MODEL §7.7).
+
+Open from G2 (24 November 2026):
+- Q9. Standalone CGT tax context (MODEL §7.11.4A, §7.11.5). The spec taxes an actual Stepped sale on "baseline taxable income plus the realised gain", and embedded CGT on "$0 plus the gain". The code applies one rate, max(marginal income-tax rate at the baseline or at $0, 30%) plus the Medicare marginal rate, to the whole gain, so a large gain never reaches higher brackets and embedded CGT has no Medicare. Default proposed: tax the gain progressively on top of the context income, as FIRE opening-gain sales do (§7.9.4A).
+- Q10. Medicare Levy Surcharge warning (MODEL §7.7). The spec warns only when household income suggests MLS could apply; the code always adds `MLS_NOT_MODELLED`. Default proposed: always show the note, so no MLS thresholds are needed in the rule files.
 
 ## M2. Accuracy pass
 
@@ -158,6 +171,32 @@ FIRE UI
 28. Prioritise offset on any mortgage excludes debt recycling on every mortgage; today the check is per mortgage (Q7; MODEL §5.5).
 29. Money display precision: headline projected amounts to 3 significant figures and detailed future amounts to the nearest $100; today whole dollars are shown (Q2; MODEL §4.8, §26; `src/App.tsx`, `fireResultView.ts`, `SecondaryFireResults.tsx`).
 30. Bonus growth must use `inflation + realSalaryGrowth`, as salary does; the code compounds the two (Q8; MODEL §4.6, `src/model/accumulate.ts` `nominalEmploymentInputs`). Any golden value that moves is rebaselined in M2 with this reason.
+
+*From G2 (MODEL §7–11, §27–28):*
+
+Engine and rules
+31. The Medicare phase-in rate (10%) is inline in `src/tax/calculateMedicareLevy.ts`, not in the Medicare rule file (MODEL §2.3, §7.6).
+32. Super continuation rebuilds the concessional cap, maximum contribution base, transfer balance cap and Division 296 threshold from hard-coded 2026–27 amounts and would override an explicit later rule version; the dated rule file marks those values `hold_nominal` although they are indexed (MODEL §4.7, §9.5, §11; `src/rules/continuation.ts`, `src/rules/super/2026-27.ts`). Extends item 6.
+33. For couples, progressive tax sums signed post-deduction incomes into the Medicare household total, so one person's excess deductions lower the partner's levy (MODEL §7.6 floors each income at zero; §7.10, §7.11.4A; `src/model/progressiveInvestmentTax.ts`).
+34. Working accumulation applies one household non-super return, fixed from the ordinary ownership map, to the whole balance including debt-recycled holdings. MODEL §5.3 and §7.9.5 require each person's own return on that person's attributed balance, so a different debt-recycled owner changes the working return (`src/model/nonSuperReturnSchedule.ts`, `src/model/accumulate.ts`).
+35. Super accumulation applies the 10% CGT drag to a negative capital return, creating a credit (MODEL §7.9.8 floors it at zero; `src/model/investmentTax.ts`). Same root cause as item 7.
+36. Medicare rule-continuation warnings can be missing: retirement passes only the super and pension resolutions to the warning path, and working accumulation keeps one message per code (MODEL §7.6; `src/model/retirementSimulation.ts`, `src/model/accumulate.ts`).
+37. Public monthly projection: retirement rows omit `nonSuperOrdinaryInvestmentTaxReal` and report `householdTaxReal` as zero (MODEL §7.9.6, §17); working rows report `additionalConcessionalContributionHeadroomReal` as 0 (§9.3) and `canAccessSuper: false` for a person aged 65 or over (§10.2) (`src/model/calculateFirePlan.ts`).
+38. No independent WATO test below the cap (MODEL §7.5; `tests/unit/projectedRules.test.ts` checks only the capped $250 case).
+
+Standalone Debt Recycling engine
+39. The opening Debt Recycle snapshot leaves opening cash that remains after private debt reaches zero in the pool; it is invested only in the first month (MODEL §7.11.1, DEBT_RECYCLING §13.4; `src/model/debtRecyclingComparison.ts`).
+40. Fixed approaches recycle `min(split size, total private debt)` rather than the next planned split's remaining private balance, and record no split ID, so after amortisation recycling waits longer than the plan requires (MODEL §7.11.3, DEBT_RECYCLING §14.2; `debtRecyclingComparison.ts`).
+41. For a couple, one owner's investment income can raise the partner's family Medicare levy, and Offset and Direct Invest then fail with "Missing investment state" for the partner. A negative net strategy cash in Debt Recycle has no debit path (MODEL §7.11.4A; `debtRecyclingComparison.ts`, `src/model/aggregateInvestmentCostBase.ts`).
+42. Comparison validation accepts a `couple` with one or more than two people (MODEL §7.11.2, DEBT_RECYCLING §5.5; `debtRecyclingComparison.ts`).
+
+FIRE UI
+43. Missing disclosures: Medicare dependant, SAPTO and special-exemption cases (MODEL §7.6), the other tax items §7.8 excludes, the Division 293 income approximation (§9.4), the possible super overstatement under Division 296 (§9.6), and that no prior transfer-balance-cap use is modelled (§11) (`src/App.tsx`). Extends item 17.
+
+Rule values and sources (checked against official sources under M2 item 1)
+44. Sources differ between MODEL §28 and `src/rules`: WATO and the standard deduction cite Acts C2026A00049/C2026A00050 rather than the ATO pages; Medicare cites C2026A00058 and Division 296 cites C2026A00008, neither in §28; §28 lists C2026A00050 `/asmade` for the minimum CGT rate while the 2027–28 tax module cites `/latest`. Preservation age and the CGT method have no rule entry or source (item 1). The pension module dates its maximum rates from 1 July 2026, while §16.8 calls them 20 March 2026 rates, and continuation starts the March/September proxy on 20 September 2026 inside that window.
+45. Rule-file values that §27 does not list: Medicare thresholds, 2027–28 bracket base amounts, the Division 296 threshold and its increment, Age Pension income and asset tapers, and the continuation rounding increments. Check each against its source, then add them to §27.
+46. Standalone Debt Recycling CGT uses one flat rate on the whole gain (the higher of the marginal rate and 30%, plus Medicare on sales only), so large gains never reach higher brackets and embedded CGT has no Medicare. MODEL §7.11.4A and §7.11.5 require progressive tax on top of the baseline income (sales) or $0 (embedded) (Q9; `src/model/debtRecyclingComparison.ts`, `src/model/aggregateInvestmentCostBase.ts`). Standalone values change; rebaseline in M2 with this reason.
 
 **How to check.** Read the confidence record. Pick one tax or Age Pension case, enter it into the official calculator and into this app, and compare the two.
 

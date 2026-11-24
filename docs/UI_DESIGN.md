@@ -2155,7 +2155,7 @@ Examples:
 - Emergency cash remains protected and separate from the retirement reserve,
 - progressive ordinary investment tax in the normal retirement projection, with simplified franking/future-CGT treatment rather than tax-lot accounting,
 - the first partial retirement financial year models only post-retirement investment income/franking and does not reconstruct earlier YTD employment tax,
-- existing capital gains embedded in the opening non-super balance are not reconstructed,
+- capital gains already embedded in the opening non-super balance are included only through the optional Current unrealised capital gain estimate,
 - today's-dollar reporting,
 - Division 296 not separately calculated where relevant,
 - Age Pension residence eligibility assumed,
@@ -2634,13 +2634,13 @@ Age Pension.
 
 Use the engine's actual retirement-withdrawal output.
 
-The calculator does **not** separately gross-up each non-super withdrawal for CGT or another generic investment tax. Investment tax is estimated through the derived return treatment in `MODEL.md`, including the simplified future-CGT drag.
+The calculator does **not** separately gross-up each non-super withdrawal for CGT or another generic investment tax. Investment tax is estimated through the derived return treatment in `MODEL.md`, including the simplified future-CGT drag. The one exception is a sale of opening holdings that carry the optional opening embedded gain: that sale is grossed up for its tax as `MODEL.md` §7.9.4A defines.
 
 Therefore Total household spending and Withdrawn from investments may legitimately be the same while there is no Age Pension or other modelled non-portfolio cash income.
 
 Do not manufacture a difference merely because super becomes accessible.
 
-The tax benefit of the super environment is represented through the engine-derived effective returns for non-super, super accumulation and retirement phase and should appear in the **Retirement assets** trajectory, not through a fake funding gross-up.
+The tax benefit of the super environment is represented through the engine-derived effective returns for non-super, super accumulation and retirement phase and appears in the **Retirement assets** trajectory, not through a fake funding gross-up.
 
 Withdrawn from investments should fall below Total household spending when actual modelled
 non-portfolio income, such as Age Pension, supplies part of the household cash
@@ -3475,6 +3475,7 @@ When implementing the UI:
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **24 November 2026 (M1 G2).** §14A says opening gains are included only through the optional estimate. §15 notes the one withdrawal gross-up, for opening holdings that carry the optional embedded gain (`MODEL.md` §7.9.4A).
 - **24 November 2026 (M1 G1: §3A inputs, §5–10A).** Household asks **Your home** (Renting / Own with a mortgage / Own outright); Mortgage and its strategies show only with a mortgage (§5, §9, §10A). Investments adds **Owner of future investments outside super** (§7). Drafts before schema v6 are no longer migrated and fall back with a notice (§23); the per-person Division 293 migration is removed (§10A). Corrected the expense helpers (§8) and the embedded-gain methodology copy (§10). Prioritise offset / Debt recycling now disables the other option instead of showing an error (§10A). The standalone calculator's example values and the closed investment-assumptions disclosure are documented (§3A). The Age Pension residence assumption is not listed as a control (§10A). Working-period allocation, debt-recycling validation, the wage proxy and the extra-work rule now point to `MODEL.md` instead of restating it.
 - **24 November 2026 (M1 G0).** Added the navigation header and this change log. Moved the dated status history from the top of the file to this log.
 - **3 September 2026.** Returned the FIRE mortgage strategy controls to Your plan.
