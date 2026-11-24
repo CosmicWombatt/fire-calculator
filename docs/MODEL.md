@@ -448,14 +448,13 @@ nominal salary growth = inflation + real salary growth
 
 The two rates are not compounded.
 
-Other employment inputs escalate as follows:
+Bonus uses the same additive relationship as salary:
 
 ```text
-nominal bonus growth = (1 + inflation) × (1 + real salary growth) - 1
-annual salary sacrifice and annual tax deductions grow with inflation only
+nominal bonus growth = inflation + real salary growth
 ```
 
-Bonus growth compounds the two rates. Only the salary formula uses the additive relationship.
+Annual salary sacrifice and annual tax deductions grow with inflation only.
 
 ### 4.7 Future government rule continuation
 
@@ -5244,7 +5243,7 @@ This section defines each engine term once. Other sections use the term and link
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
-- **24 November 2026 (M1 G1: §1–6).** Couple ownership now has a current % split and a separate Person A / Person B / Joint 50/50 owner for future direct additions (`futureAdditionsOwnershipShareByPerson`, §5.3). A mortgage requires a homeowner household (§5.1). Mortgage repayments must exceed the first month's interest, and Prioritise offset excludes debt recycling across the whole household (§5.5). The ending-balance target counts all investable assets (§6, §6.2.7). Percentage inputs display up to 2 decimal places (§4.8). The Age Pension rate-approximation warning condition is defined (§4.7). Per-person Division 293 draft migration removed (§9.4). Clarified, matching the code: whole-month elapsed time (§4.4), bonus, salary-sacrifice and deduction escalation (§4.6), expense date inclusion and the `retirementMultiplier` default (§5.4), `projectionEndDate` (§6), reserve-sale tax and unfunded payoff (§6.2.2–6.2.3), and the tax-funded sale exception (§5.3). §3 no longer excludes the opening-gain approximation. Retirement-date definitions now live only in §14.11 and the wage proxy only in §4.7. History wording and "should" removed from §1–6.
+- **24 November 2026 (M1 G1: §1–6).** Couple ownership now has a current % split and a separate Person A / Person B / Joint 50/50 owner for future direct additions (`futureAdditionsOwnershipShareByPerson`, §5.3). A mortgage requires a homeowner household (§5.1). Mortgage repayments must exceed the first month's interest, and Prioritise offset excludes debt recycling across the whole household (§5.5). The ending-balance target counts all investable assets (§6, §6.2.7). Percentage inputs display up to 2 decimal places (§4.8). Bonus growth uses the additive salary relationship (§4.6). The Age Pension rate-approximation warning condition is defined (§4.7). Per-person Division 293 draft migration removed (§9.4). Clarified, matching the code: whole-month elapsed time (§4.4), salary-sacrifice and deduction escalation (§4.6), expense date inclusion and the `retirementMultiplier` default (§5.4), `projectionEndDate` (§6), reserve-sale tax and unfunded payoff (§6.2.2–6.2.3), and the tax-funded sale exception (§5.3). §3 no longer excludes the opening-gain approximation. Retirement-date definitions now live only in §14.11 and the wage proxy only in §4.7. History wording and "should" removed from §1–6.
 - **24 November 2026 (M1 G0).** Added the navigation header, the §30 Glossary and this change log. Moved the dated status history from the top of the file to this log.
 - **1 September 2026.** Revised the simplified FIRE debt-recycling integration contract and the optional opening embedded-CGT input.
 - **31 August 2026.** Specified hybrid simulation-authoritative FIRE feasibility and progressive taxation of ordinary investment income in retirement. Revised the standalone debt-recycling progressive investment-tax settlement, annual-anniversary comparison horizon and rate-sensitivity repayment anchoring.

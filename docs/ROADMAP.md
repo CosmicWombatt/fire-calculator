@@ -93,6 +93,7 @@ Decided in G1 (24 November 2026), all written into the spec:
 - Q5. Couple ownership: an editable current % split, plus Person A / Person B / Joint 50/50 for future direct investing; debt-recycled investments keep their own owner (MODEL §5.3, UI_DESIGN §7).
 - Q6. A FIRE mortgage repayment must exceed the first month's modelled interest (MODEL §5.5).
 - Q7. Prioritise offset and debt recycling are exclusive across the whole household (MODEL §5.5).
+- Q8. Bonus growth follows the salary rule: inflation plus real salary growth, added, not compounded (MODEL §4.6).
 
 ## M2. Accuracy pass
 
@@ -156,6 +157,7 @@ FIRE UI
 27. A repayment equal to the first month's interest must be rejected; FIRE accepts it today (Q6; MODEL §5.5, `src/model/validateInputs.ts`).
 28. Prioritise offset on any mortgage excludes debt recycling on every mortgage; today the check is per mortgage (Q7; MODEL §5.5).
 29. Money display precision: headline projected amounts to 3 significant figures and detailed future amounts to the nearest $100; today whole dollars are shown (Q2; MODEL §4.8, §26; `src/App.tsx`, `fireResultView.ts`, `SecondaryFireResults.tsx`).
+30. Bonus growth must use `inflation + realSalaryGrowth`, as salary does; the code compounds the two (Q8; MODEL §4.6, `src/model/accumulate.ts` `nominalEmploymentInputs`). Any golden value that moves is rebaselined in M2 with this reason.
 
 **How to check.** Read the confidence record. Pick one tax or Age Pension case, enter it into the official calculator and into this app, and compare the two.
 
