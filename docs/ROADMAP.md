@@ -1,0 +1,178 @@
+# Roadmap
+
+This file lists the milestones, what each must demonstrate before it is done, and the decisions still open. It says what to build and in what order. How the model behaves is defined by `MODEL.md`, `DEBT_RECYCLING.md`, `UI_DESIGN.md` and `STYLE.md`, in that order of authority.
+
+Each milestone is one branch and one pull request. Start each by checking the current code against its "Done means" list, because some items may already be partly met.
+
+## Status
+
+| Milestone | Status |
+| --- | --- |
+| M1. Spec pass | Not started |
+| M2. Accuracy pass | Not started |
+| M3. Privacy pass | Not started |
+| M4. Ethical analytics | Not started (needs spec additions first) |
+| M5. Verifiable output pass | Not started (needs spec additions first) |
+| M6. Accessibility and responsive check | Proposed |
+| M7. Release readiness | Not started (legal review, D9, starts now) |
+| R. Rule refresh | Recurring |
+
+M1 comes first because M2 checks the engine against the specs, so the specs need to be clear and correct before then. M3 and M4 don't depend on M1 or M2, so they can run earlier if analytics is more urgent. The legal review (D9) runs alongside M1, because its answers may change wording, disclaimers or features in M1, M5 and M7. M7 is the last milestone before public release.
+
+## Decisions
+
+Follow the default unless a different call is recorded here.
+
+| # | Decision | Default |
+| --- | --- | --- |
+| D1 | The Cloudflare Web Analytics script in `index.html` breaks UI_DESIGN §23, because a third-party script on the page can read `localStorage`. | Keep it until M4 replaces it, so visit data isn't interrupted. M3's network test treats it as the one known exception. M4 removes it. |
+| D2 | Analytics provider for M4. | Claude compares cookieless providers with an HTTP events API that our own code can call, for example Plausible, Umami or GoatCounter, against the M4 rules. You choose one at the start of M4. |
+| D3 | Which events analytics may record. | Feature use only: page and calculator opened, results section opened, export, reset, errors (by code). No input values, no ranges or bands of values, and no household or strategy choices such as couple versus single or debt recycling on or off. |
+| D4 | How to check accuracy when no hand-worked full-household examples exist. | Use the layered approach in M2 item 3, and record plainly which parts are checked independently and which only by internal consistency. |
+| D5 | How far the Content Security Policy can go. This depends on whether the host lets us set response headers. | A `<meta>` Content Security Policy in `index.html` allowing only same-origin scripts, styles and connections. M4 adds the analytics endpoint to the allowed connections. |
+| D6 | Whether to split the large spec files in M1. | Don't split them, and don't renumber sections, because code, tests and `tests/golden/TRACEABILITY.md` cite section numbers. Improve structure within each file. |
+| D7 | Detail level of the projection table in M5. | One row per financial year in the UI. The CSV export has one row per month. |
+| D8 | Scenario import in M5. | Export only. Import (MODEL §25: parsed locally) waits for a later milestone. |
+| D9 | Legal position before public release. MODEL §2.7 says reliance on ASIC relief is "not established". The superannuation calculator instrument it cites (2022/603) is due to be repealed on 1 July 2027. The app is free, but that doesn't by itself settle whether it gives financial product advice or needs a licence. | Start now. Ask ASIC's Innovation Hub for informal guidance first, then get a lawyer who knows financial services law to answer: does the app need a licence or fall within a relief instrument; what it must show (warnings, assumptions, limits); and what the terms of use can say about liability under Australian Consumer Law. Record the answers in MODEL §2.7 and the required wording in UI_DESIGN.md. No public release until this is settled. |
+
+## M1. Spec pass
+
+**Goal.** MODEL.md and DEBT_RECYCLING.md, with the UI_DESIGN.md sections that depend on them, are clear, consistent and complete. A person or an agent can build, test and review against them without guessing.
+
+**Spec.** All of MODEL.md and DEBT_RECYCLING.md. UI_DESIGN.md where it maps engine inputs or results (§3A, §5–10A, §13–16, §23).
+
+**How the work is done.** Claude does the editing, at high effort, one group of sections at a time. Comparing the spec with the code can be given to Codex (Sol, High) as a report-only task: it reads a section and the matching code and lists the differences without changing files. Claude checks each difference before acting on it.
+
+**Done means**
+1. **Contradictions.** Each contradiction between MODEL.md, DEBT_RECYCLING.md and UI_DESIGN.md is resolved. MODEL.md wins, but the other document is corrected to match rather than left to disagree.
+2. **One home per rule.** Each rule is defined in one place, and other mentions point to it. Repeated definitions that have drifted apart are merged.
+3. **Spec matches code.** Each place where the shipped code differs from the spec is listed. Each one is either written into the spec with your approval, or recorded as a code defect for M2.
+4. **Current behaviour only.** History in the body ("former", "legacy", "previously", the long dated status line at the top of MODEL.md) moves to a short change log at the end of each file. The body describes only what the model does now. Saved-draft migration rules stay, because they describe current behaviour.
+5. **Clear requirement words.** Each "should", "may", "suggested" and "where practical" is either made a requirement or marked as optional.
+6. **Testable.** Each invariant in MODEL §22, each required test in §23 and each test in DEBT_RECYCLING §26 names the section that defines it.
+7. **Glossary.** One glossary defines each engine term, such as `financialIndependenceDate`, `strategyReadyDate`, `fireDate`, real and nominal, and accessible capital. It gives each term's user-facing name from MODEL §26.
+8. **Navigation.** Each file opens with its purpose, what it covers and doesn't, and a contents list. Section numbers stay the same (D6).
+9. **Open questions.** Questions the pass can't settle are listed for you to decide, and the answers are written into the spec.
+
+**How to check.** Read the change log and the list of decisions you made. Then give a fresh session one feature, for example the Age Pension means test, and see that it can locate the full rule, its tests and its user-facing wording without asking.
+
+## M2. Accuracy pass
+
+**Goal.** Every number the engine produces matches the spec, every government value matches its official source as at the audit date, and the project says plainly how far each part has been independently checked.
+
+**Spec.** MODEL §7–16 (rules and calculations), §20 (rule architecture), §22 (invariants), §23 (testing), §27–29 (rule snapshot, sources, definition of a working v1 engine); DEBT_RECYCLING §26 (acceptance and invariant tests).
+
+**Done means**
+1. **Rule values.** Every value in `src/rules` has been checked against its source URL. The check date and result are recorded for each rule file. Values that changed are fixed, test first. For example, check whether the Age Pension rule file (`2026-07.ts`) misses the September 2026 indexation.
+2. **Traceability.** Every MODEL §22 invariant, every MODEL §23 required test and every DEBT_RECYCLING §26 test maps to a named test. `tests/golden/TRACEABILITY.md` is extended to hold the map (today it covers only the §23.3 golden scenarios). Each gap is either filled or recorded as not representable, with the reason.
+3. **Independent checks (D4).** There are no hand-worked full-household examples, so use these layers instead:
+   - **Official calculators.** Check the parts against official tools and published examples: income tax, LITO, Medicare levy, super contributions tax and caps, Division 293, Age Pension income and assets tests, and deeming. Use the ATO calculators, Services Australia's payment estimator and the worked examples the ATO and Services Australia publish.
+   - **Formula cases.** Use scenarios simple enough to have an exact answer, for example zero returns, zero inflation, no tax, a single person with no mortgage, or a mortgage alone. The engine must match the formula.
+   - **Separate reference code.** Claude writes small reference calculations in `tests/helpers` straight from the spec, without reading the production code, for the parts that matter most: retirement simulation cash flows, the pre-super bridge and the mortgage offset. Tests compare them with the engine on generated inputs.
+   - **Direction tests.** Property tests check that results move the way they must. More spending never brings the retirement date earlier, and a higher return never pushes it later. Add others where the spec says something is monotonic (for example MODEL §22 invariant 29).
+   - **Confidence record.** A short record lists each part of the model with the layers that check it. Parts checked only by internal consistency are named as such.
+4. **Reference search.** The production FIRE search matches the exhaustive reference search on every golden and property scenario (MODEL §29 item 34).
+5. **MODEL §29.** Each item is marked met, with the test that proves it, or recorded as a gap with a follow-up.
+6. **Discrepancies.** Every discrepancy found, including code defects recorded in M1, is resolved one of two ways: the code is fixed (test first), or the spec is changed with your approval. The pull request lists every rebaselined golden value and why it changed.
+
+**How to check.** Read the confidence record. Pick one tax or Age Pension case, enter it into the official calculator and into this app, and compare the two.
+
+## M3. Privacy pass
+
+**Goal.** A user can trust that their financial details never leave their device, and the tests prove it.
+
+**Spec.** MODEL §2.2 and §25 (privacy requirements), UI_DESIGN §23 (local persistence and data privacy).
+
+**Done means**
+1. **Network test.** A Playwright test records every browser request. It shows that loading the app and changing financial inputs in both calculators makes no request to another origin, apart from the analytics script D1 allows until M4, and no request at all when an input changes.
+2. **Same-origin build.** Apart from that script, the production build (`dist/index.html` and its assets) loads only same-origin resources.
+3. **Content Security Policy.** A policy is in place (D5), and a test confirms it is present in the build.
+4. **No leaks.** Inputs and results never appear in URLs, console output, analytics or error reports. A test or a lint rule enforces this.
+5. **Saved drafts.** Saved drafts for both calculators are versioned and validated on load. Every past schema version has a migration test. An invalid saved draft never shows a fallback result labelled as current (UI_DESIGN §23, steps 1–6).
+6. **As-of date.** The session as-of date is never restored from saved data (test).
+7. **Clear saved data.** Both calculators say "Saved on this device" and offer an action that clears the saved data, not only resets the inputs. A test confirms `localStorage` is empty afterwards.
+
+**How to check.** Open the browser's network panel, change inputs in both calculators and see that no requests appear. Clear saved data and reload, and see that the example figures return.
+
+## M4. Ethical analytics
+
+**Goal.** You can see how the calculators are used: visits, which calculator, which result sections people open, exports, and errors. Users' financial details stay on their device, and UI_DESIGN §23 is not breached.
+
+**Spec.** MODEL §2.2 and §25, UI_DESIGN §23. Neither defines analytics yet. Before any code, write an analytics subsection into MODEL §25, with matching rules in UI_DESIGN §23, covering the event list, the fields each event carries, what is never sent, and opt-out. Get your approval of it first.
+
+**Done means**
+1. **Own code, no third-party script.** Events are sent by a small module in this codebase with no new dependency, calling the chosen provider's HTTP API (D2). No provider script runs on the page. The Cloudflare script is removed (D1).
+2. **Fixed event list.** Each event has a name from a fixed list and only typed fields with no free text. Adding an event or a field needs a spec change. No event contains an input value, a result, a range or band of values, or a household or strategy choice (D3).
+3. **When events are sent.** Events are sent only when the user navigates or uses a feature. Editing an input never sends one. The engine and the Web Worker never send any.
+4. **No tracking.** No cookies, no identifier in `localStorage` or `sessionStorage`, no fingerprinting, and no ID that links one visit to another. The provider is cookieless and doesn't store IP addresses.
+5. **User control.** Analytics is off when the browser sends Global Privacy Control or Do Not Track. An in-app switch turns it off, and that choice is remembered on the device. The privacy note says in plain words what is collected and what never is.
+6. **Network test.** The M3 test is tightened. The only requests to another origin are allowed events to the allowed endpoint, and each payload matches the event schema. Changing inputs still sends nothing. With analytics switched off, or with Global Privacy Control on, there are no requests to another origin at all.
+7. **Content Security Policy.** The policy allows connections only to the analytics endpoint, beyond same-origin.
+8. **Dashboard.** The provider's dashboard shows visits, calculator use, result sections opened, exports and error counts.
+
+**How to check.** Use both calculators with the network panel open and see only the expected events, with no financial values in them. Switch analytics off and see nothing sent. Then check that the events appear in the dashboard.
+
+## M5. Verifiable output pass
+
+**Goal.** A user can see how each result was reached, check it against official sources and their own spreadsheet, and reproduce it.
+
+**Spec.** UI_DESIGN §14A (assumptions, warnings and government values), §15–16 (secondary, detailed and diagnostic results), MODEL §18 (result model), §26 (user-facing interpretation), DEBT_RECYCLING §21 (results to expose). Items 2, 4, 5 and 8 below aren't fully specified yet. Write the additions into UI_DESIGN.md (and MODEL.md §18 if the result model changes) and get your approval before starting tasks.
+
+**Done means**
+1. **Government values used.** Results list each rule value the calculation used, with its value, effective date and a link to its source. These are read from the rule-file metadata, not copied into the UI.
+2. **Projection table.** A table, one row per financial year (D7), shows income, tax, super contributions and balances for each person, spending, mortgage payments, Age Pension and non-super balances, and marks the first unfunded month. All of it comes from the engine projection, with no maths in React.
+3. **Reconciliation.** The capital-requirement breakdown shows its parts and the simulation adjustment, and they add up to the headline figure (MODEL §29 item 20). In every row of the table, the opening balance plus the flows equals the closing balance, and a test asserts this.
+4. **Local export.** A CSV of the monthly projection (D7), plus a scenario summary with the inputs, the app version, the rule versions and the as-of date. Both are generated in the browser and nothing is sent (MODEL §25).
+5. **Reproducibility.** The same inputs, version and as-of date always give identical results. The version and as-of date appear in Results and in the export.
+6. **Method and limits.** "How the calculator works" (MODEL §26), plus the known exclusions and approximations, can be reached from Results.
+7. **Debt Recycling.** The standalone calculator gets the same treatment: its government values, a yearly breakdown for each strategy, and its assumptions.
+8. **How it has been checked.** A plain summary of the M2 confidence record can be reached from Results: which parts are checked against official calculators and which are not.
+
+**How to check.** Export a scenario, open the CSV in a spreadsheet, recompute one year's tax and one year's closing balance by hand, and compare both with the table and the official source links.
+
+## M6. Accessibility and responsive check (proposed)
+
+**Goal.** Confirm UI_DESIGN §24 Stage 7 is met, and fix what isn't.
+
+**Spec.** UI_DESIGN §17 (responsive behaviour), §21 (accessibility), §24 Stage 7.
+
+**Done means.** Keyboard order and focus are correct, help text and errors are linked to their fields, and layouts work at 1440, 1100, 1024, 768 and 390px without overflow. These are covered by Playwright tests and screenshots, and a print smoke test passes.
+
+## M7. Release readiness
+
+**Goal.** The calculators can be released to the public, free to use, with the legal position settled, clear limits shown to users, and a way to keep the rules current and fix problems.
+
+**Spec.** MODEL §2.7 (regulatory posture), §3 (scope), §26 (user-facing interpretation); UI_DESIGN §14A, §16 and §23. Items 1 to 6 need wording or behaviour that isn't in the specs yet. Write it into UI_DESIGN.md (and MODEL.md §2.7 for the legal position) and get your approval before starting tasks.
+
+**Done means**
+1. **Legal position settled (D9).** The answers are recorded in MODEL §2.7, and every display requirement from the review is in UI_DESIGN.md and built.
+2. **Limits shown to users.** Both calculators say, close to the results:
+   - that results are estimates and not financial advice;
+   - who the calculator is for (Australian residents);
+   - what it doesn't model, taken from MODEL §3 and UI_DESIGN §16;
+   - the date the rules are current to;
+   - that users should consider licensed advice.
+
+   The wording follows D9 and MODEL §26.
+3. **Terms of use and privacy page.** A terms of use page, with the liability wording from D9. A privacy page in plain words: what is saved on the device, what analytics collects (M4) and how to turn it off. Both can be reached from every page.
+4. **Rule currency.** Results show the date of the last confirmed rule refresh (R). When the session date is more than six months past that date, or past a known rule change that hasn't been refreshed, the app shows a "Needs attention" notice (UI_DESIGN §14A). A test covers both cases.
+5. **Crash handling.** A React error boundary replaces a blank page with a short message, an option to clear saved data (in case a corrupt saved draft caused the crash), and an error code that M4 analytics can count. Nothing from inputs or state goes into the code or the event. Tests cover a render error and a corrupt saved draft.
+6. **Feedback and changelog.** A way to report a problem that asks for no financial data, such as an email address or a form. A changelog page lists each release with its model version (M5 item 5), and says when a correction changed results.
+7. **Hosting.** Production serves security headers as well as the Content Security Policy (D5): HSTS, `Referrer-Policy: no-referrer` and a restrictive `Permissions-Policy`. It is on a custom domain over HTTPS, with a written way to roll back a bad deploy. Confirm what is live now, since `index.html` already carries an analytics token.
+8. **Devices and browsers.**
+   - The FIRE search finishes in acceptable time on a slow mid-range phone (Playwright with CPU throttling, with a time budget written down).
+   - The supported browsers are listed.
+   - Private browsing works, and so does a browser where `localStorage` is unavailable. If Web Workers are unavailable, the app either works or explains why it can't.
+9. **Testing with real people.** Three to five people use both calculators on their own figures while you watch. Note where they misread results (especially today's dollars against future dollars, and the date they become financially independent against the date they retire), and fix the wording or layout before release.
+10. **Sharing and search.** Each page has a title and description, Open Graph tags and a share image, and `robots.txt`. The README describes the project instead of the Vite template.
+11. **Name.** IP Australia's trade mark records have been searched for "Ocker Calcs" and nothing blocks its use.
+
+**How to check.** Walk through both calculators as a new visitor on a phone and a desktop. Confirm you can find the limits, terms, privacy page, rule date and feedback link. Then load a deliberately corrupt saved draft and see the crash screen recover.
+
+## R. Rule refresh (recurring)
+
+Run at each government rule change: 1 July (tax, super caps, Medicare, Division 293), 20 March and 20 September (Age Pension rates and thresholds), deeming-rate changes, and any federal budget measure that becomes law. Each run is a small pull request: confirm the new values against their sources (this needs the web, so Claude does it), add a new versioned rule file with its effective date (test first), check the golden scenarios for unexpected movement, and update the M2 confidence record.
+
+## Later
+
+MODEL §29 says to wait until the v1 engine is complete before adding scenario management, Monte Carlo (random) return paths, a redesign of the sequence-risk stress scenarios that uses before-tax returns, or anything else that changes model behaviour.
