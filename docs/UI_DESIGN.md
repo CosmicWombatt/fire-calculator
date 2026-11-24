@@ -1,6 +1,52 @@
 # UI Design
 
-**Status:** Authoritative product/UX specification — investment-return and ownership input revision (25 August 2026); deterministic sequence-risk and reserve-aware retirement strategy added 26 August 2026; standalone Debt Recycling calculator UX revised through 30 August 2026; standalone ownership-tax assumptions, annual-anniversary comparison horizon and interest-rate sensitivity interaction clarified 31 August 2026; FIRE progressive-retirement-tax and simulation-authoritative capital-result UX specified 31 August 2026; simplified FIRE Debt Recycling, opening embedded-CGT input and reconciled capital-breakdown presentation revised 1 September 2026; FIRE mortgage strategy controls returned to Your plan 3 September 2026
+**Status:** Authoritative product and UX specification. Changes are recorded in [§26 Change log](#26-change-log).
+
+**Purpose.** This file defines the screens, interaction, wording, persistence and in-browser privacy of the product and its calculators, FIRE Planner and Debt Recycling. §1 sets out its role.
+
+**Covers.** The product shell; the Debt Recycling calculator UI (§3A); the FIRE inputs and how they map to engine inputs (§4–12); the calculation lifecycle (§13); results, assumptions and warnings (§14–16); responsive behaviour; component architecture and frontend dependencies (§19–20); accessibility; open design decisions (§22); local persistence and data privacy (§23); implementation sequence and guardrails (§24–25).
+
+**Doesn't cover.** Financial logic and calculations (`MODEL.md`, `DEBT_RECYCLING.md`); this file maps drafts to engine inputs and displays engine results. The detailed visual style (`STYLE.md`).
+
+**Precedence.** `MODEL.md` wins, then `DEBT_RECYCLING.md`, then this file, then `STYLE.md`. Where this file disagrees with a model spec it is corrected to match. Section numbers are stable because code and tests cite them; new sections are added at the end.
+
+**Requirement words.** *Must* and *must not* state requirements. *May* marks something permitted but optional. *Can* states what is possible. Quoted user-facing copy keeps its own wording.
+
+**Terms.** Engine and UI terms, with their user-facing names, are defined in the `MODEL.md` §30 Glossary.
+
+**Contents**
+
+- [1. Purpose](#1-purpose)
+- [2. Product Principles](#2-product-principles)
+- [3. Product Shell and Application Structure](#3-product-shell-and-application-structure)
+- [3A. Debt Recycling Calculator](#3a-debt-recycling-calculator)
+- [4. Input Information Architecture](#4-input-information-architecture)
+- [5. Household](#5-household)
+- [6. Income & super](#6-income--super)
+- [7. Investments](#7-investments)
+- [8. Spending](#8-spending)
+- [9. Mortgage](#9-mortgage)
+- [10. Returns & horizon](#10-returns--horizon)
+- [10A. Your plan](#10a-your-plan)
+- [11. Input Design Rules](#11-input-design-rules)
+- [12. Initial State](#12-initial-state)
+- [13. Calculation Lifecycle](#13-calculation-lifecycle)
+- [14. Results Information Architecture](#14-results-information-architecture)
+- [14A. Assumptions, warnings and government-rule detail](#14a-assumptions-warnings-and-government-rule-detail)
+- [15. Secondary Results](#15-secondary-results)
+- [16. Detailed and Diagnostic Results](#16-detailed-and-diagnostic-results)
+- [17. Responsive Behaviour](#17-responsive-behaviour)
+- [18. Visual System](#18-visual-system)
+- [19. Component Architecture](#19-component-architecture)
+- [20. Frontend Dependencies](#20-frontend-dependencies)
+- [21. Accessibility](#21-accessibility)
+- [22. Open Design Decisions](#22-open-design-decisions)
+- [23. Local Persistence and Data Privacy](#23-local-persistence-and-data-privacy)
+- [24. Implementation Sequence](#24-implementation-sequence)
+- [25. Implementation Guardrails](#25-implementation-guardrails)
+- [26. Change log](#26-change-log)
+
+---
 
 ## 1. Purpose
 
@@ -14,7 +60,7 @@ The financial model and calculation behaviour remain defined by the engine, `MOD
 
 ## 2. Product Principles
 
-The application should feel like a serious financial modelling tool.
+The application must read as a serious financial modelling tool.
 
 Design qualities:
 
@@ -35,13 +81,13 @@ The core interaction is:
 
 **The results are the product. Inputs support the results.**
 
-The interface should make the FIRE outcome immediately understandable while still allowing users to inspect the assumptions and calculations behind it.
+The interface must make the FIRE outcome immediately understandable while still allowing users to inspect the assumptions and calculations behind it.
 
 ### Sequence-risk principle
 
 Sequence risk is a deterministic stress test, not a forecast, probability, Monte Carlo simulation, safe-withdrawal score or historical backtest.
 
-The selected retirement cash reserve may delay the Estimated retirement date because it is a strategy requirement. The stressed scenario outcomes themselves never move the date.
+The selected retirement cash reserve can delay the Estimated retirement date because it is a strategy requirement. The stressed scenario outcomes themselves never move the date.
 
 ### Avoid generic AI/SaaS styling
 
@@ -64,7 +110,7 @@ Do not use:
 - dashboard grids of unrelated cards
 - verbose explanatory copy where a clear label is sufficient
 
-Prefer:
+Use:
 
 - strong typographic hierarchy
 - restrained neutral colours
@@ -82,13 +128,13 @@ Prefer:
 
 ### User-facing copy style
 
-User-facing copy should sound like a well-written financial tool rather than implementation documentation or marketing copy.
+User-facing copy must sound like a well-written financial tool rather than implementation documentation or marketing copy.
 
-Prefer:
+Use:
 
 - short declarative sentences,
 - familiar household and FIRE terminology,
-- labels that describe what the user should enter or what a result means,
+- labels that describe what to enter or what a result means,
 - one concise helper sentence where a good label still leaves ambiguity,
 - detail on demand for methodology and government-rule provenance.
 
@@ -103,7 +149,7 @@ Avoid:
 - long explanatory paragraphs under routine fields,
 - technical precision that belongs in expanded methodology.
 
-When explaining a model limitation or methodology choice, state the relevant fact directly. Prefer positive definitions over corrective phrases such as “This is not your shortfall” when the value can be defined clearly in one sentence.
+When explaining a model limitation or methodology choice, state the relevant fact directly. Use positive definitions rather than corrective phrases such as “This is not your shortfall” when the value can be defined clearly in one sentence.
 
 Sequence-risk copy must avoid probability-like severity language such as **likely**, **unlikely**, **1-in-X**, success percentages or aggregate scenario pass counts.
 
@@ -116,7 +162,7 @@ Public copy must not expose development-stage language. In particular, rendered 
 - raw solver/PV/candidate/repository language,
 - raw engine warning messages.
 
-Every warning that can reach the normal UI must have an explicit public-facing title and detail mapping. A generic fallback may say **Calculation issue** / **Part of this result could not be calculated reliably.** Diagnostic codes and raw engine messages belong in development/test diagnostics, not ordinary product copy.
+Every warning that can reach the normal UI must have an explicit public-facing title and detail mapping. A code without a mapping falls back to the title **Calculation issue** and a detail beginning **Part of this result could not be calculated reliably.** Diagnostic codes and raw engine messages belong in development/test diagnostics, not ordinary product copy.
 
 
 ### Regulatory and projection posture
@@ -124,7 +170,7 @@ Every warning that can reach the normal UI must have an explicit public-facing t
 Use ASIC RG 276 and the current superannuation-calculator framework as a
 consumer-protection/design benchmark, not as a public compliance claim.
 
-The UI should:
+The UI must:
 
 - stay numerical and product-neutral,
 - present outputs as estimates based on assumptions,
@@ -138,7 +184,7 @@ retirement calculator.
 
 Do not state or imply ASIC approval or formal reliance on Instrument 2022/603
 without separate legal/compliance confirmation. The current instrument is
-scheduled to repeal on 1 July 2027, so the product should remain adaptable to a
+scheduled to repeal on 1 July 2027, so the product must remain adaptable to a
 replacement framework.
 
 ## 3. Product Shell and Application Structure
@@ -180,7 +226,7 @@ At narrow widths, collapse product navigation into one compact menu. Do not use 
 
 Home is the primary product landing page and calculator-discovery surface.
 
-Keep it restrained. It should contain:
+Keep it restrained. It must contain:
 
 - the existing product identity;
 - a short product purpose statement;
@@ -199,7 +245,7 @@ Do not use:
 - unavailable calculator placeholders;
 - financial result summaries.
 
-Recommended product purpose copy:
+Product purpose copy:
 
 > **Australian calculators for exploring retirement, debt and investment decisions using your own figures.**
 
@@ -241,11 +287,11 @@ Do not place this multi-paragraph explanation above the active FIRE workspace.
 
 ### FIRE Planner working screen
 
-Opening **FIRE Planner** from Home or global navigation should open the calculator directly.
+Opening **FIRE Planner** from Home or global navigation opens the calculator directly.
 
 Do not add a separate intermediate FIRE landing page.
 
-The active calculator screen should begin quickly with:
+The active calculator screen begins with:
 
 ```text
 FIRE Planner
@@ -281,9 +327,9 @@ At widths above approximately 1100px, use a three-region FIRE workspace:
 └──────────────┴───────────────────────┴───────────────────────────┘
 ```
 
-The FIRE-local navigation and form should occupy roughly 45% of the available workspace and Results roughly 55%.
+The FIRE-local navigation and form occupy roughly 45% of the available workspace and Results roughly 55%.
 
-The primary retirement result should remain visible while the user edits inputs.
+The primary retirement result must remain visible while the user edits inputs.
 
 Short input sections may leave blank space beside long Results. Do not fill this space with unnecessary copy or controls.
 
@@ -295,9 +341,9 @@ It must sit visually beneath the global product header and clearly belong to FIR
 
 Retain the grouped and numbered structure defined in §4.
 
-Numbers are visually secondary and provide a suggested first-use path without turning the calculator into a wizard.
+Numbers are visually secondary and show a first-use order without turning the calculator into a wizard.
 
-The active local section should use an accessible selected state, including `aria-current="step"` or equivalent semantics where appropriate.
+The active local section must use an accessible selected state, such as `aria-current="step"`.
 
 Future calculators use their own local navigation while the global product header remains unchanged.
 
@@ -324,11 +370,11 @@ Never expose **Model current**, including in screen-reader-only announcements.
 
 ### Multi-calculator state
 
-Each calculator should own an independent, versioned browser-local draft.
+Each calculator owns an independent, versioned browser-local draft (§23).
 
 FIRE Planner and Debt Recycling must use separate draft schemas/keys. Navigating between calculators must not reset, overwrite, or reinterpret another calculator's draft.
 
-Returning to FIRE Planner should restore its saved draft and, where practical, the last active FIRE section.
+Returning to FIRE Planner restores its saved draft. It may also restore the last active FIRE section.
 
 Home may show a restrained **Saved on this device** indicator for a calculator. Do not expose financial values or result summaries on Home.
 
@@ -344,7 +390,7 @@ Use **About** for product-level information such as:
 
 Keep calculator methodology calculator-specific.
 
-FIRE Planner should expose a low-prominence **Methodology** or **Methodology and assumptions** link from the calculator heading/Results assumptions area.
+FIRE Planner must expose a low-prominence **Methodology** or **Methodology and assumptions** link from the calculator heading/Results assumptions area.
 
 Detailed tax, super, Age Pension, projection and rule-source material belongs there or in the existing progressive disclosures, not in the global product header.
 
@@ -380,7 +426,7 @@ Do not use recommendation language such as **Recommended strategy**, **Best stra
 
 Do not show redundant eyebrow labels such as **SCENARIO INPUTS** or **SCENARIO COMPARISON** above already-clear headings.
 
-Preferred structure:
+Structure:
 
 ```text
 Debt Recycling
@@ -400,7 +446,7 @@ Results
     Assumptions and limitations
 ```
 
-On wide desktop, inputs and Results may sit side-by-side. At narrower widths, stack inputs above Results.
+On wide desktop, inputs and Results sit side by side. At narrower widths, stack inputs above Results.
 
 ### Strategy names
 
@@ -417,6 +463,8 @@ Use **Debt recycling** for the calculator/concept and **offset account** for the
 Use **Projected after-tax wealth** for the main metric when a full label is needed.
 
 ### Inputs
+
+The standalone calculator opens with a prefilled example scenario, following the §12 rules for example data. Its values, including the example ownership and loan-split choices, are demonstration inputs set in code; this section doesn't fix them. Field bounds are in `DEBT_RECYCLING.md` §27.
 
 #### Household
 
@@ -453,14 +501,7 @@ Helper for **Monthly excess cash**:
 
 **What you can consistently allocate each month after normal spending and your required mortgage repayment.**
 
-Interest-rate sensitivity behaviour:
-
-- derive an internal amortisation-term anchor from **Current home loan balance**, **Annual mortgage interest rate** and **Required monthly mortgage repayment**;
-- when the user changes only **Annual mortgage interest rate**, automatically update **Required monthly mortgage repayment** using that same term so the scheduled payoff month stays unchanged;
-- keep that term anchor unchanged through repeated interest-rate edits, so returning to the original rate also returns to the original repayment up to normal numeric precision;
-- do not automatically change **Monthly excess cash** when the interest rate changes; it remains the user's stated amount available after the recalculated repayment;
-- if the user manually edits **Current home loan balance** or **Required monthly mortgage repayment**, derive a new amortisation-term anchor from the current values;
-- use the shared model term/repayment helpers rather than implementing mortgage algebra in React.
+Interest-rate sensitivity: when the user changes only **Annual mortgage interest rate**, **Required monthly mortgage repayment** updates so the scheduled payoff month stays the same, and **Monthly excess cash** does not change. Editing **Current home loan balance** or **Required monthly mortgage repayment** sets a new term anchor. `DEBT_RECYCLING.md` §5.1 defines the anchor, its formulas and the shared helpers the page must call; React does no mortgage algebra.
 
 Show concise helper copy with the repayment field:
 
@@ -470,7 +511,7 @@ Do not ask for original/remaining loan term, loan end date, interest-only status
 
 #### Investment assumptions
 
-Show:
+Show these inside a disclosure that starts closed:
 
 - **Expected annual investment return**
 - **Return paid as income**
@@ -533,7 +574,7 @@ Stepped
 
 Do not show `fixed` or `Ladder` in the user-facing UI.
 
-For a fixed option, context-sensitive helper text should be consistent with:
+For a fixed option, context-sensitive helper text must be consistent with:
 
 > **Each time enough cash is available, $25,000 of home-loan debt is converted into a separate investment-purpose loan split.**
 
@@ -543,7 +584,7 @@ For **Stepped**:
 
 > **Uses one planned loan split at each standard size: $25k, $50k, $100k, $200k, $400k and so on, plus a final remainder if needed. As you save each additional $25k, eligible lower-rung investments can be consolidated to recycle the next larger split.**
 
-The final remainder is an edge-case cleanup split used to make the planned loan structure equal the actual loan balance without duplicate standard split sizes or artificial `$1` debt. It may require more than `$25k` of fresh cash at the end of the strategy.
+The final remainder is an edge-case cleanup split used to make the planned loan structure equal the actual loan balance without duplicate standard split sizes or artificial `$1` debt. It can require more than `$25k` of fresh cash at the end of the strategy.
 
 There is no reset after `$200k`.
 
@@ -561,11 +602,11 @@ The standalone UI does not show Breakeven investment return.
 
 ### Results
 
-Under **Results**, one concise subtitle may establish the measure:
+Under **Results**, one concise subtitle establishes the measure:
 
 > **Projected after-tax wealth in today's dollars.**
 
-Do not render a separate **Highest projected outcome** or **Best projected** summary block.
+Do not render a separate **Highest projected outcome** summary block.
 
 Show the three scenario cards immediately in this fixed order:
 
@@ -577,7 +618,7 @@ Debt recycle
 
 Never dynamically reorder them.
 
-Highlight the highest projected of these three currently displayed scenarios by adding a restrained **Best projected** badge to the winning card.
+Highlight the highest projected of these three currently displayed scenarios by adding a restrained **Highest projected** badge to that card.
 
 Do not use hidden ownership or loan-split configurations to determine this badge.
 
@@ -641,7 +682,7 @@ Compared at
 August 2056
 ```
 
-One concise helper may explain that all three strategies use the same comparison date: the first 12-month anniversary on or after the baseline scheduled mortgage payoff month. This avoids a partial final year in the annual chart.
+One concise helper explains that all three strategies use the same comparison date: the first 12-month anniversary on or after the baseline scheduled mortgage payoff month. This avoids a partial final year in the annual chart.
 
 Do not repeat the explanation elsewhere.
 
@@ -663,7 +704,7 @@ Title:
 
 > **Projected after-tax wealth over time**
 
-Because Results already establishes today's-dollar treatment, chart helper copy should focus only on the non-obvious interpretation:
+Because Results already establishes today's-dollar treatment, chart helper copy focuses only on the non-obvious interpretation:
 
 > **Home value is excluded, so wealth may start below zero while mortgage debt remains.**
 
@@ -692,7 +733,7 @@ Do not create a separate **Selected setup** group. The controls and Debt recycle
 
 Show only useful selected Debt recycle outcome information.
 
-Preferred rows:
+Rows:
 
 - **Projected investment balance**
   - helper/secondary text: **Gross before estimated CGT**
@@ -768,7 +809,7 @@ Do not show generic recycling-event counts or `from best` sublines unless a late
 
 Keep this materially shorter than the previous methodology dump.
 
-A concise set should cover:
+A concise set must cover:
 
 - all three strategies start with the same allocatable cash and monthly excess cash and use the same comparison date;
 - returns are deterministic assumptions, home value is excluded, and lender split fees/brokerage/admin effort are not modelled;
@@ -785,13 +826,13 @@ Do not repeat the exact target sequence in multiple places if it is already clea
 
 Do not show **Breakeven investment return** anywhere in the standalone Debt Recycling UI.
 
-The underlying model solver may remain.
+The breakeven solver stays in the engine (`DEBT_RECYCLING.md` §20).
 
 ### Repetition and copy discipline
 
 Review the final page against these rules:
 
-- no separate Best projected summary;
+- no separate Highest projected summary;
 - no redundant scenario eyebrow labels;
 - today's-dollar treatment established once near Results;
 - comparison timing explained once beside Compared at;
@@ -812,13 +853,13 @@ Do not expose raw internal validation codes.
 
 ### Local persistence
 
-Debt Recycling owns its own versioned browser-local draft, separate from FIRE Planner. Persist user-editable standalone state only. Do not store financial values server-side or in the URL.
+Debt Recycling has its own versioned browser-local draft, separate from FIRE Planner (§23). Financial values are never stored server-side or in the URL.
 
 ### Responsive behaviour
 
 Use the shared breakpoints and visual language.
 
-At wide desktop, inputs and Results may remain visible together. At compact desktop/tablet, stack rather than squeeze. At narrow mobile widths use one vertical flow with no document-level horizontal overflow.
+At wide desktop, inputs and Results remain visible together. At compact desktop/tablet, stack rather than squeeze. At narrow mobile widths use one vertical flow with no document-level horizontal overflow.
 
 The standalone Debt Recycling calculator does not require a calculator-local horizontal section navigator.
 
@@ -855,13 +896,13 @@ The sections serve different purposes:
 
 - **Your situation** records the household's current position and known obligations.
 - **Future assumptions** contains uncertain future rates and the plan horizon.
-- **Your plan** contains deliberate strategy choices that users may change repeatedly to compare outcomes.
+- **Your plan** contains deliberate strategy choices that users change repeatedly to compare outcomes.
 
-Technical engine fields should not be exposed unless users need to edit them.
+Technical engine fields must not be exposed unless users need to edit them.
 
-Derived values should be displayed as context rather than editable inputs.
+Derived values must be displayed as context rather than editable inputs.
 
-A control should remain beside the field it modifies when it is contextual rather than a strategy. Expense frequency is one example. Do not create controls for behaviour the calculator can derive or applies automatically.
+A control must stay beside the field it modifies when it is contextual rather than a strategy. Expense frequency is one example. Do not create controls for behaviour the calculator can derive or applies automatically.
 
 Do not centralise switches merely because they are switches.
 
@@ -870,7 +911,17 @@ Do not centralise switches merely because they are switches.
 ### Frequently used
 
 - Relationship status
-- Homeownership
+- **Your home**: **Renting**, **Own with a mortgage** or **Own outright**
+
+**Your home** maps to the engine as:
+
+```text
+Renting               -> homeownership = 'nonHomeowner', no mortgage
+Own with a mortgage   -> homeownership = 'homeowner', the Mortgage section's loan
+Own outright          -> homeownership = 'homeowner', no mortgage
+```
+
+"No mortgage" means an empty `debts` list (`MODEL.md` §5.1). Switching away from **Own with a mortgage** keeps the mortgage fields in the draft, excluded from calculation, so switching back restores them.
 
 The normal UI quietly assumes Age Pension residence requirements are met. This
 is not exposed as a routine Household control.
@@ -914,7 +965,7 @@ Render once or twice based on relationship status, using **You** and **Partner**
 
 When Off, the entered bonus remains employment income but is excluded from employer-super qualifying earnings. When On, the entered bonus is included in qualifying earnings subject to the maximum contribution base defined by `MODEL.md`.
 
-Do not infer this setting from salary, bonus amount or the maximum contribution base. A high-income scenario may legitimately produce the same employer SG with the control Off or On because the maximum contribution base is already binding.
+Do not infer this setting from salary, bonus amount or the maximum contribution base. A high-income scenario can legitimately produce the same employer SG with the control Off or On because the maximum contribution base is already binding.
 
 Extra voluntary concessional contributions are a strategy choice and belong in **Your plan**, not this section.
 
@@ -927,7 +978,7 @@ Extra voluntary concessional contributions are a strategy choice and belong in *
 - **Pay growth above inflation**
   - Helper: **Use 0% if you expect pay to broadly keep pace with inflation.**
 
-Division 293 payment source is a strategy choice and moves to **Your plan**, shown only when relevant.
+Division 293 payment source is a strategy choice and belongs in **Your plan**, shown only when relevant.
 
 ### Pay growth context
 
@@ -987,8 +1038,6 @@ Do not add:
 - a WATO input,
 - a deduction-classification migration prompt.
 
-Advanced settings should be progressively disclosed.
-
 ## 7. Investments
 
 ### Frequently used
@@ -999,7 +1048,9 @@ Advanced settings should be progressively disclosed.
 For couples also show:
 
 - **Your share of investments outside super**
-  - Helper: **Used for your current ordinary/direct investments and future direct investing. Debt-recycled investments can use a separate owner when Debt recycling is on.**
+  - Helper: **How your current investments outside super are split today.**
+- **Owner of future investments outside super** — **You / Partner / Joint 50/50**
+  - Helper: **Used for new investments from here on. Debt-recycled investments use the separate owner in Your plan.**
 
 Show the partner's share as derived read-only context:
 
@@ -1008,17 +1059,17 @@ Your share       60%
 Partner share    40%
 ```
 
-Only one percentage is editable. Require 0–100%; Partner is always `100% - Your share`. Default to 50/50 for the built-in couple example unless the example scenario specifies otherwise.
+Only one percentage is editable. Require 0–100%; Partner is always `100% - Your share`. The built-in couple example uses 50/50 for the current split and Joint 50/50 for future investments, unless the example scenario specifies otherwise.
 
-For single-person households, ownership is always 100% and this control is hidden.
+For single-person households, ownership is always 100% and both controls are hidden.
 
-When Debt recycling is off, this ownership split applies to the full current non-super balance and all future non-super investing. When Debt recycling is on, it applies to the opening ordinary/direct portion and future direct additions; the current/future DR pool uses the separate DR owner from Your plan.
+The current split maps to `nonSuper.ownershipShareByPerson` and the future-investments owner to `nonSuper.futureAdditionsOwnershipShareByPerson` (`MODEL.md` §5.3). When Debt recycling is on, the current split applies to the opening ordinary/direct portion only; the current and future DR pool uses the separate DR owner from Your plan.
 
 The ring-fenced offset is not part of Investments because it belongs to the mortgage and has materially different withdrawal treatment.
 
 ### Advanced — existing capital gain
 
-When **Investments outside super** is positive, allow one optional field:
+When **Investments outside super** is positive, or the field below already holds a value (so the user can see and clear it), allow one optional field:
 
 - **Current unrealised capital gain**
   - Helper: **Approximate capital gain already included in your current investments. Leave blank if unknown.**
@@ -1033,13 +1084,13 @@ Require:
 
 This is one aggregate household estimate. Do not ask for cost base, purchase dates, tax parcels, separate owner gains or a separate DR gain. When DR is enabled, the engine allocates this opening gain across the current ordinary/direct and debt-recycled pools internally.
 
-This input exists to improve near-retirement modelling where a material gain is already embedded in the current portfolio. Future projected capital growth continues to use the existing FIRE future-CGT methodology.
+This input exists to improve near-retirement modelling where a material gain is already embedded in the current portfolio. `MODEL.md` §5.3 defines how the engine uses it. Future projected capital growth uses the FIRE future-CGT methodology in `MODEL.md` §7.9.
 
 ## 8. Spending
 
-Use a compact editable list based on the existing `ExpenseItem` fields.
+Use a compact editable list based on the `ExpenseItem` fields (`MODEL.md` §5.4).
 
-The UI may collect an expense amount at a user-selected frequency for convenience, while the engine continues to receive the annual amount required by `ExpenseItem`.
+The UI collects an expense amount at a user-selected frequency for convenience, while the engine continues to receive the annual amount required by `ExpenseItem`.
 
 ### Section guidance
 
@@ -1075,7 +1126,7 @@ Monthly      × 12
 Annual       × 1
 ```
 
-This conversion is a UI/domain-adapter convenience only. Do not add frequency to `ExpenseItem` solely to support the editor unless persistence or another product requirement later needs the user's chosen entry frequency.
+This conversion is a UI/domain-adapter convenience only. Frequency is UI draft state (persisted under §23), not an `ExpenseItem` field.
 
 Changing Frequency changes the meaning of the currently entered Amount.
 
@@ -1121,7 +1172,7 @@ For Custom, label the percentage field:
 
 Helper:
 
-**100% follows inflation fully; 50% applies half of the inflation assumption.**
+**100% follows inflation fully; 50% grows at about half the inflation rate.**
 
 Do not expose a raw `Inflation multiplier` field to normal users.
 
@@ -1141,7 +1192,7 @@ retirementMultiplier = displayedPercentage / 100
 
 Helper:
 
-**100% keeps this expense unchanged in real terms; 80% models 20% less in retirement.**
+**100% keeps this expense as it was before retirement; 80% models 20% less in retirement.**
 
 Do not ask users to type raw factors such as `0.8`.
 
@@ -1165,7 +1216,7 @@ The current model supports mortgage debt only.
 
 ### Visibility
 
-Show the Mortgage section by default where the household/homeownership state makes mortgage inputs relevant.
+Show the Mortgage section only when **Your home** is **Own with a mortgage** (§5). Otherwise the section is not shown and no mortgage, offset, Emergency cash or mortgage strategy input is sent to the engine.
 
 Do not use a generic SaaS-style “Add mortgage” interaction for the primary mortgage.
 
@@ -1194,7 +1245,7 @@ These values materially affect mortgage interest, accessible retirement capital 
 
 - **Mortgage fees per year**
 
-Engine fields retain their existing names. Use the user-facing labels **Cash currently in offset** and **Emergency cash kept aside** in normal forms.
+Engine field names (`currentOffsetBalance`, `minimumRingfencedOffsetBalance`, `MODEL.md` §5.5) are not shown to users. Use the user-facing labels **Cash currently in offset** and **Emergency cash kept aside** in normal forms.
 
 **Cash currently in offset** means the actual cash held in the mortgage offset today.
 
@@ -1254,7 +1305,7 @@ Mortgage still payable from investments =
 
 The Emergency fund remains after payoff.
 
-Prefer **Offset cash available for payoff** in user-facing results over an
+Use **Offset cash available for payoff** in user-facing results, not an
 engine-oriented label such as `Mortgage payoff reserve`.
 
 ### Derived / hidden engine values
@@ -1300,21 +1351,21 @@ Only Income is editable; Capital growth is `100% - Income`.
 - **Franking credits relative to distributions**
   - Helper: **Estimated franking credits as a percentage of cash investment income.**
 
-The return fields are **after fees and before investment tax**. Franking credits are modelled separately, so users should not include franking-credit value in the return field as well.
+The return fields are **after fees and before investment tax**. Franking credits are modelled separately, so the return field excludes franking-credit value; the field helpers say so.
 
-The normal UI no longer asks for separate after-tax super returns before and after retirement. The engine derives the tax treatment for non-super, super accumulation and retirement-phase super from the same before-tax assumptions and the rules in `MODEL.md`.
+The UI does not ask for after-tax returns. The engine derives the tax treatment for non-super, super accumulation and retirement-phase super from the same before-tax assumptions and the rules in `MODEL.md`.
 
 Provide deeper methodology on demand:
 
-**The calculator estimates tax on investment income and future capital gains rather than asking you to guess an after-tax return. While you are working, ordinary non-super investment tax uses a simplified person-specific return adjustment. In the normal retirement projection, modelled investment income and franking are taxed progressively for each owner as the portfolio changes. Future CGT remains simplified and does not track purchase parcels or capital gains already embedded in today's balance.**
+**The calculator estimates tax on investment income and future capital gains rather than asking you to guess an after-tax return. While you are working, ordinary non-super investment tax uses a simplified person-specific return adjustment. In the normal retirement projection, modelled investment income and franking are taxed progressively for each owner as the portfolio changes. Future CGT remains simplified and does not track purchase parcels. Capital gains already embedded in today's balance are included only through the optional Current unrealised capital gain estimate.**
 
 The first partial financial year after retirement includes only investment income and franking generated from the modelled retirement date onward. The calculator does not reconstruct salary or tax already earned/paid earlier in that financial year.
 
-Expanded methodology should explain that, for simplicity, the FIRE engine uses the **future CGT methodology for all capital growth generated by the projection**, including projected gains before the legislation's 1 July 2027 commencement date. It estimates tax on capital growth above inflation and applies the minimum 30% income-tax rate where relevant. It should make clear that this is a prospective modelling assumption, that actual pre-commencement legal treatment differs, and that actual CGT is normally deferred until sale while the FIRE engine reserves the estimated tax drag as returns accrue.
+Expanded methodology must explain that, for simplicity, the FIRE engine uses the **future CGT methodology for all capital growth generated by the projection**, including projected gains before the legislation's 1 July 2027 commencement date. It estimates tax on capital growth above inflation and applies the minimum 30% income-tax rate where relevant. It must make clear that this is a prospective modelling assumption, that actual pre-commencement legal treatment differs, and that actual CGT is normally deferred until sale while the FIRE engine reserves the estimated tax drag as returns accrue.
 
 The standalone Debt Recycling calculator is different: it keeps gross buy-and-hold investment state and calculates explicit embedded CGT for reporting. For those unsold holdings, assume eventual disposal after employment/baseline labour income has ceased. Actual Stepped sales during the standalone projection use the entered taxable-income context.
 
-Built-in example/default return values may use DHHF as a reference diversified-growth portfolio. Keep those defaults editable and identify them as assumptions, not recommendations. Do not mention DHHF as though the calculator requires or recommends that ETF.
+Built-in example return values use DHHF as a reference diversified-growth portfolio (`MODEL.md` §6, §28). Keep those defaults editable and identify them as assumptions, not recommendations. Do not mention DHHF as though the calculator requires or recommends that ETF.
 
 Do not imply that the Retirement funding graph separately calculates a transaction-level tax gross-up when moving from non-super to super.
 
@@ -1322,25 +1373,13 @@ Do not imply that the Retirement funding graph separately calculates a transacti
 
 Do not add routine CPI-indexation or national-wage inputs.
 
-Use the existing **Inflation** assumption as the deterministic proxy for government parameters that are genuinely CPI-indexed, while preserving the engine's statutory timing/rounding rules.
+The engine projects CPI-indexed government values from the **Inflation** assumption and AWOTE/wage-indexed super values from an internal national wage-growth proxy, as `MODEL.md` §4.7 defines. The wage proxy is separate from the person's **Pay growth above inflation**.
 
-For AWOTE/wage-indexed super parameters, the engine uses an internal national wage-growth methodology:
-
-```text
-nominal national wage growth =
-  Inflation
-  + 1.2% real national wage growth
-```
-
-This is separate from the person's **Pay growth above inflation**.
-
-Normal UI should expose this only as concise methodology/assumption context:
+The normal UI exposes this only as concise methodology/assumption context:
 
 **Known legislated values are used where available. Some later government values are projected using your inflation assumption or a separate national wage-growth assumption.**
 
 Do not add a user-facing national-wage-growth input.
-
-Advanced or less commonly changed assumptions should be progressively disclosed where appropriate.
 
 ## 10A. Your plan
 
@@ -1417,6 +1456,8 @@ Do not present projected future cap headroom or projected future excesses as war
 
 ### While working
 
+Show **While working** and **At retirement** only when **Your home** is **Own with a mortgage** (§5).
+
 Keep the working-period mortgage strategy choices in **Your plan**, because these are deliberate what-if choices rather than current mortgage facts.
 
 Show:
@@ -1426,7 +1467,7 @@ Prioritise offset        Off / On
 Debt recycling           Off / On
 ```
 
-They are mutually exclusive because they are alternative uses of the same working-period cash. If the user attempts to enable both, show an inline validation state and do not calculate until the combination is valid. Do not silently switch the other control off.
+They are mutually exclusive because they are alternative uses of the same working-period cash. While either is On, disable the other's On option. Do not silently switch the other control off. If both arrive On, for example from a restored draft, show an inline validation state and do not calculate until the combination is valid.
 
 Helper for **Prioritise offset**:
 
@@ -1450,47 +1491,13 @@ For couples also show:
 
 For a single person the owner is implicit and hidden.
 
-Validation:
+Show the debt-recycling validation errors in `MODEL.md` §19 inline against these fields: deductible debt between zero and the mortgage balance, debt-recycled investments between zero and Investments outside super, and positive debt-recycled investments whenever deductible debt is positive.
 
-```text
-0 <= Current deductible debt <= Current mortgage balance
-0 <= Current debt-recycled investments <= Investments outside super
-```
-
-If Current deductible debt is positive, Current debt-recycled investments must also be positive.
-
-When Debt recycling is Off, pass zero current deductible debt and zero current debt-recycled investments to the model. The UI may retain prior draft values so toggling the strategy back on does not require re-entry.
+When Debt recycling is Off, pass zero current deductible debt and zero current debt-recycled investments to the model. The UI keeps prior draft values so toggling the strategy back on does not require re-entry.
 
 Do not add loan-split sizes, deductible percentages, redraw history, interest-only inputs, transaction tracing or cost-base fields to FIRE.
 
-Working-period allocation follows these rules:
-
-```text
-Current excess offset = Cash currently in offset - Emergency cash kept aside
-```
-
-When **Prioritise offset** is On:
-
-- retain current excess offset up to useful mortgage-offset capacity;
-- direct future positive working cash that would otherwise become non-super into offset until useful capacity is full;
-- release only cash above useful offset capacity to ordinary/direct investments as scheduled principal falls;
-- Debt recycling must be Off.
-
-When **Debt recycling** is On:
-
-- keep the Emergency cash aside in offset;
-- recycle current excess offset through remaining private/non-deductible mortgage debt before the first projected return;
-- direct any opening amount above remaining private debt to ordinary/direct investments;
-- while working, continuously recycle cash that would otherwise become non-super through remaining private debt;
-- once private debt reaches zero, later additions are ordinary/direct investments.
-
-When both strategies are Off:
-
-- keep only the Emergency cash aside in offset;
-- move current excess offset to ordinary/direct investments at model start;
-- invest later eligible working surplus directly outside super.
-
-Offset interest always applies to private/non-deductible debt first and deductible debt second. Once private debt is fully offset or reduced to zero, remaining protected offset cash may reduce deductible-debt interest.
+Working-period allocation under each strategy, including how current excess offset is treated and the offset ordering between private and deductible debt, is defined in `MODEL.md` §5.5, §12.1, §13.1 and §13.4. The UI does not restate those rules.
 
 ### At retirement
 
@@ -1505,7 +1512,7 @@ Helper:
 
 **Applied at the estimated retirement date.**
 
-This choice controls only the retirement transition. It does not change the working-period allocation above. Debt recycling + Pay off remains valid.
+This choice controls only the retirement transition. It does not change the working-period allocation (`MODEL.md` §5.5). Debt recycling with Pay off is valid.
 
 The mortgage balances, offset and repayment facts remain in the Mortgage section.
 
@@ -1535,7 +1542,7 @@ Helper:
 
 **Minimum extra time worked after the plan first reaches core financial independence.**
 
-If the selected retirement cash reserve takes longer to become fully fundable, that later strategy-ready date may determine actual retirement. Do not add the extra-work duration again after reserve readiness.
+If the selected retirement cash reserve takes longer to become fully fundable, that later strategy-ready date can determine actual retirement. `MODEL.md` §14.11 defines how the extra-work minimum and reserve readiness combine.
 
 ### Retirement cash reserve
 
@@ -1629,14 +1636,7 @@ division293PaymentSource: 'cash' | 'super'
 
 The draft-to-domain adapter applies that shared value to each `PersonInputs.division293PaymentSource` before calculation. The public UI must not expose or persist different payment sources for You and Partner.
 
-When migrating an older saved draft that contains per-person Division 293 payment sources:
-
-- single person: preserve that person's value;
-- couple with matching values: preserve the shared value;
-- couple with different values: use **Household cash**;
-- missing value: use **Household cash**.
-
-Do not add migration UI for the mixed legacy case. This application is pre-release; the deterministic migration default is sufficient.
+Per-person payment sources existed only in draft schemas before v6, which are not migrated (§23).
 
 Keep low-level engine support for person-specific attribution. The UI constraint does not require removing engine tests that exercise different per-person values directly.
 
@@ -1648,17 +1648,18 @@ Do not move these to Your plan:
 - expense frequency,
 - expense inflation behaviour,
 - expense retirement-spending percentage,
-- expense dates,
-- Age Pension residence assumption.
+- expense dates.
+
+The Age Pension residence assumption is not a user control (§5).
 
 Age Pension is modelled when eligible under the supported assumptions. It is not a strategy toggle.
 
 
 ## 11. Input Design Rules
 
-Inputs should be compact and consistent.
+Inputs must be compact and consistent.
 
-Prefer:
+Use:
 
 ```text
 Annual retirement expenses       $ 80,000
@@ -1670,7 +1671,7 @@ Requirements:
 
 - persistent labels,
 - units visually associated with the field,
-- users should not have to type `$` or `%`,
+- users must not have to type `$` or `%`,
 - sensible numeric formatting,
 - inline validation,
 - keyboard and tab navigation,
@@ -1679,7 +1680,7 @@ Requirements:
 
 ### Control geometry and hit targets
 
-Routine form controls should use a consistent 40px visual height on desktop. Interactive summaries, text actions and important secondary actions should provide at least a 40px effective hit area; target approximately 44px on narrow/touch layouts.
+Routine form controls must use a consistent 40px visual height on desktop. Interactive summaries, text actions and important secondary actions must provide at least a 40px effective hit area; target approximately 44px on narrow/touch layouts.
 
 Segmented/radio-card controls must share one row height even when option labels wrap. The selected background/highlight must fill the available segment height and align with the outer control border. Child backgrounds must respect the outer 6px clipping/radius rather than leaving internal white gaps. Wrapping one option must not make the selected fill shorter than its neighbour.
 
@@ -1693,7 +1694,7 @@ Improve the label before adding explanatory copy.
 
 Add one short visible helper sentence when a financially literate FIRE user could reasonably ask what to enter, what the amount includes, what it excludes, or what changing it does.
 
-Prefer roughly 8–20 words.
+Keep it to roughly 8–20 words.
 
 Important meaning must not exist only in a hover tooltip. Longer methodology belongs in accessible expanded detail rather than under routine fields.
 
@@ -1701,15 +1702,15 @@ Do not add an info icon beside every label.
 
 Do not repeat identical explanatory prose under both **You** and **Partner** when one shared section-level sentence or disclosure communicates the same rule. Keep person-specific helpers only where the meaning actually differs by person.
 
-Routine section introductions that merely restate the section heading should be removed. Preserve section guidance when it defines scope, exclusions or a non-obvious assumption.
+Routine section introductions that merely restate the section heading must be omitted. Preserve section guidance when it defines scope, exclusions or a non-obvious assumption.
 
 
 Money and percentage inputs may format displayed values, but must not pass rounded values to the engine. Couple investment ownership is one editable percentage with the partner share derived exactly as `100% - entered share`; do not independently round and store both shares.
 
 
-Numeric parsing should accept familiar pasted presentation values. Money fields
-may tolerate an appropriate currency symbol, valid grouping commas or spaces,
-and surrounding whitespace. Percentage fields may tolerate a trailing `%`.
+Numeric parsing accepts familiar pasted presentation values. Money fields
+accept a leading `$`, valid grouping commas or spaces,
+and surrounding whitespace. Percentage fields accept a trailing `%`.
 Malformed or ambiguous grouping remains invalid.
 
 Blank semantics are field-specific:
@@ -1753,7 +1754,7 @@ Once the user starts editing:
 - do not continuously reformat on each keystroke
 - do not inject thousands separators into the editable value
 - do not move the cursor by rewriting the value
-- render units such as `$` and `%` separately from the editable string where practical
+- render units such as `$` and `%` separately from the editable string
 
 Apply presentation formatting when the field loses focus or when an unfocused
 value is rendered.
@@ -1852,14 +1853,14 @@ This is display formatting only. Do not round or truncate the value passed to th
 
 
 When a percentage field enters edit mode, use a clean canonical decimal string.
-For example, a floating-point value equivalent to `5.740000000000001%` should
+For example, a floating-point value equivalent to `5.740000000000001%` must
 enter edit mode as `5.74`, not expose the floating-point artefact.
 
 ---
 
 ## 12. Initial State
 
-The calculator should open with a **realistic prefilled example state** rather than an entirely blank form.
+The calculator opens with a **realistic prefilled example state** rather than an entirely blank form.
 
 Immediately identify it as example data.
 
@@ -1869,7 +1870,7 @@ Show concise onboarding near the product introduction or top of the input worksp
 >
 > Example values are pre-filled so you can see how the calculator works. Replace them with your own figures and the results will update automatically.
 
-The initial result may calculate immediately from those values.
+The initial result is calculated from those values on load (§13).
 
 The UI must never imply that untouched example values belong to the user.
 
@@ -1877,9 +1878,9 @@ Once the current draft differs from the built-in example state, remove the **Exa
 
 `Reset calculator` restores the built-in example state and therefore restores the Example scenario context.
 
-This should be derived from the current draft/default relationship where practical rather than maintained as an unrelated financial state.
+The Example scenario context follows the saved-draft state in §23: it shows while the example is displayed because there is no restorable draft (nothing saved yet, after reset, or a draft that can't be restored) and is removed at the first edit. It is UI state, not financial state.
 
-The initial example values are demonstration inputs, not recommendations. Where investment-return defaults are based on DHHF as a reference portfolio, that source is methodology/default metadata only and does not imply a product recommendation.
+The initial example values are demonstration inputs, not recommendations. The DHHF reference for the investment-return defaults (`MODEL.md` §28) is methodology/default metadata only and does not imply a product recommendation.
 
 For a saved draft created before the retirement cash reserve existed, migrate:
 
@@ -1897,7 +1898,7 @@ Use live recalculation.
 
 ### Calculation states
 
-The UI should distinguish between:
+The UI distinguishes these phases:
 
 - **current** — the displayed result corresponds to the current valid inputs
 - **debouncing** — a valid edit has been received but calculation has not started yet
@@ -1906,10 +1907,9 @@ The UI should distinguish between:
 - **invalid** — the current draft inputs cannot produce a valid calculation
 - **error** — the calculation failed unexpectedly
 
-The Results status area should communicate meaningful non-idle calculation states without dominating the interface.
+Stale is not a separate phase: a result retained during debouncing, calculating, invalid or error is stale. The status labels are **Results up to date**, **Update pending**, **Calculating**, **Check inputs** and **Calculation error**. The Results status area shows non-idle states without dominating the interface.
 
-### Recommended behaviour
-
+### Behaviour
 
 A result labelled **Results up to date** must always have been calculated from the
 currently visible valid domain inputs.
@@ -1943,15 +1943,15 @@ On hydration:
 7. Replace the displayed result only when the latest relevant valid calculation completes.
 8. Older or superseded calculations must never overwrite a result from newer inputs.
 
-The implementation may satisfy the latest-result-wins requirement through cancellation, worker termination, calculation identifiers, discarding obsolete responses, or another reliable mechanism. The UX requirement is that outdated calculations cannot race and replace newer results.
+Latest-result-wins: each calculation request has an identifier and responses from superseded requests are discarded; starting a new worker calculation terminates the previous worker. Outdated calculations never replace newer results.
 
 ### Recalculation timing
 
-Use a short debounce for valid edits, approximately **150–300 ms**.
+A valid edit starts a calculation after a **220 ms** debounce.
 
 This debounce controls **when a calculation starts** after editing. It is not a target or assumption for how long the calculation itself takes.
 
-Do not require a prominent Calculate button for normal use.
+There is no Calculate button.
 
 Do not wait for blur before updating unless a specific control requires it.
 
@@ -1961,11 +1961,11 @@ Do not assume that all valid FIRE calculations complete near-instantly.
 
 The UI must remain understandable while a longer calculation is in progress, including retaining the prior result as stale where one exists.
 
-Calculation must not cause unacceptable UI blocking. If measured engine runtime makes input interaction visibly unresponsive, move calculation work off the main UI thread, for example using a Web Worker. This is a performance-driven implementation choice rather than a mandatory v1 architecture.
+Calculation runs in a Web Worker so it never blocks input, including the first calculation after the page loads or a draft is restored.
 
-The base calculation now includes reserve-aware retirement-date feasibility and, after a valid final retirement date exists, four deterministic SOR retirement runs. Retain the same current/stale/calculating semantics while this work is performed.
+The base calculation includes reserve-aware retirement-date feasibility and, once a final retirement date exists, four deterministic SOR retirement runs. The current/stale/calculating semantics apply throughout.
 
-The debounce and calculation duration are separate concerns and should be measured separately.
+The debounce and the calculation duration are separate and are measured separately.
 
 ---
 
@@ -1979,7 +1979,7 @@ Use visibly different rhythm for those levels rather than giving every section t
 - **Secondary** — capital requirement, later-retirement funding, graphs and Sequence risk. Clear section headings with moderate separation.
 - **Tertiary** — Super access, later-life outlook, Planning context and final disclosures. Tighter spacing and quieter separators.
 
-Do not introduce a card around every tier. Prefer typography, whitespace and selective dividers. Avoid identical full-width top borders before every Results section.
+Do not introduce a card around every tier. Use typography, whitespace and selective dividers. Avoid identical full-width top borders before every Results section.
 
 ### Level 1 — Primary outcome
 
@@ -2057,7 +2057,7 @@ It is calculated using the current scenario's:
 - target ending balance,
 - other retirement assumptions.
 
-Current Investments outside super may be shown separately for comparison, but they must not be subtracted from this displayed value.
+Current investments outside super are not subtracted from this value.
 
 Future employment income and future employment-driven contributions must not be assumed after immediate retirement, except where the model explicitly defines a same-period treatment.
 
@@ -2110,7 +2110,7 @@ Your retirement strategy is ready from August 2035,
 but no final planned retirement date is found within the current plan horizon.
 ```
 
-This may occur because the selected extra-work duration extends beyond the horizon or because no later reserve-aware candidate remains feasible. Do not infer which reason applies unless the engine exposes it explicitly, and do not falsely attribute this state to reserve funding.
+This can occur because the selected extra-work duration extends beyond the horizon or because no later reserve-aware candidate remains feasible. Do not infer which reason applies unless the engine exposes it explicitly, and do not falsely attribute this state to reserve funding.
 
 Do not style any valid no-retirement state as though the calculator itself crashed.
 
@@ -2122,36 +2122,28 @@ Use three distinct levels.
 
 ### Needs attention
 
-Show only items that require the user's attention or materially undermine the current calculation.
+Show only items that require the user's attention or materially undermine the current calculation. These warnings (`MODEL.md` §19) appear here:
 
-Examples:
+- `AUTHORITATIVE_SIMULATION_INCONSISTENCY` — the retirement simulation could not be verified;
+- `SOLVER_FAILED_TO_BRACKET` — a capital requirement could not be calculated;
+- `UNSUPPORTED_RULE_INDEXATION` — a required future government value could not be estimated;
+- `NEGATIVE_INVESTABLE_SURPLUS` — working cash flow is negative, so accessible investments fall while working (`MODEL.md` §13.4).
 
-- extra super contribution above the included headroom,
-- mortgage negative amortisation,
-- insufficient accessible investments before super where surfaced as a failure state,
-- authoritative retirement-simulation consistency failure,
-- capital-solver failure,
-- unsupported rule data required for the calculation.
+Use restrained but noticeable warning styling. The title is plain language, never the raw code.
 
-Use restrained but noticeable error/warning styling.
-
-Do not show raw warning codes as the title.
-
-Current concessional-cap overages are handled as input validation rather than as a projected Results warning. The **Maximum extra contribution included** value is based on the current full-financial-year scenario inputs and the applicable general cap.
+Input problems, such as an extra super contribution above the maximum included or a repayment that does not exceed the first month's interest, are validation errors shown at the input (§10A, §13), not Results warnings.
 
 ### Important assumptions
 
-Show applicable limitations and assumptions in a compact progressively disclosed block.
-
-Examples:
+Show applicable limitations and assumptions in a compact, collapsed disclosure. It lists these warnings from `MODEL.md` §19 when the result carries them: `DIV293_APPLIES`, `DIV296_NOT_MODELLED`, `MLS_NOT_MODELLED`, `HELP_NOT_MODELLED`, `AGE_PENSION_TAX_APPROXIMATED`, `AGE_PENSION_RATE_INDEXATION_APPROXIMATED`, `AGE_PENSION_RESIDENCE_ASSUMED` and `CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED`. `RULES_PROJECTED_BEYOND_KNOWN_HORIZON` is covered by **Government values used**. It then gives these notes where relevant:
 
 - the base retirement estimate uses the normal deterministic return assumptions and progressive ordinary investment tax after retirement,
 - Sequence risk uses fixed deterministic stress paths rather than probabilities; stressed paths retain their effective-return tax treatment and are not progressively taxed a second time,
-- the selected retirement cash reserve may delay final retirement without moving core financial independence,
+- the selected retirement cash reserve can delay final retirement without moving core financial independence,
 - Emergency cash remains protected and separate from the retirement reserve,
 - progressive ordinary investment tax in the normal retirement projection, with simplified franking/future-CGT treatment rather than tax-lot accounting,
 - the first partial retirement financial year models only post-retirement investment income/franking and does not reconstruct earlier YTD employment tax,
-- existing capital gains embedded in the opening non-super balance are not reconstructed,
+- capital gains already embedded in the opening non-super balance are included only through the optional Current unrealised capital gain estimate,
 - today's-dollar reporting,
 - Division 296 not separately calculated where relevant,
 - Age Pension residence eligibility assumed,
@@ -2161,7 +2153,7 @@ Examples:
 - super-access condition-of-release assumption,
 - standard-deduction/WATO simplification.
 
-Preferred return-language distinction:
+Use this return-language sentence:
 
 > The main retirement estimate uses your return assumptions. Sequence risk uses fixed stress scenarios and is not a probability estimate.
 
@@ -2169,7 +2161,7 @@ Do not repeat detailed reserve trigger, recovery, replenishment or candidate-sea
 
 Do not count every routine note as an “active warning”.
 
-Use plain-language titles such as:
+Warning titles are plain language, for example:
 
 - **Tax on large super balances is not included**
 - **Future capital gains tax is estimated**
@@ -2190,7 +2182,7 @@ statutory_indexation  -> Projected using the applicable indexation method
 hold_nominal          -> Held at the current dollar value
 ```
 
-Where relevant, make clear whether projection uses:
+Where relevant, say whether projection uses:
 
 - the user's Inflation assumption,
 - the internal national wage-growth assumption,
@@ -2204,12 +2196,12 @@ Raw internal identifiers such as `RULES_PROJECTED_BEYOND_KNOWN_HORIZON`, `DIV296
 
 Keep reliance wording concise and product-neutral.
 
-The UI should convey that:
+The Results reliance wording must convey that:
 
 - results are estimates based on the user's inputs and assumptions,
 - outcomes can change when assumptions or future rules change,
 - no financial product is recommended,
-- professional advice may be appropriate for personal tax or financial-product decisions.
+- professional advice can be appropriate for personal tax or financial-product decisions.
 
 Do not rely on **Not financial advice** as the only disclosure.
 
@@ -2219,15 +2211,15 @@ Do not state or imply ASIC approval or formal compliance with a relief instrumen
 
 The normal browser print flow must remain usable and produce an intelligible result/assumptions summary.
 
-Dedicated PDF/export and compliance-retention infrastructure remain deferred in v1.
+There is no dedicated PDF export or compliance-retention store.
 
 Do not introduce server-side storage of user financial data to support printing/version retention.
 
 ## 15. Secondary Results
 
-Secondary results should explain what the retirement plan requires without exposing engine-oriented terminology.
+Secondary results explain what the retirement plan requires without exposing engine-oriented terminology.
 
-UI labels may differ from engine field names. Do not rename engine fields solely for presentation.
+UI labels differ from engine field names where `MODEL.md` §26 says so. Do not rename engine fields for presentation.
 
 ### Investments needed when you retire
 
@@ -2274,13 +2266,13 @@ displayedLivingCostsBeforeSuper =
   - positivePostSuperGapCapitalAtFireReal
 ```
 
-Do not clamp or separately expose the adjustment. It is not a tax bill and should not appear as one.
+Do not clamp or separately expose the adjustment. It is not a tax bill and must not appear as one.
 
-At presentation precision, the rendered currency rows must also add exactly. Where independent currency rounding would leave a one-dollar residue, derive the displayed first row from the displayed total less the other displayed component rows so the visible arithmetic reconciles.
+At display precision (`MODEL.md` §4.8) the rendered rows must also add exactly: round the total, the mortgage row and the after-super row, then derive the displayed first row as the displayed total less the other displayed rows. A mortgage row or after-super row that rounds to zero is not shown.
 
 The protected Emergency fund / Emergency cash kept aside is shown separately and is not added to `totalRequiredAccessibleCapitalAtFireReal`.
 
-Use the engine's authoritative total and analytical component outputs as the source of truth. Presentation code may combine those existing outputs only as specified above; it must not independently re-solve FIRE capital.
+Use the engine's authoritative total and analytical component outputs as the source of truth. Presentation code combines those outputs only as specified above; it must not independently re-solve FIRE capital.
 
 ### Living costs before super is available
 
@@ -2318,13 +2310,13 @@ Helper:
 
 ### Retirement funding after super becomes available
 
-Use this heading for the household-level later-retirement funding position. It must remain clear that this result covers the later years as super becomes accessible for drawdown.
+Use this heading for the household-level later-retirement funding position. It covers the later years as super becomes accessible for drawdown.
 
 Helper beneath the heading:
 
 **Covers the later retirement years as each person's super becomes available and can be withdrawn.**
 
-Only the household-level later-retirement funding position moves above the Retirement assets graph.
+Only the household-level later-retirement funding position sits above the Retirement assets graph.
 
 Do not move person-specific Super access/balance detail with it.
 
@@ -2332,20 +2324,20 @@ This block is never nested beneath You or Partner.
 
 #### Positive result
 
-Where a later-retirement top-up is required, show a compact confirmation such as:
+Where a later-retirement top-up is required, show a compact confirmation:
 
 ```text
 Retirement funding after super becomes available
 
-Extra capital needed              $6,079
-Included in the analytical subtotal above.
+Extra capital needed              $6,100
+Included in Investments needed when you retire.
 ```
 
-It is acceptable to omit the repeated amount and show **Included in the analytical subtotal above** if visually cleaner.
+The amount is the displayed **Extra capital needed after super access** row.
 
 #### Zero result
 
-The separate block may be omitted where it adds no information.
+The block is not shown.
 
 #### Negative result
 
@@ -2356,9 +2348,10 @@ Retirement funding after super becomes available
 
 Estimated surplus                 $65,000
 Projected funding exceeds the estimated later-retirement requirement.
+It does not reduce the investments needed before super becomes available.
 ```
 
-Use the absolute value for presentation.
+Use the absolute value of `postSuperFundingGapAtFirstAccessReal`.
 
 Do not describe this as a simple “super account surplus”. This result covers the later retirement period as each person's super becomes available for withdrawals.
 
@@ -2400,7 +2393,7 @@ Extended downturn
 Status wording:
 
 - successful scenario: **Pass**,
-- first unfunded month: **Runs short at age 81** or **Runs short Mar 2078** where a date/couple presentation is clearer,
+- first unfunded month: **Runs short at age 81** for a single person, **Runs short Mar 2078** for a couple,
 - all monthly spending funded but ending target missed: **Below ending-balance target**.
 
 Do not show an aggregate pass count, success percentage, confidence score, probability or pass-count-based risk grade.
@@ -2413,7 +2406,7 @@ Retirement cash reserve       $120,000
 
 This is the full selected reserve. Never include Emergency cash and never present a partial target as successful.
 
-A scenario row may expand to show:
+Each scenario row expands to show:
 
 ```text
 Retirement cash used          $82,000
@@ -2428,7 +2421,7 @@ Provide a low-prominence disclosure:
 
 **How these stress tests work**
 
-Suggested explanation:
+Explanation:
 
 > Sequence risk applies fixed poor-return paths from the retirement date. Where a retirement cash reserve is selected, the reserve is used while the stressed reference market remains below its retirement starting level; normal investment withdrawals resume after first recovery. The scenarios are deterministic stress tests, not probabilities.
 
@@ -2456,7 +2449,7 @@ A failed stress scenario remains informational. It does not move or invalidate t
 
 Do not show a routine capital surplus/shortfall metric alongside a valid retirement result.
 
-At the selected retirement date the model has, by definition, found a qualifying candidate. Any small positive excess may reflect monthly search granularity and is not a useful headline planning result.
+At the selected retirement date the model has, by definition, found a qualifying candidate. Any small positive excess can reflect monthly search granularity and is not a useful headline planning result.
 
 If no retirement date is found, use the dedicated No-FIRE state and relevant failure/shortfall diagnostics.
 
@@ -2487,7 +2480,7 @@ The household-level later-retirement funding position must never be nested benea
 
 Do not show a separate **Mortgage when you retire** Results section.
 
-The retirement mortgage strategy remains a control under **Your plan**. Mortgage effects should be visible only where they help explain the retirement result, including:
+The retirement mortgage strategy remains a control under **Your plan**. Mortgage effects appear only where they help explain the retirement result:
 
 - the mortgage component within **Investments needed when you retire** where applicable;
 - mortgage spending in the **Retirement funding** chart while repayments continue;
@@ -2523,23 +2516,19 @@ Show:
 
 Before super access, inaccessible super must not be included in **Assets available to spend** merely because it exists.
 
-When a person's super becomes accessible, the accessible-assets series may show
-a step increase reflecting that newly available capital. Couples may therefore
-show separate step changes as each person's super becomes accessible.
+When a person's super becomes accessible, the accessible-assets series steps up by that newly available capital. A couple can show a separate step for each person.
 
-The non-super series should remain continuous according to the modelled
-projection and should show the bridge drawdown rather than stepping upward when
-super becomes accessible.
+The non-super series follows the modelled projection: it shows the bridge drawdown and does not step up when super becomes accessible.
 
-**Cash reserves** shows the modelled mortgage-offset/cash-reserve state separately from ordinary investments. From `fireDate` onward it may also include the dedicated retirement cash reserve while the underlying cash components remain separately available.
+**Cash reserves** shows the modelled mortgage-offset and cash-reserve state separately from ordinary investments. From `fireDate` onward it also includes the dedicated retirement cash reserve.
 
 Cash-reserve behaviour before retirement follows the working-period strategy, not the retirement mortgage choice.
 
 When **Prioritise offset** is On:
 
 - Cash reserves includes the Emergency fund plus retained useful excess offset;
-- future working surplus may increase Cash reserves until useful offset capacity is full;
-- principal reduction may release excess offset to ordinary/direct non-super;
+- future working surplus can increase Cash reserves until useful offset capacity is full;
+- principal reduction can release excess offset to ordinary/direct non-super;
 - the Emergency fund remains separately protected.
 
 When **Debt recycling** is On, or when both working strategies are Off:
@@ -2551,33 +2540,32 @@ If **Pay off when you retire** is selected, any offset cash above the Emergency 
 
 Use the series label **Cash reserves**.
 
-Tooltips may decompose it into:
+The chart inspector decomposes it into:
 
 - **Retirement cash reserve**
 - **Emergency cash kept aside**
-- **Excess offset / Offset cash available for payoff**
+- **Excess offset**
 
 Do not label the whole series **Emergency fund** and do not imply it is ordinary spendable non-super wealth.
 
 The dedicated retirement cash reserve joins this series only from the final `fireDate`; do not model a pre-retirement cash buildup in chart code.
 
 If the selected mortgage treatment pays the mortgage off at retirement, the
-capital impact should be visible through the modelled asset balances. Do not add
+capital impact shows in the modelled asset balances. Do not add
 a fake annual-spending spike for a lump-sum mortgage payoff.
 
 Use existing modelled projection/accessibility data. Do not reimplement
 preservation-age or super-access rules in chart code.
 
-Event markers may include, where applicable:
+Event markers, where applicable:
 
 - FIRE
 - You — super accessible
 - Partner — super accessible
 - Mortgage paid off
-- Estimated Age Pension start
+- Estimated first Age Pension payment
 
-Do not add separate super-balance lines unless later testing shows they
-are needed; the Super access section provides person-specific balances at access.
+Do not add separate super-balance lines; the Super access section gives person-specific balances at access.
 
 #### Retirement funding
 
@@ -2612,10 +2600,10 @@ Do not include tax itself in Total household spending.
 Do not include a lump-sum mortgage payoff as an annual spending spike. A payoff
 at retirement is a capital event.
 
-Although mortgage repayments appear in this graph, users must still be told not to enter mortgage repayments in the Spending input section. The graph combines
+Mortgage repayments appear in this graph, and the Spending input section tells users not to enter mortgage repayments there. The graph combines
 the separately modelled Spending and Mortgage cash flows for presentation.
 
-This should create an intuitive drop in Household spending when a continuing
+This gives a visible drop in Total household spending when a continuing
 mortgage is fully repaid.
 
 ##### Withdrawn from investments
@@ -2630,15 +2618,15 @@ Age Pension.
 
 Use the engine's actual retirement-withdrawal output.
 
-The calculator does **not** separately gross-up each non-super withdrawal for CGT or another generic investment tax. Investment tax is estimated through the derived return treatment in `MODEL.md`, including the simplified future-CGT drag.
+The calculator does **not** separately gross-up each non-super withdrawal for CGT or another generic investment tax. Investment tax is estimated through the derived return treatment in `MODEL.md`, including the simplified future-CGT drag. The one exception is a sale of opening holdings that carry the optional opening embedded gain: that sale is grossed up for its tax as `MODEL.md` §7.9.4A defines.
 
-Therefore Total household spending and Withdrawn from investments may legitimately be the same while there is no Age Pension or other modelled non-portfolio cash income.
+Therefore Total household spending and Withdrawn from investments can legitimately be the same while there is no Age Pension or other modelled non-portfolio cash income.
 
 Do not manufacture a difference merely because super becomes accessible.
 
-The tax benefit of the super environment is represented through the engine-derived effective returns for non-super, super accumulation and retirement phase and should appear in the **Retirement assets** trajectory, not through a fake funding gross-up.
+The tax benefit of the super environment is represented through the engine-derived effective returns for non-super, super accumulation and retirement phase and appears in the **Retirement assets** trajectory, not through a fake funding gross-up.
 
-Withdrawn from investments should fall below Total household spending when actual modelled
+Withdrawn from investments falls below Total household spending when actual modelled
 non-portfolio income, such as Age Pension, supplies part of the household cash
 requirement.
 
@@ -2648,18 +2636,15 @@ decomposition and Retirement assets graph.
 
 ##### Real-dollar presentation
 
-The Retirement funding graph should be presented in today's dollars so ordinary
-inflation does not obscure meaningful changes.
+The Retirement funding graph is in today's dollars so ordinary inflation does not obscure meaningful changes.
 
-For expense items that simply track inflation with no real multiplier change,
-their real/today-dollar contribution should remain broadly flat.
+An expense item that tracks inflation with no real multiplier change stays flat in today's dollars.
 
-A fixed **nominal** mortgage repayment is different: its real burden should
-gradually decline over time before dropping away when the mortgage ends. Do not
+A fixed **nominal** mortgage repayment is different: its real burden
+gradually declines over time before dropping away when the mortgage ends. Do not
 "correct" this economically valid decline into a flat real line.
 
-To make that shape understandable, decompose Household spending in the tooltip
-where practical:
+To make that shape understandable, the chart inspector decomposes Total household spending:
 
 ```text
 Total household spending   $164,959
@@ -2669,20 +2654,7 @@ Total household spending   $164,959
 Withdrawn from investments $164,959
 ```
 
-The living-expense component should remain broadly flat in real terms where the
-underlying expense simply tracks inflation; the mortgage component may decline
-because the repayment is fixed nominally.
-
-Audit the graph by decomposing the source data enough to distinguish correctly
-flat real living expenses, correctly declining fixed-nominal mortgage payments,
-and genuine expense start/end/multiplier changes.
-
-Use existing real/today-dollar projection values or an existing engine/model
-conversion where available. Do not double-deflate nominal values and do not
-introduce a second inflation model in chart code.
-
-If only nominal series are exposed and no established safe conversion exists at
-the result boundary, report the gap.
+The chart uses the engine's real projection values (`MODEL.md` §17), annualised by multiplying the monthly amount by 12. Chart code never deflates nominal values or applies its own inflation model.
 
 ##### Event markers
 
@@ -2692,16 +2664,15 @@ Use major retirement events where applicable:
 - Mortgage paid off
 - You — super accessible
 - Partner — super accessible
-- Estimated Age Pension start
+- Estimated first Age Pension payment
 
-Keep the chart readable when events occur close together.
+Events in the same month share one marker and are listed together in the inspector.
 
 #### Graph interaction and styling
 
-Both graphs should be calm, analytical, and subordinate to the primary FIRE
-date and Required-at-FIRE total.
+Both graphs are calm, analytical and subordinate to the primary retirement date and the **Total investments needed at retirement**.
 
-Prefer:
+Use:
 
 - line charts;
 - restrained grid lines;
@@ -2723,17 +2694,13 @@ Avoid:
 - 3D effects;
 - dashboard-style chart cards.
 
-Tooltips should identify the date or age, each visible series value, and relevant
-events where applicable. Omit decomposition rows that are zero and add no explanatory value for the selected point.
+The inspector shows the date, each visible series value and the events in that month. It omits decomposition rows that are zero for the selected point.
 
 If a range/zoom slider is present, style it as a subordinate chart control rather than with the same visual weight as the primary data series. At approximately 1280px and below, allow legends to wrap or reposition cleanly instead of compressing the plot or forcing heading collisions.
 
-Where practical, allow keyboard users to inspect meaningful chart values or
-provide an equivalent accessible data summary.
+Each graph has a keyboard-operable **Inspect month** slider over every monthly point, with a live readout, and a screen-reader summary of the range and events.
 
-Use enough projection granularity to preserve meaningful step changes and
-turning points. Do not arbitrarily sample away super-access, mortgage-payoff, or
-Age-Pension-start events.
+Both graphs plot every projected month, so super-access, mortgage-payoff and first Age Pension events are never sampled away.
 
 ### Planning context
 
@@ -2750,7 +2717,7 @@ Plan runs until the younger person reaches         Age X
 
 For a single-person household, use the equivalent single-person horizon wording.
 
-Do not show **Target balance at the end of the plan** as a standalone Results row. The target remains an input and part of FIRE and Sequence-risk feasibility, and may still be referenced when explaining a **Below ending-balance target** scenario result.
+Do not show **Target balance at the end of the plan** as a standalone Results row. The target remains an input and part of FIRE and Sequence-risk feasibility, and appears in the detail of a **Below ending-balance target** scenario result.
 
 Do not duplicate either Planning-context value in the primary retirement outcome.
 
@@ -2770,67 +2737,36 @@ Expected super access             Jan 2052
 Estimated balance at access       $700,874
 ```
 
-Do not display the predictable access age alongside the date.
+Do not display the predictable access age alongside the date. When a person's access date is on or before `fireDate`, show **Already accessible** instead of the date. When it is after the plan end (`projectedBalanceAtAccessReal` is `null`), show the access date and **After plan end** in place of the balance.
 
 Do not place the household-level top-up/surplus result under You or Partner.
 
 
 ### Other secondary context
 
-Show additional context only where it materially helps explain the FIRE result,
-such as:
+Show additional context only where it materially helps explain the FIRE result:
 
 - the person-specific **Super access** section below the graphs
 - each person's super access date
 - each person's projected super balance at access
-- estimated Age Pension start
+- estimated first Age Pension payment
 - target ending balance
 - projected ending balance
 - planned-retirement information when additional work after FIRE applies
 
-#### Estimated Age Pension start
+#### Estimated first Age Pension payment
 
-Show **Estimated Age Pension start** as a later-retirement result.
+Show **Estimated first Age Pension payment** in **Later-life outlook**, with the helper **Subject to eligibility and future rules.**
 
-This means the first modelled projection period in which the relevant Age Pension
-payment is greater than zero. It is **not** merely the statutory Age Pension
-eligibility age.
+It is the first projected month in which the household's modelled Age Pension (`agePensionReal`) is above zero, not the statutory Age Pension age. `ProjectionMonth` exposes Age Pension at household level only, so the result is household-level; UI code never allocates it to a person.
 
-Where the engine/projection exposes Age Pension payments per person, show this
-per person alongside their other later-retirement timing:
+States:
 
-```text
-You
-Super accessible                 Mar 2049
-Estimated Age Pension start      Age 71
+- first positive payment in a later month → that month, for example **Mar 2063**;
+- positive payment in the first projected month → **Already receiving**;
+- no positive payment within the projection → **Not projected** (not **Never**, because the model only covers the projection horizon).
 
-Partner
-Super accessible                 Jan 2052
-Estimated Age Pension start      Not projected
-```
-
-Where useful and available, a date may accompany the age.
-
-Use the following presentation states:
-
-- first positive modelled payment in a later period → show the person's age,
-  optionally with the date;
-- positive Age Pension payment in the first relevant projection period →
-  **Already receiving** where that wording accurately reflects the model state;
-- no positive Age Pension payment anywhere in the projection horizon →
-  **Not projected**.
-
-Use **Not projected** rather than **Never**, because the model only establishes
-that no payment occurs within the modelled projection horizon.
-
-If the current engine exposes Age Pension only at household level rather than per
-person, do not invent a person-level allocation in UI code. Show a household-level
-**Estimated Age Pension start** result or report the result-model/API limitation
-for design review.
-
-Do not independently reimplement Age Pension eligibility, means testing, or
-payment rules in frontend code. Derive the displayed start from existing
-modelled projection/result data.
+Derive it from the projection rows only. Do not reimplement Age Pension eligibility, means testing or payment rules in frontend code.
 
 Do not give these values equal visual weight to **Total investments needed at retirement** or the
 primary Estimated retirement date.
@@ -2844,56 +2780,21 @@ exceptional state.
 
 ## 16. Detailed and Diagnostic Results
 
-Detailed outputs should be progressively disclosed and must not compete visually with the primary outcome.
+Detail is progressively disclosed and never competes visually with the primary outcome. Results provide it through:
 
-Detailed views should include, where relevant:
+- the **Inspect month** readout on both retirement graphs (§15), which gives every month's series values and their decompositions;
+- the expandable Sequence risk rows (§15);
+- **Needs attention**, **Important assumptions** and **Government values used** (§14A).
 
-- monthly projection
-- person-specific super accumulation and retirement balances
-- income
-- tax
-- expenses
-- mortgage payments
-- Age Pension
-- asset balances
-- assumptions summary
-- rule-set summary
-- model warnings
-- validation status
-- first unfunded month
-- concessional-cap headroom
-- calculation consistency errors
+There is no monthly projection table or developer diagnostics view in Results. The engine's other returned detail (`projection` person-level fields, `assumptionsSummary`, `ruleSetSummary` beyond §14A, `validation`, search and performance diagnostics) is not shown.
 
-Warnings must be rendered, not merely returned by the engine.
-
-Warnings and notes should follow the user-facing hierarchy defined in §14A:
-
-1. **Needs attention**
-2. **Important assumptions**
-3. **Government values used**
-4. developer/diagnostic detail where genuinely needed
-
-Raw warning codes may remain in diagnostic tooling but must not be primary user-facing copy.
-
-Examples of material warnings include:
-
-- rules projected beyond the explicit known horizon,
-- unsupported rule indexation,
-- Division 296 tax not separately calculated for an affected balance,
-- future CGT/franking approximation where relevant to methodology disclosure,
-- minimum-rate CGT exemption warning when Age Pension overlaps the simplified future-CGT treatment,
-- Age Pension maximum-rate indexation approximation when material,
-- MLS/HELP exclusions when relevant,
-- authoritative retirement-simulation consistency errors or capital-solver errors.
-
-Use progressive disclosure for detail but never hide a material correctness
-warning solely inside developer diagnostics.
+Warnings must be rendered, not merely returned by the engine, through the §14A levels. Raw warning codes are never primary user-facing copy. A material correctness warning (`AUTHORITATIVE_SIMULATION_INCONSISTENCY`, `SOLVER_FAILED_TO_BRACKET`, `UNSUPPORTED_RULE_INDEXATION`) is always shown under **Needs attention** when a result is displayed.
 
 ---
 
 ## 17. Responsive Behaviour
 
-Product-level navigation and calculator-local navigation are different systems and may respond differently.
+Product-level navigation and calculator-local navigation are different systems and can respond differently.
 
 ### Wide desktop — above approximately 1100px
 
@@ -2906,7 +2807,7 @@ Use:
 - sticky or persistent primary retirement result where useful;
 - projection tables scrolling only within their own region when required.
 
-Removing the permanent FIRE explanation should bring the actual workspace substantially higher in the first viewport.
+There is no permanent FIRE explanation above the workspace, so the workspace starts high in the first viewport.
 
 ### Compact desktop / tablet — approximately 768px to 1100px
 
@@ -2918,7 +2819,7 @@ Use:
 - FIRE-local navigation beside or above the active input;
 - the active input section at a comfortable reading width;
 - Results below the input workspace at full available width;
-- Results should follow the active input content naturally; do not preserve a desktop workspace `min-height` that creates a large blank gap before stacked Results;
+- Results must follow the active input content naturally; do not preserve a desktop workspace `min-height` that creates a large blank gap before stacked Results;
 - charts wide enough for readable labels and tooltips.
 
 Do not introduce Inputs/Results tabs merely to preserve simultaneous access. The stacked flow is simpler at this width.
@@ -2938,7 +2839,7 @@ Use:
 
 The application remains desktop-first. Narrow layouts must remain understandable and operable, not merely free of document-level overflow.
 
-Sequence-risk rows must remain readable at compact widths. On narrow layouts stack scenario name and status vertically rather than forcing a horizontally scrolling SOR table. Expanded scenario detail should stack below the selected row.
+Sequence-risk rows must remain readable at compact widths. On narrow layouts stack scenario name and status vertically rather than forcing a horizontally scrolling SOR table. Expanded scenario detail must stack below the selected row.
 
 ### Future calculator navigation
 
@@ -2950,124 +2851,7 @@ This future collapse must not change each calculator's local navigation or saved
 
 ## 18. Visual System
 
-
-Keep v1 deliberately restrained.
-
-### Current cleanup direction
-
-The current palette and overall brand treatment are retained. This revision focuses on consistency and hierarchy:
-
-- fix segmented-control fill/border geometry, including wrapped labels such as Home ownership;
-- reduce repeated explanatory copy and move methodology detail out of the active form/results flow;
-- use fewer, more meaningful Result dividers and spacing tiers;
-- standardise disclosure and secondary-action hit areas;
-- reduce chart-control/tooltip noise without changing chart data;
-- use the existing accent/focus colours consistently rather than adding more colour.
-
-### Typography
-
-Use the existing system font stack if suitable.
-
-If no established application font exists, Inter is acceptable.
-
-Approximate hierarchy:
-
-- application/page title: 24–28 px
-- primary FIRE result: 32–40 px
-- section heading: 16–18 px
-- labels / inputs / body: 14–16 px
-- secondary/supporting text: 13–14 px
-
-Avoid marketing-sized headings.
-
-Use tabular numerals for financial and other aligned numeric data where supported, for example:
-
-```css
-font-variant-numeric: tabular-nums;
-```
-
-Apply this to monetary values, percentages, ages, key dates where alignment benefits scanning, result summaries, and numeric table columns rather than indiscriminately to all prose.
-
-### Spacing
-
-Use a 4 px base scale, primarily:
-
-- 4
-- 8
-- 12
-- 16
-- 24
-- 32
-- 48 px
-
-Most component spacing should fall between 8 and 24 px.
-
-### Corner radii
-
-Approximate starting point:
-
-- controls: 6 px
-- larger panels: 8 px
-
-Not every section needs its own rounded container.
-
-### Borders and elevation
-
-Prefer subtle borders over shadows for structural separation.
-
-Use shadows only when there is a clear interaction or layering reason.
-
-### Colour
-
-Start nearly monochrome:
-
-- white or near-white background
-- dark charcoal primary text
-- muted grey secondary text
-- light grey borders
-- one restrained accent colour
-
-Use a small explicit set of semantic colour roles:
-
-- **accent** — interactive emphasis and selected states
-- **error** — invalid inputs and calculation failures
-- **warning** — important modelling limitations or warnings
-- **neutral** — normal outcomes and information
-- **muted** — secondary information
-- **focus** — keyboard focus indication
-
-Preserve the existing palette in this revision. Apply it more consistently rather than introducing additional theme colours.
-
-Use the existing accent treatment consistently for:
-
-- active product navigation,
-- active FIRE-local navigation,
-- selected segmented/radio-card controls,
-- interactive disclosure affordances,
-- primary text links/actions where appropriate,
-- restrained chart emphasis/event markers.
-
-Use the existing focus colour/ring consistently for keyboard focus across inputs, segmented controls, links, menu items and disclosure summaries.
-
-Do not spread accent colour onto whole Results panels, routine helper text, every divider, or large section backgrounds. Large result areas should remain predominantly neutral.
-
-Do not introduce a generic green "success" treatment simply because a FIRE result exists. A calculated FIRE outcome is primarily information, not a success badge.
-
-A valid **No FIRE date found** result is not automatically an error. Its visual treatment should communicate importance without implying that the calculation failed.
-
-Final colour values should be selected during the visual-foundation stage rather than fixed in this document before visual review. They must remain restrained rather than traffic-light-bright.
-
-### Contrast
-
-Target WCAG 2.2 AA contrast:
-
-- at least **4.5:1** for normal body-sized text
-- at least **3:1** for qualifying large text
-- at least **3:1** for necessary non-text visual boundaries and states such as focus indicators and control boundaries where those boundaries are required to identify the component
-
-Muted text must still meet the applicable text contrast requirement.
-
-Decorative dividers and non-essential borders do not need to be artificially increased to 3:1 where they are not required to identify a control, state, or meaningful visual information.
+`STYLE.md` is the only home of the visual system: palette and semantic colour roles, typography and tabular numerals, spacing, corner radii, borders and shadows, contrast and focus. This file defines screens, interaction, wording, persistence and privacy. Where a section of this file mentions appearance, the matching rule in `STYLE.md` applies.
 
 ---
 
@@ -3140,7 +2924,7 @@ Component names and exact file boundaries may evolve during implementation.
 
 Do not introduce a large UI framework solely for this interface.
 
-Prefer:
+Use:
 
 - React state and memoisation
 - native HTML form controls
@@ -3149,14 +2933,10 @@ Prefer:
 - `Intl.DateTimeFormat`
 - plain CSS using the existing build setup
 
-The two approved Secondary Results graphs — **Retirement assets** and
-**Retirement funding** — materially improve comprehension and may justify a
-charting dependency.
-
-If a chart library is introduced, prefer a small mature dependency that supports
-responsive line charts, accessible interaction, and event markers without
-forcing a dashboard visual style. Do not add a broader UI/dashboard framework
-solely for charting.
+The runtime dependencies are React and React DOM only. Charts, including the
+**Retirement assets** and **Retirement funding** graphs and the standalone wealth
+chart, are drawn as SVG in React components, with no charting library. Any new
+runtime dependency needs a one-line reason in its pull request.
 
 Frontend test dependencies may be added later where they materially improve interaction or accessibility testing.
 
@@ -3164,7 +2944,7 @@ Frontend test dependencies may be added later where they materially improve inte
 
 ## 21. Accessibility
 
-The UI should support:
+The UI must support:
 
 - full keyboard navigation
 - logical focus order
@@ -3184,7 +2964,7 @@ Dynamic recalculation must not cause the entire results workspace to be re-annou
 
 Use a single concise polite status region, such as `role="status"` or an equivalent `aria-live="polite"` implementation, for meaningful calculation-state or result changes.
 
-Announcements should:
+Announcements must:
 
 - be concise
 - not move keyboard focus
@@ -3200,9 +2980,9 @@ Examples of suitable messages include:
 
 Do not announce all four SOR results on every keystroke. Scenario name and status must be programmatically understandable together, for example `Market crash: Runs short at age 81.` Expanded scenario detail must use keyboard-accessible disclosure semantics.
 
-The exact content should reflect the importance of the change without becoming noisy during normal modelling.
+The exact content must reflect the importance of the change without becoming noisy during normal modelling.
 
-Accessibility should be checked as each UI layer is implemented rather than added at the end.
+Accessibility must be checked as each UI layer is implemented rather than added at the end.
 
 ---
 
@@ -3224,13 +3004,13 @@ The following decisions are **closed for v1**:
 - mortgage-at-retirement and extra-work choices belong in Your plan;
 - Age Pension is not a strategy toggle;
 - retirement-spending multipliers are presented as percentages;
-- raw expense inflation multipliers are replaced by plain-language choices plus optional custom percentage;
+- expense inflation is set by plain-language choices plus an optional custom percentage, not raw multipliers;
 - items needing attention, important assumptions and government-value detail are presented as separate levels;
 - retirement cash reserve belongs in **Your plan** and is expressed in whole months;
 - zero months means no dedicated reserve;
 - Emergency cash and retirement cash reserve remain separate;
 - SOR is deterministic scenario testing, not Monte Carlo;
-- the selected reserve may delay strategy readiness/final retirement while SOR scenario outcomes themselves never move the date;
+- the selected reserve can delay strategy readiness/final retirement while SOR scenario outcomes themselves never move the date;
 - no pre-retirement zero-return reserve accumulation is modelled;
 - a valid reserve-aware retirement date requires the full selected reserve;
 - Expected returns plus three fixed stress scenarios are shown with no aggregate pass probability;
@@ -3241,114 +3021,108 @@ The following decisions are **closed for v1**:
 
 ## 23. Local Persistence and Data Privacy
 
-Persist calculator input drafts automatically and locally so users do not lose
-their work when they refresh or return to the application on the same browser
-profile.
+Each calculator saves its input draft automatically in browser `localStorage`, so a refresh or a later visit on the same browser profile restores it. Nothing is sent to a server to implement persistence. This section implements the browser side of `MODEL.md` §25.
 
-For v1, use browser-local `localStorage` and clearly disclose that the scenario
-is saved on the device.
+### Storage
 
-Do not send calculator input data to a server merely to implement persistence.
+| Calculator | `localStorage` key | Schema version written | Versions restored |
+| --- | --- | --- | --- |
+| FIRE Planner | `fire-calculator:scenario` | 9 | 6–9 |
+| Debt Recycling | `fire-calculator:debt-recycling-scenario` | 2 | 1–2 |
+
+Each key holds JSON `{ version, draft }`. The FIRE value also holds `uiMeta.investmentReturnMigrationAcknowledged` for the notice below. Nothing else is stored, and nothing is stored in `sessionStorage`, cookies or IndexedDB.
+
+A calculator saves its draft on every draft change once the user has edited it. While the untouched example is shown, nothing is saved. A calculator with a saved draft restores it on load instead of the example.
+
+Tabs are not synchronised: each tab keeps its own draft in memory and saves it on change, so the last save wins.
+
+If `localStorage` is unavailable or a read or write throws, the calculator still loads and calculates from the example or the in-memory draft; it does not save and does not say **Saved on this device**.
 
 ### Persist
 
-Persist user-editable calculator draft state required to restore the scenario,
-including UI-only state that materially changes interpretation, such as expense
-frequency, the household-level Division 293 payment-source choice,
-`retirementCashReserveMonths`, the optional Current unrealised capital gain,
-Prioritise offset, Debt recycling, Current deductible debt, Current debt-recycled
-investments and the DR owner choice. Do not persist separate public Division 293
-choices for each person.
+Persist the user-editable draft state needed to restore the scenario, including UI-only state that changes interpretation:
 
-When Debt recycling is Off, retained conditional DR draft values may remain in
-browser-local UI state so toggling the strategy back on restores them, but the
-draft-to-domain adapter must pass zero deductible debt and zero current DR
-investment value to calculation while the toggle is Off.
+- FIRE Planner: **Your home**, the owner of future investments outside super, expense frequency, the household-level Division 293 payment-source choice, `retirementCashReserveMonths`, the optional Current unrealised capital gain, Prioritise offset, Debt recycling, Current deductible debt, Current debt-recycled investments and the DR owner choice. Separate Division 293 choices for each person are not persisted.
+- Debt Recycling: every input in §3A, the two ownership choices and the loan-split strategy. The interest-rate term anchor (`DEBT_RECYCLING.md` §5.1) is not saved; it is derived again from the restored balance, rate and repayment.
 
-Do not persist transient calculation status, worker state, stale flags, or
-derived chart data where it can be recalculated.
+When Debt recycling is Off, its conditional values stay in the draft and are saved, so turning it back on restores them. While it is Off, the draft-to-domain adapter passes zero deductible debt and zero current debt-recycled investments to the engine.
 
-The as-of date remains session-derived from the user's current local calendar
-date rather than being restored as an old saved date.
+Do not persist calculation status, worker state, stale flags or derived chart data.
+
+The as-of date is derived from the user's local calendar date for each session and is never restored from a saved draft.
 
 ### Versioning and hydration
 
-Persist a schema/version identifier with the saved draft.
+On load, each calculator:
 
-On load:
+1. reads the saved schema version;
+2. migrates the draft where this section defines a migration for that version;
+3. otherwise falls back to the example rather than passing incompatible data to the engine;
+4. hydrates and validates through the normal draft-to-domain boundary;
+5. if the hydrated draft is domain-invalid, keeps that draft visible and enters the normal invalid result state;
+6. never calculates example or fallback inputs while different hydrated values are visible, and never labels such a result **Results up to date**.
 
-1. read the saved schema version;
-2. migrate safely where an explicit migration exists;
-3. otherwise fall back safely rather than feeding incompatible stale data into
-   the engine;
-4. hydrate/validate through the normal draft-to-domain boundary;
-5. if the hydrated draft is domain-invalid, keep that draft visible and enter
-   the normal invalid/stale result state;
-6. never calculate example/fallback inputs while leaving different invalid
-   hydrated values visible and labelling the fallback result **Results up to date**.
+A full fallback is allowed only when the visible draft and the calculation state fall back together.
 
-A safe full fallback is allowed only when both the visible draft and calculation
-state fall back together.
+FIRE Planner versions:
 
-### Retirement-reserve migration
+- **v9:** restored as saved.
+- **v7–v8:** restored. Fields added since then take their defaults: Prioritise offset and Debt recycling Off, Current deductible debt, Current debt-recycled investments and Current unrealised capital gain blank, and the DR owner Person A.
+- **v6:** the investment-return migration below.
+- **Before v6:** not migrated. The draft falls back in full to the example scenario, with a restrained notice:
 
-For drafts from a schema before this feature:
+**Your saved scenario is from an earlier version of the calculator and can't be restored. The example scenario is shown instead.**
 
-```text
-missing retirementCashReserveMonths -> 0
-```
+For any restored FIRE draft, a missing `retirementCashReserveMonths` becomes 0 and a missing current ownership split takes the example's split. Zero is a compatibility default, not a recommendation; Emergency cash and other strategy values are left unchanged.
 
-Do not alter Emergency cash or other unrelated strategy values during this migration. Zero is a compatibility default, not a recommendation.
+Debt Recycling versions: v1 and v2 are restored; v1's obsolete realisation-strategy field is dropped. A draft of any other version, or one that fails the field checks, falls back to the example.
 
-### Legacy investment-return migration
+In either calculator, when a saved draft exists but can't be restored, other than a pre-v6 FIRE draft (corrupt JSON, an unknown version, or a draft that fails its field checks), the calculator shows the example scenario, labelled as **Example figures** (§12), with a restrained notice:
 
-The previous draft schema stored three effective after-tax return assumptions. Those values cannot be uniquely inverted into the new after-fee-before-tax return, income-share and franking inputs.
+**Your saved scenario couldn't be restored. The example scenario is shown instead.**
 
-When migrating a saved draft from that schema:
+The unreadable saved value stays in `localStorage` until the user edits a field, which saves the new draft over it, or resets.
 
-- preserve all unrelated household, mortgage, spending, super and strategy inputs where they remain compatible;
-- discard the obsolete three after-tax return fields;
-- initialise the new investment-return fields from the current versioned defaults;
-- do not pretend the new defaults were derived from the user's old return assumptions;
-- show a restrained notice until the user reviews the section:
+### Schema v6 investment-return migration
+
+Schema v6 stored three effective after-tax return assumptions. They cannot be inverted into the after-fee, before-tax return, income-share and franking inputs, so the migration:
+
+- keeps the household, mortgage, spending, super and strategy inputs;
+- discards the three after-tax return fields;
+- sets the return fields from the current versioned defaults, without implying that they were derived from the old values;
+- for a couple, resets the current ownership split to the example's split;
+- shows this notice until the user dismisses it, including after a reload:
 
 > **Investment return assumptions updated**
 >
 > Review Returns & horizon. Investment tax is now estimated separately from the return you enter.
 
-This migration notice is UI-only state and must not become a financial-engine field.
+The notice state is UI-only and never becomes an engine input.
 
 ### User communication and reset
 
-Communicate succinctly that the scenario is:
+Each calculator says **Saved on this device** once its draft is saved. While the untouched example is shown and nothing is saved, it says **Example figures** instead.
 
-**Saved on this device**
+Each calculator has a reset action: **Reset calculator to example figures** (FIRE Planner) and **Reset Debt Recycling calculator**. Reset asks for confirmation, removes that calculator's saved draft from `localStorage` and restores the example.
 
-Provide an explicit **Reset / Clear saved data** action.
+### Tests
 
-A destructive reset should require clear user intent and restore the current
-default/example state.
+Each rule in this section has a test: every FIRE version row (v9 as saved, v7–v8 with their defaults, the v6 return migration and its notice) and both Debt Recycling versions; the pre-v6 fallback and its notice; in each calculator, a corrupt, unknown-version or field-check-failing draft falling back with the notice above while the saved value is kept; no save before the first edit; unavailable or throwing storage; the as-of date never restored; and reset removing the saved draft. The browser network test is in `MODEL.md` §25.
 
 ### Security posture
 
-Local persistence preserves the no-server-storage architecture but is not a
-secure vault.
-
-Browser-local data may be accessible to JavaScript running on the same origin
-and to another person using the same browser profile.
+Local persistence keeps the no-server-storage architecture but is not a secure vault. Browser-local data can be read by JavaScript running on the same origin and by another person using the same browser profile.
 
 Therefore:
 
-- do not add third-party analytics/scripts that can access calculator state;
-- maintain a restrictive Content Security Policy where practical;
-- minimise runtime dependencies;
-- do not log calculator input values unnecessarily;
-- do not transmit persisted financial inputs to telemetry;
-- avoid claiming local data is encrypted or inaccessible to other users of the
-  device.
+- no third-party analytics or script that can read calculator state runs on the page;
+- a Content Security Policy must allow only same-origin scripts, styles and connections;
+- runtime dependencies follow §20;
+- calculator inputs and results must never be logged;
+- persisted financial inputs must never be sent to telemetry;
+- the UI must not claim that local data is encrypted or inaccessible to other users of the device.
 
-Do not add client-side encryption without a meaningful user-held secret merely
-to create the appearance of stronger security.
+Do not add client-side encryption without a meaningful user-held secret merely to create the appearance of stronger security.
 
 ---
 
@@ -3456,5 +3230,24 @@ When implementing the UI:
 - do not show partial-reserve success states
 - do not add editable SOR crash percentages, probability language or an SOR-specific chart
 
-- prefer simple explicit components over premature abstraction
+- use simple explicit components rather than premature abstraction
 - review each stage visually before expanding the component system
+
+---
+
+## 26. Change log
+
+This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
+
+- **24 November 2026 (M1 G7: whole file).** Added the requirement-words convention to the header. The remaining "should", "prefer", "where practical" and possibility "may" in §2–3, §3A, §4, §6, §8–12, §14–15, §17, §20–22 and §25 became requirement words or *can*; optional items keep *may*. Quoted copy is unchanged. In §2 the warning fallback copy matches the code. In §12 the Example scenario context follows the saved-draft state and is removed at the first edit. §20 states that React and React DOM are the only runtime dependencies and that charts are SVG with no charting library, as `CLAUDE.md` rule 10 requires. §23 lists the persistence tests. The DHHF defaults in §10 and §12 cite `MODEL.md` §28, and the header points to its §30 Glossary.
+- **24 November 2026 (M1 G6: §23, §3A).** §23 now covers both calculators: storage keys and schema versions, save timing (only after the first edit), no tab synchronisation, behaviour when storage is unavailable, what each saves, the FIRE versions restored (v6–v9, with the defaults applied to v7–v8 and the v6 return migration) and the Debt Recycling v1–v2 restore. The retirement-reserve default and the v6 return migration are described by version; drafts before v6 are not migrated. **Saved on this device** shows only once a draft is saved, and **Example figures** before then. The reset actions are named as shipped and clear the saved draft. The security posture uses requirement words; the Content Security Policy is required. §3A's interest-rate anchor bullets are now a pointer to `DEBT_RECYCLING.md` §5.1, and its local-persistence note points to §23. Decided Q18: a saved draft that exists but can't be restored, other than a pre-v6 FIRE draft, shows the example, labelled as such, with the notice **Your saved scenario couldn't be restored. The example scenario is shown instead.**, and the unreadable value is kept until the user edits or resets.
+- **24 November 2026 (M1 G5: §13–16, §14A, §18).** Decided Q15: `NEGATIVE_INVESTABLE_SURPLUS` shows under **Needs attention** (§14A). Decided Q16: a super access after the plan end shows **After plan end** in place of the balance (§15). Decided Q17: the standalone badge reads **Highest projected** (§3A). §14A now lists which warning codes appear under **Needs attention** and **Important assumptions**; input problems are validation errors, not Results warnings. §16 describes the detail Results actually provide (chart inspectors, Sequence risk rows and the §14A disclosures); there is no monthly table or diagnostics view. Clarified, matching the code: the 220 ms debounce, phase labels, stale flag and request-identifier cancellation (§13); capital-row rounding and hidden zero rows, the positive later-retirement wording, the couple Runs short wording, Cash reserves inspector labels, event markers, **Estimated first Age Pension payment** at household level, the **Inspect month** slider and **Already accessible** (§15). §13 requires the first calculation to run off the main thread. The Estimated surplus must say it does not reduce the investments needed before super (`MODEL.md` §26). Permissive and history wording removed from §13–16. §18 is now a pointer (Q14), and its rules that the style guide lacked moved to `STYLE.md`: the semantic colour roles and the accent, focus and no-success-styling rules (Recommended tokens), the tabular-numeral scope (Typography) and the contrast ratios (Accessibility). Its typography sizes, spacing scale, radii and border rules were already in STYLE.md, which wins where they differed; the "Current cleanup direction" list was dropped as history.
+- **24 November 2026 (M1 G2: §14A, §15).** §14A says opening gains are included only through the optional estimate. §15 notes the one withdrawal gross-up, for opening holdings that carry the optional embedded gain (`MODEL.md` §7.9.4A).
+- **24 November 2026 (M1 G1: §3A inputs, §5–10A).** Decisions: Q1 (§5, §9, §10A), Q4 (§10A, §23), Q5 (§7) and Q7 (§10A). Household asks **Your home** (Renting / Own with a mortgage / Own outright); Mortgage and its strategies show only with a mortgage (§5, §9, §10A). Investments adds **Owner of future investments outside super** (§7). Drafts before schema v6 are no longer migrated and fall back with a notice (§23); the per-person Division 293 migration is removed (§10A). Corrected the expense helpers (§8) and the embedded-gain methodology copy (§10). Prioritise offset / Debt recycling now disables the other option instead of showing an error (§10A). The standalone calculator's example values and the closed investment-assumptions disclosure are documented (§3A). The Age Pension residence assumption is not listed as a control (§10A). Working-period allocation, debt-recycling validation, the wage proxy and the extra-work rule now point to `MODEL.md` instead of restating it.
+- **24 November 2026 (M1 G0).** Added the navigation header and this change log. Moved the dated status history from the top of the file to this log.
+- **3 September 2026.** Returned the FIRE mortgage strategy controls to Your plan.
+- **1 September 2026.** Revised simplified FIRE Debt Recycling, the opening embedded-CGT input and the reconciled capital-breakdown presentation.
+- **31 August 2026.** Clarified the standalone ownership-tax assumptions, the annual-anniversary comparison horizon and the interest-rate sensitivity interaction. Specified the FIRE UX for progressive retirement tax and simulation-authoritative capital results.
+- **Up to 30 August 2026.** Revised the standalone Debt Recycling calculator UX.
+- **26 August 2026.** Added deterministic sequence-risk and the reserve-aware retirement strategy.
+- **25 August 2026.** Revised the investment-return and ownership inputs.

@@ -293,6 +293,25 @@ Recommended:
 
 Shadows should be rare.
 
+### Semantic colour roles
+
+Each colour has one job:
+
+- **accent** (navy and orange, section 4) — interactive emphasis, selected states and active navigation;
+- **error** (`--danger`) — invalid inputs and calculation failures;
+- **warning** (`--warning`) — important modelling limitations and warnings;
+- **positive** (`--positive`) — the meaningful positive states listed under Eucalyptus;
+- **neutral** and **muted** (`--text`, `--text-muted`) — normal outcomes, information and secondary text;
+- **focus** — keyboard focus indication (section 12).
+
+Apply the existing palette consistently. Do not add theme colours.
+
+Use the same accent treatment for active product navigation, active calculator navigation, selected segmented and radio-card controls, interactive disclosure affordances, primary text links and actions, and restrained chart emphasis and event markers. Use the same focus ring for keyboard focus on inputs, segmented controls, links, menu items and disclosure summaries.
+
+Do not spread accent colour onto whole Results panels, routine helper text, every divider or large section backgrounds. Large result areas stay mostly neutral.
+
+A calculated FIRE result is information, not success: do not give it a green success treatment. The green status dot (section 14) means the results are up to date, not that the plan succeeds. A valid **No FIRE date found** result is not an error: show its importance without error styling.
+
 ---
 
 # 7. Header
@@ -822,6 +841,8 @@ font-family:
 
 Do not imitate the hand-painted `OCKER` logo lettering elsewhere.
 
+Use tabular numerals (`font-variant-numeric: tabular-nums`) for monetary values, percentages, ages, key dates where alignment helps scanning, result summaries and numeric table columns. Do not apply them to prose.
+
 ### Suggested scale
 
 Application page title:
@@ -978,7 +999,15 @@ For the logo:
 
 # 28. Accessibility
 
-Target WCAG AA.
+Target WCAG 2.2 AA.
+
+Contrast:
+
+- at least 4.5:1 for normal body-sized text, including muted text;
+- at least 3:1 for qualifying large text;
+- at least 3:1 for non-text boundaries and states needed to identify a component, such as focus indicators and control boundaries.
+
+Decorative dividers and borders that do not identify a control, state or meaningful information do not need 3:1.
 
 Requirements:
 
