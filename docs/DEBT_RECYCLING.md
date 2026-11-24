@@ -1375,7 +1375,7 @@ A Stepped consolidation sale is not an external cash contribution. Its after-tax
 
 Do **not** use raw portfolio value as the headline and do not describe the result as total household net worth.
 
-The primary measure is:
+The primary comparison metric is `afterTaxStrategyWealthReal`:
 
 > **Projected after-tax strategy wealth at the fixed comparison date**
 
@@ -1384,7 +1384,7 @@ Conceptually:
 ```text
 after-tax strategy wealth
 =
-  cash / offset
+  cash / offset (in Debt Recycle, the recycling pool)
 + investment market value
 - remaining mortgage debt
 - estimated tax liability embedded in investments
@@ -1396,43 +1396,21 @@ Use the project's assumed future CGT methodology consistently, with the tax-cont
 
 ### 17.1 Display units
 
-Primary results must be shown in **today's dollars**, using the same nominal/as-of-real helpers as the FIRE model. Nominal values may be secondary detail only when explicitly labelled nominal.
+Primary results are shown in **today's dollars**, converted with the same as-of-date convention as the FIRE model (`MODEL.md` §4.4). The standalone UI shows no nominal values.
 
 ---
 
 ## 18. Headline result
 
-Keep the result hierarchy deliberately small.
+The headline result is the projected after-tax strategy wealth of the three selected scenarios at the comparison date, in today's dollars:
 
-Primary presentation:
+- **Prioritise offset** (the Offset strategy);
+- **Invest directly**, with its signed difference from the matched Offset;
+- **Debt recycle**, with its signed difference from the matched Offset.
 
-```text
-Projected after-tax wealth
-Today's dollars
+Every value shown is identified with the configuration that produced it: the Direct-investment owner, and for Debt recycle also the debt-recycled investment owner and the loan-split strategy. A value is never shown without its configuration. The highest of the three selected scenarios is marked; hidden ownership or loan-split configurations never decide it, and ties within $0.005 are all marked.
 
-Offset             $X
-Invest directly    $Y
-Debt recycle       $Z
-```
-
-The selected Debt Recycle configuration must be named immediately with the result, for example:
-
-```text
-Debt recycle       $1,284,000
-+$74,000 vs Offset
-
-Person A · $50k fixed
-```
-
-or:
-
-```text
-Person A · Stepped
-```
-
-If a **Highest projected outcome** is shown, it must explicitly identify the strategy family and configuration. Do not show a value without saying which configuration produced it.
-
-The UI should not give equal visual weight to every diagnostic value.
+`UI_DESIGN.md` §3A defines the layout, labels and wording.
 
 ---
 
@@ -1475,20 +1453,15 @@ Matched comparisons must use the same relevant ownership assumptions:
 - DR vs Offset — Direct-investment ownership for non-borrowed Offset/post-payoff investments and DR ownership only where recycled holdings exist in the DR scenario;
 - DR vs Direct — same Direct-investment ownership, with the selected DR ownership added only to recycled holdings.
 
-Recommended result presentation:
+The matrix (`src/model/debtRecyclingScenarioMatrix.ts`) also returns, for each family, the highest case and its differences from the highest cases of the other families. Those cross-family differences can compare different Direct-investment owners, so they are diagnostics only; the UI uses the matched differences of the selected scenarios.
 
-1. selected Offset / Direct Invest / Debt Recycle outcomes;
-2. selected DR configuration and signed differences;
-3. concise comparison of the five DR approaches;
-4. ownership sensitivity on demand;
-5. highest projected outcome only when its full configuration is identified;
-6. detailed diagnostics behind disclosure.
+The standalone UI shows the selected scenarios and the five-approach comparison for the selected owners. It shows no ownership-sensitivity matrix: users change the owner controls instead (`UI_DESIGN.md` §3A).
 
 ---
 
 ## 20. Breakeven investment return
 
-Keep breakeven as a secondary sensitivity metric, but do not assume the existing numerical result is correct merely because the solver converges.
+Breakeven is an engine sensitivity metric. The standalone UI does not show it (`UI_DESIGN.md` §3A). Solver convergence alone does not show that a breakeven is correct.
 
 Definition:
 
@@ -1502,9 +1475,17 @@ For V1:
 - keep Direct ownership, DR ownership and DR approach fixed throughout the search; and
 - solve only when a valid bracket/sign change and supported monotonicity check exist.
 
-The Stepped strategy's conditional sale timing may create step changes. The solver must continue to fail safely rather than returning a misleading single root where the supported interval is materially non-monotonic.
+Solver contract (`src/model/debtRecyclingBreakeven.ts`): the default bracket is −20% to +20% nominal annual return; the wealth tolerance is $0.01 real and the return tolerance 0.000001; bisection runs at most 100 iterations. Before bisecting, the solver evaluates the wealth difference at five evenly spaced returns across the bracket. The result is one of:
 
-Before the standalone calculator is frozen after this revision, validate representative breakeven outputs using a hand-worked economic decomposition of:
+- `found` — a return, with its iteration count and real wealth residual, where the residual is within the wealth tolerance;
+- `no_crossing` — the wealth differences at both ends of the bracket have the same sign;
+- `non_monotonic` — the sampled differences reverse direction by more than the wealth tolerance.
+
+Invalid bounds or a non-finite wealth difference are errors.
+
+The Stepped strategy's conditional sale timing creates step changes. Where the supported interval is materially non-monotonic, the solver returns `non_monotonic` rather than a misleading single root.
+
+The test suite must validate representative breakeven outputs against a hand-worked economic decomposition of:
 
 ```text
 gross deductible interest
@@ -1525,7 +1506,7 @@ A surprisingly low breakeven must be explainable from that trace; solver converg
 
 ### 21.1 Primary
 
-Expose only the values needed for the immediate decision:
+The primary results are:
 
 - common comparison date;
 - selected Prioritise offset projected after-tax wealth;
@@ -1536,7 +1517,7 @@ Expose only the values needed for the immediate decision:
 - selected loan-split strategy;
 - today's-dollar basis.
 
-The UI winner is the highest of these three currently selected visible scenarios. Do not substitute a hidden ownership/split-strategy matrix winner.
+The marked highest result is the highest of these three selected scenarios (§18).
 
 ### 21.2 Loan-split strategy comparison
 
@@ -1550,36 +1531,35 @@ $200k fixed
 Stepped
 ```
 
-the model must expose at least:
+the model exposes at least:
 
 - projected after-tax strategy wealth; and
 - loan splits required.
 
 This comparison exists to expose the trade-off between recycling smaller amounts sooner and the practical number of lender splits implied by the strategy.
 
-The UI may identify the selected strategy and/or highest projected wealth, but generic recycling-event counts are not the primary operational metric.
+The UI marks the selected strategy. Generic recycling-event counts are not shown.
 
 ### 21.3 Detail on demand
 
-Useful selected Debt recycle details include:
+The selected Debt recycle details are:
 
-- gross projected investment balance;
-- total newly recycled private debt;
-- total deductible interest;
-- total modelled deductible-interest tax benefit;
-- estimated embedded CGT;
-- loan splits required; and
-- modelled Stepped sale count/date diagnostics only where genuinely useful.
+- gross projected investment balance (`investmentMarketValueReal`);
+- total newly recycled private debt (`totalRecycledReal`);
+- total deductible interest (`cumulativeDeductibleInterestReal`);
+- total modelled deductible-interest tax benefit (`cumulativeDeductibleInterestTaxBenefitReal`);
+- estimated embedded CGT (`terminalEmbeddedCgtTaxReal`); and
+- loan splits required (`loanSplitsRequired`).
+
+Stepped sale counts and dates are engine event diagnostics and are not shown.
 
 Do not show a structurally zero mortgage balance merely because the baseline scheduled mortgage payoff occurs on or before the fixed comparison date.
 
-Do not present internal event counts or engine state with equal prominence to user-facing outcomes.
+The result type (`src/types/debtRecycling.ts`) also returns diagnostics (payoff dates, nominal values, debt components, tax and income totals, split and event records, wealth snapshots). They are not shown with the prominence of the outcomes above.
 
 ### 21.4 Economics validation before freeze
 
-Before committing a revised standalone implementation, run at least one large-loan, long-horizon trace and reconcile by year or selected checkpoints.
-
-The purpose is to explain both the absolute DR advantage and material split-strategy differences, not merely confirm that unit tests pass.
+The test suite must include at least one large-loan, long-horizon trace that reconciles the result by year or at selected checkpoints, explaining both the absolute Debt Recycle advantage and material differences between loan-split strategies, not only confirming that unit tests pass.
 
 ## 22. FIRE integration
 
@@ -2023,17 +2003,9 @@ debt-recycled ownership    = Person A
 
 and confirm tax attribution differs while household accessible non-super and Age Pension asset values use the combined balance.
 
-### 26.20 Pay-off incompatibility
+### 26.20 Pay-off compatibility
 
-The model must reject:
-
-```text
-debt recycling enabled
-AND
-mortgageAtRetirement = 'pay_off'
-```
-
-The calculation must not silently disable debt recycling or silently change the mortgage strategy.
+FIRE debt recycling with `mortgageAtRetirement = 'pay_off'` must be accepted (`MODEL.md` §5.5). At the retirement transition the payoff clears both private and deductible debt, and remaining debt-recycled investments continue as unleveraged non-super under the debt-recycling owner (`MODEL.md` §13.5). The calculation must not silently disable debt recycling or change the mortgage strategy.
 
 ### 26.21 Breakeven bracketing
 
@@ -2047,54 +2019,41 @@ Browser/integration tests must confirm that entering financial inputs and runnin
 
 ## 27. Validation rules
 
-At minimum:
+This section covers the standalone calculator. FIRE debt-recycling validation is in `MODEL.md` §19: there, deductible debt must be between 0 and the mortgage's current principal, the opening ordinary/direct pool has any current split, future additions and debt-recycled investments each have one of three owners, and debt recycling is allowed with either `mortgageAtRetirement` choice (`MODEL.md` §5.3, §5.5).
+
+The standalone inputs must satisfy:
 
 ```text
 loan balance > 0
 interest rate >= 0
-scheduled monthly repayment > 0
+scheduled monthly repayment > first-month interest   (P&I amortisation)
 monthly excess cash >= 0
 offset balance >= 0
+each person's taxable income >= 0
+expected return > -100%; return paid as income and franking credits in 0–100%
+inflation > -100%
 ```
 
-For amortising P&I:
+and:
 
-```text
-scheduled monthly repayment > first-month interest
-```
+- the household has one person (single) or two (couple), with distinct non-empty person IDs;
+- for a couple, Direct-investment ownership and debt-recycled investment ownership are each one of 100% Person A, 100% Person B or 50% / 50%; for a single person both are 100% that person;
+- a fixed loan-split size is one of $25k, $50k, $100k or $200k.
 
-For FIRE:
+If the model cannot calculate a finite baseline payoff month count from the loan inputs, calculation is blocked with an error that the entered repayment does not repay the loan at the entered rate.
 
-```text
-0 <= deductible debt <= total mortgage debt
-
-debt recycling enabled
-→ mortgageAtRetirement = 'continue_repayments'
-```
-
-For couples, the normal non-super ownership and debt-recycled investment ownership must each be one of:
-
-```text
-100% Person A / 0% Person B
-0% Person A / 100% Person B
-50% Person A / 50% Person B
-```
-
-For a single-person household both are 100% that person.
-
-Taxable income inputs must satisfy the existing tax model's validation rules.
-
-If the model cannot calculate a finite baseline payoff month count from the loan inputs, block calculation and explain that the entered repayment does not amortise the loan.
+The engine throws an error on the first rule an input breaks. The draft adapter (`src/features/debt-recycling/debtRecyclingDraft.ts`) checks the same rules first and returns `{ field, message }` errors, which the page shows at the matching input. The draft rejects return and inflation inputs below −99.999%.
 
 ---
 
 ## 28. Rounding
 
-- Keep internal calculations at full numeric precision.
-- Round currency only for display.
-- Use the existing engine's date/month conventions.
-- Never round debt balances to whole dollars during the projection if doing so changes future interest.
-- Apply the existing tax engine's statutory rounding where required.
+- Internal calculations use full numeric precision.
+- Currency is rounded only for display, at the precision in `MODEL.md` §4.8.
+- Dates and months follow the FIRE engine's conventions (`MODEL.md` §4.1).
+- Debt balances are never rounded during the projection. A residual balance within the shared zero-debt tolerance (§23.1) is treated as repaid.
+- The shared tax engine applies statutory rounding where the rules require it.
+- The comparison horizon is rounded up to whole 12-month anniversaries (§6.2), and the fixed-split count counts whole splits plus any final residual (§14.1).
 
 ---
 
@@ -2154,6 +2113,7 @@ Tax-return reconstruction, audit tracing and lender-specific implementation deta
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **24 November 2026 (M1 G5: §17–21, §27–28).** The pre-freeze economics checks in §20 and §21.4 are now test requirements. §26.20 now requires FIRE debt recycling to be accepted with `pay_off`, and §27 covers the standalone calculator only, pointing to `MODEL.md` §19 for FIRE (any current ordinary split; three owner choices for future additions and debt-recycled investments; either retirement mortgage choice). §18 and §19 state what the result must contain; the "Person A · $50k fixed" example and the ownership-sensitivity presentation were removed. Clarified, matching the code: the metric's cash term (§17), the tie tolerance (§18), the matrix's cross-family diagnostics (§19), the breakeven solver bracket, tolerances, sampling and result states (§20), the detail fields and returned diagnostics (§21), the standalone validation list and error delivery (§27), and the zero-debt tolerance and horizon rounding (§28). History and permissive wording removed from §17–21, §27–28. Layout for §18–19 now points to `UI_DESIGN.md` §3A, where the highest card's badge reads **Highest projected** (Q17).
 - **24 November 2026 (M1 G3: §6–16, §22–23).** This file is now the single home of the standalone mechanics: the amortisation-term formulas (§5.1), horizon details (§6.2), recycling-event guard (§7), equal-final-split rule (§14.3) and progressive settlement formulas (§15.3A) moved here. §23 describes the actual module split. Clarified, matching the code: month-end strategy cash recycles in the same month (§7), split-level amortisation (§10), carry targets and leftover proceeds (§14.4), the final residual split is recycled only from pool cash and is never a carry target (§2.4, §14.5), Stepped holdings move to aggregate state when private debt reaches zero (§15.2), and progressive CGT in both tax contexts (§15.4). §5.4 now allows several Stepped holdings at once. §16 Offset points to §11. Standalone-versus-FIRE offset differences are stated in §9–10. Permissive "may" removed from §6–16 and §22–23. §22 now lists where each FIRE debt-recycling rule lives instead of restating them, and its ownership text follows the current split plus future-additions owner; the standalone rules that `MODEL.md` §7.11 restated now live here.
 - **24 November 2026 (M1 G2).** §2.2 FIRE ownership now points to `MODEL.md` §5.3: current split, future-additions owner and debt-recycling owner.
 - **24 November 2026 (M1 spec pass, in progress).** Added the navigation header and this change log. Moved the dated status history from the top of the file to this log.

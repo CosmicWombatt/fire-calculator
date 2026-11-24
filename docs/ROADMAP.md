@@ -69,28 +69,17 @@ Follow the default unless a different call is recorded here.
 | G2 | MODEL §7–11, §27–28 | Done |
 | G3 | MODEL §12–13; DEBT_RECYCLING §6–16, §22–23 | Done |
 | G4 | MODEL §14–16 | Done |
-| G5 | MODEL §17–19, §26; DEBT_RECYCLING §17–21, §27–28; UI_DESIGN §13–16, §14A | Not started |
+| G5 | MODEL §17–19, §26; DEBT_RECYCLING §17–21, §27–28; UI_DESIGN §13–16, §14A, §18 | Done |
 | G6 | MODEL §20–25, §29; DEBT_RECYCLING §1–5, §24–26, §29–31; UI_DESIGN §23 | Not started |
 | G7 | Finish the glossary and change logs, final pass on requirement words, "How to check" | Not started |
 
 **Notes for later groups**
-- G2: MODEL §7.9.5 attributes the whole `nonSuper.balance` by the ordinary ownership map, while §5.3 gives the debt-recycled pool its own owner. The working-period code follows §7.9.5: it fixes the household return from ordinary shares and applies it to the whole balance, so a different debt-recycled owner doesn't change the working return. Decide which is right; the other becomes an M2 defect.
-- G3: FIRE's debt-recycling rules are spread through MODEL §5, §7 and §12–14, with no single home (item 2).
-- G3: MODEL §7.11 and DEBT_RECYCLING §6–16 define the standalone mechanics twice (opening allocation, useful cap, horizon, ownership, fixed and Stepped splits, progressive tax, CGT context). G2 left MODEL §7.11 in place; pick one home and point the other to it.
-- G3: when strategy-generated cash arrives at month end, the code reruns recycling in the same month, which starts a holding's 12-month clock one month earlier than reading "the next supported strategy boundary" (DEBT_RECYCLING §7) as next month. Also DEBT_RECYCLING §5.4 says "single active cohort" for Stepped, while §15.2 allows several, and §2.4 allows "another explicitly documented terminal residual transition" that §14.5 does not define.
-- G3: MODEL §12.5 describes the model-start excess-offset transfer for `continue_repayments` without the working-strategy qualification in §5.5 and §12.3.
-- G5: Add to MODEL §19 the validation rules §5–6 now state but §19 lacks: `annualFees >= 0`, the household-wide sum of debt-recycled investments, and the bounds in the G1 defects list (item 2).
-- G5: `DEBT_RECYCLING.md` §27 still describes three ownership splits for ordinary FIRE ownership, and §27 and §26.20 still reject FIRE debt recycling with `pay_off`. MODEL §5.3 and §5.5 allow both.
-- G5: MODEL §26 describes the offset as benefiting private debt only; §5.5 and §12.1 let remaining offset reduce deductible interest.
-- G5/G6: MODEL §19 treats failed SOR scenarios generally as scenario results; §6.1.5 says an `expected` failure is a consistency defect.
-- G5: UI_DESIGN §18 (Visual System) overlaps `STYLE.md`. Ask whether UI_DESIGN §18 becomes a pointer to `STYLE.md` (item 2).
-- G5: MODEL §26 "Concessional headroom" repeats §9.3; make it a pointer.
-- G5: MODEL §19 and §23.3 case 40 name the calculation-consistency warning `AUTHORITATIVE_SIMULATION_INCONSISTENCY`; the code emits `PV_SIMULATION_MISMATCH` (§14.9 now says "calculation-consistency warning (§19)"). `INSUFFICIENT_PRE_SUPER_LIQUIDITY` is declared and has UI copy but is never emitted.
-- G5: MODEL §26 calls `fireNumberTodayReal` "Capital needed to retire today"; UI_DESIGN §14 and the UI say "Investments needed to retire today". MODEL §26 shows a "Projection and tax adjustment" row; UI_DESIGN §15 forbids it and the UI folds the adjustment into living costs.
-- G5: §17–18 points found in G4: `projectedBalanceAtAccessReal` uses closing super after the access month's withdrawals; `additionalProjectedLegacyFromAdditionalWorkReal` compares the core-FI and final simulations, so it includes waiting for reserve readiness, and §18 doesn't define it; `retirementPortfolioWithdrawalsReal` excludes payoff sales, the reserve carve and progressive-tax withdrawals; the per-person non-super fields §17–18 name are missing from `balancesAtFire` and projection rows; `mortgagesAtFire` and `assumptionsSummary.searchDiagnostics` / `performanceDiagnostics` are public but not in §18.
+- G6: MODEL §19 now says a failed `expected` SOR scenario raises `AUTHORITATIVE_SIMULATION_INCONSISTENCY` (§6.1.5). Check §22 and §23 (including §23.3 case 40) agree.
 - G6: MODEL §21, §22 invariant 33, §23.1 ("safe optimistic pre-super rejection"), §23.3 case 37, §24 and §29 item 12 still describe a rejecting pre-super bound, and §2.6 and §3 call it optional. §14.2 and §14.9 (G4) say no candidate is rejected on it and the bound is unproven for the shipped return conversion.
 - G6: MODEL §22 invariant 74 and §23.1 say all future ordinary/direct additions use "ordinary ownership"; under Q5 they use the future-additions owner. Invariant 76D cites §7.11.4A, now a pointer to `DEBT_RECYCLING.md` §15.3A.
 - G6: `DEBT_RECYCLING.md` §2.3 ("may additionally keep") and §24 ("Suggested core types") still need the requirement-word pass. Its §5.1 bullets and UI_DESIGN §3A both restate the interest-rate anchor interaction; pick one home.
+- G6: `DEBT_RECYCLING.md` §26.13 says the offset affects private-debt interest only; FIRE (`MODEL.md` §5.5, §12.1) applies remaining offset to deductible debt once private debt is fully offset. Say whether DEBT_RECYCLING §26.13 is standalone-only.
+- G6: MODEL §22–23 and §29: check no invariant or test names the removed warning codes `INSUFFICIENT_PRE_SUPER_LIQUIDITY`, `TRANSFER_BALANCE_HISTORY_REQUIRED` or `PV_SIMULATION_MISMATCH`, and that §23 covers the full §19 validation list.
 - G6: MODEL §23.1 still lists "ordinary/direct non-super ownership limited to Person A / Person B / Joint 50/50" and "opening and ordinary/direct additions attributed using normal non-super ownership"; Q5 and §5.3 changed both.
 
 **Open questions from M1.** Questions the pass can't settle are listed here until you decide them; each answer is then written into the spec.
@@ -115,6 +104,12 @@ Decided in G3 (24 November 2026):
 Decided in G4 (24 November 2026):
 - Q12. Extra trial capital the solvers add (MODEL §14.8 when `x > A` with debt recycling on, or `A = 0`; §14.4 when `x >= 0`) is ordinary holdings owned by the future-additions owner (§5.3). The code uses the current split: M2 defect 63.
 - Q13. When first super access is after `projectionEndDate`, the analytical breakdown treats the whole horizon as pre-super, the post-super gap is 0, and the simulation adjustment absorbs the rest, including the ending-balance target (MODEL §14.1–14.7, §18). The code throws: M2 defect 55.
+
+Decided in G5 (24 November 2026), all written into the spec:
+- Q14. UI_DESIGN §18 (Visual System) is a pointer to `STYLE.md`; its rules STYLE.md lacked move there and the "Current cleanup direction" list is dropped.
+- Q15. `NEGATIVE_INVESTABLE_SURPLUS` shows under **Needs attention** (UI_DESIGN §14A). The code filters it out: M2 defect 79.
+- Q16. When a person's super access is after the plan end, Super access shows the date and **After plan end**, and the engine returns a `null` balance (MODEL §18, UI_DESIGN §15): M2 defect 67.
+- Q17. The standalone badge reads **Highest projected** (UI_DESIGN §3A): M2 defect 80.
 
 ## M2. Accuracy pass
 
@@ -177,7 +172,7 @@ FIRE UI
 26. Couples: the current split stays an editable percentage; a new `nonSuper.futureAdditionsOwnershipShareByPerson` (Person A / Person B / Joint 50/50) owns all later ordinary/direct additions. Today one map does both (Q5; MODEL §5.3, UI_DESIGN §7).
 27. A repayment equal to the first month's interest must be rejected; FIRE accepts it today (Q6; MODEL §5.5, `src/model/validateInputs.ts`).
 28. Prioritise offset on any mortgage excludes debt recycling on every mortgage; today the check is per mortgage (Q7; MODEL §5.5).
-29. Money display precision: headline projected amounts to 3 significant figures and detailed future amounts to the nearest $100; today whole dollars are shown (Q2; MODEL §4.8, §26; `src/App.tsx`, `fireResultView.ts`, `SecondaryFireResults.tsx`).
+29. Money display precision: headline projected amounts to 3 significant figures and detailed future amounts to the nearest $100; today whole dollars are shown (Q2; MODEL §4.8, §26; `src/App.tsx`, `fireResultView.ts`, `SecondaryFireResults.tsx`). The standalone Debt Recycling page also shows whole dollars (DEBT_RECYCLING §28; `DebtRecyclingPage.tsx`).
 30. Bonus growth must use `inflation + realSalaryGrowth`, as salary does; the code compounds the two (Q8; MODEL §4.6, `src/model/accumulate.ts` `nominalEmploymentInputs`). Any golden value that moves is rebaselined in M2 with this reason.
 
 *From G2 (MODEL §7–11, §27–28):*
@@ -239,6 +234,31 @@ FIRE UI
 *From G4 decisions (spec changed in M1; the code must follow):*
 
 63. Extra trial capital the solvers add is held under `nonSuper.ownershipShareByPerson` (the current split): in the authoritative solver when `x > A` with debt recycling on or when `A = 0`, and in the analytical post-super gap when `x >= 0`. Under Q12 it is owned by the future-additions owner (MODEL §14.4, §14.8, §5.3; `src/model/authoritativeCapitalTrialState.ts`, `src/model/postSuperFundingGap.ts`). Couple values change; rebaseline in M2 with this reason.
+
+*From G5 (MODEL §17–19, §26; DEBT_RECYCLING §17–21, §27–28; UI_DESIGN §13–16, §14A):*
+
+FIRE engine and result
+64. The calculation-consistency warning is emitted as `PV_SIMULATION_MISMATCH`; MODEL §19 and §23.3 case 40 name it `AUTHORITATIVE_SIMULATION_INCONSISTENCY`. Rename it in `src/types/warnings.ts`, `src/model/validateFireDate.ts`, the `src/App.tsx` copy, the tests and `tests/golden/TRACEABILITY.md`.
+65. Warning codes that are never emitted are still declared and have UI copy: `INSUFFICIENT_PRE_SUPER_LIQUIDITY`, `TRANSFER_BALANCE_HISTORY_REQUIRED`, and `MORTGAGE_NEGATIVE_AMORTISATION` as a warning (it stays an input-validation code). MODEL §19 lists none of them; remove them from `ModelWarningCode` and `src/App.tsx`. `CONCESSIONAL_CAP_EXCEEDED` goes with items 3 and 13; its current-year check also tests total concessional contributions, so employer super alone can raise it (`calculateFirePlan.ts`).
+66. Result fields MODEL §17–18 require are missing: `ProjectionMonth.nonSuperBalanceRealByPerson` and `nonSuperOrdinaryInvestmentTaxReal` (absent from the type, extending item 37), `PersonProjection.nonSuperBalanceReal` and `retirementOrdinaryInvestmentTaxReal`, and `balancesAtFire.nonSuperRealByPerson` (`src/types/projection.ts`, `src/types/result.ts`, `calculateFirePlan.ts`). The retirement simulation already holds the per-person values.
+67. `superAccessByPerson.projectedBalanceAtAccessReal` falls back to the as-of input super balance, deflated to the access date, when the access month is not in the final retirement simulation (no `fireDate`, or access after `projectionEndDate`) (MODEL §18; `buildSuperAccessSummary` in `calculateFirePlan.ts`). Under Q16 the balance is `null` when access is after `projectionEndDate`, so `projectedBalanceAtAccessReal` becomes `number | null` (`src/types/result.ts`) and Super access shows **After plan end** in place of the balance (UI_DESIGN §15, `SecondaryFireResults.tsx`); with no `fireDate`, the balance comes from the working projection.
+68. In the branches where core FI exists but there is no `fireDate`, the core-FI validation status and its warnings are dropped from the result (MODEL §18, §19; `calculateFirePlan.ts` no-strategy-ready and no-final-date builders).
+69. Input validation gaps beyond item 2: no independent check of a negative `currentOffsetBalance` (a missing one is treated as the Emergency fund), and the first-month interest check uses gross principal less the capped offset or the Emergency fund rather than the opening state after the model-start offset allocation (MODEL §5.5, §12.1, §19; `validateInputs.ts`). Extends items 9 and 27.
+
+Standalone Debt Recycling engine
+70. The breakeven solver returns `found` when either endpoint is within $0.01, before the sign and monotonicity checks; it does not reject a non-finite interior sample; and it can return `found` on interval width or the iteration cap with a material wealth residual (DEBT_RECYCLING §20, §26.21; `src/model/debtRecyclingBreakeven.ts`).
+71. The baseline payoff loop checks only that principal paid is positive, not that the stored balance falls, and has no iteration limit, so some finite inputs (zero rate, very large principal, tiny repayment) never end (DEBT_RECYCLING §27; `debtRecyclingComparison.ts`). Extends item 54.
+72. Terminal and annual real values use `monthsSimulated / 12` from the model start; FIRE converts by calendar months from the as-of month, so on a mid-month as-of date the standalone values are deflated one month less (DEBT_RECYCLING §17.1, `MODEL.md` §4.4; `debtRecyclingComparison.ts`).
+73. No test reconciles the economics as DEBT_RECYCLING §20 and §21.4 require: `tests/unit/debtRecyclingEconomicsAudit.test.ts` checks roots and terminal values but has no hand-worked net-borrowing-cost / net-investment-benefit decomposition and no yearly checkpoint reconciliation.
+
+FIRE UI
+74. Calculation lifecycle (UI_DESIGN §13): the initial or restored calculation runs synchronously during render on the main thread with no error path (`useFireCalculation.ts`); with no prior result the panel shows the invalid-input text for pending, calculating and error states, and the standalone empty panel always says **Check inputs**; a retained **No FIRE date found** result has no previous-result message; the announcement can claim a previous result when there is none (`App.tsx`, `DebtRecyclingPage.tsx`). An edit can also render one frame with the old result still marked current, because invalidation runs in a passive effect (inferred, not measured).
+75. No-FIRE states (UI_DESIGN §14, §14A, §15): the third state says "the planned retirement date is outside the current plan horizon" instead of "no final planned retirement date is found within the current plan horizon"; every no-FIRE state omits Planning context and all three disclosures. The Planning-context helper omits "core" and "before any selected retirement cash reserve" (`App.tsx`).
+76. Secondary results (UI_DESIGN §15): the living, mortgage and top-up row helpers and the later-retirement heading helper are missing; **Estimated surplus** does not say it does not replace the pre-super bridge (MODEL §26); the Sequence risk disclosure omits "stylised global-equity stress scenarios, not forecasts or probabilities"; no Mortgage paid off marker when payoff is in the first projected month; the whole secondary view (including the debt-recycling tax benefit, charts and Sequence risk) disappears when `capitalRequirementAtFire` is `null` (`SecondaryFireResults.tsx`, `fireResultView.ts`, `SequenceRisk.tsx`). Extends item 55.
+77. **Government values used** lists only the `projectionEndDate` entries, shows **Known legislated value** for a missing entry, and omits source effective dates and the rounding method (UI_DESIGN §14A; `App.tsx`).
+78. Results copy: the reliance paragraph does not say results are estimates or that they change with assumptions and future rules (UI_DESIGN §14A); the methodology text omits the month-by-month check of each retirement month and says savings are always invested outside super, ignoring the offset and debt-recycling strategies (MODEL §26); the assumptions list omits stressed-path tax treatment, the partial first retirement year, Emergency cash versus the reserve, no reserve replenishment and today's-dollar reporting (MODEL §26, UI_DESIGN §14A) (`App.tsx`). Extends items 17 and 43.
+79. `NEGATIVE_INVESTABLE_SURPLUS` is filtered out of every Results list, so a negative working cash flow is never shown; under Q15 it belongs under **Needs attention** (UI_DESIGN §14A; `ImportantAssumptions` in `src/App.tsx`).
+80. The standalone badge says **Best projected**; under Q17 it reads **Highest projected** (UI_DESIGN §3A; `DebtRecyclingPage.tsx`, and `tests/e2e/debtRecycling.spec.ts`, which asserts the old label three times).
 
 **How to check.** Read the confidence record. Pick one tax or Age Pension case, enter it into the official calculator and into this app, and compare the two.
 

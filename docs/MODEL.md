@@ -3316,7 +3316,7 @@ interface InternalRetirementTaxStateByPerson {
 
 The retirement tax state is zeroed at the candidate retirement date and then reset at each July financial-year boundary as specified in §7.9.
 
-Returned projection state may expose both the household total and person-attributed balances for diagnostics/detail:
+`FireResult.projection` returns one `ProjectionMonth` per projected month, from `projectionStartDate` to `projectionEndDate`: working months before `fireDate` and then the months of the final authoritative retirement simulation. With no `fireDate` it holds the working projection only. Each month exposes the household total and the person-attributed balances:
 
 ```ts
 export interface ProjectionMonth {
@@ -3333,6 +3333,9 @@ export interface ProjectionMonth {
   cashReservesReal: number;
 
   debtBalanceReal: number;
+
+  // Net employment cash (§8), plus the month's
+  // modelled deductible-interest tax benefit (§7.10). 0 once retired.
   householdEmploymentIncomeReal: number;
 
   // Ordinary household/employment tax cash flow. Normal-retirement progressive
@@ -3340,9 +3343,9 @@ export interface ProjectionMonth {
   householdTaxReal: number;
 
   // Ordinary non-super investment tax/refund actually accrued in the normal
-  // progressive retirement simulation for this month. During working
-  // accumulation this may remain zero because ordinary investment tax is
-  // embedded in the analytical effective return.
+  // progressive retirement simulation for this month. 0 in working months,
+  // where ordinary investment tax is embedded in the analytical effective
+  // return.
   nonSuperOrdinaryInvestmentTaxReal: number;
 
   // Analytical/embedded return-drag diagnostics where applicable. Future CGT
@@ -3355,12 +3358,21 @@ export interface ProjectionMonth {
   debtRepaymentsReal: number;
   agePensionReal: number;
   householdSpendingReal: number;
+
+  // Regular withdrawals from non-super and accessible super that fund the
+  // month's household cash shortfall after Age Pension. Excludes the
+  // retirement-date payoff sale, the retirement cash reserve carve and sales
+  // that fund progressive investment tax, and spending funded from the
+  // retirement cash reserve. 0 in working months.
   retirementPortfolioWithdrawalsReal: number;
 
   accessibleInvestableAssetsReal: number;
   totalInvestableAssetsReal: number;
 
   hasRetired: boolean;
+
+  // Retired months only: true when this month's cash needs were fully funded.
+  // It does not look ahead to later months or the ending-balance target.
   retirementFeasibleFromHere?: boolean;
 
   warnings: ModelWarning[];
@@ -3384,7 +3396,7 @@ export interface PersonProjection {
 }
 ```
 
-Internal calculations remain nominal. Returned real fields are derived explicitly; do not overload one field with both nominal and real meaning.
+Internal calculations remain nominal. Every returned `...Real` field is the nominal value converted to as-of-date dollars at its own month (§4.4); no field carries both nominal and real meaning. Balances in a `ProjectionMonth` are closing balances for that month.
 
 ## 18. Result model
 
@@ -3481,14 +3493,25 @@ export interface FireResult {
   projectedEndingBalanceAtFireReal: number | null;
   additionalProjectedLegacyFromAdditionalWorkReal: number | null;
 
+  // Current-year additionalConcessionalContributionHeadroom (§9.3): the
+  // maximum modelled extra contribution less the entered salary sacrifice.
+  // The maximum itself comes from the engine's
+  // getMaximumModelledExtraContribution export, not from this result.
   concessionalCapHeadroomRealByPerson: Record<string, number>;
-  maximumModelledExtraConcessionalContributionRealByPerson: Record<string, number>;
 
+  // accessDate: the person's first modelled super access at or after fireDate
+  // (§10.2–10.3), or after projectionStartDate when fireDate is null.
+  // projectedBalanceAtAccessReal: accumulation plus retirement-phase super
+  // at the close of the access month in `projection` (the final retirement
+  // simulation, or the working projection when fireDate is null), after that
+  // month's withdrawals. null when the access month is after projectionEndDate.
   superAccessByPerson: Record<string, {
     accessDate: ISODate;
-    projectedBalanceAtAccessReal: number;
+    projectedBalanceAtAccessReal: number | null;
   }>;
 
+  // Opening balances of the fireDate month, before the retirement transition.
+  // Present when fireDate is not null.
   balancesAtFire?: {
     nonSuperReal: number;
     nonSuperRealByPerson: Record<string, number>;
@@ -3498,6 +3521,19 @@ export interface FireResult {
     superRealByPerson: Record<string, number>;
     debtReal: number;
   };
+
+  // Diagnostic only: per mortgage at fireDate, opening balances and the
+  // payoff split under pay_off (§12.3). Present when fireDate is not null.
+  // Not shown as a Results section (`UI_DESIGN.md` §15).
+  mortgagesAtFire?: Array<{
+    id: string;
+    treatment: 'continue_repayments' | 'pay_off';
+    projectedBalanceReal: number;
+    mortgageOffsetBalanceReal: number;
+    ringfencedOffsetEmergencyCashReal: number;
+    offsetAvailableForPayoffReal: number;
+    remainingPayoffFromAccessibleAssetsReal: number;
+  }>;
 
   sequenceOfReturns: SequenceOfReturnsResult | null;
 
@@ -3515,6 +3551,12 @@ export interface FireResult {
 }
 ```
 
+When `fireDate` is null, `ringfencedOffsetEmergencyCashAtFireReal` and `mortgageOffsetBalanceAtFireReal` hold the as-of Emergency fund, `mortgageExcessOffsetAtFireReal` is 0, and `balancesAtFire` and `mortgagesAtFire` are absent.
+
+`projectedEndingBalanceAtFireReal` is the ending investable assets of the final `fireDate` simulation at `projectionEndDate`, including any unused retirement cash reserve, in as-of-date dollars. `additionalProjectedLegacyFromAdditionalWorkReal` is that amount less the ending investable assets of the `financialIndependenceDate` simulation. It therefore includes the effect of waiting for strategy readiness as well as the selected extra work. Both are `null` when `fireDate` is null.
+
+`ruleSetSummary` gives, for each rule family (tax, Medicare, super, Age Pension), the resolved rule version and continuation policy at `asOfDate` and at `projectionEndDate`, with source metadata, plus the CPI and wage-growth proxies (§4.7). `assumptionsSummary` echoes the model assumptions and ownership inputs and names the investment-tax method. It also holds `searchDiagnostics` and `performanceDiagnostics` (candidate months examined and simulation and solver counts, §24), which are diagnostic and never user copy.
+
 If no candidate passes the authoritative normal retirement simulation before `projectionEndDate`, `financialIndependenceDate`, `strategyReadyDate` and `fireDate` are all `null`.
 
 If core FI exists but the selected reserve is never fully strategy-ready before the horizon, preserve `financialIndependenceDate` while returning `strategyReadyDate = null` and `fireDate = null`.
@@ -3527,7 +3569,9 @@ An analytical capital estimate differing from the authoritative total is expecte
 
 ## 19. Warnings and validation
 
-Warnings are part of the model contract, not UI-only text.
+Warnings are part of the model contract, not UI-only text. This section is the home of the warning codes and the list of input-validation errors; the sections cited define each underlying rule.
+
+### Warnings
 
 ```ts
 type ModelWarningCode =
@@ -3538,51 +3582,70 @@ type ModelWarningCode =
   | 'AGE_PENSION_TAX_APPROXIMATED'
   | 'AGE_PENSION_RATE_INDEXATION_APPROXIMATED'
   | 'AGE_PENSION_RESIDENCE_ASSUMED'
-  | 'TRANSFER_BALANCE_HISTORY_REQUIRED'
   | 'RULES_PROJECTED_BEYOND_KNOWN_HORIZON'
   | 'NEGATIVE_INVESTABLE_SURPLUS'
-  | 'INSUFFICIENT_PRE_SUPER_LIQUIDITY'
   | 'AUTHORITATIVE_SIMULATION_INCONSISTENCY'
   | 'SOLVER_FAILED_TO_BRACKET'
   | 'UNSUPPORTED_RULE_INDEXATION'
-  | 'MORTGAGE_NEGATIVE_AMORTISATION'
   | 'CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED';
+
+interface ModelWarning {
+  code: ModelWarningCode;
+  message: string; // diagnostic text; never the primary user copy (§26)
+}
 ```
 
-`ModelWarning` may carry structured context needed for accurate public explanation. Current-year concessional-cap overages are handled as validation errors rather than projection warnings.
+A warning has no severity field. The UI assigns each code to one of the three result levels in `UI_DESIGN.md` §14A. `FireResult.warnings` holds each code at most once per distinct message, collected from the working projection, the final retirement simulation and the solvers. A `ProjectionMonth.warnings` entry holds the warnings raised in that month.
 
-Hard validation errors include:
+| Code | Emitted when | Defined in |
+| --- | --- | --- |
+| `DIV293_APPLIES` | A working month's Division 293 tax for a person is above 0. | §9.4 |
+| `DIV296_NOT_MODELLED` | A person's total super balance reaches the Division 296 threshold in any projected month. | §9.6 |
+| `MLS_NOT_MODELLED` | On every result. | §7.7 |
+| `HELP_NOT_MODELLED` | On every result. | §3, §7.8 |
+| `AGE_PENSION_TAX_APPROXIMATED` | Any month pays a positive Age Pension. | §16.9 |
+| `AGE_PENSION_RATE_INDEXATION_APPROXIMATED` | Any month pays a positive Age Pension using a projected maximum rate. | §4.7, §16.10 |
+| `AGE_PENSION_RESIDENCE_ASSUMED` | Any month pays a positive Age Pension. | §16.2 |
+| `RULES_PROJECTED_BEYOND_KNOWN_HORIZON` | A month uses a rule value projected beyond the latest explicit rule version. | §4.7 |
+| `NEGATIVE_INVESTABLE_SURPLUS` | A working month's cash surplus is negative; the message gives any amount non-super cannot fund. | §13.4 |
+| `AUTHORITATIVE_SIMULATION_INCONSISTENCY` | The fresh deterministic rerun of the selected candidate, or the `expected` SOR scenario, fails. | §6.1.5, §14.9 |
+| `SOLVER_FAILED_TO_BRACKET` | The authoritative capital solver for `fireDate` or for `fireNumberTodayReal` fails; the result value is then `null`. | §14.5, §14.8, §14.12 |
+| `UNSUPPORTED_RULE_INDEXATION` | A rule value needs statutory indexation the engine does not support, so its last value is held. | §4.7 |
+| `CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED` | A month pays a positive Age Pension while the non-super capital-growth rate is above inflation. | §7.9.4 |
 
-- negative balances entered as assets,
-- DOB after as-of date,
-- target age not above the current age of the youngest household member,
-- negative salary/expense values,
-- non-super ownership shares outside 0–100%, missing ownership for a household member, or couple shares that do not sum to 100%,
-- current unrealised capital gain below 0 or above `nonSuper.balance`,
-- `incomeReturnShare` outside 0–100%,
-- `frankingCreditRate` outside 0–100%,
-- annual return assumptions <= -100%,
-- non-finite `retirementCashReserveMonths`,
-- `retirementCashReserveMonths < 0`,
-- salary sacrifice above gross salary/bonus cash income,
-- current entered salary sacrifice above the current-year full-financial-year `maximumModelledExtraConcessionalContribution`,
-- current debt principal <= 0,
-- scheduled monthly debt repayment <= 0,
-- current offset balance < 0,
-- ring-fenced Emergency fund < 0,
-- current offset balance below the ring-fenced Emergency fund,
-- debt-recycling deductible debt below 0 or above the mortgage's current principal balance,
-- current debt-recycled investment value below 0 or above `nonSuper.balance`,
-- positive current deductible debt with no positive current debt-recycled investment value,
-- debt recycling disabled while calculation inputs contain non-zero current deductible debt or a non-zero separately identified current debt-recycled investment value,
-- debt-recycling ownership missing a household member, outside the supported Person A / Person B / Joint 50/50 patterns, or not summing to 100%,
-- debt recycling enabled together with `prioritiseOffsetDuringAccumulation: true`,
-- debt interest rate <= -100%,
-- scheduled mortgage repayment is insufficient to cover modelled monthly interest,
-- household/person-count mismatch,
-- projection rule gap for the as-of date.
+Current-year concessional-cap overages are input-validation errors, not warnings (§9.3). Projected future cap excesses produce no warning.
 
-A failed SOR scenario is a scenario result, not a model warning and not a base-calculation validation error.
+A failed stressed SOR scenario (`early_downturn`, `market_crash`, `extended_downturn`) is a scenario result, not a warning and not a validation error. A failed `expected` scenario is reported as its scenario result and also raises `AUTHORITATIVE_SIMULATION_INCONSISTENCY` (§6.1.5).
+
+### Input validation
+
+`validateInputs(inputs)` returns `{ valid, errors }`; each error is `{ code, path, message }`, where `path` is the input path, such as `debts[0].scheduledMonthlyRepaymentExcludingFees`. `calculateFirePlan` runs the same validation and throws a `FireInputValidationError` carrying the errors when any exist; it never calculates from invalid inputs. Validation errors are distinct from warnings: an error blocks the calculation, a warning accompanies a result.
+
+The validation errors are:
+
+- any numeric input that is not finite (`NON_FINITE_NUMBER`), or a date that is not a valid ISO calendar date (`INVALID_DATE`);
+- `relationshipStatus` and the number of people disagree (§5.1), or two people or two mortgages share an ID;
+- a mortgage in a `nonHomeowner` household (§5.1);
+- a date of birth after `asOfDate`;
+- `targetAge` not a whole number, not above the current age of the youngest person, or reached before the first projection month (§6);
+- a negative super or non-super balance;
+- a negative salary, bonus, tax deduction, salary sacrifice or employer super rate (§5.2);
+- salary sacrifice above gross salary plus bonus;
+- current entered salary sacrifice above the current-year full-financial-year `maximumModelledExtraConcessionalContribution` (§9.3);
+- a negative expense amount or `retirementMultiplier`, or an expense start date after its end date (§5.4);
+- non-super ownership shares outside 0–100%, a missing household member, couple shares that do not sum to 100%, or a future-additions owner that is not Person A, Person B or Joint 50/50 (§5.3);
+- `currentUnrealisedCapitalGain` below 0 or above `nonSuper.balance` (§5.3);
+- `incomeReturnShare` or `frankingCreditRate` outside 0–100% (§6);
+- an annual return assumption or `inflation` at or below −100% (§6);
+- `retirementCashReserveMonths` below 0 (§6.2);
+- `additionalWorkAfterFireMonths` negative or not a whole number (§6);
+- for each mortgage (§5.5): current principal <= 0, scheduled monthly repayment <= 0, `currentOffsetBalance` < 0, `minimumRingfencedOffsetBalance` < 0, `currentOffsetBalance` below `minimumRingfencedOffsetBalance`, `annualFees` < 0, interest rate <= −100%, or a scheduled repayment that does not exceed the first projected month's modelled interest (§12.1);
+- for each mortgage with debt recycling (§5.5): deductible debt below 0 or above current principal, debt-recycled investments below 0 or above `nonSuper.balance`, positive deductible debt with no positive debt-recycled investments, or ownership missing a household member, outside Person A / Person B / Joint 50/50, or not summing to 100%;
+- the sum of `currentDebtRecycledInvestmentsBalance` across mortgages with debt recycling above `nonSuper.balance` (§5.3);
+- debt recycling disabled on a mortgage whose inputs hold non-zero deductible debt or debt-recycled investments (§5.5);
+- debt recycling on any mortgage while any mortgage has `prioritiseOffsetDuringAccumulation: true` (§5.5).
+
+A missing rule version for a month the calculation needs, including `asOfDate`, is a configuration error, not an input-validation error: the calculation throws a rule-gap error naming the rule family and date.
 
 ---
 
@@ -4282,37 +4345,40 @@ Automated tests should intercept browser network requests during a calculation a
 
 ## 26. User-facing interpretation
 
-Normal product language should describe household decisions and results rather than engine internals.
+User-facing wording describes household results, not engine internals. This section is the home of the user-facing names; the glossary (§30) maps each engine term to its name, and `UI_DESIGN.md` defines where each appears.
 
-Preferred user-facing concepts include:
+The UI uses these names:
 
-- **Estimated retirement date** for the actual retirement date after any selected extra work;
-- **Financially independent from** for the earlier economic threshold where relevant;
-- **Capital needed to retire today** for `fireNumberTodayReal`;
-- **Investments needed when you retire** for the accessible investment capital requirement at the actual retirement date;
+- **Estimated retirement date** for `fireDate`, the actual retirement date after any selected extra work;
+- **Financially independent from** for `financialIndependenceDate` when it is earlier than `fireDate`;
+- **Retirement plan ready from** for `strategyReadyDate` when it is later than `financialIndependenceDate`;
+- **Investments needed to retire today** for `fireNumberTodayReal`;
+- **Investments needed when you retire** for the accessible capital requirement at `fireDate`, with **Total investments needed at retirement** as its total row;
 - **Living costs before super is available**;
 - **Mortgage costs before super is available**;
 - **Extra capital needed after super access** for a positive later-retirement funding gap;
-- **After super becomes available — Projected surplus** for a negative later-retirement funding gap;
+- **Retirement funding after super becomes available — Estimated surplus** for a negative later-retirement funding gap;
+- **Estimated tax benefit from deductible interest** for `estimatedDebtRecyclingTaxBenefitToFireReal`;
 - **Maximum extra contribution included** for current-year full-financial-year concessional headroom;
-- **Cash currently in offset** and **Emergency cash kept aside** for the user-facing mortgage inputs.
+- **Cash currently in offset** and **Emergency cash kept aside** for the mortgage offset inputs.
 
-Avoid presenting internal identifiers, warning codes or rule-continuation enum values as normal user copy.
+Internal identifiers, warning codes and rule-continuation enum values must not be the primary text of normal user copy.
 
-Avoid language such as:
+User-facing wording describes estimates, not advice. It must not use:
 
-- "You should retire on...",
-- "Recommended contribution",
-- "Guaranteed",
-- "Safe" without explaining deterministic assumptions.
+- "you should" or other instructions to act, such as "You should retire on...";
+- "recommended", as in "Recommended contribution";
+- "guaranteed";
+- "safe" without explaining the deterministic assumptions;
+- any claim of ASIC approval.
 
 Sequence-risk results use plain deterministic stress-test language such as **Expected returns**, **Early downturn**, **Market crash**, **Extended downturn**, **Pass**, **Runs short at age …**, and **Below ending-balance target**.
 
-Do not show a scenario pass fraction, probability, confidence score or probability-like risk grade. A stress failure does not move the estimated retirement date. The selected retirement cash reserve may already have delayed the retirement date through strategy readiness before stress scenarios run.
+Do not show a scenario pass fraction, probability, confidence score or probability-like risk grade. A stress failure does not move the estimated retirement date. The selected retirement cash reserve can already have delayed the retirement date through strategy readiness before stress scenarios run.
 
 ### Product explanation
 
-The normal UI should provide this high-level mental model without describing implementation mechanics:
+The UI must give this high-level explanation without describing implementation mechanics:
 
 > **How the calculator works**
 >
@@ -4322,14 +4388,14 @@ The normal UI should provide this high-level mental model without describing imp
 >
 > Results are estimates and will change with the assumptions you use.
 
-The UI does not need to expose PV functions, candidate search, solver mechanics, rule repositories or Worker architecture to explain the model.
+The UI does not expose PV functions, candidate search, solver mechanics, rule repositories or Worker architecture to explain the model.
 
 ### Capital-result timing
 
 The interface must make the timing distinction explicit:
 
 ```text
-Capital needed to retire today
+Investments needed to retire today
 = total accessible investment capital required for immediate retirement now
 
 Investments needed when you retire
@@ -4338,55 +4404,47 @@ Investments needed when you retire
 
 Neither value is a current shortfall.
 
-The retirement-date result uses one authoritative simulation-solved total and a reconciled analytical decomposition:
+The retirement-date result has one authoritative simulation-solved total and a reconciled analytical decomposition (§18):
 
 ```text
-Living costs before super is available       A
-Mortgage costs before super is available      B
-Extra capital needed after super access       C
-Projection and tax adjustment                 D
+preSuperLivingCapitalAtFireReal               A
+preSuperMortgageCapitalAtFireReal             B
+positivePostSuperGapCapitalAtFireReal         C
+simulationAdjustmentReal                      D
                                              ---
-Total investments needed at retirement       A+B+C+D
+totalRequiredAccessibleCapitalAtFireReal     A+B+C+D
 ```
 
-`A+B+C` is the analytical estimate. `D` is the signed reconciliation to the authoritative full-simulation capital requirement and may be positive or negative. Do not present the analytical subtotal as a competing FIRE number.
+`A+B+C` is the analytical estimate. `D` is the signed reconciliation to the authoritative full-simulation capital requirement and is positive or negative. The UI never shows `D` as its own row and never presents the analytical subtotal as a competing FIRE number: **Living costs before super is available** shows `A + D`, so the displayed rows add to the authoritative total (`UI_DESIGN.md` §15 defines the rows and their rounding).
 
 The Emergency fund is shown separately as **Emergency cash kept aside**. It is not part of `totalRequiredAccessibleCapitalAtFireReal`.
 
-If `postSuperFundingGapAtFirstAccessReal` is negative, the UI may show its absolute value as **Projected surplus after super access**. It must explain that this later-retirement surplus does not replace the accessible investment bridge required before super becomes available.
+When `postSuperFundingGapAtFirstAccessReal` is negative, the UI shows its absolute value as the **Estimated surplus** under **Retirement funding after super becomes available**, worded so that it does not replace the accessible investment bridge needed before super becomes available (`UI_DESIGN.md` §15).
 
 ### Concessional headroom
 
-Where applicable the UI must expose each person's current-year:
-
-**Maximum extra contribution included**
-
-This is the full-financial-year maximum voluntary concessional contribution after expected employer super. It is not YTD-aware and does not include carry-forward cap amounts.
-
-A current entered voluntary contribution above this amount remains invalid for normal calculation as defined in §9.3.
+The UI shows each person's current-year concessional-cap headroom as **Maximum extra contribution included**. §9.3 defines the amount and the validation of an entered contribution above it; `UI_DESIGN.md` §10A defines where it appears.
 
 ### Results assumptions and limitations
 
-The result experience must make material assumptions and limitations accessible without presenting all of them as errors.
-
-Use three user-facing levels:
+Results must make material assumptions and limitations available without presenting all of them as errors. They use three user-facing levels, which `UI_DESIGN.md` §14A defines:
 
 1. **Needs attention** — input or calculation states requiring action;
 2. **Important assumptions** — applicable assumptions and exclusions;
 3. **Government values used** — provenance and continuation methodology.
 
-The concessional-contribution UI should validate the person's entered current-year voluntary contribution against the current full-financial-year maximum included amount. It must not surface a future cap-breach warning solely because projected salary, bonus, employer-super or indexed rule values change in later years.
+The UI validates an entered current-year voluntary contribution against the maximum included amount (§9.3). It must not show a future cap-breach warning because projected salary, bonus, employer super or indexed rule values change in later years.
 
 Raw model warning codes remain internal identifiers.
 
-The UI should make accessible, where relevant:
+Where relevant, the results must make these available:
 
 - inflation and after-fee-before-tax investment return assumptions, including income/capital-growth split and franking-credit assumption,
 - ordinary/direct and, where enabled, debt-recycled non-super ownership choices for couples and the investment-tax methodology, including progressive ordinary investment tax in the normal retirement projection and the balance-independent working/PV approximation,
 - future-CGT approximation, including that gains already embedded in the opening balance are taxed only through the optional opening-gain estimate (§7.9.4A), and the loss of actual CGT deferral benefit,
 - plan-through age and youngest-person policy,
 - target ending balance,
-- the base deterministic-return assumption and separate SOR stress methodology, including the temporary convention that stressed SOR paths retain effective tax-adjusted return overrides rather than receiving the normal progressive retirement ordinary-tax settlement,
+- the base deterministic-return assumption and separate SOR stress methodology, including the convention that stressed SOR paths retain effective tax-adjusted return overrides rather than receiving the normal progressive retirement ordinary-tax settlement,
 - the selected retirement cash reserve, its no-pre-retirement-cash-drag treatment, underwater recovery trigger and no-replenishment rule,
 - tax-rule scope including LITO, WATO and ordinary Medicare,
 - the single-deductions-input simplification,
@@ -4395,17 +4453,15 @@ The UI should make accessible, where relevant:
 - Division 296 warning-only treatment,
 - future Age Pension rate approximation,
 - government-rule projection proxies,
-- current offset, Emergency cash kept aside, mortgage strategy, current deductible debt where applicable, and the assumption that debt recycling uses separate investment-purpose splits with offset benefit applied only to private debt,
+- current offset, Emergency cash kept aside, mortgage strategy, current deductible debt where applicable, the assumption that debt recycling uses separate investment-purpose splits, and that the offset reduces interest on private debt first and on deductible debt only once private debt is fully offset (§5.5, §12.1),
 - each person's expected super-access date,
 - each person's projected super balance at access.
 
-Forecast values should be displayed in as-of-date today's dollars by default. Headline projected values should use approximately three significant figures to avoid false precision; detailed views may show more granular rounded values without changing underlying calculations.
+Forecast values are displayed in as-of-date today's dollars. Display rounding follows §4.8: headline projected amounts to 3 significant figures and detailed amounts to the nearest $100. Rounding never changes the underlying calculation.
 
-The application may reference ASIC RG 276 and the current superannuation-calculator framework as a presentation/consumer-protection benchmark for clear purpose, explainable assumptions, today's-dollar communication, material limitations, product-neutral outputs and avoidance of false precision.
+ASIC RG 276 and the superannuation-calculator framework are used only as a presentation benchmark: clear purpose, explained assumptions, today's-dollar values, material limitations, product-neutral outputs and no false precision. The regulatory position, including the status of Instrument 2022/603, is in §2.7; v1 claims neither ASIC approval nor reliance on that instrument.
 
-v1 does **not** claim ASIC approval or formal reliance on Instrument 2022/603. That instrument is scheduled to repeal on 1 July 2027, so regulatory posture must be reassessed before any public compliance claim.
-
-Normal browser printing should remain usable. Dedicated export/compliance retention infrastructure is deferred until the intended regulatory pathway is confirmed; do not store user financial data server-side merely for regulatory version retention.
+Normal browser printing must remain usable. There is no dedicated export or compliance-retention store, and user financial data is never stored server-side (§25).
 
 ## 27. Current rule snapshot used to bootstrap implementation
 
@@ -4655,7 +4711,7 @@ This section defines each engine term once. Other sections use the term and link
 | Retirement cash reserve | Months of modelled retirement spending split from accessible non-super into cash at `fireDate`, kept outside ordinary returns and withdrawals, and used only on stressed paths while the market is below its starting level. Not replenished. | Retirement cash reserve | §6.2 |
 | Ordinary/direct non-super | Non-super investments not funded by recycled borrowing: the opening ordinary pool and every later non-borrowed addition. Owned by the current split and then the future-additions owner. | Direct investments; Investments outside super (with debt-recycled) | §5.3 |
 | Debt-recycled non-super | Non-super investments linked to deductible (recycled) debt, held in their own sub-ledger with their own owner. Included in `nonSuper.balance`. | Debt-recycled investments | §5.3, §5.5, §13.5 |
-| Accessible capital | Assets the household can spend at a given month: non-super investments, plus each person's super once that person meets a condition of release. Excludes the Emergency fund, offset cash and inaccessible super. | Investments needed when you retire (for the requirement at `fireDate`); Capital needed to retire today (for `fireNumberTodayReal`) | §12.5, §14.1, §14.8 |
+| Accessible capital | Assets the household can spend at a given month: non-super investments, plus each person's super once that person meets a condition of release. Excludes the Emergency fund, offset cash and inaccessible super. | Investments needed when you retire (for the requirement at `fireDate`); Investments needed to retire today (for `fireNumberTodayReal`) | §12.5, §14.1, §14.8 |
 | Effective return | The after-fee, before-tax return input less the modelled investment tax for one tax environment: person-specific non-super, super accumulation, or retirement-phase super. | — | §6, §7.9 |
 | Concessional-cap headroom | `maximumModelledExtraConcessionalContribution`: the general concessional cap less expected employer super for the current full financial year. `additionalConcessionalContributionHeadroom` is what remains after the entered salary sacrifice. | Maximum extra contribution included | §9.3 |
 | Preservation age | The age from which a person's super can be released on retirement, set from date of birth. | — | §10.1 |
@@ -4672,12 +4728,12 @@ This section defines each engine term once. Other sections use the term and link
 | Analytical estimate | The present-value decomposition of the capital requirement (living and mortgage costs before super, and the positive post-super gap) using the balance-independent analytical return schedule. Explanatory only; it never decides a date. | Living costs before super is available; Mortgage costs before super is available; Extra capital needed after super access | §14.2–14.7 |
 | Optimistic pre-super estimate | The analytical pre-super living plus mortgage PV. Intended as a lower bound on the capital the simulation needs; not proven for the shipped return conversion and not used to reject candidates. | — | §14.2, §14.3 |
 | Normalised first-access state | The state at the first-access point with non-super set to zero, after a zero-non-super bridge from the candidate month. The analytical post-super gap is measured from it. | — | §14.4 |
-| Signed post-super funding gap | `postSuperFundingGapAtFirstAccessReal`: analytical capital to add (positive) at the first-access point, or that could be removed (negative), for the later plan to succeed. | Extra capital needed after super access (positive); Projected surplus after super access (negative) | §14.4 |
+| Signed post-super funding gap | `postSuperFundingGapAtFirstAccessReal`: analytical capital to add (positive) at the first-access point, or that could be removed (negative), for the later plan to succeed. | Extra capital needed after super access (positive); Estimated surplus, under Retirement funding after super becomes available (negative) | §14.4 |
 | Authoritative simulation | The full monthly normal retirement simulation with progressive ordinary investment tax, from a candidate month to `projectionEndDate`. It alone decides feasibility. | — | §14.10 |
 | Authoritative capital requirement | `totalRequiredAccessibleCapitalAtFireReal`: the minimum opening accessible non-super at `fireDate` for which the authoritative simulation is feasible, without the retirement cash reserve. | Investments needed when you retire | §14.8 |
-| Simulation adjustment | `simulationAdjustmentReal`: the authoritative capital requirement less the analytical total. Either sign. | Projection and tax adjustment | §14.8 |
+| Simulation adjustment | `simulationAdjustmentReal`: the authoritative capital requirement less the analytical total. Either sign. | — (never a row: shown inside Living costs before super is available, §26) | §14.8 |
 | Strategy readiness | Whether the full retirement cash reserve can be split out at a month and the rest of the plan still passes; the first such month at or after `financialIndependenceDate` is `strategyReadyDate`. | Retirement plan ready from | §6.2.3, §14.11 |
-| `fireNumberTodayReal` | The authoritative capital requirement for retirement starting at `projectionStartDate`, from the current state. Not a current shortfall. | Capital needed to retire today | §14.12 |
+| `fireNumberTodayReal` | The authoritative capital requirement for retirement starting at `projectionStartDate`, from the current state. Not a current shortfall. | Investments needed to retire today | §14.12 |
 | Withdrawal order | The fixed order for funding a retirement shortfall: non-super pro rata by person, then retirement-phase super, then accessible accumulation super, each super tier in person order. | — | §15.2 |
 | SOR withdrawal override | On a stressed SOR path, the retirement cash reserve is drawn first while the reference market is below its starting level before first recovery. | — (described with the retirement cash reserve) | §6.2.5, §15.3 |
 | Minimum pension drawdown | The statutory minimum withdrawal from an account-based pension. Not modelled: retirement-phase super is drawn only as needed. | — (disclosed as a limitation) | §15.4 |
@@ -4698,6 +4754,15 @@ This section defines each engine term once. Other sections use the term and link
 | Direct-investment and debt-recycled investment ownership | Standalone: the owner of non-borrowed investments, and separately the owner of investments bought with recycled borrowing and their deductible interest. Person A, Person B or Joint 50/50. | Owner of direct investments; Owner of debt-recycled investments | `DEBT_RECYCLING.md` §2.2, §5.5 |
 | Comparison date | Standalone: the common date all strategies are measured at, the first 12-month anniversary of the model start on or after the baseline scheduled payoff. | Compared at | `DEBT_RECYCLING.md` §6.2 |
 | Breakeven investment return | Standalone: the investment return at which a strategy and its matched Offset comparison give the same projected after-tax wealth. | — (not shown) | `DEBT_RECYCLING.md` §20 |
+| `ProjectionMonth` | One returned row of `FireResult.projection`: closing balances and the month's flows in as-of-date dollars, for each month from `projectionStartDate` to `projectionEndDate`. | — (used by the retirement graphs) | §17 |
+| Headline result (FIRE) | `fireDate` with each person's age and the time to retirement, followed by the authoritative capital requirement at `fireDate`. | Estimated retirement date; Investments needed when you retire | §18, §26 |
+| Model warning | A `ModelWarning` returned with a result: a coded limitation or problem that does not stop the calculation. It has no severity field; the UI places each code at one result level. | Needs attention; Important assumptions; Government values used (the levels) | §19 |
+| Validation error | An input error from `validateInputs`, with a code, input path and message. Any error blocks the calculation; it is never a warning. | Shown at the input; status **Check inputs** | §19 |
+| Calculation-consistency warning | `AUTHORITATIVE_SIMULATION_INCONSISTENCY`: the fresh rerun of the selected candidate, or the `expected` SOR scenario, failed. | This result could not be verified reliably | §6.1.5, §14.9, §19 |
+| Display rounding | Rounding applied only when a value is shown: 3 significant figures for headline projected amounts, $100 for detail. Calculations never use rounded values. | — | §4.8, §26 |
+| Primary comparison metric | Standalone: `afterTaxStrategyWealthReal`, cash or offset plus investments less remaining mortgage debt and embedded tax at the comparison date, in today's dollars. Excludes the home. | Projected after-tax wealth | `DEBT_RECYCLING.md` §17 |
+| Headline result (standalone) | The selected Prioritise offset, Invest directly and Debt recycle wealth, with signed differences from Offset and the configuration behind each; the highest is marked. | Highest projected (the marker) | `DEBT_RECYCLING.md` §18 |
+| Scenario matrix | Standalone: every ownership and loan-split combination the engine runs (for a couple 3 Offset, 3 Direct and 45 Debt Recycle cases), with matched comparisons. Only the selected cases are shown. | Compare loan split strategies (the five selected-owner rows) | `DEBT_RECYCLING.md` §19 |
 
 ---
 
@@ -4705,6 +4770,7 @@ This section defines each engine term once. Other sections use the term and link
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **24 November 2026 (M1 G5: §17–19, §26).** §19 is now the single list of warning codes, with the condition for each, and of input-validation errors, including those §5–6 state (fees, the household-wide debt-recycled total, the household-wide strategy exclusion, the first-month interest rule, the homeowner rule and the bounds that were missing). `INSUFFICIENT_PRE_SUPER_LIQUIDITY`, `TRANSFER_BALANCE_HISTORY_REQUIRED` and `MORTGAGE_NEGATIVE_AMORTISATION` (as a warning) were removed: nothing emits them, and the last is a validation error. A failed `expected` SOR scenario raises `AUTHORITATIVE_SIMULATION_INCONSISTENCY` (§6.1.5). Clarified, matching the code: the projection rows and their real conversion (§17); `retirementPortfolioWithdrawalsReal`, `householdEmploymentIncomeReal` and `retirementFeasibleFromHere` (§17); `superAccessByPerson`, `balancesAtFire`, `mortgagesAtFire`, the no-`fireDate` offset fields, `projectedEndingBalanceAtFireReal`, `additionalProjectedLegacyFromAdditionalWorkReal`, `ruleSetSummary` and `assumptionsSummary` (§18); the headroom field holds headroom after salary sacrifice, and the maximum comes from `getMaximumModelledExtraContribution` (§18); validation-error delivery and rule-gap errors (§19). §26 now uses the UI's names: **Investments needed to retire today**, the simulation adjustment shown inside **Living costs before super is available** rather than as its own row, and **Estimated surplus**; its offset note follows §5.5 and §12.1; concessional headroom, display rounding and the regulatory position point to §9.3, §4.8 and §2.7. Advice wording rules now list ASIC approval claims. Added glossary rows for the §17–19 and §26 terms and the standalone results terms (§30). Decided Q16: when a person's super access is after `projectionEndDate`, `projectedBalanceAtAccessReal` is `null` (§18).
 - **24 November 2026 (M1 G4: §14–16).** The production search runs a full simulation for every candidate and never rejects on the analytical estimate; the optimistic pre-super bound is described as unproven for the shipped monthly return conversion (§14.2, §14.9). The analytical pre-super mortgage estimate and the post-super handoff use the candidate's full offset and debt state, including retained excess offset and its release (§14.3, §14.4). The analytical decomposition and the authoritative requirement are calculated at `fireDate`, and an analytical failure must not block the authoritative solve (§14.7, §14.9). The authoritative requirement excludes the retirement cash reserve (§14.8). Retirement surplus goes to the future-additions owner (§15.1). Retained excess offset is assessable under either mortgage strategy (§16.4). The Age Pension rate-approximation warning follows §4.7 (§16.10). Clarified, matching the code: first-access timing (§14.1), the normalised first-access state and signed-capital trials (§14.4), solver bracketing, limits and result (§14.5, §14.8), feasibility (§14.10), `fireNumberTodayReal` timing, state and failure (§14.12), the withdrawal order between people and the opening-gain gross-up exception (§15.2), couple assessment (§16.3), the assessable-asset list and timing (§16.4), deemed income, the income and assets test formulas and the 26/12 conversion (§16.5–16.8), and the projection timing and increments (§16.10). §14.11 points to §6.2.2–6.2.3 for the reserve test and §15.3 to §6.2.5 for the SOR order. Current Age Pension values, including the tapers and the couple rate for each person, now live only in §27; §16 points there. History and permissive wording removed from §14–16. Added glossary rows for the §14–16 terms (§30). Decided Q12: extra trial capital the solvers add is owned by the future-additions owner (§14.4, §14.8). Decided Q13: when first super access is after `projectionEndDate`, the analytical breakdown treats the whole horizon as pre-super, the post-super gap is 0 and the simulation adjustment absorbs the rest, including the ending-balance target (§14.1–14.7, §18).
 - **24 November 2026 (M1 G3: §12–13, §7.11).** The useful-offset release now explicitly continues in retirement under `continue_repayments` until principal reaches zero (§12.2, §12.3). §12.5 says the working strategy, not `continue_repayments`, decides the model-start excess-offset transfer. The month list in §13 now points to §4.2. Clarified, matching the code: monthly fees and the error for a later month's interest above the repayment (§12.1), several debt-recycling mortgages (§13.1), several prioritised mortgages and the negative working surplus (§13.4), and per-owner deductibility linkage (§13.5). Duplicated Emergency-fund and release rules now live only in §12.2. Permissive "may" removed from §12–13. Added glossary rows for the debt and debt-recycling terms (§30). §7.11.1–7.11.6 now point to the standalone rules instead of restating them; the formulas and rules moved to `DEBT_RECYCLING.md` (term anchor §5.1, horizon and chart checkpoints §6.2, recycling-event guard §7, equal-final-split rule §14.3, progressive settlement §15.3A, CGT contexts §15.4).
 - **24 November 2026 (M1 G2: §7–11, §27–28).** The `MLS_NOT_MODELLED` warning appears on every result (§7.7). §7.9.5 now follows §5.3: the opening debt-recycled pool and later additions keep their own owner, later ordinary/direct additions use the future-additions owner, and working returns are person-specific on each attributed balance. Clarified, matching the code: low-level tax-helper defaults (§7.2), the Medicare individual and couple formulas (§7.6), WATO limits and its use with debt-recycling interest and the standalone baseline (§7.5, §7.11.4A), the marginal-rate convention (§7.9.2), the CGT minimum-rate warning condition (§7.9.4), progressive opening-gain sale tax and capital-trial gain scaling (§7.9.4A), retirement tax state and refund routing (§7.9.6), the deductible-interest metric window (§7.10), opening Debt Recycle cash after payoff (§7.11.1), an equal final Stepped split being a standard rung and the recycling-event guard (§7.11.4), the Division 296 threshold and check timing (§9.6), and that no prior transfer-balance-cap use is modelled (§11). §11 now cites §7.9.8–7.9.9 for super returns. Current government values now live only in §27, which points to §7.3 and §9.5 for schedules and continuation; §4.5 points to §7.1 and §7.5. §27 no longer says opening gains are not reconstructed; §23.1 and §26 agree with §7.9.4A. §28 says which sources are rule-file sources. History wording, "should" and permissive "may" removed from §7–11, §27–28. Added the first glossary rows (§30).
