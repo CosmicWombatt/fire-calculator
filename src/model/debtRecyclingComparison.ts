@@ -46,7 +46,6 @@ import {
 } from './dates'
 import {
   calculateMarginalInvestmentTaxRate,
-  decomposeInvestmentReturn,
   type MarginalInvestmentTaxRate,
 } from './investmentTax'
 import { toAsOfReal } from './money'
@@ -307,11 +306,6 @@ export function simulateBaselineScenario(
   rules: DebtRecyclingComparisonRuleResolver,
 ): DebtRecyclingScenarioResult {
   const mortgage = mortgageWithoutConfiguredOffset(input.mortgage)
-  const decomposition = decomposeInvestmentReturn(
-    input.assumptions.nonSuperNominalReturnAfterFeesBeforeTax,
-    input.assumptions.incomeReturnShare,
-    input.assumptions.frankingCreditRate,
-  )
   let mortgageDebt = input.mortgage.currentPrincipalBalance
   let cashOffset =
     strategy === 'offset' ? input.mortgage.currentOffsetBalance : 0
@@ -413,9 +407,7 @@ export function simulateBaselineScenario(
 
     const investmentMonth = applyGrossInvestmentMonth(
       investmentState,
-      decomposition,
-      input.assumptions.nonSuperNominalReturnAfterFeesBeforeTax,
-      input.assumptions.inflation,
+      input.assumptions,
     )
     investmentState = investmentMonth.state
     const resolved = resolveInvestmentTaxRules(month, rules)
@@ -545,11 +537,6 @@ export function simulateDebtRecycleScenario(
 ): StandaloneDebtRecyclingResult {
   const mortgage = mortgageWithoutConfiguredOffset(input.mortgage)
   const trancheStrategy = input.recyclingTrancheStrategy
-  const decomposition = decomposeInvestmentReturn(
-    input.assumptions.nonSuperNominalReturnAfterFeesBeforeTax,
-    input.assumptions.incomeReturnShare,
-    input.assumptions.frankingCreditRate,
-  )
   const projectionStart = getProjectionStartMonth(input.asOfDate)
   let debtState = {
     privateDebt: input.mortgage.currentPrincipalBalance,
@@ -987,14 +974,8 @@ export function simulateDebtRecycleScenario(
       }
     }
 
-    const distributableIncome = decomposition.incomeReturnRate >= 0
     const applyMonth = (state: AttributedInvestmentState) => {
-      const result = applyGrossInvestmentMonth(
-        state,
-        decomposition,
-        input.assumptions.nonSuperNominalReturnAfterFeesBeforeTax,
-        input.assumptions.inflation,
-      )
+      const result = applyGrossInvestmentMonth(state, input.assumptions)
       cumulativeInvestmentCashIncomeNominal += result.cashIncomeNominal
       cumulativeInvestmentFrankingCreditsNominal += result.frankingCreditsNominal
       cumulativeInvestmentCapitalGrowthNominal += result.capitalGrowthNominal
@@ -1097,44 +1078,11 @@ export function simulateDebtRecycleScenario(
       recycledInvestmentTaxByPerson,
     )
 
-    if (!distributableIncome) {
-      const applyRetainedCash = (
-        state: AttributedInvestmentState,
-        sourceCash: PersonAmounts,
-      ) => applyInvestmentCashByPerson(
-        state,
-        Object.fromEntries(input.people.map((person) => {
-          const personId = person.personId
-          const totalCash = recycledCashByPerson[personId] ?? 0
-          const sourceShare = totalCash === 0
-            ? 0
-            : (sourceCash[personId] ?? 0) / totalCash
-          return [
-            personId,
-            (recycledAfterTaxCashByPerson[personId] ?? 0) * sourceShare,
-          ]
-        })),
-      )
-      recycledInvestments = applyRetainedCash(
-        recycledInvestments,
-        recycledMonth.cashIncomeByPersonNominal,
-      )
-      currentLadderHoldings = currentLadderHoldings.map((holding, index) => ({
-        ...holding,
-        investmentState: applyRetainedCash(
-          holding.investmentState,
-          ladderMonths[index]!.month.cashIncomeByPersonNominal,
-        ),
-      }))
-    }
-
     const generatedCash =
-      (distributableIncome
-        ? Object.values(recycledAfterTaxCashByPerson).reduce(
-            (sum, amount) => sum + amount,
-            0,
-          )
-        : 0) + settlement.deductibleInterestTaxBenefitNominal
+      Object.values(recycledAfterTaxCashByPerson).reduce(
+        (sum, amount) => sum + amount,
+        0,
+      ) + settlement.deductibleInterestTaxBenefitNominal
     if (generatedCash > 0) {
       if (hasMeaningfulDebt(debtState.privateDebt)) {
         recyclingPool += generatedCash

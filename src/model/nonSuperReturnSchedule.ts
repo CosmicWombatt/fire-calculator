@@ -33,14 +33,6 @@ export function calculateNonSuperMonthlyReturn(
     calculateMarginalInvestmentTaxRate(taxableNonInvestmentIncomeByPerson[person.id] ?? 0, householdTaxableNonInvestmentIncome, inputs.household.relationshipStatus, taxRules, medicareRules),
   ]))
   const decomposition = decomposeInvestmentReturn(inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax, inputs.assumptions.incomeReturnShare, inputs.assumptions.frankingCreditRate)
-  const progressiveOrdinaryIncomeRate = Math.max(
-    0,
-    inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax *
-      inputs.assumptions.incomeReturnShare,
-  )
-  const progressiveCapitalReturnRate =
-    inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax -
-    progressiveOrdinaryIncomeRate
   const annual = calculateHouseholdNonSuperReturnDetail(
     decomposition,
     taxByPerson,
@@ -51,7 +43,7 @@ export function calculateNonSuperMonthlyReturn(
   const progressiveAnnualByPerson = Object.fromEntries(inputs.people.map((person) => {
     const estimatedCgtDragRate = Math.max(
       0,
-      progressiveCapitalReturnRate - inputs.assumptions.inflation,
+      decomposition.capitalGrowthRate - inputs.assumptions.inflation,
     ) * calculateFutureCgtTaxRate(taxByPerson[person.id]!)
     return [person.id, {
       effectiveReturn:

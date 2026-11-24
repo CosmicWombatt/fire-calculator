@@ -74,12 +74,11 @@ describe('aggregate investment cost-base accounting', () => {
     const result = applyInvestmentMonth(
       { a: { marketValueNominal: 100, aggregateCostBaseNominal: 100 } },
       {
-        incomeReturnRate: 0,
-        capitalGrowthRate: annualReturn,
-        frankingCreditRateOnBalance: 0,
+        nonSuperNominalReturnAfterFeesBeforeTax: annualReturn,
+        incomeReturnShare: 0,
+        frankingCreditRate: 0,
+        inflation: 0,
       },
-      annualReturn,
-      0,
       { a: noTax },
     )
 
@@ -88,17 +87,39 @@ describe('aggregate investment cost-base accounting', () => {
     expect(result.state.a?.aggregateCostBaseNominal).toBe(100)
   })
 
+  it('applies losses entirely to market value without changing ordinary tax or cost base', () => {
+    const openingBalance = 100_000
+    const annualReturn = -0.10
+    const capitalLoss = openingBalance * (0.9 ** (1 / 12) - 1)
+    const result = applyInvestmentMonth(
+      { a: { marketValueNominal: openingBalance, aggregateCostBaseNominal: openingBalance } },
+      {
+        nonSuperNominalReturnAfterFeesBeforeTax: annualReturn,
+        incomeReturnShare: 0.35,
+        frankingCreditRate: 0.17,
+        inflation: 0,
+      },
+      { a: { incomeTaxRate: 0.3, medicareRate: 0.02 } },
+    )
+
+    expect(result.cashIncomeNominal).toBe(0)
+    expect(result.frankingCreditsNominal).toBe(0)
+    expect(result.incomeTaxNominal).toBe(0)
+    expect(result.capitalGrowthNominal).toBeCloseTo(capitalLoss, 10)
+    expect(result.state.a?.marketValueNominal).toBeCloseTo(openingBalance + capitalLoss, 10)
+    expect(result.state.a?.aggregateCostBaseNominal).toBe(openingBalance)
+  })
+
   it('reinvests ordinary income after shared tax and franking treatment', () => {
     const annualReturn = 1.01 ** 12 - 1
     const result = applyInvestmentMonth(
       { a: { marketValueNominal: 100, aggregateCostBaseNominal: 100 } },
       {
-        incomeReturnRate: annualReturn,
-        capitalGrowthRate: 0,
-        frankingCreditRateOnBalance: 0,
+        nonSuperNominalReturnAfterFeesBeforeTax: annualReturn,
+        incomeReturnShare: 1,
+        frankingCreditRate: 0,
+        inflation: 0,
       },
-      annualReturn,
-      0,
       { a: { incomeTaxRate: 0.3, medicareRate: 0 } },
     )
 
@@ -114,12 +135,11 @@ describe('aggregate investment cost-base accounting', () => {
     const result = applyInvestmentMonth(
       { a: { marketValueNominal: 100, aggregateCostBaseNominal: 100 } },
       {
-        incomeReturnRate: annualReturn,
-        capitalGrowthRate: 0,
-        frankingCreditRateOnBalance: annualReturn * 0.5,
+        nonSuperNominalReturnAfterFeesBeforeTax: annualReturn,
+        incomeReturnShare: 1,
+        frankingCreditRate: 0.5,
+        inflation: 0,
       },
-      annualReturn,
-      0,
       { a: noTax },
     )
 
@@ -134,12 +154,11 @@ describe('aggregate investment cost-base accounting', () => {
     const result = applyInvestmentMonth(
       { a: { marketValueNominal: 100, aggregateCostBaseNominal: 100 } },
       {
-        incomeReturnRate: 0,
-        capitalGrowthRate: 0,
-        frankingCreditRateOnBalance: 0,
+        nonSuperNominalReturnAfterFeesBeforeTax: 0,
+        incomeReturnShare: 0,
+        frankingCreditRate: 0,
+        inflation: annualInflation,
       },
-      0,
-      annualInflation,
       { a: noTax },
     )
 

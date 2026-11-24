@@ -1,14 +1,13 @@
 import type {
   AggregateInvestmentState,
+  DebtRecyclingComparisonInput,
   InvestmentOwnership,
 } from '../types/debtRecycling'
-import type {
-  MarginalInvestmentTaxRate,
-  ReturnDecomposition,
-} from './investmentTax'
 import {
   calculateFutureCgtTaxRate,
   calculatePersonInvestmentIncomeReturn,
+  decomposeMonthlyInvestmentReturn,
+  type MarginalInvestmentTaxRate,
 } from './investmentTax'
 import { annualEffectiveRateToMonthly } from './returns'
 
@@ -110,17 +109,6 @@ export function contributeToInvestment(
   return result
 }
 
-function monthlyComponentRate(
-  annualComponent: number,
-  annualTotalReturn: number,
-): number {
-  if (annualTotalReturn === 0) return 0
-  return (
-    annualEffectiveRateToMonthly(annualTotalReturn) *
-    (annualComponent / annualTotalReturn)
-  )
-}
-
 /**
  * Applies only gross market return and cost-base indexation. Ordinary income
  * remains outside the returned state so the standalone Debt Recycling model
@@ -128,24 +116,19 @@ function monthlyComponentRate(
  */
 export function applyGrossInvestmentMonth(
   state: AttributedInvestmentState,
-  decomposition: ReturnDecomposition,
-  annualTotalReturn: number,
-  annualInflation: number,
+  assumptions: DebtRecyclingComparisonInput['assumptions'],
 ): GrossInvestmentMonthResult {
   validateState(state)
-  const monthlyIncomeRate = monthlyComponentRate(
-    decomposition.incomeReturnRate,
-    annualTotalReturn,
+  const {
+    incomeReturnRate: monthlyIncomeRate,
+    capitalGrowthRate: monthlyCapitalGrowthRate,
+    frankingCreditRateOnBalance: monthlyFrankingRate,
+  } = decomposeMonthlyInvestmentReturn(
+    assumptions.nonSuperNominalReturnAfterFeesBeforeTax,
+    assumptions.incomeReturnShare,
+    assumptions.frankingCreditRate,
   )
-  const monthlyCapitalGrowthRate = monthlyComponentRate(
-    decomposition.capitalGrowthRate,
-    annualTotalReturn,
-  )
-  const monthlyFrankingRate = monthlyComponentRate(
-    decomposition.frankingCreditRateOnBalance,
-    annualTotalReturn,
-  )
-  const monthlyInflationRate = annualEffectiveRateToMonthly(annualInflation)
+  const monthlyInflationRate = annualEffectiveRateToMonthly(assumptions.inflation)
   const result: Record<string, AggregateInvestmentState> = {}
   const cashIncomeByPersonNominal: Record<string, number> = {}
   const frankingCreditsByPersonNominal: Record<string, number> = {}
@@ -212,26 +195,17 @@ export function applyInvestmentCashByPerson(
 
 export function applyInvestmentMonth(
   state: AttributedInvestmentState,
-  decomposition: ReturnDecomposition,
-  annualTotalReturn: number,
-  annualInflation: number,
+  assumptions: DebtRecyclingComparisonInput['assumptions'],
   taxByPerson: Readonly<Record<string, MarginalInvestmentTaxRate>>,
   reinvestAfterTaxIncome = true,
 ): InvestmentMonthResult {
   validateState(state)
-  const monthlyIncomeRate = monthlyComponentRate(
-    decomposition.incomeReturnRate,
-    annualTotalReturn,
+  const monthlyDecomposition = decomposeMonthlyInvestmentReturn(
+    assumptions.nonSuperNominalReturnAfterFeesBeforeTax,
+    assumptions.incomeReturnShare,
+    assumptions.frankingCreditRate,
   )
-  const monthlyCapitalGrowthRate = monthlyComponentRate(
-    decomposition.capitalGrowthRate,
-    annualTotalReturn,
-  )
-  const monthlyFrankingRate = monthlyComponentRate(
-    decomposition.frankingCreditRateOnBalance,
-    annualTotalReturn,
-  )
-  const monthlyInflationRate = annualEffectiveRateToMonthly(annualInflation)
+  const monthlyInflationRate = annualEffectiveRateToMonthly(assumptions.inflation)
   const result: Record<string, AggregateInvestmentState> = {}
   let cashIncomeNominal = 0
   let frankingCreditsNominal = 0
@@ -245,19 +219,15 @@ export function applyInvestmentMonth(
       throw new RangeError(`Missing investment tax context for ${personId}`)
     }
     const openingMarketValue = personState.marketValueNominal
-    const cashIncome = openingMarketValue * monthlyIncomeRate
-    const frankingCredits = openingMarketValue * monthlyFrankingRate
+    const cashIncome = openingMarketValue * monthlyDecomposition.incomeReturnRate
+    const frankingCredits = openingMarketValue * monthlyDecomposition.frankingCreditRateOnBalance
     const monthlyIncome = calculatePersonInvestmentIncomeReturn(
-      {
-        incomeReturnRate: monthlyIncomeRate,
-        capitalGrowthRate: monthlyCapitalGrowthRate,
-        frankingCreditRateOnBalance: monthlyFrankingRate,
-      },
+      monthlyDecomposition,
       tax,
     )
     const incomeTax = openingMarketValue * monthlyIncome.incomeTaxDragRate
     const afterTaxIncome = cashIncome - incomeTax
-    const capitalGrowth = openingMarketValue * monthlyCapitalGrowthRate
+    const capitalGrowth = openingMarketValue * monthlyDecomposition.capitalGrowthRate
     const reinvestedIncome = reinvestAfterTaxIncome ? afterTaxIncome : 0
     result[personId] = {
       marketValueNominal:

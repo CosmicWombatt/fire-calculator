@@ -3,7 +3,7 @@ import type {
   ResidentIncomeTaxRuleSet,
 } from '../rules/repository'
 import type { ISODate } from '../types/inputs'
-import { annualEffectiveRateToMonthly } from './returns'
+import { decomposeMonthlyInvestmentReturn } from './investmentTax'
 import {
   australianFinancialYearEnding,
   calculateProgressiveInvestmentTaxYtd,
@@ -77,26 +77,21 @@ export function settleRetirementInvestmentTaxShadowMonth(args: {
   taxRules: ResidentIncomeTaxRuleSet
   medicareRules: MedicareRuleSet
 }): RetirementInvestmentTaxShadowMonth {
-  if (args.incomeReturnShare < 0 || args.incomeReturnShare > 1) {
-    throw new RangeError('incomeReturnShare must be between 0 and 1')
-  }
-  if (args.frankingCreditRate < 0 || args.frankingCreditRate > 1) {
-    throw new RangeError('frankingCreditRate must be between 0 and 1')
-  }
   const financialYearEnding = australianFinancialYearEnding(args.month)
   const previousByPerson =
     args.previousState?.financialYearEnding === financialYearEnding
       ? args.previousState.byPerson
       : {}
-  const monthlyGrossReturnRate = annualEffectiveRateToMonthly(
+  const {
+    monthlyGrossReturnRate,
+    incomeReturnRate: monthlyOrdinaryIncomeRate,
+    capitalGrowthRate: monthlyCapitalReturnRate,
+    frankingCreditRateOnBalance: monthlyFrankingRate,
+  } = decomposeMonthlyInvestmentReturn(
     args.annualNominalReturnAfterFeesBeforeTax,
+    args.incomeReturnShare,
+    args.frankingCreditRate,
   )
-  const monthlyOrdinaryIncomeRate = Math.max(
-    0,
-    monthlyGrossReturnRate * args.incomeReturnShare,
-  )
-  const monthlyCapitalReturnRate =
-    monthlyGrossReturnRate - monthlyOrdinaryIncomeRate
 
   const generatedByPerson: Record<string, {
     openingBalance: number
@@ -114,7 +109,7 @@ export function settleRetirementInvestmentTaxShadowMonth(args: {
     const cashOrdinaryInvestmentIncomeNominal =
       openingBalance * monthlyOrdinaryIncomeRate
     const frankingCreditsNominal =
-      cashOrdinaryInvestmentIncomeNominal * args.frankingCreditRate
+      openingBalance * monthlyFrankingRate
     const generated = {
       openingBalance,
       cashOrdinaryInvestmentIncomeNominal,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { applyGrossInvestmentMonth } from '../../src/model/aggregateInvestmentCostBase'
 import {
   settleStandaloneStrategyTaxMonth,
   type StandaloneStrategyTaxState,
@@ -53,6 +54,32 @@ function settle(args: {
 }
 
 describe('standalone progressive strategy-tax settlement', () => {
+  it('settles a negative market return without ordinary investment income, franking or tax', () => {
+    const openingBalance = 100_000
+    const annualReturn = -0.10
+    const capitalLoss = openingBalance * (0.9 ** (1 / 12) - 1)
+    const investmentMonth = applyGrossInvestmentMonth(
+      { owner: { marketValueNominal: openingBalance, aggregateCostBaseNominal: openingBalance } },
+      {
+        nonSuperNominalReturnAfterFeesBeforeTax: annualReturn,
+        incomeReturnShare: 0.35,
+        frankingCreditRate: 0.17,
+        inflation: 0,
+      },
+    )
+    const result = settle({
+      income: { owner: investmentMonth.cashIncomeNominal + investmentMonth.frankingCreditsNominal },
+      franking: investmentMonth.frankingCreditsByPersonNominal,
+    })
+
+    expect(investmentMonth.cashIncomeNominal).toBe(0)
+    expect(investmentMonth.frankingCreditsNominal).toBe(0)
+    expect(investmentMonth.capitalGrowthNominal).toBeCloseTo(capitalLoss, 10)
+    expect(investmentMonth.state.owner?.marketValueNominal).toBeCloseTo(openingBalance + capitalLoss, 10)
+    expect(result.investmentIncomeTaxNominal).toBe(0)
+    expect(result.netOrdinaryStrategyTaxNominal).toBe(0)
+  })
+
   it('changes the effective incremental rate when investment income crosses a bracket', () => {
     const baselineTax = supportedAnnualTax(130_000, 130_000, 130_000)
     const expectedSmall =

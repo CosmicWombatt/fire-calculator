@@ -2,6 +2,7 @@ import type { ResidentIncomeTaxRuleSet, MedicareRuleSet } from '../rules/reposit
 import { superRules2026_27 } from '../rules/super/2026-27'
 import { residentIncomeTaxRules2026_27 } from '../rules/tax/2026-27'
 import { calculateIndividualMedicareLevy, calculateMedicareLevy } from '../tax/calculateMedicareLevy'
+import { annualEffectiveRateToMonthly } from './returns'
 
 export interface ReturnDecomposition {
   incomeReturnRate: number
@@ -24,16 +25,38 @@ export function decomposeInvestmentReturn(
   incomeReturnShare: number,
   frankingCreditRate: number,
 ): ReturnDecomposition {
-  for (const [name, value] of [['annualReturnAfterFeesBeforeTax', annualReturnAfterFeesBeforeTax], ['incomeReturnShare', incomeReturnShare], ['frankingCreditRate', frankingCreditRate]] as const) {
-    if (!Number.isFinite(value)) throw new RangeError(`${name} must be finite`)
-  }
+  if (!Number.isFinite(annualReturnAfterFeesBeforeTax)) throw new RangeError('annualReturnAfterFeesBeforeTax must be finite')
   if (annualReturnAfterFeesBeforeTax <= -1) throw new RangeError('annualReturnAfterFeesBeforeTax must be greater than -1')
-  if (incomeReturnShare < 0 || incomeReturnShare > 1) throw new RangeError('incomeReturnShare must be between 0 and 1')
-  if (frankingCreditRate < 0 || frankingCreditRate > 1) throw new RangeError('frankingCreditRate must be between 0 and 1')
-  const incomeReturnRate = annualReturnAfterFeesBeforeTax * incomeReturnShare
+  return splitInvestmentReturn(annualReturnAfterFeesBeforeTax, incomeReturnShare, frankingCreditRate)
+}
+
+export function decomposeMonthlyInvestmentReturn(
+  annualReturnAfterFeesBeforeTax: number,
+  incomeReturnShare: number,
+  frankingCreditRate: number,
+): ReturnDecomposition & { monthlyGrossReturnRate: number } {
+  if (!Number.isFinite(annualReturnAfterFeesBeforeTax)) throw new RangeError('annualReturnAfterFeesBeforeTax must be finite')
+  if (annualReturnAfterFeesBeforeTax <= -1) throw new RangeError('annualReturnAfterFeesBeforeTax must be greater than -1')
+  const monthlyGrossReturnRate = annualEffectiveRateToMonthly(annualReturnAfterFeesBeforeTax)
+  return {
+    monthlyGrossReturnRate,
+    ...splitInvestmentReturn(monthlyGrossReturnRate, incomeReturnShare, frankingCreditRate),
+  }
+}
+
+function splitInvestmentReturn(
+  totalReturnRate: number,
+  incomeReturnShare: number,
+  frankingCreditRate: number,
+): ReturnDecomposition {
+  for (const [name, value] of [['incomeReturnShare', incomeReturnShare], ['frankingCreditRate', frankingCreditRate]] as const) {
+    if (!Number.isFinite(value)) throw new RangeError(`${name} must be finite`)
+    if (value < 0 || value > 1) throw new RangeError(`${name} must be between 0 and 1`)
+  }
+  const incomeReturnRate = Math.max(0, totalReturnRate * incomeReturnShare)
   return {
     incomeReturnRate,
-    capitalGrowthRate: annualReturnAfterFeesBeforeTax * (1 - incomeReturnShare),
+    capitalGrowthRate: totalReturnRate - incomeReturnRate,
     frankingCreditRateOnBalance: incomeReturnRate * frankingCreditRate,
   }
 }
@@ -138,7 +161,7 @@ export function calculateSuperEffectiveReturns(
     superRules2026_27.accumulationEarningsTaxRate.value *
       (decomposition.incomeReturnRate + decomposition.frankingCreditRateOnBalance) -
     decomposition.frankingCreditRateOnBalance
-  const cgtDragRate = decomposition.capitalGrowthRate * superRules2026_27.accumulationCapitalGainsDragRate.value
+  const cgtDragRate = Math.max(0, decomposition.capitalGrowthRate) * superRules2026_27.accumulationCapitalGainsDragRate.value
   return {
     accumulation: decomposition.incomeReturnRate + decomposition.capitalGrowthRate - incomeTaxDragRate - cgtDragRate,
     retirement: decomposition.incomeReturnRate + decomposition.capitalGrowthRate + decomposition.frankingCreditRateOnBalance,

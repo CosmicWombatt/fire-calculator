@@ -4,6 +4,7 @@ import {
   calculatePersonNonSuperEffectiveReturn,
   calculateSuperEffectiveReturns,
   decomposeInvestmentReturn,
+  decomposeMonthlyInvestmentReturn,
 } from '../../src/model/investmentTax'
 
 describe('investment return tax approximation', () => {
@@ -17,6 +18,50 @@ describe('investment return tax approximation', () => {
       capitalGrowthRate: growth,
       frankingCreditRateOnBalance: 0,
     })
+  })
+
+  it('decomposes a positive annual return and adds franking on the income', () => {
+    const result = decomposeInvestmentReturn(0.08, 0.35, 0.17)
+    expect(result.incomeReturnRate).toBeCloseTo(0.028, 15)
+    expect(result.capitalGrowthRate).toBeCloseTo(0.052, 15)
+    expect(result.frankingCreditRateOnBalance).toBeCloseTo(0.00476, 15)
+  })
+
+  it('assigns a negative annual return entirely to capital', () => {
+    expect(decomposeInvestmentReturn(-0.10, 0.35, 0.17)).toEqual({
+      incomeReturnRate: 0,
+      capitalGrowthRate: -0.10,
+      frankingCreditRateOnBalance: 0,
+    })
+  })
+
+  it('assigns a negative monthly return entirely to capital', () => {
+    const result = decomposeMonthlyInvestmentReturn(-0.10, 0.35, 0.17)
+    expect(result.incomeReturnRate).toBe(0)
+    expect(result.capitalGrowthRate).toBe(0.9 ** (1 / 12) - 1)
+    expect(result.frankingCreditRateOnBalance).toBe(0)
+  })
+
+  it('splits a positive effective monthly return without changing the total', () => {
+    const result = decomposeMonthlyInvestmentReturn(0.08, 0.35, 0.17)
+    const monthlyReturn = 1.08 ** (1 / 12) - 1
+    expect(result.incomeReturnRate).toBeCloseTo(monthlyReturn * 0.35, 15)
+    expect(result.incomeReturnRate + result.capitalGrowthRate).toBeCloseTo(monthlyReturn, 15)
+    expect(result.frankingCreditRateOnBalance).toBeCloseTo(monthlyReturn * 0.35 * 0.17, 15)
+  })
+
+  it('matches the former annual-component scaling for a positive return', () => {
+    const annualReturn = 0.07
+    const incomeShare = 0.3
+    const frankingRate = 0.5
+    const monthlyReturn = (1 + annualReturn) ** (1 / 12) - 1
+    const scaledRate = (annualComponent: number) => monthlyReturn * (annualComponent / annualReturn)
+    const annualIncome = annualReturn * incomeShare
+    const result = decomposeMonthlyInvestmentReturn(annualReturn, incomeShare, frankingRate)
+
+    expect(result.incomeReturnRate).toBeCloseTo(scaledRate(annualIncome), 15)
+    expect(result.capitalGrowthRate).toBeCloseTo(scaledRate(annualReturn * (1 - incomeShare)), 15)
+    expect(result.frankingCreditRateOnBalance).toBeCloseTo(scaledRate(annualIncome * frankingRate), 15)
   })
 
   it('adds franking outside the supplied return and preserves a refundable benefit', () => {
@@ -49,6 +94,19 @@ describe('investment return tax approximation', () => {
     expect(result.estimatedCgtDragRate).toBe(0)
   })
 
+  it('applies no non-super income-tax or CGT drag to a negative return', () => {
+    const result = calculatePersonNonSuperEffectiveReturn(
+      decomposeInvestmentReturn(-0.10, 0.35, 0.17),
+      { incomeTaxRate: 0.45, medicareRate: 0.02 },
+      0.025,
+    )
+    expect(result).toEqual({
+      effectiveReturn: -0.10,
+      incomeTaxDragRate: 0,
+      estimatedCgtDragRate: 0,
+    })
+  })
+
   it('uses the 30% income-tax floor with Medicare separate, and the actual higher rate', () => {
     const decomposition = decomposeInvestmentReturn(0.08, 0, 0)
     expect(calculatePersonNonSuperEffectiveReturn(decomposition, { incomeTaxRate: 0, medicareRate: 0.02 }, 0.02).estimatedCgtDragRate).toBeCloseTo(0.06 * 0.32)
@@ -61,5 +119,22 @@ describe('investment return tax approximation', () => {
     expect(result.cgtDragRate).toBeCloseTo(0.006)
     expect(result.accumulation).toBeCloseTo(0.0804 - 0.006)
     expect(result.retirement).toBeCloseTo(0.084)
+  })
+
+  it('taxes positive super income and capital growth in accumulation and adds franking in retirement', () => {
+    const result = calculateSuperEffectiveReturns(decomposeInvestmentReturn(0.08, 0.35, 0.17))
+    expect(result.incomeTaxDragRate).toBeCloseTo(0.000154, 15)
+    expect(result.cgtDragRate).toBeCloseTo(0.0052, 15)
+    expect(result.accumulation).toBeCloseTo(0.074646, 15)
+    expect(result.retirement).toBeCloseTo(0.08476, 15)
+  })
+
+  it('applies no super income-tax or CGT drag and adds no franking on a negative return', () => {
+    expect(calculateSuperEffectiveReturns(decomposeInvestmentReturn(-0.10, 0.35, 0.17))).toEqual({
+      accumulation: -0.10,
+      retirement: -0.10,
+      incomeTaxDragRate: 0,
+      cgtDragRate: 0,
+    })
   })
 })
