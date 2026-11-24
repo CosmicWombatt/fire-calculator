@@ -59,7 +59,11 @@ function validInputs(): FireInputs {
         bonusQualifiesForSuper: false,
       },
     ],
-    nonSuper: { balance: 100, ownershipShareByPerson: { "person-a": 1 } },
+    nonSuper: {
+      balance: 100,
+      ownershipShareByPerson: { "person-a": 1 },
+      futureAdditionsOwnershipShareByPerson: { "person-a": 1 },
+    },
     expenses: [],
     debts: [],
   }

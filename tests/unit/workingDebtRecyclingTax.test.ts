@@ -75,6 +75,9 @@ const inputs = (
     ownershipShareByPerson: Object.fromEntries(
       people.map(({ id }) => [id, 1 / people.length]),
     ),
+    futureAdditionsOwnershipShareByPerson: Object.fromEntries(
+      people.map(({ id }) => [id, 1 / people.length]),
+    ),
   },
   expenses: [],
   debts: [debt],

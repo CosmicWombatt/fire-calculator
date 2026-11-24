@@ -56,7 +56,11 @@ function baseInputs(people: PersonInputs[]): FireInputs {
       additionalWorkAfterFireMonths: 0,
     },
     people,
-    nonSuper: { balance: 0, ownershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])) },
+    nonSuper: {
+      balance: 0,
+      ownershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])),
+      futureAdditionsOwnershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])),
+    },
     expenses: [{ id: 'living', name: 'Living', annualAmount: 1_200 }],
     debts: [],
   }

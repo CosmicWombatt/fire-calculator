@@ -43,7 +43,11 @@ function input(
       additionalWorkAfterFireMonths: 0,
     },
     people,
-    nonSuper: { balance: 0, ownershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])) },
+    nonSuper: {
+      balance: 0,
+      ownershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])),
+      futureAdditionsOwnershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])),
+    },
     expenses: [],
     debts: [],
   }
@@ -85,6 +89,26 @@ function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
 }
 
 describe('calculatePostSuperFundingGap', () => {
+  it('assigns positive trial capital at first access to the future owner', () => {
+    const model = input()
+    model.inputs.household.relationshipStatus = 'couple'
+    model.inputs.people = [person('a', '1960-01-01'), person('b', '1960-01-01')]
+    model.inputs.nonSuper = {
+      balance: 0,
+      ownershipShareByPerson: { a: 1, b: 0 },
+      futureAdditionsOwnershipShareByPerson: { a: 0, b: 1 },
+    }
+    model.retirementStartingState.people = model.inputs.people.map(({ id }) => ({
+      ...model.retirementStartingState.people[0]!,
+      personId: id,
+    }))
+
+    const result = evaluatePostSuperFundingGapCandidate(model, 100_000)
+
+    expect(result.adjustmentApplied).toBe(true)
+    expect(result.simulation!.months[0]!.openingNonSuperBalanceByPersonNominal).toEqual({ a: 0, b: 100_000 })
+  })
+
   it('calculates a positive funding gap from the normalised zero baseline', () => {
     const model = input()
     model.inputs.expenses = [
@@ -220,6 +244,8 @@ describe('calculatePostSuperFundingGap', () => {
     const model = input()
     model.inputs.household.relationshipStatus = 'couple'
     model.inputs.people.push(person('younger', '1967-08-15'))
+    model.inputs.nonSuper.ownershipShareByPerson = { older: 1, younger: 0 }
+    model.inputs.nonSuper.futureAdditionsOwnershipShareByPerson = { older: 1, younger: 0 }
     model.retirementStartingState.people = [
       {
         personId: 'older',
@@ -245,6 +271,8 @@ describe('calculatePostSuperFundingGap', () => {
       person('older', '1960-01-01'),
       person('younger', '1966-09-15'),
     ]
+    model.inputs.nonSuper.ownershipShareByPerson = { older: 1, younger: 0 }
+    model.inputs.nonSuper.futureAdditionsOwnershipShareByPerson = { older: 1, younger: 0 }
     model.inputs.expenses = [
       { id: 'living', name: 'Living', annualAmount: 1_200 },
     ]
@@ -299,6 +327,8 @@ describe('calculatePostSuperFundingGap', () => {
       person('older', '1960-01-01'),
       person('younger', '1966-09-15'),
     ]
+    model.inputs.nonSuper.ownershipShareByPerson = { older: 1, younger: 0 }
+    model.inputs.nonSuper.futureAdditionsOwnershipShareByPerson = { older: 1, younger: 0 }
     model.inputs.expenses = [
       { id: 'living', name: 'Living', annualAmount: 1_200 },
     ]

@@ -38,10 +38,26 @@ describe('Household draft conversion', () => {
         assumeAgePensionResidenceEligible: true,
       },
       assumptions: exampleInputs.assumptions,
-      nonSuper: { balance: exampleInputs.nonSuper.balance, ownershipShareByPerson: { you: 1 } },
+      nonSuper: {
+        balance: exampleInputs.nonSuper.balance,
+        ownershipShareByPerson: { you: 1 },
+        futureAdditionsOwnershipShareByPerson: { you: 1 },
+      },
     })
     expect(prepared.inputs.people.map(({ id }) => id)).toEqual(['you'])
     expect(exampleInputs.people.map(({ id }) => id)).toEqual(['you', 'partner'])
+  })
+
+  it('maps future additions to Joint 50/50 for a couple with a 70/30 current split', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.nonSuperOwnershipShareForPrimaryPerson = '70'
+    const prepared = prepareFireInputs(exampleInputs, draft)
+
+    expect(prepared.valid).toBe(true)
+    if (!prepared.valid) return
+    expect(prepared.inputs.nonSuper.ownershipShareByPerson.you).toBe(0.7)
+    expect(prepared.inputs.nonSuper.ownershipShareByPerson.partner).toBeCloseTo(0.3, 15)
+    expect(prepared.inputs.nonSuper.futureAdditionsOwnershipShareByPerson).toEqual({ you: 0.5, partner: 0.5 })
   })
 
   it('represents an incomplete date as draft validation rather than domain data', () => {

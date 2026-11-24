@@ -67,7 +67,11 @@ function inputs(overrides: Partial<FireInputs> = {}): FireInputs {
       additionalWorkAfterFireMonths: 0,
     },
     people: [person('person-a', '1960-01-15')],
-    nonSuper: { balance: 50_000, ownershipShareByPerson: { 'person-a': 1 } },
+    nonSuper: {
+      balance: 50_000,
+      ownershipShareByPerson: { 'person-a': 1 },
+      futureAdditionsOwnershipShareByPerson: { 'person-a': 1 },
+    },
     expenses: [],
     debts: [],
     ...overrides,
@@ -76,6 +80,7 @@ function inputs(overrides: Partial<FireInputs> = {}): FireInputs {
     result.nonSuper.ownershipShareByPerson = Object.fromEntries(
       result.people.map((person) => [person.id, 1 / result.people.length]),
     )
+    result.nonSuper.futureAdditionsOwnershipShareByPerson = { ...result.nonSuper.ownershipShareByPerson }
   }
   return result
 }
@@ -145,7 +150,11 @@ describe('MODEL.md section 22 engine properties', () => {
     const loan = mortgage()
     const modelInputs = inputs({
       debts: [loan],
-      nonSuper: { balance: 10_000, ownershipShareByPerson: { 'person-a': 1 } },
+      nonSuper: {
+        balance: 10_000,
+        ownershipShareByPerson: { 'person-a': 1 },
+        futureAdditionsOwnershipShareByPerson: { 'person-a': 1 },
+      },
     })
     const options: RetirementSimulationOptions = {
       inputs: modelInputs,
@@ -189,7 +198,14 @@ describe('MODEL.md section 22 engine properties', () => {
 
   it('never exposes or withdraws ring-fenced offset cash', () => {
     const loan = mortgage({ currentOffsetBalance: 400, minimumRingfencedOffsetBalance: 400 })
-    const model = inputs({ debts: [loan], nonSuper: { balance: 2_000, ownershipShareByPerson: { 'person-a': 1 } } })
+    const model = inputs({
+      debts: [loan],
+      nonSuper: {
+        balance: 2_000,
+        ownershipShareByPerson: { 'person-a': 1 },
+        futureAdditionsOwnershipShareByPerson: { 'person-a': 1 },
+      },
+    })
     const result = calculateFirePlan(model)
 
     expect(result.accessibleNonSuperAtFireReal).toBe(2_000)
@@ -209,6 +225,7 @@ describe('MODEL.md section 22 engine properties', () => {
       person('younger', '1969-08-15', 10_000),
     ]
     modelInputs.nonSuper.ownershipShareByPerson = { older: 0.5, younger: 0.5 }
+    modelInputs.nonSuper.futureAdditionsOwnershipShareByPerson = { older: 0.5, younger: 0.5 }
     modelInputs.assumptions.targetAge = 61
     modelInputs.nonSuper.balance = 0
     modelInputs.expenses = [
@@ -322,6 +339,7 @@ describe('MODEL.md section 22 engine properties', () => {
       person('youngest', '1960-11-25'),
     ]
     model.nonSuper.ownershipShareByPerson = { older: 0.5, youngest: 0.5 }
+    model.nonSuper.futureAdditionsOwnershipShareByPerson = { older: 0.5, youngest: 0.5 }
     model.assumptions.targetAge = 70
 
     const first = calculateFirePlan(model)

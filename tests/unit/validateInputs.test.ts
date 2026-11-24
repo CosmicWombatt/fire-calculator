@@ -36,7 +36,11 @@ function validInputs(): FireInputs {
         bonusQualifiesForSuper: true,
       },
     ],
-    nonSuper: { balance: 100_000, ownershipShareByPerson: { "person-1": 1 } },
+    nonSuper: {
+      balance: 100_000,
+      ownershipShareByPerson: { "person-1": 1 },
+      futureAdditionsOwnershipShareByPerson: { "person-1": 1 },
+    },
     expenses: [{ id: 'living', name: 'Living', annualAmount: 60_000 }],
     debts: [
       {
@@ -328,6 +332,8 @@ describe('validateInputs', () => {
       id: 'person-2',
       dateOfBirth: '1996-01-01',
     })
+    inputs.nonSuper.ownershipShareByPerson = { 'person-1': 1, 'person-2': 0 }
+    inputs.nonSuper.futureAdditionsOwnershipShareByPerson = { 'person-1': 1, 'person-2': 0 }
     inputs.assumptions.targetAge = 30
 
     expect(errorCodes(inputs)).toContain('TARGET_AGE_NOT_ABOVE_YOUNGEST')
@@ -416,6 +422,7 @@ describe('validateInputs', () => {
     inputs.household.relationshipStatus = 'couple'
     inputs.people.push({ ...inputs.people[0]!, id: 'person-2' })
     inputs.nonSuper.ownershipShareByPerson = ownership
+    inputs.nonSuper.futureAdditionsOwnershipShareByPerson = { 'person-1': 0.5, 'person-2': 0.5 }
     expect(errorCodes(inputs)).toContain('INVALID_NON_SUPER_OWNERSHIP')
   })
 
@@ -428,7 +435,51 @@ describe('validateInputs', () => {
     inputs.household.relationshipStatus = 'couple'
     inputs.people.push({ ...inputs.people[0]!, id: 'person-2' })
     inputs.nonSuper.ownershipShareByPerson = ownership
+    inputs.nonSuper.futureAdditionsOwnershipShareByPerson = ownership
     expect(validateInputs(inputs)).toEqual({ valid: true, errors: [] })
+  })
+
+  describe('future ordinary non-super ownership', () => {
+    function withOwners(relationshipStatus: 'single' | 'couple', ownership?: Record<string, number>) {
+      const inputs = validInputs()
+      const first = { ...inputs.people[0]!, id: 'a' }
+      inputs.household.relationshipStatus = relationshipStatus
+      inputs.people = relationshipStatus === 'single' ? [first] : [first, { ...first, id: 'b' }]
+      inputs.nonSuper = {
+        balance: 100_000,
+        ownershipShareByPerson: relationshipStatus === 'single' ? { a: 1 } : { a: 0.7, b: 0.3 },
+        ...(ownership === undefined ? {} : { futureAdditionsOwnershipShareByPerson: ownership }),
+      } as FireInputs['nonSuper']
+      return inputs
+    }
+
+    it.each([
+      ['couple', { a: 1, b: 0 }],
+      ['couple', { a: 0, b: 1 }],
+      ['couple', { a: 0.5, b: 0.5 }],
+      ['single', { a: 1 }],
+    ] as const)('accepts %s ownership %j', (status, ownership) => {
+      expect(validateInputs(withOwners(status, ownership))).toEqual({ valid: true, errors: [] })
+    })
+
+    it.each([
+      ['couple', { a: 0.7, b: 0.3 }],
+      ['couple', undefined],
+      ['couple', { a: 1 }],
+      ['couple', { a: 0.5, b: 0.5, extra: 0 }],
+      ['couple', { a: 0.5, extra: 0.5 }],
+      ['couple', { a: 0.5 + 5e-10, b: 0.5 - 5e-10 }],
+      ['couple', { a: 0.5 + 2e-9, b: 0.5 - 2e-9 }],
+      ['single', { a: 1 - 5e-10 }],
+      ['single', { a: 0.5 }],
+    ] as const)('rejects %s ownership %j at the ownership map path', (status, ownership) => {
+      expect(validateInputs(withOwners(status, ownership)).errors).toEqual([
+        expect.objectContaining({
+          code: 'INVALID_NON_SUPER_OWNERSHIP',
+          path: 'nonSuper.futureAdditionsOwnershipShareByPerson',
+        }),
+      ])
+    })
   })
 
   it('returns structured errors with code, path, and message', () => {

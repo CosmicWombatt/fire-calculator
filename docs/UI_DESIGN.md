@@ -3073,7 +3073,7 @@ FIRE Planner versions:
 
 **Your saved scenario is from an earlier version of the calculator and can't be restored. The example scenario is shown instead.**
 
-For any restored FIRE draft, a missing `retirementCashReserveMonths` becomes 0 and a missing current ownership split takes the example's split. Zero is a compatibility default, not a recommendation; Emergency cash and other strategy values are left unchanged.
+For any restored FIRE draft, a missing `retirementCashReserveMonths` becomes 0, a missing current ownership split takes the example's split, and a missing owner of future investments outside super becomes Joint 50/50 for a couple, whatever the current split (decided 25 November 2026). Until the control ships (M2c), the adapter passes Joint 50/50 for every couple. Zero is a compatibility default, not a recommendation; Emergency cash and other strategy values are left unchanged.
 
 Debt Recycling versions: v1 and v2 are restored; v1's obsolete realisation-strategy field is dropped. A draft of any other version, or one that fails the field checks, falls back to the example.
 

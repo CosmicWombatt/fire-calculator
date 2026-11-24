@@ -368,6 +368,28 @@ export function validateInputs(
     addError(errors, 'INVALID_NON_SUPER_OWNERSHIP', `nonSuper.ownershipShareByPerson.${inputs.people[0].id}`, 'A single person must own 100%.')
   }
 
+  const futureOwnership = inputs.nonSuper.futureAdditionsOwnershipShareByPerson
+  if (
+    futureOwnership == null ||
+    typeof futureOwnership !== 'object' ||
+    Array.isArray(futureOwnership) ||
+    Object.keys(futureOwnership).length !== personIds.size ||
+    [...personIds].some((id) => !Object.hasOwn(futureOwnership, id)) ||
+    !isAllowedInvestmentOwner(
+      inputs.people.map(({ id }) => futureOwnership[id]),
+      inputs.household.relationshipStatus,
+    )
+  ) {
+    addError(
+      errors,
+      'INVALID_NON_SUPER_OWNERSHIP',
+      'nonSuper.futureAdditionsOwnershipShareByPerson',
+      inputs.household.relationshipStatus === 'single'
+        ? 'Future non-super additions must be owned by the single household member.'
+        : 'Future non-super additions must be owned by one household member or Joint 50/50.',
+    )
+  }
+
   inputs.expenses.forEach((expense, index) => {
     if (Number.isFinite(expense.annualAmount) && expense.annualAmount < 0) {
       addError(
@@ -669,13 +691,7 @@ function validateDebtRecyclingOwnership(
   const sharesFinite = entries.every(([id, share]) =>
     isFiniteInput(errors, `${path}.${id}`, share))
   const shares = personIds.map((id) => ownership[id])
-  const validChoice = inputs.household.relationshipStatus === 'single'
-    ? shares.length === 1 && shares[0] === 1
-    : shares.length === 2 && (
-        (shares[0] === 1 && shares[1] === 0) ||
-        (shares[0] === 0 && shares[1] === 1) ||
-        (shares[0] === 0.5 && shares[1] === 0.5)
-      )
+  const validChoice = isAllowedInvestmentOwner(shares, inputs.household.relationshipStatus)
   if (!exactIds || !sharesFinite || !validChoice) {
     addError(
       errors,
@@ -686,4 +702,19 @@ function validateDebtRecyclingOwnership(
         : 'Debt-recycled investments must be owned by one person or Joint 50/50.',
     )
   }
+}
+
+function isAllowedInvestmentOwner(
+  shares: readonly (number | undefined)[],
+  relationshipStatus: FireInputs['household']['relationshipStatus'],
+): boolean {
+  const [first, second] = shares
+
+  return relationshipStatus === 'single'
+    ? shares.length === 1 && first === 1
+    : shares.length === 2 && (
+        (first === 1 && second === 0) ||
+        (first === 0 && second === 1) ||
+        (first === 0.5 && second === 0.5)
+      )
 }

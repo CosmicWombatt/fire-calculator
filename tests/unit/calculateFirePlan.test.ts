@@ -46,7 +46,11 @@ function inputs(): FireInputs {
         bonusQualifiesForSuper: false,
       },
     ],
-    nonSuper: { balance: 100, ownershipShareByPerson: { "person-a": 1 } },
+    nonSuper: {
+      balance: 100,
+      ownershipShareByPerson: { "person-a": 1 },
+      futureAdditionsOwnershipShareByPerson: { "person-a": 1 },
+    },
     expenses: [],
     debts: [],
   }
@@ -199,6 +203,7 @@ describe('calculateFirePlan', () => {
     if (relationshipStatus === 'couple') {
       modelInputs.people.push({ ...modelInputs.people[0]!, id: 'person-b' })
       modelInputs.nonSuper.ownershipShareByPerson = { 'person-a': 0.7, 'person-b': 0.3 }
+      modelInputs.nonSuper.futureAdditionsOwnershipShareByPerson = { 'person-a': 0.5, 'person-b': 0.5 }
     }
 
     const result = calculateFirePlan(modelInputs)

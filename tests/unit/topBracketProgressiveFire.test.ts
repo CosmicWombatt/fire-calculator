@@ -51,6 +51,7 @@ function inputs(args: {
     nonSuper: {
       balance: args.balance ?? 3_000_000,
       ownershipShareByPerson: args.ownership ?? (couple ? { you: 0.5, partner: 0.5 } : { owner: 1 }),
+      futureAdditionsOwnershipShareByPerson: couple ? { you: 0.5, partner: 0.5 } : { owner: 1 },
     },
     expenses: [{ id: 'living', name: 'Living', annualAmount: args.expenses ?? 240_000 }],
     debts: [],

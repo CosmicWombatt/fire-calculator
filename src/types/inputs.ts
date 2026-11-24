@@ -39,7 +39,10 @@ export interface NonSuperInputs {
   balance: number
   /** Aggregate gain already embedded in the opening portfolio; omitted means zero. */
   currentUnrealisedCapitalGain?: number
+  /** Ownership of the opening ordinary non-super pool. */
   ownershipShareByPerson: Record<string, number>
+  /** Ownership of later ordinary additions: one person or Joint 50/50. */
+  futureAdditionsOwnershipShareByPerson: Record<string, number>
 }
 
 export interface ExpenseItem {

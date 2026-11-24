@@ -62,6 +62,7 @@ function fixture(): FireInputs {
       balance: 1_000_000,
       currentUnrealisedCapitalGain: 400_000,
       ownershipShareByPerson: { you: 0, partner: 1 },
+      futureAdditionsOwnershipShareByPerson: { you: 0, partner: 1 },
     },
     expenses: [],
     debts: [mortgage],
@@ -93,6 +94,7 @@ describe('FIRE debt-recycling and opening-gain infrastructure state', () => {
   it('allocates joint ordinary and DR pools independently and exactly', () => {
     const inputs = fixture()
     inputs.nonSuper.ownershipShareByPerson = { you: 0.5, partner: 0.5 }
+    inputs.nonSuper.futureAdditionsOwnershipShareByPerson = { you: 0.5, partner: 0.5 }
     inputs.debts[0]!.debtRecycling!.ownershipShareByPerson = { you: 0.5, partner: 0.5 }
     const state = createFireNonSuperState(inputs)
 

@@ -384,7 +384,7 @@ export function buildWorkingAccumulationPath(
         fireNonSuperState,
         cashForInvestment,
         debtRecycling.ownershipShareByPerson,
-        inputs.nonSuper.ownershipShareByPerson,
+        inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       )
       debtCharacterStates.set(debt.id, transition.debtState)
       fireNonSuperState = transition.nonSuperState
@@ -397,7 +397,7 @@ export function buildWorkingAccumulationPath(
       fireNonSuperState,
       'ordinary',
       cashForInvestment,
-      inputs.nonSuper.ownershipShareByPerson,
+      inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
     )
     openingDirectRemainderNominal += cashForInvestment
   }
@@ -882,7 +882,7 @@ export function buildWorkingAccumulationPath(
         nonSuperBalanceByPersonNominal = addToNonSuperLedger(
           nonSuperBalanceByPersonNominal,
           surplusRemainingNominal + releasedReserveNominal,
-          inputs.nonSuper.ownershipShareByPerson,
+          inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
         )
         nonSuperBalanceByPersonNominal = reconcileNonSuperLedger(
           nonSuperBalanceByPersonNominal,
@@ -903,7 +903,7 @@ export function buildWorkingAccumulationPath(
           fireNonSuperState,
           'ordinary',
           releasedReserveNominal,
-          inputs.nonSuper.ownershipShareByPerson,
+          inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
         )
         closingNonSuperBalanceNominal = sumFireNonSuperState(fireNonSuperState)
         nonSuperBalanceByPersonNominal = fireNonSuperBalanceByPerson(
@@ -915,7 +915,7 @@ export function buildWorkingAccumulationPath(
         fireNonSuperState,
         'ordinary',
         releasedReserveNominal,
-        inputs.nonSuper.ownershipShareByPerson,
+        inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       )
       let eligibleWorkingAdditionNominal = surplusRemainingNominal
       for (const debt of debts) {
@@ -934,7 +934,7 @@ export function buildWorkingAccumulationPath(
           fireNonSuperState,
           amountForThisDebt,
           config.ownershipShareByPerson,
-          inputs.nonSuper.ownershipShareByPerson,
+          inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
         )
         debtCharacterStates.set(debt.id, transition.debtState)
         debt.closingDebtCharacterState = cloneFireMortgageDebtCharacterState(
@@ -949,7 +949,7 @@ export function buildWorkingAccumulationPath(
         fireNonSuperState,
         'ordinary',
         workingDirectAdditionNominal,
-        inputs.nonSuper.ownershipShareByPerson,
+        inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       )
       fireNonSuperState = setFireLinkedDeductiblePrincipalFromDebts(
         fireNonSuperState,

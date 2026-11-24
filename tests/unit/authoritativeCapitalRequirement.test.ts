@@ -56,6 +56,8 @@ function inputs(args: {
       ownershipShareByPerson:
         args.ownership ??
         Object.fromEntries(people.map(({ id }) => [id, 1 / people.length])),
+      futureAdditionsOwnershipShareByPerson:
+        Object.fromEntries(people.map(({ id }) => [id, 1 / people.length])),
     },
     expenses: args.expensesAnnual === undefined
       ? []
@@ -190,7 +192,7 @@ describe('authoritative candidate-start capital requirement', () => {
     )).toBeLessThanOrEqual(result.toleranceNominal)
   })
 
-  it('preserves evolved couple ownership and uses configured shares for a zero candidate', () => {
+  it('preserves evolved couple ownership and uses the future owner for a zero candidate', () => {
     const couple = [person('you'), person('partner')]
     const evolvedInputs = inputs({
       people: couple,
@@ -229,9 +231,9 @@ describe('authoritative candidate-start capital requirement', () => {
       retirementStartingState: state({ you: 0, partner: 0 }),
     })
     expect(fallback.requiredOwnerBalancesNominal.you /
-      fallback.requiredAccessibleCapitalAtRetirementNominal).toBeCloseTo(0.25, 12)
+      fallback.requiredAccessibleCapitalAtRetirementNominal).toBeCloseTo(0.5, 12)
     expect(fallback.requiredOwnerBalancesNominal.partner /
-      fallback.requiredAccessibleCapitalAtRetirementNominal).toBeCloseTo(0.75, 12)
+      fallback.requiredAccessibleCapitalAtRetirementNominal).toBeCloseTo(0.5, 12)
   })
 
   it('agrees with an independent fine scan around a simple boundary', () => {

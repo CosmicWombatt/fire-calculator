@@ -1209,13 +1209,13 @@ export function simulateRetirement(
         fireNonSuperState,
         'ordinary',
         endOfMonthCashSurplusBeforeWithdrawalsNominal,
-        inputs.nonSuper.ownershipShareByPerson,
+        inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       )
       nonSuperBalanceNominal += endOfMonthCashSurplusBeforeWithdrawalsNominal
       nonSuperBalanceByPersonNominal = addToNonSuperLedger(
         nonSuperBalanceByPersonNominal,
         endOfMonthCashSurplusBeforeWithdrawalsNominal,
-        inputs.nonSuper.ownershipShareByPerson,
+        inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       )
       nonSuperBalanceByPersonNominal = reconcileNonSuperLedger(
         nonSuperBalanceByPersonNominal,

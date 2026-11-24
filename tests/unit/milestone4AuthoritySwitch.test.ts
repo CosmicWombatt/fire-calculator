@@ -55,6 +55,9 @@ function inputs(args: {
       ownershipShareByPerson: Object.fromEntries(
         people.map(({ id }) => [id, 1 / people.length]),
       ),
+      futureAdditionsOwnershipShareByPerson: Object.fromEntries(
+        people.map(({ id }) => [id, 1 / people.length]),
+      ),
     },
     expenses: [],
     debts: [],
@@ -318,6 +321,7 @@ describe('Milestone 4 progressive FIRE authority', () => {
     const couple = [person('high'), person('low')]
     const modelInputs = inputs({ people: couple, franking: 0.3 })
     modelInputs.nonSuper.ownershipShareByPerson = { high: 0.5, low: 0.5 }
+    modelInputs.nonSuper.futureAdditionsOwnershipShareByPerson = { high: 0.5, low: 0.5 }
     const accumulationPath = path([
       workingMonth('2026-07-01', { high: 900_000, low: 100_000 }),
       workingMonth('2026-08-01', { high: 910_000, low: 110_000 }),

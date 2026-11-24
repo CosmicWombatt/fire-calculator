@@ -94,7 +94,11 @@ function input(
       additionalWorkAfterFireMonths: 0,
     },
     people: [modelPerson],
-    nonSuper: { balance: 0, ownershipShareByPerson: { "person-a": 1 } },
+    nonSuper: {
+      balance: 0,
+      ownershipShareByPerson: { "person-a": 1 },
+      futureAdditionsOwnershipShareByPerson: { "person-a": 1 },
+    },
     expenses: [],
     debts: [],
   }

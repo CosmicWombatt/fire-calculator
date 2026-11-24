@@ -147,6 +147,8 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
       assumptionsSummary: {
         ...inputs.assumptions,
         nonSuperOwnershipShareByPerson: inputs.nonSuper.ownershipShareByPerson,
+        nonSuperFutureAdditionsOwnershipShareByPerson:
+          inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
         investmentReturnTaxMethod: 'working analytical marginal tax; normal retirement person-progressive FY tax',
         searchDiagnostics: search.diagnostics,
         performanceDiagnostics: {
@@ -415,6 +417,8 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     assumptionsSummary: {
       ...inputs.assumptions,
       nonSuperOwnershipShareByPerson: inputs.nonSuper.ownershipShareByPerson,
+      nonSuperFutureAdditionsOwnershipShareByPerson:
+        inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       investmentReturnTaxMethod: 'working analytical marginal tax; normal retirement person-progressive FY tax',
       searchDiagnostics: search.diagnostics,
       performanceDiagnostics: {
@@ -509,6 +513,8 @@ function buildNoStrategyReadyResult(input: {
       ...input.inputs.assumptions,
       nonSuperOwnershipShareByPerson:
         input.inputs.nonSuper.ownershipShareByPerson,
+      nonSuperFutureAdditionsOwnershipShareByPerson:
+        input.inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       investmentReturnTaxMethod:
         'working analytical marginal tax; normal retirement person-progressive FY tax',
       searchDiagnostics: input.searchDiagnostics,

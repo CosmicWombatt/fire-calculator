@@ -21,7 +21,11 @@ function inputs(args: { couple?: boolean; expenses?: number; target?: number; in
     household: { relationshipStatus: args.couple ? 'couple' : 'single', homeownership: 'homeowner', assumeAgePensionResidenceEligible: true },
     assumptions: { inflation: args.inflation ?? 0, nonSuperNominalReturnAfterFeesBeforeTax: 0, superNominalReturnAfterFeesBeforeTax: 0.12, incomeReturnShare: 0.5, frankingCreditRate: 0.2, targetAge: 100, targetEndingBalanceReal: args.target ?? 0, additionalWorkAfterFireMonths: 0, retirementCashReserveMonths: 0 },
     people,
-    nonSuper: { balance: 0, ownershipShareByPerson: Object.fromEntries(people.map(({ id }) => [id, 1 / people.length])) },
+    nonSuper: {
+      balance: 0,
+      ownershipShareByPerson: Object.fromEntries(people.map(({ id }) => [id, 1 / people.length])),
+      futureAdditionsOwnershipShareByPerson: Object.fromEntries(people.map(({ id }) => [id, 1 / people.length])),
+    },
     expenses: args.expenses === undefined ? [] : [{ id: 'living', name: 'Living', annualAmount: args.expenses }],
     debts: [],
   }

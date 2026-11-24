@@ -90,7 +90,11 @@ function options(
       additionalWorkAfterFireMonths: 0,
     },
     people: [modelPerson],
-    nonSuper: { balance: 0, ownershipShareByPerson: { [modelPerson.id]: 1 } },
+    nonSuper: {
+      balance: 0,
+      ownershipShareByPerson: { [modelPerson.id]: 1 },
+      futureAdditionsOwnershipShareByPerson: { [modelPerson.id]: 1 },
+    },
     expenses: [],
     debts: [],
   }
@@ -179,6 +183,7 @@ describe('simulateRetirement cash flow and access', () => {
     modelOptions.inputs.nonSuper = {
       balance: 2_000,
       ownershipShareByPerson: { 'person-a': 1 },
+      futureAdditionsOwnershipShareByPerson: { 'person-a': 1 },
     }
     modelOptions.inputs.debts = [debt]
     const fireState = createFireNonSuperState(modelOptions.inputs)
@@ -318,6 +323,7 @@ describe('simulateRetirement cash flow and access', () => {
       person('younger', '1966-11-15'),
     ]
     modelOptions.inputs.nonSuper.ownershipShareByPerson = { older: 0.5, younger: 0.5 }
+    modelOptions.inputs.nonSuper.futureAdditionsOwnershipShareByPerson = { older: 0.5, younger: 0.5 }
     modelOptions.inputs.expenses = [
       { id: 'living', name: 'Living', annualAmount: 1_200 },
     ]
@@ -347,6 +353,7 @@ describe('simulateRetirement cash flow and access', () => {
     modelOptions.inputs.household.relationshipStatus = 'couple'
     modelOptions.inputs.people = [person('older'), person('younger')]
     modelOptions.inputs.nonSuper.ownershipShareByPerson = { older: 0.5, younger: 0.5 }
+    modelOptions.inputs.nonSuper.futureAdditionsOwnershipShareByPerson = { older: 0.5, younger: 0.5 }
     modelOptions.inputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 1_200 }]
     modelOptions.startingState = {
       nonSuperInvestmentsBalanceNominal: 1_000,
@@ -646,6 +653,31 @@ describe('simulateRetirement mortgages', () => {
 })
 
 describe('simulateRetirement pension and feasibility', () => {
+  it('invests retirement cash surplus in the future owner’s ordinary pool', () => {
+    const modelOptions = options()
+    modelOptions.inputs.household.relationshipStatus = 'couple'
+    modelOptions.inputs.household.assumeAgePensionResidenceEligible = true
+    modelOptions.inputs.people = [person('a', '1950-01-01'), person('b', '1950-01-01')]
+    modelOptions.inputs.nonSuper = {
+      balance: 100_000,
+      ownershipShareByPerson: { a: 1, b: 0 },
+      futureAdditionsOwnershipShareByPerson: { a: 0, b: 1 },
+    }
+    modelOptions.startingState = {
+      nonSuperInvestmentsBalanceNominal: 100_000,
+      people: [startingPerson('a'), startingPerson('b')],
+      debts: [],
+    }
+
+    const month = simulateRetirement(modelOptions).months[0]!
+    const surplus = month.endOfMonthCashSurplusBeforeWithdrawalsNominal
+
+    expect(surplus).toBeGreaterThan(0)
+    expect(month.openingNonSuperBalanceByPersonNominal).toEqual({ a: 100_000, b: 0 })
+    expect(month.closingNonSuperBalanceByPersonNominal).toEqual({ a: 100_000, b: surplus })
+    expect(month.closingFireNonSuperState.ordinary.balanceByPersonNominal).toEqual({ a: 100_000, b: surplus })
+  })
+
   it('warns about pension rate indexation starting with the first projected payment', () => {
     const modelOptions = options({
       retirementStartDate: '2026-10-01',

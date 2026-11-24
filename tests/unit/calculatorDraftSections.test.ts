@@ -70,6 +70,7 @@ describe('shared calculator section draft', () => {
     single.household.relationshipStatus = 'single'
     single.people = [single.people[0]!]
     single.nonSuper.ownershipShareByPerson = { you: 1 }
+    single.nonSuper.futureAdditionsOwnershipShareByPerson = { you: 1 }
     const draft = householdDraftFromInputs(single)
     draft.nonSuperOwnershipShareForPrimaryPerson = '12'
     const prepared = prepareFireInputs(single, draft)

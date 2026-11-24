@@ -38,7 +38,11 @@ function inputs(): FireInputs {
         bonusQualifiesForSuper: false,
       },
     ],
-    nonSuper: { balance: 0, ownershipShareByPerson: { "person-a": 1 } },
+    nonSuper: {
+      balance: 0,
+      ownershipShareByPerson: { "person-a": 1 },
+      futureAdditionsOwnershipShareByPerson: { "person-a": 1 },
+    },
     expenses: [{ id: 'living', name: 'Living', annualAmount: 1_200 }],
     debts: [],
   }

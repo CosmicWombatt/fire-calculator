@@ -58,7 +58,11 @@ function inputs(overrides: Partial<FireInputs['assumptions']> = {}): FireInputs 
       annualTaxDeductions: 0,
       bonusQualifiesForSuper: false,
     }],
-    nonSuper: { balance: 0, ownershipShareByPerson: { person: 1 } },
+    nonSuper: {
+      balance: 0,
+      ownershipShareByPerson: { person: 1 },
+      futureAdditionsOwnershipShareByPerson: { person: 1 },
+    },
     expenses: [],
     debts: [],
   }
@@ -274,6 +278,7 @@ describe('deterministic sequence return paths', () => {
       balance: 100_000,
       currentUnrealisedCapitalGain: 50_000,
       ownershipShareByPerson: { person: 1 },
+      futureAdditionsOwnershipShareByPerson: { person: 1 },
     }
     modelInputs.expenses = [{
       id: 'living',
@@ -648,6 +653,7 @@ describe('SOR retirement cash reserve', () => {
       { ...modelInputs.people[0]!, id: 'younger', dateOfBirth: '1970-01-01' },
     ]
     modelInputs.nonSuper.ownershipShareByPerson = { older: 0.5, younger: 0.5 }
+    modelInputs.nonSuper.futureAdditionsOwnershipShareByPerson = { older: 0.5, younger: 0.5 }
     modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 12_000 }]
     modelInputs.debts = [{ id: 'mortgage', name: 'Mortgage', type: 'mortgage', currentPrincipalBalance: 1, scheduledMonthlyRepaymentExcludingFees: 1, annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest', currentOffsetBalance: 2_000, minimumRingfencedOffsetBalance: 2_000, prioritiseOffsetDuringAccumulation: false, mortgageAtRetirement: 'continue_repayments' }]
     const options = simulation(modelInputs)

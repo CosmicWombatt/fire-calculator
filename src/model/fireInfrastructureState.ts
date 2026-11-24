@@ -159,7 +159,7 @@ export function createFireNonSuperState(
     allocate(debtRecycled.openingEmbeddedGainRemainingByPersonNominal, poolGain, config!.ownershipShareByPerson, personIds)
   }
 
-  // Existing legacy opening-offset allocation is new/unlinked ordinary money.
+  // This allocates a fallback starting balance. Accumulation invests opening offset separately.
   const extraOrdinary = authoritativeOpeningTotalNominal - inputs.nonSuper.balance
   allocate(ordinary.balanceByPersonNominal, extraOrdinary, inputs.nonSuper.ownershipShareByPerson, personIds)
   return finalizeState({

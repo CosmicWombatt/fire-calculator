@@ -212,7 +212,7 @@ function evaluatePreparedCandidate(
     adjustedState.nonSuperInvestmentsBalanceNominal = x
     adjustedState.nonSuperBalanceByPersonNominal = createNonSuperLedger(
       x,
-      input.inputs.nonSuper.ownershipShareByPerson,
+      input.inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       input.inputs.people.map(({ id }) => id),
     )
   } else {
