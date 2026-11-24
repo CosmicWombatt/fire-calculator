@@ -216,7 +216,7 @@ function addRuleResolutionWarnings<T>(
     addWarning(
       warnings,
       'RULES_PROJECTED_BEYOND_KNOWN_HORIZON',
-      `${resolution.ruleKind} rules use ${resolution.appliedFuturePolicy === 'statutory_indexation' ? 'projected statutory indexation' : 'nominal holding'} beyond ${resolution.explicitKnownHorizonEnd ?? 'their known horizon'}.`,
+      `${resolution.ruleKind} rules use ${resolution.appliedFuturePolicy === 'statutory_indexation' ? 'projected statutory indexation' : 'nominal holding'} after explicit coverage ends.`,
     )
   }
 

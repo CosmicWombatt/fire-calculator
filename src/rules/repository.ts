@@ -19,6 +19,7 @@ export interface RuleIndexation {
   statutoryMethod: string
   effectiveTiming?: string
   roundingMethod?: string
+  unroundedIndexedValue?: number
 }
 
 export interface VersionedRuleValue<T> {
@@ -118,6 +119,18 @@ export type MissingRuleCoverageReason =
   | 'before_known_horizon'
   | 'gap_in_coverage'
 
+export interface RuleValueProvenance {
+  status: 'explicit' | 'indexed' | 'held' | 'approximated'
+  unsupported: boolean
+  metadata: RuleMetadata
+  configuredFuturePolicy: FutureRulePolicy
+  appliedFuturePolicy: FutureRulePolicy | null
+  explicitHorizonEnd: ISODate | undefined
+  adjustmentsApplied: number
+  proxy: 'cpi' | 'national_wage' | null
+  roundingMethod: string | undefined
+}
+
 export interface ResolvedRuleValue<T> {
   status: 'resolved'
   ruleKind: RuleKind
@@ -129,6 +142,7 @@ export interface ResolvedRuleValue<T> {
   explicitKnownHorizonEnd?: ISODate
   projectedBeyondKnownHorizon: boolean
   unsupportedStatutoryIndexation: boolean
+  values: Record<string, RuleValueProvenance>
 }
 
 export interface MissingRuleCoverage {
@@ -196,6 +210,7 @@ export function resolveVersionedValue<T>(
       explicitKnownHorizonEnd: explicitVersion.metadata.effectiveTo,
       projectedBeyondKnownHorizon: false,
       unsupportedStatutoryIndexation: false,
+      values: {},
     }
   }
 
@@ -230,6 +245,7 @@ export function resolveVersionedValue<T>(
       projectedBeyondKnownHorizon: true,
       unsupportedStatutoryIndexation:
         lastVersion.futurePolicy === 'statutory_indexation',
+      values: {},
     }
   }
 

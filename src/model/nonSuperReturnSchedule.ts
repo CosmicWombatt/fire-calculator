@@ -1,4 +1,4 @@
-import { australianRuleRepository, type MedicareRuleSet, type ResidentIncomeTaxRuleSet, type RuleResolution } from '../rules/repository'
+import { australianRuleRepository, type MedicareRuleSet, type ResidentIncomeTaxRuleSet, type ResolvedRuleValue, type RuleResolution } from '../rules/repository'
 import { ProjectionRuleGapError } from '../rules/ruleGapError'
 import type { FireInputs, ISODate } from '../types/inputs'
 import { lastDayOfMonth } from './dates'
@@ -101,24 +101,24 @@ export function resolveRetiredNonSuperMonthlyReturn(
   month: ISODate,
   rules: NonSuperReturnRuleResolver = australianRuleRepository,
 ): NonSuperMonthlyReturnDetail {
-  const { taxRules, medicareRules } = resolveRetiredInvestmentTaxRules(
+  const { taxResolution, medicareResolution } = resolveRetiredInvestmentTaxRules(
     month,
     rules,
   )
-  return calculateNonSuperMonthlyReturn(inputs, month, taxRules, medicareRules, {}, 0)
+  return calculateNonSuperMonthlyReturn(inputs, month, taxResolution.value, medicareResolution.value, {}, 0)
 }
 
 export function resolveRetiredInvestmentTaxRules(
   month: ISODate,
   rules: NonSuperReturnRuleResolver = australianRuleRepository,
-): { taxRules: ResidentIncomeTaxRuleSet; medicareRules: MedicareRuleSet } {
+): {
+  taxResolution: ResolvedRuleValue<ResidentIncomeTaxRuleSet>
+  medicareResolution: ResolvedRuleValue<MedicareRuleSet>
+} {
   const date = lastDayOfMonth(month)
   const taxResolution = (rules.resolveTax ?? australianRuleRepository.resolveTax)(date)
   const medicareResolution = (rules.resolveMedicare ?? australianRuleRepository.resolveMedicare)(date)
   if (taxResolution.status === 'missing') throw new ProjectionRuleGapError('tax', date)
   if (medicareResolution.status === 'missing') throw new ProjectionRuleGapError('medicare', date)
-  return {
-    taxRules: taxResolution.value,
-    medicareRules: medicareResolution.value,
-  }
+  return { taxResolution, medicareResolution }
 }

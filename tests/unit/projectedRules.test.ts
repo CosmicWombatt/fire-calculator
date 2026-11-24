@@ -1,8 +1,45 @@
 import { describe, expect, it } from 'vitest'
 
-import { createProjectedAustralianRuleRepository } from '../../src/rules/continuation'
+import { createProjectedAustralianRuleRepository, createProjectedRuleRepository, indexationRegistry } from '../../src/rules/continuation'
+import { medicareRules2026_27 } from '../../src/rules/medicare/2026-27'
+import { pensionRules2026_07 } from '../../src/rules/pension/2026-07'
+import type { RuleIndexation, SuperRuleSet, VersionedRuleValue } from '../../src/rules/repository'
+import { superRules2026_27 } from '../../src/rules/super/2026-27'
+import { residentIncomeTaxRules2026_27 } from '../../src/rules/tax/2026-27'
 import { residentIncomeTaxRules2027_28 } from '../../src/rules/tax/2027-28'
 import { calculateResidentIncomeTax } from '../../src/tax/calculateIncomeTax'
+import { ruleRepositoryForTest } from '../helpers/ruleRepositoryForTest'
+
+function superVersion(value: SuperRuleSet): VersionedRuleValue<SuperRuleSet> {
+  return { value, metadata: value.sgRate.metadata, futurePolicy: 'hold_nominal' }
+}
+
+function laterSuperVersion(): SuperRuleSet {
+  const rules: SuperRuleSet = structuredClone(superRules2026_27)
+  for (const rule of Object.values<VersionedRuleValue<unknown>>({ ...rules })) {
+    rule.metadata.effectiveFrom = '2027-07-01'
+    rule.metadata.effectiveTo = '2028-06-30'
+  }
+  rules.generalConcessionalCap.value = 40_000
+  rules.maximumContributionBase.value = 333_330
+  rules.generalTransferBalanceCap.value = 2_500_000
+  rules.division296LargeBalanceThreshold.value = 3_600_000
+  return rules
+}
+
+function indexedSuperAmounts(value: SuperRuleSet) {
+  return [
+    value.generalConcessionalCap.value,
+    value.maximumContributionBase.value,
+    value.generalTransferBalanceCap.value,
+    value.division296LargeBalanceThreshold.value,
+  ]
+}
+
+const indexedSuperNames = [
+  'generalConcessionalCap', 'maximumContributionBase',
+  'generalTransferBalanceCap', 'division296LargeBalanceThreshold',
+] as const
 
 describe('approved rule continuation', () => {
   it('reuses complete resolutions only for the same family and exact date', () => {
@@ -18,14 +55,6 @@ describe('approved rule continuation', () => {
     expect(rules.resolveSuper('2027-06-30')).not.toBe(rules.resolveSuper('2027-07-01'))
     expect(rules.resolvePension('2027-03-19')).not.toBe(rules.resolvePension('2027-03-20'))
     expect(rules.resolvePension('2027-09-19')).not.toBe(rules.resolvePension('2027-09-20'))
-
-    const beforeJuly = rules.resolveSuper('2027-06-30')
-    const onJuly = rules.resolveSuper('2027-07-01')
-    expect(beforeJuly.status).toBe('resolved')
-    expect(onJuly.status).toBe('resolved')
-    if (beforeJuly.status === 'resolved' && onJuly.status === 'resolved') {
-      expect(onJuly.value.maximumContributionBase.value).not.toBe(beforeJuly.value.maximumContributionBase.value)
-    }
   })
 
   it('does not share cached projections between inflation assumptions', () => {
@@ -61,19 +90,189 @@ describe('approved rule continuation', () => {
     }
   })
 
-  it('applies the approved per-parameter proxy and rounding methods', () => {
-    const rules = createProjectedAustralianRuleRepository(0.03)
-    const superResult = rules.resolveSuper('2027-07-01')
-    expect(superResult.status).toBe('resolved')
-    if (superResult.status === 'resolved') {
-      expect(superResult.value.generalConcessionalCap.value).toBe(32_500)
-      expect(superResult.value.maximumContributionBase.value).toBe(282_200)
-      expect(superResult.value.generalTransferBalanceCap.value).toBe(2_100_000)
-      expect(superResult.value.division296LargeBalanceThreshold.value).toBe(3_000_000)
-      expect(superResult.appliedFuturePolicy).toBe('statutory_indexation')
+  it('resolves members from their own horizon inside and beyond the selected tax version', () => {
+    const tax = {
+      ...residentIncomeTaxRules2027_28,
+      lowIncomeTaxOffset: residentIncomeTaxRules2026_27.lowIncomeTaxOffset,
     }
+    const rules = createProjectedRuleRepository(ruleRepositoryForTest({
+      tax: [{ value: tax, metadata: tax.residentRates.metadata, futurePolicy: 'hold_nominal' }],
+    }), 0.03)
+    expect(rules.resolveTax('2027-07-01')).toMatchObject({
+      status: 'resolved',
+      explicitKnownHorizonEnd: '2028-06-30',
+      projectedBeyondKnownHorizon: true,
+      appliedFuturePolicy: 'hold_nominal',
+      values: {
+        lowIncomeTaxOffset: { status: 'held', explicitHorizonEnd: '2027-06-30' },
+        residentRates: { status: 'explicit', explicitHorizonEnd: '2028-06-30' },
+        minimumCapitalGainsTaxRate: { status: 'explicit', appliedFuturePolicy: null },
+      },
+    })
+    expect(rules.resolveTax('2029-07-01')).toMatchObject({
+      values: {
+        residentRates: { status: 'held' },
+        minimumCapitalGainsTaxRate: { status: 'explicit' },
+      },
+    })
+    expect(rules.resolveMedicare('2027-07-01')).toMatchObject({
+      values: { individualThreshold: { status: 'held', proxy: null } },
+    })
+    expect(rules.resolveTax('2027-06-30')).toEqual({
+      status: 'missing', ruleKind: 'tax', requestedDate: '2027-06-30', reason: 'before_known_horizon',
+    })
+  })
 
-    const pensionResult = rules.resolvePension('2027-09-20')
+  it('compounds from the latest explicit super version after its own horizon', () => {
+    const later = laterSuperVersion()
+    const rules = createProjectedRuleRepository(ruleRepositoryForTest({
+      super: [superVersion(superRules2026_27), superVersion(later)],
+    }), 0.03)
+
+    const cases = [
+      ['2028-06-30', 'explicit', 0, [40_000, 333_330, 2_500_000, 3_600_000]],
+      ['2028-07-01', 'indexed', 1, [40_000, 333_330, 2_500_000, 3_600_000]],
+      ['2029-07-01', 'indexed', 2, [42_500, 354_160, 2_600_000, 3_750_000]],
+    ] as const
+    for (const [date, status, adjustmentsApplied, amounts] of cases) {
+      const result = rules.resolveSuper(date)
+      if (result.status === 'missing') throw new Error('super rules unavailable')
+      expect(indexedSuperAmounts(result.value)).toEqual(amounts)
+      for (const name of indexedSuperNames) {
+        expect(result.values[name]).toMatchObject({
+          status, adjustmentsApplied, explicitHorizonEnd: '2028-06-30',
+        })
+        expect(result.value[name].metadata).toBe(later[name].metadata)
+      }
+    }
+  })
+
+  it('uses the statutory base when present and the explicit value otherwise', () => {
+    const builtIn = superRules2026_27
+    const superRules = {
+      ...builtIn,
+      generalConcessionalCap: { ...builtIn.generalConcessionalCap, value: 34_000 },
+      generalTransferBalanceCap: {
+        ...builtIn.generalTransferBalanceCap,
+        indexation: { ...builtIn.generalTransferBalanceCap.indexation, unroundedIndexedValue: 2_190_000 },
+      },
+    }
+    const result = createProjectedRuleRepository(ruleRepositoryForTest({
+      super: [superVersion(superRules)],
+    }), 0.03).resolveSuper('2027-07-01')
+    if (result.status === 'missing') throw new Error('super rules unavailable')
+    expect(indexedSuperAmounts(result.value)).toEqual([35_000, 291_660, 2_200_000, 3_000_000])
+  })
+
+  it('counts only July adjustments strictly after the member horizon', () => {
+    const rules = createProjectedRuleRepository(ruleRepositoryForTest({
+      super: [superVersion({
+        ...superRules2026_27,
+        generalConcessionalCap: {
+          ...superRules2026_27.generalConcessionalCap,
+          metadata: { ...superRules2026_27.generalConcessionalCap.metadata, effectiveTo: '2027-07-01' },
+        },
+      })],
+    }), 0.1)
+    for (const [date, status, adjustmentsApplied, amount] of [
+      ['2027-07-01', 'explicit', 0, 32_500],
+      ['2027-07-02', 'indexed', 0, 32_500],
+      ['2028-07-01', 'indexed', 1, 35_000],
+    ] as const) {
+      expect(rules.resolveSuper(date)).toMatchObject({
+        value: { generalConcessionalCap: { value: amount } },
+        values: { generalConcessionalCap: { status, adjustmentsApplied } },
+      })
+    }
+  })
+
+  it('uses the SG rate and cap resolved for the same date without losing an exact MCB increment', () => {
+    const later = laterSuperVersion()
+    const { maximumContributionBase, ...otherMembers } = later
+    const rules = createProjectedRuleRepository(ruleRepositoryForTest({
+      super: [superVersion(superRules2026_27), {
+        ...superVersion(later),
+        value: {
+          maximumContributionBase,
+          ...otherMembers,
+          sgRate: { ...later.sgRate, value: 0.07, metadata: { ...later.sgRate.metadata, effectiveTo: undefined } },
+          generalConcessionalCap: { ...later.generalConcessionalCap, value: 35_000 },
+        },
+      }],
+    }), 0.03)
+    expect(rules.resolveSuper('2028-07-01')).toMatchObject({
+      value: { maximumContributionBase: { value: 500_000 } },
+      values: { sgRate: { status: 'explicit' }, maximumContributionBase: { status: 'indexed' } },
+    })
+  })
+
+  it.each([
+    undefined,
+    { basis: 'cpi', statutoryMethod: 'unimplemented method' },
+  ] satisfies Array<RuleIndexation | undefined>)('holds a statutory member without a registered method (%j)', (indexation) => {
+    const superRules: SuperRuleSet = {
+      ...superRules2026_27,
+      division293Threshold: {
+        ...superRules2026_27.division293Threshold,
+        futurePolicy: 'statutory_indexation',
+        indexation,
+      },
+    }
+    const result = createProjectedRuleRepository(ruleRepositoryForTest({
+      super: [superVersion(superRules)],
+    }), 0.03).resolveSuper('2027-07-01')
+    expect(result).toMatchObject({
+      value: { division293Threshold: { value: 250_000 } },
+      unsupportedStatutoryIndexation: true,
+      appliedFuturePolicy: 'statutory_indexation',
+      values: {
+        division293Threshold: {
+          status: 'held', unsupported: true, proxy: null, adjustmentsApplied: 0,
+          configuredFuturePolicy: 'statutory_indexation', appliedFuturePolicy: 'hold_nominal',
+        },
+      },
+    })
+  })
+
+  it('holds a registered member when its statutory indexation description is missing', () => {
+    const superRules: SuperRuleSet = {
+      ...superRules2026_27,
+      generalTransferBalanceCap: {
+        ...superRules2026_27.generalTransferBalanceCap,
+        futurePolicy: 'statutory_indexation',
+        indexation: undefined,
+      },
+    }
+    const rules = createProjectedRuleRepository(ruleRepositoryForTest({
+      super: [superVersion(superRules)],
+    }), 0.1)
+    expect(rules.resolveSuper('2027-07-01')).toMatchObject({
+      value: { generalTransferBalanceCap: { value: 2_100_000 } },
+      values: { generalTransferBalanceCap: { status: 'held', unsupported: true } },
+    })
+  })
+
+  it('registers matching bases and July boundaries for built-in statutory members', () => {
+    const families = [
+      [residentIncomeTaxRules2026_27, indexationRegistry.tax],
+      [residentIncomeTaxRules2027_28, indexationRegistry.tax],
+      [medicareRules2026_27, indexationRegistry.medicare],
+      [superRules2026_27, indexationRegistry.super],
+      [pensionRules2026_07, indexationRegistry.pension],
+    ] as const
+    for (const [rules, registry] of families) {
+      const methods: Record<string, { basis: RuleIndexation['basis'] }> = registry
+      for (const [name, member] of Object.entries<VersionedRuleValue<unknown>>(rules)) {
+        if (member.futurePolicy !== 'statutory_indexation') continue
+        expect(member.indexation).toBeDefined()
+        expect(methods[name]?.basis).toBe(member.indexation!.basis)
+        expect(member.metadata.effectiveTo).toMatch(/-06-30$/)
+      }
+    }
+  })
+
+  it('retains the existing pension indexation and rounding methods', () => {
+    const pensionResult = createProjectedAustralianRuleRepository(0.03).resolvePension('2027-09-20')
     expect(pensionResult.status).toBe('resolved')
     if (pensionResult.status === 'resolved') {
       expect(pensionResult.value.deemingThresholds.value.single % 100).toBe(0)

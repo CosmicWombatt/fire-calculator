@@ -62,6 +62,43 @@ function buildWorkingPath(
 }
 
 describe('calculateFirePlan', () => {
+  it('reports the explicit source and continuation method for each resolved rule member', () => {
+    const modelInputs = inputs()
+    modelInputs.assumptions.inflation = 0.03
+    const result = calculateFirePlan(modelInputs)
+    expect(result.ruleSetSummary).toMatchObject({
+      asOf: {
+        super: {
+          status: 'resolved', requestedDate: '2026-08-01', configuredFuturePolicy: 'hold_nominal',
+          appliedFuturePolicy: null, projectedBeyondKnownHorizon: false,
+          metadata: { effectiveFrom: '2026-07-01' },
+          values: { generalConcessionalCap: { status: 'explicit' } },
+        },
+      },
+      projectionEnd: {
+        super: {
+          status: 'resolved', requestedDate: result.projectionEndDate, configuredFuturePolicy: 'hold_nominal',
+          appliedFuturePolicy: 'statutory_indexation', projectedBeyondKnownHorizon: true,
+          explicitKnownHorizonEnd: '2027-06-30', unsupportedStatutoryIndexation: false,
+          metadata: { effectiveFrom: '2026-07-01' },
+          values: {
+            generalConcessionalCap: {
+              status: 'indexed', proxy: 'national_wage', appliedFuturePolicy: 'statutory_indexation',
+              explicitHorizonEnd: '2027-06-30',
+              roundingMethod: 'round down to $2,500 increments',
+              metadata: {
+                sourceUrl: 'https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/super/growing-and-keeping-track-of-your-super/caps-limits-and-tax-on-super-contributions/concessional-contributions-cap',
+              },
+            },
+            generalTransferBalanceCap: { status: 'indexed', proxy: 'cpi' },
+            division293Threshold: { status: 'held', proxy: null },
+          },
+        },
+      },
+    })
+    expect(result.warnings.map(({ code }) => code)).not.toContain('UNSUPPORTED_RULE_INDEXATION')
+  })
+
   it.each([
     ['2026-07-15', 4_020, 0],
     ['2027-07-15', 3_752, 250],

@@ -7,7 +7,10 @@ import {
   type RetirementStartingPersonState,
 } from '../../src/model/retirementSimulation'
 import type { FireInputs, MortgageInput, PersonInputs } from '../../src/types/inputs'
+import { createProjectedRuleRepository } from '../../src/rules/continuation'
+import { medicareRules2026_27 } from '../../src/rules/medicare/2026-27'
 import { australianRuleRepository } from '../../src/rules/repository'
+import { residentIncomeTaxRules2026_27 } from '../../src/rules/tax/2026-27'
 import {
   createFireMortgageDebtCharacterState,
   createFireNonSuperState,
@@ -119,6 +122,47 @@ describe('resolveRetiredNonSuperMonthlyReturn', () => {
 })
 
 describe('simulateRetirement cash flow and access', () => {
+  it.each(['tax', 'medicare'] as const)('reports unsupported %s continuation in a retirement month', (family) => {
+    const tax = residentIncomeTaxRules2026_27
+    const medicare = medicareRules2026_27
+    const rules = createProjectedRuleRepository(ruleRepositoryForTest(family === 'tax' ? {
+      tax: [{
+        value: {
+          ...tax,
+          lowIncomeTaxOffset: {
+            ...tax.lowIncomeTaxOffset,
+            metadata: { ...tax.lowIncomeTaxOffset.metadata, effectiveTo: '2026-07-31' },
+            futurePolicy: 'statutory_indexation',
+          },
+        },
+        metadata: tax.residentRates.metadata,
+        futurePolicy: 'hold_nominal',
+      }],
+    } : {
+      medicare: [{
+        value: {
+          ...medicare,
+          individualThreshold: {
+            ...medicare.individualThreshold,
+            metadata: { ...medicare.individualThreshold.metadata, effectiveTo: '2026-07-31' },
+            futurePolicy: 'statutory_indexation',
+          },
+        },
+        metadata: medicare.levyRate.metadata,
+        futurePolicy: 'hold_nominal',
+      }],
+    }), 0.03)
+
+    const result = simulateRetirement(options({
+      retirementStartDate: '2026-07-01', projectionEndDate: '2026-08-01', rules,
+    }))
+    const [july, august] = result.months.map(({ warnings }) => warnings.map(({ code }) => code))
+    expect(july).not.toContain('RULES_PROJECTED_BEYOND_KNOWN_HORIZON')
+    expect(july).not.toContain('UNSUPPORTED_RULE_INDEXATION')
+    expect(august).toContain('RULES_PROJECTED_BEYOND_KNOWN_HORIZON')
+    expect(august).toContain('UNSUPPORTED_RULE_INDEXATION')
+  })
+
   it('carries DR state through retirement without initiating new recycling', () => {
     const modelOptions = options()
     const debt = mortgage({

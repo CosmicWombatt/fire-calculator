@@ -43,7 +43,13 @@ export const superRules2026_27 = {
       effectiveTo,
       retrievedAt,
     },
-    futurePolicy: 'hold_nominal',
+    futurePolicy: 'statutory_indexation',
+    indexation: {
+      basis: 'wage',
+      statutoryMethod: 'AWOTE indexation of the general concessional contributions cap',
+      effectiveTiming: '1 July annually',
+      roundingMethod: 'round down to $2,500 increments',
+    },
   },
   maximumContributionBase: {
     value: 270_830,
@@ -55,7 +61,13 @@ export const superRules2026_27 = {
       effectiveTo,
       retrievedAt,
     },
-    futurePolicy: 'hold_nominal',
+    futurePolicy: 'statutory_indexation',
+    indexation: {
+      basis: 'wage',
+      statutoryMethod: 'Annual indexed general concessional cap × 100 ÷ super guarantee percentage',
+      effectiveTiming: '1 July annually',
+      roundingMethod: 'round down to $10 increments',
+    },
   },
   contributionsTaxRate: {
     value: 0.15,
@@ -103,7 +115,13 @@ export const superRules2026_27 = {
       effectiveTo,
       retrievedAt,
     },
-    futurePolicy: 'hold_nominal',
+    futurePolicy: 'statutory_indexation',
+    indexation: {
+      basis: 'cpi',
+      statutoryMethod: 'CPI indexation of the general transfer balance cap',
+      effectiveTiming: '1 July annually',
+      roundingMethod: 'round down to $100,000 increments',
+    },
   },
   division296LargeBalanceThreshold: {
     value: 3_000_000,

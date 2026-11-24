@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
 import { toRetirementOpeningState } from '../../src/model/candidateFireSearch'
+import { createProjectedAustralianRuleRepository, createProjectedRuleRepository } from '../../src/rules/continuation'
+import type { SuperRuleSet } from '../../src/rules/repository'
+import { superRules2026_27 } from '../../src/rules/super/2026-27'
 import type { FireInputs, PersonInputs } from '../../src/types/inputs'
 import { ruleRepositoryForTest } from '../helpers/ruleRepositoryForTest'
 
@@ -56,6 +59,30 @@ function build(modelInputs: FireInputs, end = '2026-08-01') {
 }
 
 describe('buildWorkingAccumulationPath', () => {
+  it('warns when July first uses projected rules and when a statutory method is unsupported', () => {
+    const superRules: SuperRuleSet = {
+      ...superRules2026_27,
+      division293Threshold: { ...superRules2026_27.division293Threshold, futurePolicy: 'statutory_indexation' },
+    }
+    const custom = createProjectedRuleRepository(ruleRepositoryForTest({
+      super: [{ value: superRules, metadata: superRules.sgRate.metadata, futurePolicy: 'hold_nominal' }],
+    }), 0.03)
+
+    for (const [rules, hasUnsupportedMethod] of [
+      [createProjectedAustralianRuleRepository(0.03), false],
+      [custom, true],
+    ] as const) {
+      const path = buildWorkingAccumulationPath({
+        inputs: inputs(), projectionStartDate: '2027-06-01', projectionEndDate: '2027-07-01', rules,
+      })
+      const [june, july] = path.months.map(({ warnings }) => warnings.map(({ code }) => code))
+      expect(june).not.toContain('RULES_PROJECTED_BEYOND_KNOWN_HORIZON')
+      expect(june).not.toContain('UNSUPPORTED_RULE_INDEXATION')
+      expect(july).toContain('RULES_PROJECTED_BEYOND_KNOWN_HORIZON')
+      expect(july?.includes('UNSUPPORTED_RULE_INDEXATION')).toBe(hasUnsupportedMethod)
+    }
+  })
+
   it('reports a Medicare rule gap at the working month transaction date', () => {
     const rules = ruleRepositoryForTest({ medicare: [] })
 

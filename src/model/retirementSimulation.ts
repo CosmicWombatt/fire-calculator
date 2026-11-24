@@ -30,7 +30,7 @@ import { calculateHouseholdExpensesForMonth } from './expenses'
 import { toNominalAtDate } from './money'
 import { annualEffectiveRateToMonthly } from './returns'
 import { calculateSuperEffectiveReturns, decomposeInvestmentReturn } from './investmentTax'
-import { annualRateComponentToMonthly, resolveRetiredInvestmentTaxRules, resolveRetiredNonSuperMonthlyReturn } from './nonSuperReturnSchedule'
+import { annualRateComponentToMonthly, calculateNonSuperMonthlyReturn, resolveRetiredInvestmentTaxRules, resolveRetiredNonSuperMonthlyReturn } from './nonSuperReturnSchedule'
 import {
   addToNonSuperLedger,
   applyHouseholdReturnToNonSuperLedger,
@@ -427,7 +427,12 @@ export function simulateRetirement(
       transactionDate,
     )
     addRuleWarnings(warnings, superResolution)
+    addRuleWarnings(warnings, openingSuperResolution)
     addRuleWarnings(warnings, pensionResolution)
+
+    const { taxResolution, medicareResolution } = resolveRetiredInvestmentTaxRules(month, rules)
+    addRuleWarnings(warnings, taxResolution)
+    addRuleWarnings(warnings, medicareResolution)
 
     const openingNonSuperBalanceNominal = nonSuperBalanceNominal
     const openingNonSuperBalanceByPersonNominal = cloneNonSuperLedger(
@@ -435,7 +440,7 @@ export function simulateRetirement(
     )
     const openingFireNonSuperState = cloneFireNonSuperState(fireNonSuperState)
     let openingRetirementCashReserveNominal = retirementCashReserveNominal
-    const nonSuperReturn = resolveRetiredNonSuperMonthlyReturn(inputs, month, rules)
+    const nonSuperReturn = calculateNonSuperMonthlyReturn(inputs, month, taxResolution.value, medicareResolution.value, {}, 0)
     const normalNonSuperMonthlyReturn = resolveNormalMonthlyReturn('non_super', month, nonSuperReturn.monthlyEffectiveReturn)
     for (const personId of nonSuperPersonIds) {
       progressiveMarketMonthlyReturnByPerson[personId] =
@@ -457,18 +462,14 @@ export function simulateRetirement(
     let openingReserveUnfundedNominal = 0
     const evaluateOpeningGainSaleTax =
       (realisedGainByPersonNominal: Readonly<Record<string, number>>) => {
-            const investmentTaxRules = resolveRetiredInvestmentTaxRules(
-              month,
-              rules,
-            )
             const evaluated = evaluateRetirementOpeningGainTax({
               month,
               personIds: nonSuperPersonIds,
               relationshipStatus: inputs.household.relationshipStatus,
               realisedGainByPersonNominal,
               previousState: progressiveInvestmentTaxState,
-              taxRules: investmentTaxRules.taxRules,
-              medicareRules: investmentTaxRules.medicareRules,
+              taxRules: taxResolution.value,
+              medicareRules: medicareResolution.value,
             })
             return {
               incrementalTaxNominal: evaluated.incrementalTaxNominal,
@@ -1001,10 +1002,6 @@ export function simulateRetirement(
       (nonSuperTaxation === 'person_progressive_ytd' ||
         options.enableProgressiveInvestmentTaxShadow !== false)
     ) {
-      const investmentTaxRules = resolveRetiredInvestmentTaxRules(
-        month,
-        rules,
-      )
       const settlement = settleRetirementInvestmentTaxMonth({
         month,
         personIds: nonSuperPersonIds,
@@ -1018,8 +1015,8 @@ export function simulateRetirement(
         incomeReturnShare: inputs.assumptions.incomeReturnShare,
         frankingCreditRate: inputs.assumptions.frankingCreditRate,
         previousState: progressiveInvestmentTaxState,
-        taxRules: investmentTaxRules.taxRules,
-        medicareRules: investmentTaxRules.medicareRules,
+        taxRules: taxResolution.value,
+        medicareRules: medicareResolution.value,
       })
       progressiveInvestmentTaxState = settlement.state
       if (nonSuperTaxation === 'legacy_effective_return') {
@@ -1458,7 +1455,7 @@ function addRuleWarnings<T>(
     addWarning(
       warnings,
       'RULES_PROJECTED_BEYOND_KNOWN_HORIZON',
-      `${resolution.ruleKind} rules use ${resolution.appliedFuturePolicy === 'statutory_indexation' ? 'projected statutory indexation' : 'nominal holding'} beyond ${resolution.explicitKnownHorizonEnd ?? 'their known horizon'}.`,
+      `${resolution.ruleKind} rules use ${resolution.appliedFuturePolicy === 'statutory_indexation' ? 'projected statutory indexation' : 'nominal holding'} after explicit coverage ends.`,
     )
   }
   if (resolution.unsupportedStatutoryIndexation) {

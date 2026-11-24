@@ -591,7 +591,10 @@ function summariseResolution<T>(resolution: RuleResolution<T>) {
     metadata: resolution.metadata,
     configuredFuturePolicy: resolution.configuredFuturePolicy,
     appliedFuturePolicy: resolution.appliedFuturePolicy,
+    explicitKnownHorizonEnd: resolution.explicitKnownHorizonEnd,
     projectedBeyondKnownHorizon: resolution.projectedBeyondKnownHorizon,
+    unsupportedStatutoryIndexation: resolution.unsupportedStatutoryIndexation,
+    values: resolution.values,
   }
 }
 

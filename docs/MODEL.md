@@ -547,6 +547,17 @@ If a statutory indexation mechanism cannot be supported adequately, fall back to
 `hold_nominal` and emit `UNSUPPORTED_RULE_INDEXATION` rather than silently
 inventing a value.
 
+### Per-value continuation conventions (v1)
+
+These conventions apply the policies above to each rule value (decision D18 in `ROADMAP.md`):
+
+- **Explicit horizon.** A value is explicit while the date is on or before its own `metadata.effectiveTo` (always, if it has none). After that it is continued by its own `futurePolicy`. The version window still selects which version is in force.
+- **Steps.** An annually indexed value takes one step for each 1 July after its `effectiveTo`, up to the date; the maximum Age Pension rate takes one half-year step for each 20 March and 20 September (§16.10). Steps count from the latest explicit value of that member, never from fixed dates.
+- **No decrease.** Every indexed value is compounded at `max(0, proxy rate)`, so a negative inflation assumption never lowers a projected government value. This includes the maximum-rate approximation.
+- **Statutory base.** A rule value may carry an unrounded statutory base amount; projection then compounds from it rather than from the rounded published figure. Where none is recorded, the published figure is the base, a known limitation recorded in `docs/CONFIDENCE.md`.
+- **Held values.** `hold_nominal`, and `legislated_schedule` after its last scheduled value, hold the last explicit value. A value used past its horizon counts as projected for `RULES_PROJECTED_BEYOND_KNOWN_HORIZON`, whether indexed or held.
+- **Unsupported.** A `statutory_indexation` value with no supported method in the continuation registry (`src/rules/continuation.ts`) is held and raises `UNSUPPORTED_RULE_INDEXATION`.
+
 ### 4.8 Numeric precision and rounding
 
 Financial calculations use full JavaScript numeric precision. Do not round intermediate balances to cents, dollars, or displayed values unless the applicable government rule explicitly requires a statutory rounding step.
@@ -2117,7 +2128,7 @@ This subsection is the one home for their future treatment:
 
 - SG remains **12%** until legislation changes it,
 - concessional cap uses statutory AWOTE indexation with its legislated increment,
-- maximum contribution base uses its statutory AWOTE-based indexation/rounding,
+- maximum contribution base is derived at each date as concessional cap × 100 ÷ SG rate (as a percentage), rounded down to the nearest $10, from the cap and SG rate in force at that date (ATO, checked 24 November 2026),
 - Division 293 threshold is held nominally until legislation changes it,
 - transfer balance cap uses statutory CPI indexation with its legislated
   increment.
@@ -3563,7 +3574,7 @@ When `fireDate` is null, `ringfencedOffsetEmergencyCashAtFireReal` and `mortgage
 
 `projectedEndingBalanceAtFireReal` is the ending investable assets of the final `fireDate` simulation at `projectionEndDate`, including any unused retirement cash reserve, in as-of-date dollars. `additionalProjectedLegacyFromAdditionalWorkReal` is that amount less the ending investable assets of the `financialIndependenceDate` simulation. It therefore includes the effect of waiting for strategy readiness as well as the selected extra work. Both are `null` when `fireDate` is null.
 
-`ruleSetSummary` gives, for each rule family (tax, Medicare, super, Age Pension), the resolved rule version and continuation policy at `asOfDate` and at `projectionEndDate`, with source metadata, plus the CPI and wage-growth proxies (§4.7). `assumptionsSummary` echoes the model assumptions and ownership inputs and names the investment-tax method. It also holds `searchDiagnostics` and `performanceDiagnostics` (candidate months examined and simulation and solver counts, §24), which are diagnostic and never user copy.
+`ruleSetSummary` gives, for each rule family (tax, Medicare, super, Age Pension), the resolved rule version and continuation policy at `asOfDate` and at `projectionEndDate`, with source metadata, plus the CPI and wage-growth proxies (§4.7). For each value it also gives its provenance: status (explicit, indexed, held or approximated), whether its indexation is unsupported, the source metadata of the explicit value, the configured and applied policy, its explicit horizon, the number of adjustments applied, the proxy used and the rounding method. `assumptionsSummary` echoes the model assumptions and ownership inputs and names the investment-tax method. It also holds `searchDiagnostics` and `performanceDiagnostics` (candidate months examined and simulation and solver counts, §24), which are diagnostic and never user copy.
 
 If no candidate passes the authoritative normal retirement simulation before `projectionEndDate`, `financialIndependenceDate`, `strategyReadyDate` and `fireDate` are all `null`.
 
@@ -3715,7 +3726,7 @@ interface VersionedRuleValue<T> {
 
 A value whose `futurePolicy` is `statutory_indexation` must carry `indexation`, and the engine must implement its timing and rounding; otherwise §4.7 applies (hold the value and emit `UNSUPPORTED_RULE_INDEXATION`). The CPI and national wage proxies are defined in §4.7. Current values are listed in §27 and their sources in §28.
 
-Continuation operates **per value**, not by freezing or escalating a whole tax, super or pension family as one block.
+Continuation operates **per value**, not by freezing or escalating a whole tax, super or pension family as one block (conventions in §4.7). Increments, timing, rounding direction and the non-decrease rule for each indexed value are held in a typed registry in `continuation.ts`; the rule files keep the descriptive `indexation` text. `indexation` may also carry `unroundedIndexedValue`, the unrounded statutory base amount.
 
 For every projected value, the engine retains enough provenance for `ruleSetSummary` (§18) to give:
 
