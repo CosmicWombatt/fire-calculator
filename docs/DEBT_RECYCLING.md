@@ -1487,6 +1487,8 @@ Solver contract (`src/model/debtRecyclingBreakeven.ts`): the default bracket is 
 - `no_crossing` — the wealth differences at both ends of the bracket have the same sign;
 - `non_monotonic` — the sampled differences reverse direction by more than the wealth tolerance.
 
+The checks run in this order: all five samples (any non-finite sample is an error), then monotonicity, then an endpoint within the wealth tolerance (`found` at that endpoint), then the sign check, then bisection. If bisection narrows the interval to the return tolerance, or reaches the iteration limit, without the residual within the wealth tolerance, the result is `non_monotonic`: the crossing is a step change, not a root.
+
 Invalid bounds or a non-finite wealth difference are errors.
 
 The Stepped strategy's conditional sale timing creates step changes. Where the supported interval is materially non-monotonic, the solver returns `non_monotonic` rather than a misleading single root.
