@@ -460,6 +460,8 @@ Use **Projected after-tax wealth** for the main metric when a full label is need
 
 ### Inputs
 
+The standalone calculator opens with a prefilled example scenario, following the §12 rules for example data. Its values, including the example ownership and loan-split choices, are demonstration inputs set in code; this section doesn't fix them. Field bounds are in `DEBT_RECYCLING.md` §27.
+
 #### Household
 
 Support:
@@ -512,7 +514,7 @@ Do not ask for original/remaining loan term, loan end date, interest-only status
 
 #### Investment assumptions
 
-Show:
+Show these inside a disclosure that starts closed:
 
 - **Expected annual investment return**
 - **Return paid as income**
@@ -912,7 +914,17 @@ Do not centralise switches merely because they are switches.
 ### Frequently used
 
 - Relationship status
-- Homeownership
+- **Your home**: **Renting**, **Own with a mortgage** or **Own outright**
+
+**Your home** maps to the engine as:
+
+```text
+Renting               -> homeownership = 'nonHomeowner', no mortgage
+Own with a mortgage   -> homeownership = 'homeowner', the Mortgage section's loan
+Own outright          -> homeownership = 'homeowner', no mortgage
+```
+
+"No mortgage" means an empty `debts` list (`MODEL.md` §5.1). Switching away from **Own with a mortgage** keeps the mortgage fields in the draft, excluded from calculation, so switching back restores them.
 
 The normal UI quietly assumes Age Pension residence requirements are met. This
 is not exposed as a routine Household control.
@@ -969,7 +981,7 @@ Extra voluntary concessional contributions are a strategy choice and belong in *
 - **Pay growth above inflation**
   - Helper: **Use 0% if you expect pay to broadly keep pace with inflation.**
 
-Division 293 payment source is a strategy choice and moves to **Your plan**, shown only when relevant.
+Division 293 payment source is a strategy choice and belongs in **Your plan**, shown only when relevant.
 
 ### Pay growth context
 
@@ -1029,8 +1041,6 @@ Do not add:
 - a WATO input,
 - a deduction-classification migration prompt.
 
-Advanced settings should be progressively disclosed.
-
 ## 7. Investments
 
 ### Frequently used
@@ -1041,7 +1051,9 @@ Advanced settings should be progressively disclosed.
 For couples also show:
 
 - **Your share of investments outside super**
-  - Helper: **Used for your current ordinary/direct investments and future direct investing. Debt-recycled investments can use a separate owner when Debt recycling is on.**
+  - Helper: **How your current investments outside super are split today.**
+- **Owner of future investments outside super** — **You / Partner / Joint 50/50**
+  - Helper: **Used for new investments from here on. Debt-recycled investments use the separate owner in Your plan.**
 
 Show the partner's share as derived read-only context:
 
@@ -1050,17 +1062,17 @@ Your share       60%
 Partner share    40%
 ```
 
-Only one percentage is editable. Require 0–100%; Partner is always `100% - Your share`. Default to 50/50 for the built-in couple example unless the example scenario specifies otherwise.
+Only one percentage is editable. Require 0–100%; Partner is always `100% - Your share`. The built-in couple example uses 50/50 for the current split and Joint 50/50 for future investments, unless the example scenario specifies otherwise.
 
-For single-person households, ownership is always 100% and this control is hidden.
+For single-person households, ownership is always 100% and both controls are hidden.
 
-When Debt recycling is off, this ownership split applies to the full current non-super balance and all future non-super investing. When Debt recycling is on, it applies to the opening ordinary/direct portion and future direct additions; the current/future DR pool uses the separate DR owner from Your plan.
+The current split maps to `nonSuper.ownershipShareByPerson` and the future-investments owner to `nonSuper.futureAdditionsOwnershipShareByPerson` (`MODEL.md` §5.3). When Debt recycling is on, the current split applies to the opening ordinary/direct portion only; the current and future DR pool uses the separate DR owner from Your plan.
 
 The ring-fenced offset is not part of Investments because it belongs to the mortgage and has materially different withdrawal treatment.
 
 ### Advanced — existing capital gain
 
-When **Investments outside super** is positive, allow one optional field:
+When **Investments outside super** is positive, or the field below already holds a value (so the user can see and clear it), allow one optional field:
 
 - **Current unrealised capital gain**
   - Helper: **Approximate capital gain already included in your current investments. Leave blank if unknown.**
@@ -1075,11 +1087,11 @@ Require:
 
 This is one aggregate household estimate. Do not ask for cost base, purchase dates, tax parcels, separate owner gains or a separate DR gain. When DR is enabled, the engine allocates this opening gain across the current ordinary/direct and debt-recycled pools internally.
 
-This input exists to improve near-retirement modelling where a material gain is already embedded in the current portfolio. Future projected capital growth continues to use the existing FIRE future-CGT methodology.
+This input exists to improve near-retirement modelling where a material gain is already embedded in the current portfolio. `MODEL.md` §5.3 defines how the engine uses it. Future projected capital growth uses the FIRE future-CGT methodology in `MODEL.md` §7.9.
 
 ## 8. Spending
 
-Use a compact editable list based on the existing `ExpenseItem` fields.
+Use a compact editable list based on the `ExpenseItem` fields (`MODEL.md` §5.4).
 
 The UI may collect an expense amount at a user-selected frequency for convenience, while the engine continues to receive the annual amount required by `ExpenseItem`.
 
@@ -1117,7 +1129,7 @@ Monthly      × 12
 Annual       × 1
 ```
 
-This conversion is a UI/domain-adapter convenience only. Do not add frequency to `ExpenseItem` solely to support the editor unless persistence or another product requirement later needs the user's chosen entry frequency.
+This conversion is a UI/domain-adapter convenience only. Frequency is UI draft state (persisted under §23), not an `ExpenseItem` field.
 
 Changing Frequency changes the meaning of the currently entered Amount.
 
@@ -1163,7 +1175,7 @@ For Custom, label the percentage field:
 
 Helper:
 
-**100% follows inflation fully; 50% applies half of the inflation assumption.**
+**100% follows inflation fully; 50% grows at about half the inflation rate.**
 
 Do not expose a raw `Inflation multiplier` field to normal users.
 
@@ -1183,7 +1195,7 @@ retirementMultiplier = displayedPercentage / 100
 
 Helper:
 
-**100% keeps this expense unchanged in real terms; 80% models 20% less in retirement.**
+**100% keeps this expense as it was before retirement; 80% models 20% less in retirement.**
 
 Do not ask users to type raw factors such as `0.8`.
 
@@ -1207,7 +1219,7 @@ The current model supports mortgage debt only.
 
 ### Visibility
 
-Show the Mortgage section by default where the household/homeownership state makes mortgage inputs relevant.
+Show the Mortgage section only when **Your home** is **Own with a mortgage** (§5). Otherwise the section is not shown and no mortgage, offset, Emergency cash or mortgage strategy input is sent to the engine.
 
 Do not use a generic SaaS-style “Add mortgage” interaction for the primary mortgage.
 
@@ -1236,7 +1248,7 @@ These values materially affect mortgage interest, accessible retirement capital 
 
 - **Mortgage fees per year**
 
-Engine fields retain their existing names. Use the user-facing labels **Cash currently in offset** and **Emergency cash kept aside** in normal forms.
+Engine field names (`currentOffsetBalance`, `minimumRingfencedOffsetBalance`, `MODEL.md` §5.5) are not shown to users. Use the user-facing labels **Cash currently in offset** and **Emergency cash kept aside** in normal forms.
 
 **Cash currently in offset** means the actual cash held in the mortgage offset today.
 
@@ -1342,17 +1354,17 @@ Only Income is editable; Capital growth is `100% - Income`.
 - **Franking credits relative to distributions**
   - Helper: **Estimated franking credits as a percentage of cash investment income.**
 
-The return fields are **after fees and before investment tax**. Franking credits are modelled separately, so users should not include franking-credit value in the return field as well.
+The return fields are **after fees and before investment tax**. Franking credits are modelled separately, so the return field excludes franking-credit value; the field helpers say so.
 
-The normal UI no longer asks for separate after-tax super returns before and after retirement. The engine derives the tax treatment for non-super, super accumulation and retirement-phase super from the same before-tax assumptions and the rules in `MODEL.md`.
+The UI does not ask for after-tax returns. The engine derives the tax treatment for non-super, super accumulation and retirement-phase super from the same before-tax assumptions and the rules in `MODEL.md`.
 
 Provide deeper methodology on demand:
 
-**The calculator estimates tax on investment income and future capital gains rather than asking you to guess an after-tax return. While you are working, ordinary non-super investment tax uses a simplified person-specific return adjustment. In the normal retirement projection, modelled investment income and franking are taxed progressively for each owner as the portfolio changes. Future CGT remains simplified and does not track purchase parcels or capital gains already embedded in today's balance.**
+**The calculator estimates tax on investment income and future capital gains rather than asking you to guess an after-tax return. While you are working, ordinary non-super investment tax uses a simplified person-specific return adjustment. In the normal retirement projection, modelled investment income and franking are taxed progressively for each owner as the portfolio changes. Future CGT remains simplified and does not track purchase parcels. Capital gains already embedded in today's balance are included only through the optional Current unrealised capital gain estimate.**
 
 The first partial financial year after retirement includes only investment income and franking generated from the modelled retirement date onward. The calculator does not reconstruct salary or tax already earned/paid earlier in that financial year.
 
-Expanded methodology should explain that, for simplicity, the FIRE engine uses the **future CGT methodology for all capital growth generated by the projection**, including projected gains before the legislation's 1 July 2027 commencement date. It estimates tax on capital growth above inflation and applies the minimum 30% income-tax rate where relevant. It should make clear that this is a prospective modelling assumption, that actual pre-commencement legal treatment differs, and that actual CGT is normally deferred until sale while the FIRE engine reserves the estimated tax drag as returns accrue.
+Expanded methodology must explain that, for simplicity, the FIRE engine uses the **future CGT methodology for all capital growth generated by the projection**, including projected gains before the legislation's 1 July 2027 commencement date. It estimates tax on capital growth above inflation and applies the minimum 30% income-tax rate where relevant. It must make clear that this is a prospective modelling assumption, that actual pre-commencement legal treatment differs, and that actual CGT is normally deferred until sale while the FIRE engine reserves the estimated tax drag as returns accrue.
 
 The standalone Debt Recycling calculator is different: it keeps gross buy-and-hold investment state and calculates explicit embedded CGT for reporting. For those unsold holdings, assume eventual disposal after employment/baseline labour income has ceased. Actual Stepped sales during the standalone projection use the entered taxable-income context.
 
@@ -1364,25 +1376,13 @@ Do not imply that the Retirement funding graph separately calculates a transacti
 
 Do not add routine CPI-indexation or national-wage inputs.
 
-Use the existing **Inflation** assumption as the deterministic proxy for government parameters that are genuinely CPI-indexed, while preserving the engine's statutory timing/rounding rules.
+The engine projects CPI-indexed government values from the **Inflation** assumption and AWOTE/wage-indexed super values from an internal national wage-growth proxy, as `MODEL.md` §4.7 defines. The wage proxy is separate from the person's **Pay growth above inflation**.
 
-For AWOTE/wage-indexed super parameters, the engine uses an internal national wage-growth methodology:
-
-```text
-nominal national wage growth =
-  Inflation
-  + 1.2% real national wage growth
-```
-
-This is separate from the person's **Pay growth above inflation**.
-
-Normal UI should expose this only as concise methodology/assumption context:
+The normal UI exposes this only as concise methodology/assumption context:
 
 **Known legislated values are used where available. Some later government values are projected using your inflation assumption or a separate national wage-growth assumption.**
 
 Do not add a user-facing national-wage-growth input.
-
-Advanced or less commonly changed assumptions should be progressively disclosed where appropriate.
 
 ## 10A. Your plan
 
@@ -1459,6 +1459,8 @@ Do not present projected future cap headroom or projected future excesses as war
 
 ### While working
 
+Show **While working** and **At retirement** only when **Your home** is **Own with a mortgage** (§5).
+
 Keep the working-period mortgage strategy choices in **Your plan**, because these are deliberate what-if choices rather than current mortgage facts.
 
 Show:
@@ -1468,7 +1470,7 @@ Prioritise offset        Off / On
 Debt recycling           Off / On
 ```
 
-They are mutually exclusive because they are alternative uses of the same working-period cash. If the user attempts to enable both, show an inline validation state and do not calculate until the combination is valid. Do not silently switch the other control off.
+They are mutually exclusive because they are alternative uses of the same working-period cash. While either is On, disable the other's On option. Do not silently switch the other control off. If both arrive On, for example from a restored draft, show an inline validation state and do not calculate until the combination is valid.
 
 Helper for **Prioritise offset**:
 
@@ -1492,47 +1494,13 @@ For couples also show:
 
 For a single person the owner is implicit and hidden.
 
-Validation:
-
-```text
-0 <= Current deductible debt <= Current mortgage balance
-0 <= Current debt-recycled investments <= Investments outside super
-```
-
-If Current deductible debt is positive, Current debt-recycled investments must also be positive.
+Show the debt-recycling validation errors in `MODEL.md` §19 inline against these fields: deductible debt between zero and the mortgage balance, debt-recycled investments between zero and Investments outside super, and positive debt-recycled investments whenever deductible debt is positive.
 
 When Debt recycling is Off, pass zero current deductible debt and zero current debt-recycled investments to the model. The UI may retain prior draft values so toggling the strategy back on does not require re-entry.
 
 Do not add loan-split sizes, deductible percentages, redraw history, interest-only inputs, transaction tracing or cost-base fields to FIRE.
 
-Working-period allocation follows these rules:
-
-```text
-Current excess offset = Cash currently in offset - Emergency cash kept aside
-```
-
-When **Prioritise offset** is On:
-
-- retain current excess offset up to useful mortgage-offset capacity;
-- direct future positive working cash that would otherwise become non-super into offset until useful capacity is full;
-- release only cash above useful offset capacity to ordinary/direct investments as scheduled principal falls;
-- Debt recycling must be Off.
-
-When **Debt recycling** is On:
-
-- keep the Emergency cash aside in offset;
-- recycle current excess offset through remaining private/non-deductible mortgage debt before the first projected return;
-- direct any opening amount above remaining private debt to ordinary/direct investments;
-- while working, continuously recycle cash that would otherwise become non-super through remaining private debt;
-- once private debt reaches zero, later additions are ordinary/direct investments.
-
-When both strategies are Off:
-
-- keep only the Emergency cash aside in offset;
-- move current excess offset to ordinary/direct investments at model start;
-- invest later eligible working surplus directly outside super.
-
-Offset interest always applies to private/non-deductible debt first and deductible debt second. Once private debt is fully offset or reduced to zero, remaining protected offset cash may reduce deductible-debt interest.
+Working-period allocation under each strategy, including how current excess offset is treated and the offset ordering between private and deductible debt, is defined in `MODEL.md` §5.5, §12.1, §13.1 and §13.4. The UI does not restate those rules.
 
 ### At retirement
 
@@ -1547,7 +1515,7 @@ Helper:
 
 **Applied at the estimated retirement date.**
 
-This choice controls only the retirement transition. It does not change the working-period allocation above. Debt recycling + Pay off remains valid.
+This choice controls only the retirement transition. It does not change the working-period allocation (`MODEL.md` §5.5). Debt recycling with Pay off is valid.
 
 The mortgage balances, offset and repayment facts remain in the Mortgage section.
 
@@ -1577,7 +1545,7 @@ Helper:
 
 **Minimum extra time worked after the plan first reaches core financial independence.**
 
-If the selected retirement cash reserve takes longer to become fully fundable, that later strategy-ready date may determine actual retirement. Do not add the extra-work duration again after reserve readiness.
+If the selected retirement cash reserve takes longer to become fully fundable, that later strategy-ready date may determine actual retirement. `MODEL.md` §14.11 defines how the extra-work minimum and reserve readiness combine.
 
 ### Retirement cash reserve
 
@@ -1671,14 +1639,7 @@ division293PaymentSource: 'cash' | 'super'
 
 The draft-to-domain adapter applies that shared value to each `PersonInputs.division293PaymentSource` before calculation. The public UI must not expose or persist different payment sources for You and Partner.
 
-When migrating an older saved draft that contains per-person Division 293 payment sources:
-
-- single person: preserve that person's value;
-- couple with matching values: preserve the shared value;
-- couple with different values: use **Household cash**;
-- missing value: use **Household cash**.
-
-Do not add migration UI for the mixed legacy case. This application is pre-release; the deterministic migration default is sufficient.
+Per-person payment sources existed only in draft schemas before v6, which are not migrated (§23).
 
 Keep low-level engine support for person-specific attribution. The UI constraint does not require removing engine tests that exercise different per-person values directly.
 
@@ -1690,8 +1651,9 @@ Do not move these to Your plan:
 - expense frequency,
 - expense inflation behaviour,
 - expense retirement-spending percentage,
-- expense dates,
-- Age Pension residence assumption.
+- expense dates.
+
+The Age Pension residence assumption is not a user control (§5).
 
 Age Pension is modelled when eligible under the supported assumptions. It is not a strategy toggle.
 
@@ -3295,7 +3257,8 @@ Do not send calculator input data to a server merely to implement persistence.
 ### Persist
 
 Persist user-editable calculator draft state required to restore the scenario,
-including UI-only state that materially changes interpretation, such as expense
+including UI-only state that materially changes interpretation, such as **Your
+home**, the owner of future investments outside super, expense
 frequency, the household-level Division 293 payment-source choice,
 `retirementCashReserveMonths`, the optional Current unrealised capital gain,
 Prioritise offset, Debt recycling, Current deductible debt, Current debt-recycled
@@ -3331,6 +3294,11 @@ On load:
 
 A safe full fallback is allowed only when both the visible draft and calculation
 state fall back together.
+
+Drafts from schemas before v6 are not migrated. On load they fall back in full
+to the example scenario, with a restrained notice:
+
+**Your saved scenario is from an earlier version of the calculator and can't be restored. The example scenario is shown instead.**
 
 ### Retirement-reserve migration
 
@@ -3507,7 +3475,8 @@ When implementing the UI:
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
-- **24 November 2026 (M1 spec pass, in progress).** Added the navigation header and this change log. Moved the dated status history from the top of the file to this log.
+- **24 November 2026 (M1 G1: §3A inputs, §5–10A).** Household asks **Your home** (Renting / Own with a mortgage / Own outright); Mortgage and its strategies show only with a mortgage (§5, §9, §10A). Investments adds **Owner of future investments outside super** (§7). Drafts before schema v6 are no longer migrated and fall back with a notice (§23); the per-person Division 293 migration is removed (§10A). Corrected the expense helpers (§8) and the embedded-gain methodology copy (§10). Prioritise offset / Debt recycling now disables the other option instead of showing an error (§10A). The standalone calculator's example values and the closed investment-assumptions disclosure are documented (§3A). The Age Pension residence assumption is not listed as a control (§10A). Working-period allocation, debt-recycling validation, the wage proxy and the extra-work rule now point to `MODEL.md` instead of restating it.
+- **24 November 2026 (M1 G0).** Added the navigation header and this change log. Moved the dated status history from the top of the file to this log.
 - **3 September 2026.** Returned the FIRE mortgage strategy controls to Your plan.
 - **1 September 2026.** Revised simplified FIRE Debt Recycling, the opening embedded-CGT input and the reconciled capital-breakdown presentation.
 - **31 August 2026.** Clarified the standalone ownership-tax assumptions, the annual-anniversary comparison horizon and the interest-rate sensitivity interaction. Specified the FIRE UX for progressive retirement tax and simulation-authoritative capital results.

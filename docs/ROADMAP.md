@@ -65,7 +65,7 @@ Follow the default unless a different call is recorded here.
 | Group | Sections | Status |
 | --- | --- | --- |
 | G0 | Navigation headers, change logs, glossary shell, § reference check | Done |
-| G1 | MODEL §1–6; UI_DESIGN §3A input mapping, §5–10A | Not started |
+| G1 | MODEL §1–6; UI_DESIGN §3A input mapping, §5–10A | Done |
 | G2 | MODEL §7–11, §27–28 | Not started |
 | G3 | MODEL §12–13; DEBT_RECYCLING §6–16, §22–23 | Not started |
 | G4 | MODEL §14–16 | Not started |
@@ -74,10 +74,25 @@ Follow the default unless a different call is recorded here.
 | G7 | Finish the glossary and change logs, final pass on requirement words, "How to check" | Not started |
 
 **Notes for later groups**
+- G2: MODEL §7.9.5 attributes the whole `nonSuper.balance` by the ordinary ownership map, while §5.3 gives the debt-recycled pool its own owner. The working-period code follows §7.9.5: it fixes the household return from ordinary shares and applies it to the whole balance, so a different debt-recycled owner doesn't change the working return. Decide which is right; the other becomes an M2 defect.
 - G3: FIRE's debt-recycling rules are spread through MODEL §5, §7 and §12–14, with no single home (item 2).
+- G3: MODEL §12.5 describes the model-start excess-offset transfer for `continue_repayments` without the working-strategy qualification in §5.5 and §12.3.
+- G5: Add to MODEL §19 the validation rules §5–6 now state but §19 lacks: `annualFees >= 0`, the household-wide sum of debt-recycled investments, and the bounds in the G1 defects list (item 2).
+- G5: `DEBT_RECYCLING.md` §27 still describes three ownership splits for ordinary FIRE ownership, and §27 and §26.20 still reject FIRE debt recycling with `pay_off`. MODEL §5.3 and §5.5 allow both.
+- G5: MODEL §26 describes the offset as benefiting private debt only; §5.5 and §12.1 let remaining offset reduce deductible interest.
+- G5/G6: MODEL §19 treats failed SOR scenarios generally as scenario results; §6.1.5 says an `expected` failure is a consistency defect.
 - G5: UI_DESIGN §18 (Visual System) overlaps `STYLE.md`. Ask whether UI_DESIGN §18 becomes a pointer to `STYLE.md` (item 2).
 
-**Open questions from M1.** Questions the pass can't settle are listed here until you decide them; each answer is then written into the spec. None yet.
+**Open questions from M1.** Questions the pass can't settle are listed here until you decide them; each answer is then written into the spec.
+
+Decided in G1 (24 November 2026), all written into the spec:
+- Q1. No-mortgage households: Household asks **Your home** (Renting / Own with a mortgage / Own outright), which sets Age Pension homeownership and whether a mortgage exists (UI_DESIGN §5, §9; MODEL §5.1).
+- Q2. Display precision: money as MODEL §4.8 (3 significant figures for headlines, $100 for detail); percentage inputs up to 2 decimal places.
+- Q3. The ending-balance target counts all investable assets, including super not yet accessible at plan end, and excludes the Emergency fund (MODEL §6, §6.2.7).
+- Q4. Drafts from schemas before v6 are not migrated; they fall back to the example with a notice (UI_DESIGN §23). The Division 293 per-person migration rules are removed (MODEL §9.4, UI_DESIGN §10A).
+- Q5. Couple ownership: an editable current % split, plus Person A / Person B / Joint 50/50 for future direct investing; debt-recycled investments keep their own owner (MODEL §5.3, UI_DESIGN §7).
+- Q6. A FIRE mortgage repayment must exceed the first month's modelled interest (MODEL §5.5).
+- Q7. Prioritise offset and debt recycling are exclusive across the whole household (MODEL §5.5).
 
 ## M2. Accuracy pass
 
@@ -98,7 +113,49 @@ Follow the default unless a different call is recorded here.
 5. **MODEL §29.** Each item is marked met, with the test that proves it, or recorded as a gap with a follow-up.
 6. **Discrepancies.** Every discrepancy found, including code defects recorded in M1, is resolved one of two ways: the code is fixed (test first), or the spec is changed with your approval. The pull request lists every rebaselined golden value and why it changed.
 
-**Defects found in M1.** Places where the shipped code differs from the spec and the spec stays as written (D11). M2 fixes each one, test first. None yet.
+**Defects found in M1.** Places where the shipped code differs from the spec and the spec stays as written (D11). M2 fixes each one, test first. Each entry names the spec section and the code location found in M1.
+
+*From G1 (MODEL §1–6, UI_DESIGN §3A inputs, §5–10A):*
+
+Engine and rules
+1. Government values outside `src/rules` (MODEL §2.3): preservation-age cohorts and the age-65 threshold (`src/super/preservation.ts`), the minimum CGT rate and super investment-tax rates (`src/model/investmentTax.ts`), and the 1.2% wage proxy repeated inline (`src/model/calculateFirePlan.ts`, instead of `NATIONAL_REAL_WAGE_GROWTH`).
+2. Missing validation errors (MODEL §2.4, §5, §6): expense start date after end date; negative tax deductions (reaches a `RangeError`), salary sacrifice or employer super rate; negative `retirementMultiplier`; duplicate person or mortgage IDs; fractional `targetAge` or `additionalWorkAfterFireMonths`, negative `additionalWorkAfterFireMonths`, `inflation <= -100%` (all throw later); a `targetAge` reached before the first projection month (`src/model/validateInputs.ts`).
+3. A direct `calculateFirePlan` call accepts a current-year voluntary contribution above the included headroom and only warns (MODEL §3, §19 require an error). The UI adapter blocks it.
+4. Retirement month ordering (MODEL §4.2): the scheduled principal payment updates debt state before the progressive-tax settlement, so a tax-funded sale of debt-recycled investments sees post-payment debt (`src/model/retirementSimulation.ts`).
+5. Reported tax (MODEL §4.5): `householdTaxReal` and `monthlyEmploymentTaxNominal` use gross income tax plus Medicare without LITO/WATO. Net employment cash is correct.
+6. Rule continuation (MODEL §4.7): policy is resolved per family, not per value; CPI-linked values have no non-decrease floor (negative inflation lowers the transfer balance cap); super indexation steps from the rounded snapshot rather than the statutory base quarter; the built-in path never emits `UNSUPPORTED_RULE_INDEXATION`; `ruleSetSummary` lacks member-level policies and horizons; `AGE_PENSION_RATE_INDEXATION_APPROXIMATED` fires for an explicit rule value as well as a projected one (`src/rules/repository.ts`, `src/rules/continuation.ts`).
+7. Negative return inputs produce negative cash income and franking in the shared effective-return decomposition (MODEL §6 and §7.9.1 floor them at zero); retirement-phase super gets −10.595% from a −10% input (`src/model/investmentTax.ts`).
+8. Under `continue_repayments`, excess offset above useful capacity is never released in retirement, even after the principal reaches zero (MODEL §5.5). It stays outside the withdrawal accounts (`src/model/retirementSimulation.ts`). G3 confirms the retirement rule in §12.
+9. Engine boundary types are looser than §5.5 and §6: `prioritiseOffsetDuringAccumulation` and `retirementCashReserveMonths` are optional, and a missing `currentOffsetBalance` falls back to the Emergency fund (`src/types/inputs.ts`, `src/model/accumulate.ts`).
+10. An unexpected `expected` SOR failure is reported like a stressed-path failure, with no consistency diagnostic (MODEL §6.1.5, `src/model/runSequenceOfReturns.ts`).
+11. `retirementCashReserveShortfallAtFire` subtracts the raw opening reserve, which can exceed the target by floating-point noise, giving a tiny negative shortfall (MODEL §6.2.3, `src/model/runSequenceOfReturns.ts`).
+12. Product return defaults have no version or metadata separate from the example object (MODEL §6, `src/features/calculator/exampleInputs.ts`).
+13. The public `FireResult.projection` carries month-level `CONCESSIONAL_CAP_EXCEEDED` warnings for projected future excesses (MODEL §2.4, §9.3, UI_DESIGN §10A).
+
+Persistence
+14. Pre-v6 draft migrations (v1–v5) are still in the code, and they lose inputs anyway because they fail the newer return-field shape check. Remove them and show the fallback notice in UI_DESIGN §23 (decision Q4; `src/features/calculator/calculatorPersistence.ts`). Persist **Your home** and the future-investments owner (items 25–26) in a new schema version.
+
+Standalone Debt Recycling UI
+15. Changing only the interest rate can move the payoff month by one because of floating-point residue, which also moves the comparison horizon (UI_DESIGN §3A; `src/model/debt.ts`, `src/model/debtRecyclingComparison.ts`).
+16. After a manual edit makes the loan briefly non-amortising, the term anchor stays cleared and later rate-only edits stop updating the repayment (UI_DESIGN §3A, `src/features/debt-recycling/debtRecyclingDraft.ts`).
+
+FIRE UI
+17. Excluded features (MODEL §3) are not all listed in the assumptions and limitations; neither are the WATO deduction approximation (§4.5) or the note that future published indexed values may differ (§4.7) (`src/App.tsx`).
+18. Household does not show current ages or the projection end date (UI_DESIGN §5).
+19. Missing helpers: super balance and salary (UI_DESIGN §6); the fuller deductions explanation (§6 Tax deductions); the working-versus-retired investment-tax distinction, the first partial retirement year, and the CGT commencement and minimum-rate notes (§10) (`src/features/calculator/PeopleSection.tsx`, `AssumptionsSection.tsx`).
+20. The investment-ownership helper points to Mortgage for the debt-recycled owner, which is in Your plan (UI_DESIGN §7, `InvestmentsSection.tsx`).
+21. The §10 methodology says gains already in today's balance are not modelled; the expense helpers say 50% "applies half" of inflation and 100% "keeps this expense unchanged in real terms". The copy must match the corrected UI_DESIGN §8 and §10 text (`AssumptionsSection.tsx`, `ExpensesSection.tsx`).
+22. **Use maximum included amount** rounds to cents and can still exceed the limit; the mounted input does not pick up the new value (UI_DESIGN §10A, `YourPlanSection.tsx`, `NumericInput.tsx`).
+23. Parse errors for the two debt-recycling opening amounts use flat paths (`debts[0].currentDeductibleDebt`), so the field never shows its inline error (UI_DESIGN §10A, `householdDraft.ts`).
+24. **Extra time** shows no "months" unit and accepts fractions; **Retirement cash reserve** displays an invalid `1.5` as `2` (UI_DESIGN §10A, `YourPlanSection.tsx`, `NumericInput.tsx`).
+
+*From G1 decisions (spec changed in M1; the code must follow):*
+
+25. **Your home** (Renting / Own with a mortgage / Own outright) replaces Homeownership, and Mortgage and its Your plan strategies appear only for Own with a mortgage. Today a household cannot model having no mortgage (Q1; UI_DESIGN §5, §9, §10A). The engine rejects a mortgage for a `nonHomeowner` household (MODEL §5.1).
+26. Couples: the current split stays an editable percentage; a new `nonSuper.futureAdditionsOwnershipShareByPerson` (Person A / Person B / Joint 50/50) owns all later ordinary/direct additions. Today one map does both (Q5; MODEL §5.3, UI_DESIGN §7).
+27. A repayment equal to the first month's interest must be rejected; FIRE accepts it today (Q6; MODEL §5.5, `src/model/validateInputs.ts`).
+28. Prioritise offset on any mortgage excludes debt recycling on every mortgage; today the check is per mortgage (Q7; MODEL §5.5).
+29. Money display precision: headline projected amounts to 3 significant figures and detailed future amounts to the nearest $100; today whole dollars are shown (Q2; MODEL §4.8, §26; `src/App.tsx`, `fireResultView.ts`, `SecondaryFireResults.tsx`).
 
 **How to check.** Read the confidence record. Pick one tax or Age Pension case, enter it into the official calculator and into this app, and compare the two.
 
