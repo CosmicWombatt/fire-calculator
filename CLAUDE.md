@@ -74,12 +74,18 @@ Don't use Ultra or ask Codex to spawn subagents. The pull request lists the tier
 
 **Review.** Every task: read the report and the diff, then run the checks yourself. Codex's report is not evidence that checks passed; these models are known to leave out obstacles that blocked them. Check the diff against `AGENTS.md`: scope, no financial maths in React, no inline government values, no changed expected values, no new dependencies, no network or logging. For UI tasks, do the browser check in `AGENTS.md` yourself if Codex reports it couldn't.
 
-Also spawn the `model-reviewer` subagent (`.claude/agents/model-reviewer.md`; Opus, high effort), giving it the brief and the diff, for any change to:
+Also spawn the `model-reviewer` subagent (`.claude/agents/model-reviewer.md`; Opus, high effort by default) for any code change to:
 - `src/engine.ts`, `src/model`, `src/tax`, `src/super`, `src/pension` or `src/rules`
 - the debt-recycling engine or its comparison logic
 - golden, acceptance, property or boundary tests, or any expected value
 - saved-draft persistence, migration and hydration
 - `index.html`, anything that makes a network request, analytics, or anything else that touches privacy
+
+Give it the brief, the diff, and the summary of the checks you ran (pass/fail counts and any failure output). It reads the summary and doesn't rerun the suites.
+
+Pick its effort by the same rule as the Codex tiers. Pass `effort: "medium"` when the brief pins down the change and its expected values, or the change is small or mechanical. Keep the default high when the code had to work out logic in one of the Sol High areas, or the task failed review before.
+
+Don't use `model-reviewer` for spec-only or docs-only reviews. For those, write a one-off review prompt scoped to the changed sections, and run one review per spec file when the diff is large.
 
 Commit only after the review passes.
 
