@@ -70,17 +70,8 @@ Follow the default unless a different call is recorded here.
 | G3 | MODEL §12–13; DEBT_RECYCLING §6–16, §22–23 | Done |
 | G4 | MODEL §14–16 | Done |
 | G5 | MODEL §17–19, §26; DEBT_RECYCLING §17–21, §27–28; UI_DESIGN §13–16, §14A, §18 | Done |
-| G6 | MODEL §20–25, §29; DEBT_RECYCLING §1–5, §24–26, §29–31; UI_DESIGN §23 | Not started |
+| G6 | MODEL §20–25, §29; DEBT_RECYCLING §1–5, §24–26, §29–31; UI_DESIGN §23 | Done |
 | G7 | Finish the glossary and change logs, final pass on requirement words, "How to check" | Not started |
-
-**Notes for later groups**
-- G6: MODEL §19 now says a failed `expected` SOR scenario raises `AUTHORITATIVE_SIMULATION_INCONSISTENCY` (§6.1.5). Check §22 and §23 (including §23.3 case 40) agree.
-- G6: MODEL §21, §22 invariant 33, §23.1 ("safe optimistic pre-super rejection"), §23.3 case 37, §24 and §29 item 12 still describe a rejecting pre-super bound, and §2.6 and §3 call it optional. §14.2 and §14.9 (G4) say no candidate is rejected on it and the bound is unproven for the shipped return conversion.
-- G6: MODEL §22 invariant 74 and §23.1 say all future ordinary/direct additions use "ordinary ownership"; under Q5 they use the future-additions owner. Invariant 76D cites §7.11.4A, now a pointer to `DEBT_RECYCLING.md` §15.3A.
-- G6: `DEBT_RECYCLING.md` §2.3 ("may additionally keep") and §24 ("Suggested core types") still need the requirement-word pass. Its §5.1 bullets and UI_DESIGN §3A both restate the interest-rate anchor interaction; pick one home.
-- G6: `DEBT_RECYCLING.md` §26.13 says the offset affects private-debt interest only; FIRE (`MODEL.md` §5.5, §12.1) applies remaining offset to deductible debt once private debt is fully offset. Say whether DEBT_RECYCLING §26.13 is standalone-only.
-- G6: MODEL §22–23 and §29: check no invariant or test names the removed warning codes `INSUFFICIENT_PRE_SUPER_LIQUIDITY`, `TRANSFER_BALANCE_HISTORY_REQUIRED` or `PV_SIMULATION_MISMATCH`, and that §23 covers the full §19 validation list.
-- G6: MODEL §23.1 still lists "ordinary/direct non-super ownership limited to Person A / Person B / Joint 50/50" and "opening and ordinary/direct additions attributed using normal non-super ownership"; Q5 and §5.3 changed both.
 
 **Open questions from M1.** Questions the pass can't settle are listed here until you decide them; each answer is then written into the spec.
 
@@ -110,6 +101,9 @@ Decided in G5 (24 November 2026), all written into the spec:
 - Q15. `NEGATIVE_INVESTABLE_SURPLUS` shows under **Needs attention** (UI_DESIGN §14A). The code filters it out: M2 defect 79.
 - Q16. When a person's super access is after the plan end, Super access shows the date and **After plan end**, and the engine returns a `null` balance (MODEL §18, UI_DESIGN §15): M2 defect 67.
 - Q17. The standalone badge reads **Highest projected** (UI_DESIGN §3A): M2 defect 80.
+
+Decided in G6 (24 November 2026):
+- Q18. A saved draft that exists but can't be restored (other than a pre-v6 FIRE draft) shows the labelled example with the notice **Your saved scenario couldn't be restored. The example scenario is shown instead.**, keeping the unreadable value until the user edits or resets (UI_DESIGN §23): M2 defect 84.
 
 ## M2. Accuracy pass
 
@@ -259,6 +253,35 @@ FIRE UI
 78. Results copy: the reliance paragraph does not say results are estimates or that they change with assumptions and future rules (UI_DESIGN §14A); the methodology text omits the month-by-month check of each retirement month and says savings are always invested outside super, ignoring the offset and debt-recycling strategies (MODEL §26); the assumptions list omits stressed-path tax treatment, the partial first retirement year, Emergency cash versus the reserve, no reserve replenishment and today's-dollar reporting (MODEL §26, UI_DESIGN §14A) (`App.tsx`). Extends items 17 and 43.
 79. `NEGATIVE_INVESTABLE_SURPLUS` is filtered out of every Results list, so a negative working cash flow is never shown; under Q15 it belongs under **Needs attention** (UI_DESIGN §14A; `ImportantAssumptions` in `src/App.tsx`).
 80. The standalone badge says **Best projected**; under Q17 it reads **Highest projected** (UI_DESIGN §3A; `DebtRecyclingPage.tsx`, and `tests/e2e/debtRecycling.spec.ts`, which asserts the old label three times).
+
+*From G6 (MODEL §20–25, §29; DEBT_RECYCLING §1–5, §24–26, §29–31; UI_DESIGN §23):*
+
+Privacy
+81. **No browser network test.** MODEL §25 and DEBT_RECYCLING §26.22 require a browser test that records every request while each calculator loads and inputs change; only Node `fetch` traps exist (`tests/unit/engineArchitecture.test.ts`, `tests/unit/calculateFirePlan.test.ts`), and neither Playwright suite intercepts requests. M3 item 1.
+82. **No Content Security Policy** in `index.html` or the build (UI_DESIGN §23, D5). M3 item 3.
+83. **Input-derived values can reach the browser console.** An exception in the initial or restored FIRE calculation escapes render (`useFireCalculation.ts`), so React's default handler writes it to the console. Engine error messages can include input dates, person and mortgage IDs and amounts (`src/model/dates.ts`, `accumulate.ts`, `nonSuperLedger.ts`, and the standalone payoff error in `debtRecyclingComparison.ts`). Nothing is sent off the device. MODEL §25 forbids writing inputs or results to the console. Extends item 74; M3 item 4.
+
+Persistence
+84. In both calculators, a saved draft that fails hydration (corrupt JSON, unknown version, or failing the field checks) falls back to the example with no notice and no example label: because the key exists, the page treats the example as the user's draft, says **Saved on this device** and overwrites the saved value with the example on mount (FIRE: `calculatorPersistence.ts`, `App.tsx`; Debt Recycling: `debtRecyclingPersistence.ts`, `DebtRecyclingPage.tsx`). Under Q18 (UI_DESIGN §12, §23) each calculator must show the example labelled **Example figures** with the notice **Your saved scenario couldn't be restored. The example scenario is shown instead.**, and keep the unreadable value in `localStorage` until the user edits or resets. The hydrators must report why they fell back.
+85. FIRE Planner's footer says **Saved on this device** while the untouched example is shown and nothing is saved (`App.tsx`). UI_DESIGN §23 requires **Example figures** then, as Debt Recycling does. M3 item 7.
+86. Storage calls are unguarded: `getItem`, `setItem` and `removeItem` run outside `try`, so an unavailable or throwing `localStorage` breaks the page (UI_DESIGN §23; both persistence modules). The v9 field check does not type-check `nonSuperOwnershipShareForPrimaryPerson` or `retirementCashReserveMonths`. M3 item 5.
+
+Engine and rules
+87. Missing-rule errors misname the family (MODEL §19): a missing Medicare version is reported as `tax` (`ProjectionRuleGapError('tax', …)` in `accumulate.ts`), the investment-tax gap as a combined family (`nonSuperReturnSchedule.ts`, `debtRecyclingComparison.ts`), and the as-of super error omits the date (`calculateFirePlan.ts`).
+88. The 2027–28 tax rule file reuses the 2026–27 LITO value under the 2027–28 amendment's metadata, so LITO loses its own source (MODEL §20, §28; `src/rules/tax/2027-28.ts`). Extends item 44.
+
+Standalone Debt Recycling
+89. The draft adapter computes first-month interest (`loan × rate / 12`) itself to check the repayment, instead of calling the shared `debt.ts` helper (DEBT_RECYCLING §5.1, UI_DESIGN §25; `debtRecyclingDraft.ts`).
+90. The engine does not check the return, income-share and franking ranges in DEBT_RECYCLING §27; only the draft adapter does (`validateInput` in `debtRecyclingComparison.ts`).
+91. The methodology disclosure omits that recycled borrowing is "used only for the modelled investments" (DEBT_RECYCLING §3.2; `DebtRecyclingPage.tsx`).
+
+Tests (MODEL §22–24, DEBT_RECYCLING §26; M2 item 2)
+92. Golden scenarios: `tests/golden/coreEngine.golden.test.ts` has six full-engine tests, so most MODEL §23.3 cases and all five hardening scenarios have no full-engine golden. `tests/golden/TRACEABILITY.md` follows an older numbering (it matches only through case 18), counts focused unit tests as golden, says current offset is unrepresentable (row 10), cites `PV_SIMULATION_MISMATCH`, and records no expected-value derivation (§23.4).
+93. Warning and validation tests (§19, §23.1): no test asserts `AGE_PENSION_RATE_INDEXATION_APPROXIMATED`, `AGE_PENSION_RESIDENCE_ASSUMED`, `RULES_PROJECTED_BEYOND_KNOWN_HORIZON`, `AUTHORITATIVE_SIMULATION_INCONSISTENCY`, `SOLVER_FAILED_TO_BRACKET`, `UNSUPPORTED_RULE_INDEXATION`, `INVALID_RETURN_COMPOSITION` or `INVALID_RETURN_ASSUMPTION`; nor a failed `expected` SOR scenario, a fresh production rerun of the core FI winner, a cross-mortgage strategy conflict, the household-wide debt-recycled total, or a missing-rule error through `calculateFirePlan`. The validation errors the code lacks are items 2 and 69.
+94. Unit and boundary gaps (§23.1, §23.2): no below/at/above tests for each LITO threshold, the standard deduction cases, the Division 296 threshold before and after indexation, the 2027–28 brackets, or the Medicare and couple deeming neighbours; no dated pre-July-2027 FIRE CGT test, no cutover test with non-zero return and tax, no full-engine month-120 terminal-balance check for every stress path, no Age Pension assessment with both ownership streams, and no three-rate franking benchmark. Extends item 38.
+95. DEBT_RECYCLING §26 gaps: no fixture for §26.2 (zero excess cash), §26.3 (zero return, positive rate), §26.4 (both zero savings and zero benefit), §26.5 (owner symmetry), §26.9 (paired tranche timing), §26.10 per split, or §26.19 (one B-direct/A-DR fixture checking tax, accessible balance and Age Pension together); §26.21 lacks a same-sign near-zero endpoint and a reversal between sample points. Extends items 70 and 73.
+96. The engine-purity test scans five directories but not `src/engine.ts` or `src/types`, and does not check URL, clock, randomness or logging APIs (MODEL §21; `tests/unit/engineArchitecture.test.ts`).
+97. The performance test records no separate SOR run count (MODEL §24; `tests/performance/calculationEngine.performance.test.ts`).
 
 **How to check.** Read the confidence record. Pick one tax or Age Pension case, enter it into the official calculator and into this app, and compare the two.
 

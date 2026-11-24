@@ -497,14 +497,7 @@ Helper for **Monthly excess cash**:
 
 **What you can consistently allocate each month after normal spending and your required mortgage repayment.**
 
-Interest-rate sensitivity behaviour:
-
-- derive an internal amortisation-term anchor from **Current home loan balance**, **Annual mortgage interest rate** and **Required monthly mortgage repayment**;
-- when the user changes only **Annual mortgage interest rate**, automatically update **Required monthly mortgage repayment** using that same term so the scheduled payoff month stays unchanged;
-- keep that term anchor unchanged through repeated interest-rate edits, so returning to the original rate also returns to the original repayment up to normal numeric precision;
-- do not automatically change **Monthly excess cash** when the interest rate changes; it remains the user's stated amount available after the recalculated repayment;
-- if the user manually edits **Current home loan balance** or **Required monthly mortgage repayment**, derive a new amortisation-term anchor from the current values;
-- use the shared model term/repayment helpers rather than implementing mortgage algebra in React.
+Interest-rate sensitivity: when the user changes only **Annual mortgage interest rate**, **Required monthly mortgage repayment** updates so the scheduled payoff month stays the same, and **Monthly excess cash** does not change. Editing **Current home loan balance** or **Required monthly mortgage repayment** sets a new term anchor. `DEBT_RECYCLING.md` §5.1 defines the anchor, its formulas and the shared helpers the page must call; React does no mortgage algebra.
 
 Show concise helper copy with the repayment field:
 
@@ -856,7 +849,7 @@ Do not expose raw internal validation codes.
 
 ### Local persistence
 
-Debt Recycling owns its own versioned browser-local draft, separate from FIRE Planner. Persist user-editable standalone state only. Do not store financial values server-side or in the URL.
+Debt Recycling has its own versioned browser-local draft, separate from FIRE Planner (§23). Financial values are never stored server-side or in the URL.
 
 ### Responsive behaviour
 
@@ -3028,120 +3021,104 @@ The following decisions are **closed for v1**:
 
 ## 23. Local Persistence and Data Privacy
 
-Persist calculator input drafts automatically and locally so users do not lose
-their work when they refresh or return to the application on the same browser
-profile.
+Each calculator saves its input draft automatically in browser `localStorage`, so a refresh or a later visit on the same browser profile restores it. Nothing is sent to a server to implement persistence. This section implements the browser side of `MODEL.md` §25.
 
-For v1, use browser-local `localStorage` and clearly disclose that the scenario
-is saved on the device.
+### Storage
 
-Do not send calculator input data to a server merely to implement persistence.
+| Calculator | `localStorage` key | Schema version written | Versions restored |
+| --- | --- | --- | --- |
+| FIRE Planner | `fire-calculator:scenario` | 9 | 6–9 |
+| Debt Recycling | `fire-calculator:debt-recycling-scenario` | 2 | 1–2 |
+
+Each key holds JSON `{ version, draft }`. The FIRE value also holds `uiMeta.investmentReturnMigrationAcknowledged` for the notice below. Nothing else is stored, and nothing is stored in `sessionStorage`, cookies or IndexedDB.
+
+A calculator saves its draft on every draft change once the user has edited it. While the untouched example is shown, nothing is saved. A calculator with a saved draft restores it on load instead of the example.
+
+Tabs are not synchronised: each tab keeps its own draft in memory and saves it on change, so the last save wins.
+
+If `localStorage` is unavailable or a read or write throws, the calculator still loads and calculates from the example or the in-memory draft; it does not save and does not say **Saved on this device**.
 
 ### Persist
 
-Persist user-editable calculator draft state required to restore the scenario,
-including UI-only state that materially changes interpretation, such as **Your
-home**, the owner of future investments outside super, expense
-frequency, the household-level Division 293 payment-source choice,
-`retirementCashReserveMonths`, the optional Current unrealised capital gain,
-Prioritise offset, Debt recycling, Current deductible debt, Current debt-recycled
-investments and the DR owner choice. Do not persist separate public Division 293
-choices for each person.
+Persist the user-editable draft state needed to restore the scenario, including UI-only state that changes interpretation:
 
-When Debt recycling is Off, retained conditional DR draft values may remain in
-browser-local UI state so toggling the strategy back on restores them, but the
-draft-to-domain adapter must pass zero deductible debt and zero current DR
-investment value to calculation while the toggle is Off.
+- FIRE Planner: **Your home**, the owner of future investments outside super, expense frequency, the household-level Division 293 payment-source choice, `retirementCashReserveMonths`, the optional Current unrealised capital gain, Prioritise offset, Debt recycling, Current deductible debt, Current debt-recycled investments and the DR owner choice. Separate Division 293 choices for each person are not persisted.
+- Debt Recycling: every input in §3A, the two ownership choices and the loan-split strategy. The interest-rate term anchor (`DEBT_RECYCLING.md` §5.1) is not saved; it is derived again from the restored balance, rate and repayment.
 
-Do not persist transient calculation status, worker state, stale flags, or
-derived chart data where it can be recalculated.
+When Debt recycling is Off, its conditional values stay in the draft and are saved, so turning it back on restores them. While it is Off, the draft-to-domain adapter passes zero deductible debt and zero current debt-recycled investments to the engine.
 
-The as-of date remains session-derived from the user's current local calendar
-date rather than being restored as an old saved date.
+Do not persist calculation status, worker state, stale flags or derived chart data.
+
+The as-of date is derived from the user's local calendar date for each session and is never restored from a saved draft.
 
 ### Versioning and hydration
 
-Persist a schema/version identifier with the saved draft.
+On load, each calculator:
 
-On load:
+1. reads the saved schema version;
+2. migrates the draft where this section defines a migration for that version;
+3. otherwise falls back to the example rather than passing incompatible data to the engine;
+4. hydrates and validates through the normal draft-to-domain boundary;
+5. if the hydrated draft is domain-invalid, keeps that draft visible and enters the normal invalid result state;
+6. never calculates example or fallback inputs while different hydrated values are visible, and never labels such a result **Results up to date**.
 
-1. read the saved schema version;
-2. migrate safely where an explicit migration exists;
-3. otherwise fall back safely rather than feeding incompatible stale data into
-   the engine;
-4. hydrate/validate through the normal draft-to-domain boundary;
-5. if the hydrated draft is domain-invalid, keep that draft visible and enter
-   the normal invalid/stale result state;
-6. never calculate example/fallback inputs while leaving different invalid
-   hydrated values visible and labelling the fallback result **Results up to date**.
+A full fallback is allowed only when the visible draft and the calculation state fall back together.
 
-A safe full fallback is allowed only when both the visible draft and calculation
-state fall back together.
+FIRE Planner versions:
 
-Drafts from schemas before v6 are not migrated. On load they fall back in full
-to the example scenario, with a restrained notice:
+- **v9:** restored as saved.
+- **v7–v8:** restored. Fields added since then take their defaults: Prioritise offset and Debt recycling Off, Current deductible debt, Current debt-recycled investments and Current unrealised capital gain blank, and the DR owner Person A.
+- **v6:** the investment-return migration below.
+- **Before v6:** not migrated. The draft falls back in full to the example scenario, with a restrained notice:
 
 **Your saved scenario is from an earlier version of the calculator and can't be restored. The example scenario is shown instead.**
 
-### Retirement-reserve migration
+For any restored FIRE draft, a missing `retirementCashReserveMonths` becomes 0 and a missing current ownership split takes the example's split. Zero is a compatibility default, not a recommendation; Emergency cash and other strategy values are left unchanged.
 
-For drafts from a schema before this feature:
+Debt Recycling versions: v1 and v2 are restored; v1's obsolete realisation-strategy field is dropped. A draft of any other version, or one that fails the field checks, falls back to the example.
 
-```text
-missing retirementCashReserveMonths -> 0
-```
+In either calculator, when a saved draft exists but can't be restored, other than a pre-v6 FIRE draft (corrupt JSON, an unknown version, or a draft that fails its field checks), the calculator shows the example scenario, labelled as **Example figures** (§12), with a restrained notice:
 
-Do not alter Emergency cash or other unrelated strategy values during this migration. Zero is a compatibility default, not a recommendation.
+**Your saved scenario couldn't be restored. The example scenario is shown instead.**
 
-### Legacy investment-return migration
+The unreadable saved value stays in `localStorage` until the user edits a field, which saves the new draft over it, or resets.
 
-The previous draft schema stored three effective after-tax return assumptions. Those values cannot be uniquely inverted into the new after-fee-before-tax return, income-share and franking inputs.
+### Schema v6 investment-return migration
 
-When migrating a saved draft from that schema:
+Schema v6 stored three effective after-tax return assumptions. They cannot be inverted into the after-fee, before-tax return, income-share and franking inputs, so the migration:
 
-- preserve all unrelated household, mortgage, spending, super and strategy inputs where they remain compatible;
-- discard the obsolete three after-tax return fields;
-- initialise the new investment-return fields from the current versioned defaults;
-- do not pretend the new defaults were derived from the user's old return assumptions;
-- show a restrained notice until the user reviews the section:
+- keeps the household, mortgage, spending, super and strategy inputs;
+- discards the three after-tax return fields;
+- sets the return fields from the current versioned defaults, without implying that they were derived from the old values;
+- for a couple, resets the current ownership split to the example's split;
+- shows this notice until the user dismisses it, including after a reload:
 
 > **Investment return assumptions updated**
 >
 > Review Returns & horizon. Investment tax is now estimated separately from the return you enter.
 
-This migration notice is UI-only state and must not become a financial-engine field.
+The notice state is UI-only and never becomes an engine input.
 
 ### User communication and reset
 
-Communicate succinctly that the scenario is:
+Each calculator says **Saved on this device** once its draft is saved. While the untouched example is shown and nothing is saved, it says **Example figures** instead.
 
-**Saved on this device**
-
-Provide an explicit **Reset / Clear saved data** action.
-
-A destructive reset should require clear user intent and restore the current
-default/example state.
+Each calculator has a reset action: **Reset calculator to example figures** (FIRE Planner) and **Reset Debt Recycling calculator**. Reset asks for confirmation, removes that calculator's saved draft from `localStorage` and restores the example.
 
 ### Security posture
 
-Local persistence preserves the no-server-storage architecture but is not a
-secure vault.
-
-Browser-local data may be accessible to JavaScript running on the same origin
-and to another person using the same browser profile.
+Local persistence keeps the no-server-storage architecture but is not a secure vault. Browser-local data can be read by JavaScript running on the same origin and by another person using the same browser profile.
 
 Therefore:
 
-- do not add third-party analytics/scripts that can access calculator state;
-- maintain a restrictive Content Security Policy where practical;
-- minimise runtime dependencies;
-- do not log calculator input values unnecessarily;
-- do not transmit persisted financial inputs to telemetry;
-- avoid claiming local data is encrypted or inaccessible to other users of the
-  device.
+- no third-party analytics or script that can read calculator state runs on the page;
+- a Content Security Policy must allow only same-origin scripts, styles and connections;
+- runtime dependencies follow §20;
+- calculator inputs and results must never be logged;
+- persisted financial inputs must never be sent to telemetry;
+- the UI must not claim that local data is encrypted or inaccessible to other users of the device.
 
-Do not add client-side encryption without a meaningful user-held secret merely
-to create the appearance of stronger security.
+Do not add client-side encryption without a meaningful user-held secret merely to create the appearance of stronger security.
 
 ---
 
@@ -3258,6 +3235,7 @@ When implementing the UI:
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **24 November 2026 (M1 G6: §23, §3A).** §23 now covers both calculators: storage keys and schema versions, save timing (only after the first edit), no tab synchronisation, behaviour when storage is unavailable, what each saves, the FIRE versions restored (v6–v9, with the defaults applied to v7–v8 and the v6 return migration) and the Debt Recycling v1–v2 restore. The retirement-reserve default and the v6 return migration are described by version; drafts before v6 are not migrated. **Saved on this device** shows only once a draft is saved, and **Example figures** before then. The reset actions are named as shipped and clear the saved draft. The security posture uses requirement words; the Content Security Policy is required. §3A's interest-rate anchor bullets are now a pointer to `DEBT_RECYCLING.md` §5.1, and its local-persistence note points to §23. Decided Q18: a saved draft that exists but can't be restored, other than a pre-v6 FIRE draft, shows the example, labelled as such, with the notice **Your saved scenario couldn't be restored. The example scenario is shown instead.**, and the unreadable value is kept until the user edits or resets.
 - **24 November 2026 (M1 G5: §13–16, §14A, §18).** Decided Q15: `NEGATIVE_INVESTABLE_SURPLUS` shows under **Needs attention** (§14A). Decided Q16: a super access after the plan end shows **After plan end** in place of the balance (§15). Decided Q17: the standalone badge reads **Highest projected** (§3A). §14A now lists which warning codes appear under **Needs attention** and **Important assumptions**; input problems are validation errors, not Results warnings. §16 describes the detail Results actually provide (chart inspectors, Sequence risk rows and the §14A disclosures); there is no monthly table or diagnostics view. Clarified, matching the code: the 220 ms debounce, phase labels, stale flag and request-identifier cancellation (§13); capital-row rounding and hidden zero rows, the positive later-retirement wording, the couple Runs short wording, Cash reserves inspector labels, event markers, **Estimated first Age Pension payment** at household level, the **Inspect month** slider and **Already accessible** (§15). §13 requires the first calculation to run off the main thread. The Estimated surplus must say it does not reduce the investments needed before super (`MODEL.md` §26). Permissive and history wording removed from §13–16. §18 is now a pointer (Q14), and its rules that the style guide lacked moved to `STYLE.md`: the semantic colour roles and the accent, focus and no-success-styling rules (Recommended tokens), the tabular-numeral scope (Typography) and the contrast ratios (Accessibility). Its typography sizes, spacing scale, radii and border rules were already in STYLE.md, which wins where they differed; the "Current cleanup direction" list was dropped as history.
 - **24 November 2026 (M1 G2).** §14A says opening gains are included only through the optional estimate. §15 notes the one withdrawal gross-up, for opening holdings that carry the optional embedded gain (`MODEL.md` §7.9.4A).
 - **24 November 2026 (M1 G1: §3A inputs, §5–10A).** Household asks **Your home** (Renting / Own with a mortgage / Own outright); Mortgage and its strategies show only with a mortgage (§5, §9, §10A). Investments adds **Owner of future investments outside super** (§7). Drafts before schema v6 are no longer migrated and fall back with a notice (§23); the per-person Division 293 migration is removed (§10A). Corrected the expense helpers (§8) and the embedded-gain methodology copy (§10). Prioritise offset / Debt recycling now disables the other option instead of showing an error (§10A). The standalone calculator's example values and the closed investment-assumptions disclosure are documented (§3A). The Age Pension residence assumption is not listed as a control (§10A). Working-period allocation, debt-recycling validation, the wage proxy and the extra-work rule now point to `MODEL.md` instead of restating it.
