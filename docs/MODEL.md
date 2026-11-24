@@ -3676,7 +3676,7 @@ src/
     indexation.ts
 ```
 
-`repository.ts` defines the rule types and resolves the version in force at a date. `continuation.ts` and `indexation.ts` project values after the latest version (§4.7). Preservation-age cohorts, the age-65 condition of release, the minimum CGT rate, the super investment-tax rates, the Medicare phase-in rate and the national wage proxy are government or rule values too, and must live in rule files on the same terms.
+`repository.ts` defines the rule types and resolves the version in force at a date. `continuation.ts` and `indexation.ts` project values after the latest version (§4.7). Preservation-age cohorts, the age-65 condition of release, the minimum CGT rate, the super investment-tax rates and the Medicare phase-in rate are government values too, and must live in rule files on the same terms. The national wage proxy and the CPI proxy are internal modelling assumptions (§4.7), not government values: the wage proxy lives in `indexation.ts` as a single named constant, needs no source URL, and is reported in `ruleSetSummary` methodology.
 
 Each rule value carries its source and effective-date metadata:
 

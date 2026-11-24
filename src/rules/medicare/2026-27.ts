@@ -16,6 +16,10 @@ const value = <T>(amount: T): VersionedRuleValue<T> => ({
 
 export const medicareRules2026_27 = {
   levyRate: value(0.02),
+  phaseInRate: {
+    ...value(0.1),
+    metadata: { ...metadata, retrievedAt: '2026-11-24' },
+  },
   individualThreshold: value(28_011),
   individualPhaseInLimit: value(35_013),
   familyThreshold: value(47_238),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { superRules2026_27 } from '../../src/rules/super/2026-27'
 import {
   getEarliestModelledSuperAccess,
   getPreservationAge,
@@ -8,6 +9,16 @@ import {
 } from '../../src/super/preservation'
 
 describe('preservation age', () => {
+  it.each([
+    ['1964-07-01', '1964-07-01', 60],
+    ['1964-06-30', '1963-07-01', 59],
+  ] as const)('uses the rule cohort for a birth date of %s', (dateOfBirth, bornFrom, expectedAge) => {
+    const cohort = superRules2026_27.preservationAgeCohorts.value.find((cohort) => cohort.bornFrom === bornFrom)
+
+    expect(cohort?.preservationAge).toBe(expectedAge)
+    expect(getPreservationAge(dateOfBirth)).toBe(cohort?.preservationAge)
+  })
+
   it.each([
     ['1959-12-31', 55],
     ['1960-07-01', 56],

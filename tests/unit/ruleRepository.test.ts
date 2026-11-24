@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { createProjectedAustralianRuleRepository } from '../../src/rules/continuation'
 import {
   australianRuleRepository,
   createRuleRepository,
@@ -161,6 +162,63 @@ describe('resolveVersionedValue', () => {
 })
 
 describe('australianRuleRepository', () => {
+  it.each(['2026-07-01', '2027-07-01'])('resolves the held tax, Medicare and super values on %s', (date) => {
+    const repository = createProjectedAustralianRuleRepository(0.025)
+    const rule = (value: unknown, sourceName: string, sourceUrl: string, effectiveFrom = '2026-07-01') => ({
+      value,
+      metadata: { sourceName, sourceUrl, effectiveFrom, retrievedAt: '2026-11-24' },
+      futurePolicy: 'hold_nominal',
+    })
+    const smsfTaxRule = (value: number) => rule(
+      value,
+      'Australian Taxation Office — How SMSFs are taxed (complying fund rate)',
+      'https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/self-managed-super-funds-smsf/smsf-administration-and-reporting/how-smsfs-are-taxed',
+    )
+    const superAccessRule = (value: unknown) => rule(
+      value,
+      'Australian Taxation Office — Super withdrawal options (preservation age)',
+      'https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/super/withdrawing-and-using-your-super/super-withdrawal-options',
+    )
+
+    expect(repository.resolveTax(date)).toMatchObject({
+      status: 'resolved',
+      value: {
+        minimumCapitalGainsTaxRate: rule(
+          0.3,
+          'Treasury Laws Amendment (Tax Reform No. 1) Act 2026 — Schedule 1 Part 2 (minimum tax on capital gains)',
+          'https://www.legislation.gov.au/C2026A00049/latest',
+          '2027-07-01',
+        ),
+      },
+    })
+    expect(repository.resolveMedicare(date)).toMatchObject({
+      status: 'resolved',
+      value: {
+        phaseInRate: rule(
+          0.1,
+          'Treasury Laws Amendment (Delivering an Efficient and Trusted Tax System) Act 2026 — Schedule 5',
+          'https://www.legislation.gov.au/C2026A00058/latest',
+        ),
+      },
+    })
+    expect(repository.resolveSuper(date)).toMatchObject({
+      status: 'resolved',
+      value: {
+        accumulationEarningsTaxRate: smsfTaxRule(0.15),
+        accumulationCapitalGainsDragRate: smsfTaxRule(0.1),
+        preservationAgeCohorts: superAccessRule([
+          { bornFrom: '1964-07-01', preservationAge: 60 },
+          { bornFrom: '1963-07-01', preservationAge: 59 },
+          { bornFrom: '1962-07-01', preservationAge: 58 },
+          { bornFrom: '1961-07-01', preservationAge: 57 },
+          { bornFrom: '1960-07-01', preservationAge: 56 },
+          { bornFrom: '0001-01-01', preservationAge: 55 },
+        ]),
+        unrestrictedAccessAge: superAccessRule(65),
+      },
+    })
+  })
+
   it('resolves installed tax and super rules by transaction date', () => {
     expect(australianRuleRepository.resolveTax('2026-07-01').status).toBe(
       'resolved',

@@ -1,4 +1,5 @@
 import { createProjectedAustralianRuleRepository } from '../rules/continuation'
+import { NATIONAL_REAL_WAGE_GROWTH } from '../rules/indexation'
 import type { PensionRuleSet, ResidentIncomeTaxRuleSet, RuleRepository, RuleResolution, SuperRuleSet } from '../rules/repository'
 import { calculateContributions } from '../super/calculateContributions'
 import { getEarliestModelledSuperAccess } from '../super/preservation'
@@ -568,8 +569,8 @@ function buildRuleSetSummary(rules: FirePlanRuleRepository, date: ISODate, proje
     },
     methodology: {
       cpiProxy: inflation,
-      nationalRealWageGrowthProxy: 0.012,
-      nationalNominalWageGrowthProxy: inflation + 0.012,
+      nationalRealWageGrowthProxy: NATIONAL_REAL_WAGE_GROWTH,
+      nationalNominalWageGrowthProxy: inflation + NATIONAL_REAL_WAGE_GROWTH,
       deductions: 'single expected-total input with statutory standard-deduction floor',
       agePensionRate: 'combined maximum rate projected at March and September using Inflation',
     },

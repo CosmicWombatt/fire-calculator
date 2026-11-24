@@ -1,4 +1,6 @@
 import type { ResidentIncomeTaxRuleSet, MedicareRuleSet } from '../rules/repository'
+import { superRules2026_27 } from '../rules/super/2026-27'
+import { residentIncomeTaxRules2026_27 } from '../rules/tax/2026-27'
 import { calculateIndividualMedicareLevy, calculateMedicareLevy } from '../tax/calculateMedicareLevy'
 
 export interface ReturnDecomposition {
@@ -67,7 +69,7 @@ export function calculatePersonNonSuperEffectiveReturn(
   // inflation as the future cost-base proxy and deliberately excludes embedded
   // gains in the opening balance and any transaction-level tax on withdrawal.
   const realCapitalGainRate = Math.max(0, decomposition.capitalGrowthRate - inflation)
-  const estimatedCgtDragRate = realCapitalGainRate * (Math.max(tax.incomeTaxRate, 0.3) + tax.medicareRate)
+  const estimatedCgtDragRate = realCapitalGainRate * calculateFutureCgtTaxRate(tax)
   return {
     effectiveReturn: income.afterTaxIncomeRate + decomposition.capitalGrowthRate - estimatedCgtDragRate,
     incomeTaxDragRate: income.incomeTaxDragRate,
@@ -95,7 +97,7 @@ export function calculatePersonInvestmentIncomeReturn(
 export function calculateFutureCgtTaxRate(
   tax: MarginalInvestmentTaxRate,
 ): number {
-  return Math.max(tax.incomeTaxRate, 0.3) + tax.medicareRate
+  return Math.max(tax.incomeTaxRate, residentIncomeTaxRules2026_27.minimumCapitalGainsTaxRate.value) + tax.medicareRate
 }
 
 export function calculateHouseholdNonSuperEffectiveReturn(
@@ -132,8 +134,11 @@ export function calculateHouseholdNonSuperReturnDetail(
 export function calculateSuperEffectiveReturns(
   decomposition: ReturnDecomposition,
 ): { accumulation: number; retirement: number; incomeTaxDragRate: number; cgtDragRate: number } {
-  const incomeTaxDragRate = 0.15 * (decomposition.incomeReturnRate + decomposition.frankingCreditRateOnBalance) - decomposition.frankingCreditRateOnBalance
-  const cgtDragRate = decomposition.capitalGrowthRate * 0.1
+  const incomeTaxDragRate =
+    superRules2026_27.accumulationEarningsTaxRate.value *
+      (decomposition.incomeReturnRate + decomposition.frankingCreditRateOnBalance) -
+    decomposition.frankingCreditRateOnBalance
+  const cgtDragRate = decomposition.capitalGrowthRate * superRules2026_27.accumulationCapitalGainsDragRate.value
   return {
     accumulation: decomposition.incomeReturnRate + decomposition.capitalGrowthRate - incomeTaxDragRate - cgtDragRate,
     retirement: decomposition.incomeReturnRate + decomposition.capitalGrowthRate + decomposition.frankingCreditRateOnBalance,

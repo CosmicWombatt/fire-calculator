@@ -21,6 +21,7 @@ export const residentIncomeTaxRules2027_28 = {
     metadata,
     futurePolicy: 'hold_nominal',
   },
+  minimumCapitalGainsTaxRate: residentIncomeTaxRules2026_27.minimumCapitalGainsTaxRate,
   lowIncomeTaxOffset: {
     ...residentIncomeTaxRules2026_27.lowIncomeTaxOffset,
     metadata,

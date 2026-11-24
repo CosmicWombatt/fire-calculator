@@ -4,6 +4,22 @@ const effectiveFrom = '2026-07-01'
 const effectiveTo = '2027-06-30'
 const retrievedAt = '2026-08-18'
 
+const accumulationTaxMetadata = {
+  sourceName: 'Australian Taxation Office — How SMSFs are taxed (complying fund rate)',
+  sourceUrl: 'https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/self-managed-super-funds-smsf/smsf-administration-and-reporting/how-smsfs-are-taxed',
+  effectiveFrom,
+  effectiveTo,
+  retrievedAt: '2026-11-24',
+} as const
+
+const superAccessMetadata = {
+  sourceName: 'Australian Taxation Office — Super withdrawal options (preservation age)',
+  sourceUrl: 'https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/super/withdrawing-and-using-your-super/super-withdrawal-options',
+  effectiveFrom,
+  effectiveTo,
+  retrievedAt: '2026-11-24',
+} as const
+
 export const superRules2026_27 = {
   sgRate: {
     value: 0.12,
@@ -105,5 +121,34 @@ export const superRules2026_27 = {
       effectiveTiming: '1 July annually',
       roundingMethod: 'round down to $150,000 increments',
     },
+  },
+  accumulationEarningsTaxRate: {
+    value: 0.15,
+    metadata: accumulationTaxMetadata,
+    futurePolicy: 'hold_nominal',
+  },
+  accumulationCapitalGainsDragRate: {
+    // Apply the earnings tax rate to two-thirds of the gain after the discount.
+    value: 0.1,
+    metadata: accumulationTaxMetadata,
+    futurePolicy: 'hold_nominal',
+  },
+  preservationAgeCohorts: {
+    // Ordered newest to oldest so the first matching DOB determines the cohort.
+    value: [
+      { bornFrom: '1964-07-01', preservationAge: 60 },
+      { bornFrom: '1963-07-01', preservationAge: 59 },
+      { bornFrom: '1962-07-01', preservationAge: 58 },
+      { bornFrom: '1961-07-01', preservationAge: 57 },
+      { bornFrom: '1960-07-01', preservationAge: 56 },
+      { bornFrom: '0001-01-01', preservationAge: 55 },
+    ],
+    metadata: superAccessMetadata,
+    futurePolicy: 'hold_nominal',
+  },
+  unrestrictedAccessAge: {
+    value: 65,
+    metadata: superAccessMetadata,
+    futurePolicy: 'hold_nominal',
   },
 } as const satisfies SuperRuleSet

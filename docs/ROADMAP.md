@@ -294,6 +294,10 @@ Tests (MODEL §22–24, DEBT_RECYCLING §26; M2 item 2)
 96. The engine-purity test scans five directories but not `src/engine.ts` or `src/types`, and does not check URL, clock, randomness or logging APIs (MODEL §21; `tests/unit/engineArchitecture.test.ts`).
 97. The performance test records no separate SOR run count (MODEL §24; `tests/performance/calculationEngine.performance.test.ts`).
 
+*From M2a:*
+
+98. The super investment-tax rates, preservation cohorts and unrestricted access age (`src/model/investmentTax.ts`, `src/super/preservation.ts`), and the continuous-drag minimum CGT rate (`calculateFutureCgtTaxRate`), are read from the 2026-27 rule files directly rather than the version in force at the date. A later explicit super or tax version would be ignored by those paths while the repository returns it elsewhere (MODEL §20). Pass the resolved rules through.
+
 **How to check.** Read the confidence record. Pick one tax or Age Pension case, enter it into the official calculator and into this app, and compare the two.
 
 ## M3. Privacy pass

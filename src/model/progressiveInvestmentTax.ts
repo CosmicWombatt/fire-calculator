@@ -131,7 +131,10 @@ export function calculateProgressiveInvestmentTaxYtd(args: {
         taxAfterSupportedDeductionsBreakdown.incomeTaxAfterOffsets,
     )
     const cumulativeOpeningCapitalGainsTaxNominal =
-      Math.max(progressiveGainIncomeTax, realisedOpeningCapitalGainYtd * 0.3) +
+      Math.max(
+        progressiveGainIncomeTax,
+        realisedOpeningCapitalGainYtd * args.taxRules.minimumCapitalGainsTaxRate.value,
+      ) +
       Math.max(
         0,
         taxAfterOpeningGainYtd.medicareLevy -

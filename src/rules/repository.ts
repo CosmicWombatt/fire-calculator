@@ -36,6 +36,7 @@ export interface ResidentIncomeTaxBracket {
 
 export interface ResidentIncomeTaxRuleSet {
   residentRates: VersionedRuleValue<readonly ResidentIncomeTaxBracket[]>
+  minimumCapitalGainsTaxRate: VersionedRuleValue<number>
   lowIncomeTaxOffset: VersionedRuleValue<{
     maximum: number
     fullOffsetThreshold: number
@@ -56,6 +57,7 @@ export interface ResidentIncomeTaxRuleSet {
 
 export interface MedicareRuleSet {
   levyRate: VersionedRuleValue<number>
+  phaseInRate: VersionedRuleValue<number>
   individualThreshold: VersionedRuleValue<number>
   individualPhaseInLimit: VersionedRuleValue<number>
   familyThreshold: VersionedRuleValue<number>
@@ -70,6 +72,13 @@ export interface SuperRuleSet {
   division293TaxRate: VersionedRuleValue<number>
   generalTransferBalanceCap: VersionedRuleValue<number>
   division296LargeBalanceThreshold: VersionedRuleValue<number>
+  accumulationEarningsTaxRate: VersionedRuleValue<number>
+  accumulationCapitalGainsDragRate: VersionedRuleValue<number>
+  preservationAgeCohorts: VersionedRuleValue<readonly {
+    bornFrom: ISODate
+    preservationAge: number
+  }[]>
+  unrestrictedAccessAge: VersionedRuleValue<number>
 }
 
 export interface PensionDeemingThresholds {
