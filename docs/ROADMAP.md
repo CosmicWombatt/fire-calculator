@@ -8,7 +8,7 @@ Each milestone is one branch and one pull request. Start each by checking the cu
 
 | Milestone | Status |
 | --- | --- |
-| M1. Spec pass | In progress (branch `m1/spec-pass`) |
+| M1. Spec pass | In review (branch `m1/spec-pass`) |
 | M2. Accuracy pass | Not started |
 | M3. Privacy pass | Not started |
 | M4. Ethical analytics | Not started (needs spec additions first) |
