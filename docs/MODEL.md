@@ -13,6 +13,8 @@
 
 **Precedence.** Where the specs differ, this file wins, then `DEBT_RECYCLING.md`, then `UI_DESIGN.md`, then `STYLE.md`. Section numbers are stable because code and tests cite them; new sections are added at the end.
 
+**Requirement words.** *Must* and *must not* state requirements. *May* marks something permitted but optional. *Can* states what is possible. Quoted user-facing copy keeps its own wording.
+
 **Contents**
 
 - [1. Purpose](#1-purpose)
@@ -144,11 +146,11 @@ Present-value calculations are explanatory only:
 - the headline accessible capital requirement is solved from the authoritative forward simulation and can differ from the analytical estimate;
 - an analytical/simulation difference is therefore not itself a model inconsistency.
 
-The calculation must still respect asset accessibility. Future super may fund obligations only once it becomes accessible and may never be used to satisfy earlier cash flows.
+The calculation must still respect asset accessibility. Future super can fund obligations only once it becomes accessible and must never be used to satisfy earlier cash flows.
 
 ### 2.7 Regulatory posture
 
-The application may use ASIC's current superannuation-calculator guidance and
+The application uses ASIC's current superannuation-calculator guidance and
 relief framework as a **consumer-protection and presentation benchmark**, but v1
 must not claim ASIC approval, legal compliance, or formal reliance on a relief
 instrument unless that position is separately established.
@@ -179,7 +181,7 @@ The model distinguishes the core financial-independence threshold from the date 
 
 Every candidate is tested by the authoritative forward simulation. No analytical estimate rejects a candidate (§14.2).
 
-A selected retirement cash reserve is an additional strategy requirement. It may delay actual retirement because the full reserve must be fundable from accessible non-super wealth at retirement while the remaining invested state still supports the ordinary/base retirement plan under the same authoritative normal simulation.
+A selected retirement cash reserve is an additional strategy requirement. It can delay actual retirement because the full reserve must be fundable from accessible non-super wealth at retirement while the remaining invested state still supports the ordinary/base retirement plan under the same authoritative normal simulation.
 
 The household does not progressively move working assets into a zero-return retirement reserve before retirement. Working accumulation remains unchanged. The reserve is split only when testing a candidate retirement month.
 
@@ -239,7 +241,7 @@ Unless later added as a dedicated module, v1 does **not** model:
 - downsizer contributions,
 - carry-forward concessional contributions,
 - a separate Division 296 tax/earnings calculation (v1 warning-only treatment applies),
-- detailed CGT parcel accounting, exact tax-lot holding periods, or user-entered historical cost bases in the core FIRE engine; a standalone strategy calculator may maintain aggregate future cost-base state and the limited Stepped-strategy holding/acquisition-month state explicitly specified in `DEBT_RECYCLING.md` without introducing general parcel-level tax lots into FIRE,
+- detailed CGT parcel accounting, exact tax-lot holding periods, or user-entered historical cost bases in the core FIRE engine; the standalone Debt Recycling calculator keeps only the aggregate future cost-base state and the limited Stepped holding and acquisition-month state in `DEBT_RECYCLING.md` §2.3 and §15, and FIRE has no parcel-level tax lots,
 - tax on capital gains already embedded in the opening non-super balance, beyond the single optional household-aggregate approximation `currentUnrealisedCapitalGain` (§5.3),
 - detailed AMIT/tax-statement component modelling, foreign tax offsets, or parcel-level franking entitlement testing,
 - capital-loss carry-forward / tax-loss harvesting,
@@ -316,11 +318,11 @@ For eligibility events that occur during a projection month, use the state appli
 
 Examples:
 
-- a person turning preservation age on 17 September may access super for the September end-of-month retirement cash flow if the modelled condition of release is otherwise satisfied,
+- a person turning preservation age on 17 September can access super for the September end-of-month retirement cash flow if the modelled condition of release is otherwise satisfied,
 - a person reaching Age Pension age during September is treated as age-eligible for the September end-of-month pension calculation,
 - a rule change effective during a month applies to the end-of-month transaction if it is effective by that date.
 
-Balance returns for the month use the account phase/status applicable after any start-of-month transitions. A super-access event that occurs later during the month may permit an end-of-month withdrawal, but it does not retrospectively change the return applied earlier in that month.
+Balance returns for the month use the account phase/status applicable after any start-of-month transitions. A super-access event that occurs later during the month can permit an end-of-month withdrawal, but it does not retrospectively change the return applied earlier in that month.
 
 This is an intentional v1 simplification.
 
@@ -411,7 +413,7 @@ Default behaviour:
 
 - expenses maintain constant real purchasing power,
 - salary maintains constant real purchasing power,
-- optional real salary growth may be supplied per person.
+- an optional real salary growth rate can be supplied per person.
 
 The engine therefore converts them into the appropriate future nominal amounts before applying them to nominal projection state.
 
@@ -476,7 +478,7 @@ including relevant:
 - general transfer balance cap,
 - Division 296 thresholds used for warning detection.
 
-The UI/methodology must state that actual future published indexed values may
+The UI/methodology must state that actual future published indexed values can
 differ.
 
 ### Wage/AWOTE-linked statutory values
@@ -565,7 +567,7 @@ internal percentages                    unrounded supplied/stored value
 
 The three-significant-figure headline convention is adopted as an anti-false-precision presentation principle consistent with ASIC RG 276's treatment of retirement estimates. It is a display rule only and must never feed back into the calculation engine.
 
-Government-rule modules may implement different rounding where legislation or official calculation methods require it.
+Where legislation or an official calculation method sets a different rounding for a government value, its rule module must apply that rounding.
 
 ## 5. Input model
 
@@ -847,7 +849,7 @@ privateDebt + deductibleDebt = currentPrincipalBalance
 
 Debt recycling is compatible with either `mortgageAtRetirement` choice. `pay_off` clears both private and deductible mortgage debt at the retirement transition; any debt-recycled investments that remain after the payoff continue as unleveraged non-super investments under the debt-recycling ownership choice.
 
-Debt recycling is **not** compatible with `prioritiseOffsetDuringAccumulation === true`. Those are alternative working-period uses of the same household cash, so the exclusion is household-wide: if any mortgage has `prioritiseOffsetDuringAccumulation === true`, no mortgage may have debt recycling enabled. The UI must prevent that combination and domain validation must reject it independently.
+Debt recycling is **not** compatible with `prioritiseOffsetDuringAccumulation === true`. Those are alternative working-period uses of the same household cash, so the exclusion is household-wide: if any mortgage has `prioritiseOffsetDuringAccumulation === true`, debt recycling must be off on every mortgage. The UI must prevent that combination and domain validation must reject it independently.
 
 When debt recycling is disabled, the calculation state contains no opening deductible mortgage debt and no separately identified current debt-recycled investment pool. For calculation purposes:
 
@@ -911,11 +913,11 @@ The engine then derives the effective return for each tax environment:
 
 `incomeReturnShare` and `frankingCreditRate` are shared portfolio-composition assumptions in v1 to keep the input set compact. If a user's non-super and super portfolios have materially different income/franking characteristics, the result is an approximation. Separate return profiles are outside v1.
 
-The built-in example/default values may use DHHF as a reference diversified-growth portfolio. DHHF is **not** special-cased in the calculation engine, and every return/composition field remains user-editable. Product defaults must be versioned separately from government rule data and presented as assumptions, not recommendations.
+The built-in example return values use DHHF as a reference diversified-growth portfolio (§28). DHHF is **not** special-cased in the calculation engine, and every return/composition field remains user-editable. Product defaults must be versioned separately from government rule data and presented as assumptions, not recommendations.
 
 The model's deterministic return path must use the derived effective return from §7.9 consistently in accumulation, present-value discounting/projection and retirement simulation. The engine has no after-tax return inputs.
 
-Saved drafts that hold after-tax return assumptions from an earlier schema are migrated without inverting them, as `UI_DESIGN.md` §23 ("Legacy investment-return migration") defines.
+Saved drafts that hold after-tax return assumptions from an earlier schema are migrated without inverting them, as `UI_DESIGN.md` §23 ("Schema v6 investment-return migration") defines.
 
 `targetAge` uses the policy:
 
@@ -925,7 +927,7 @@ projection ends when the youngest household member reaches targetAge
 
 `projectionEndDate` is the first day of the month in which the youngest household member reaches `targetAge`. That month is the final projected month and is processed in full under the month-end convention (§4.3). The engine must return `projectionEndDate`, and it must fall on or after the first projection month (§4.1).
 
-`targetEndingBalanceReal` applies to **ending investable assets**: non-super, super in every phase whether or not its owner could access it at the projection end, and any remaining retirement cash reserve. It excludes the ring-fenced offset/emergency cash. The emergency cash may still be reported as part of total household assets/estate value, but it is not available to satisfy retirement spending or the investable legacy target in v1.
+`targetEndingBalanceReal` applies to **ending investable assets**: non-super, super in every phase whether or not its owner could access it at the projection end, and any remaining retirement cash reserve. It excludes the ring-fenced offset/emergency cash. The Emergency fund is reported separately (`ringfencedOffsetEmergencyCashReal`, §17–18) and is not available to satisfy retirement spending or the investable legacy target in v1.
 
 v1 does not model mortality, survivor spending changes, or widow/widower Age Pension transitions. Both household members remain in the scenario until the projection end date.
 
@@ -1190,13 +1192,13 @@ While protection is active, fund the remaining retirement cash shortfall in this
 4. accessible accumulation super
 ```
 
-Zero-return or positive-return recovery periods may continue using reserve cash while the cumulative reference market remains below `1.0`.
+Protection stays active through zero-return and positive-return months until the cumulative reference market reaches `1.0`, so those months still draw on the reserve first.
 
 Once recovery is reached, resume the ordinary withdrawal order and leave any remaining retirement reserve untouched.
 
 If the reserve is exhausted before recovery, clamp it at zero and immediately fall back to the ordinary invested-asset withdrawal order even while the reference market remains underwater.
 
-The retirement cash reserve may fund ordinary living costs and scheduled mortgage cash obligations while protection is active because it is accessible cash. It must never create access to otherwise inaccessible super.
+While protection is active, the retirement cash reserve funds ordinary living costs and scheduled mortgage cash obligations, because it is accessible cash. It must never create access to otherwise inaccessible super.
 
 The Emergency fund is excluded in every case.
 
@@ -3152,6 +3154,8 @@ The results' assumptions and limitations must disclose that actual pension accou
 
 The Age Pension values used here (Age Pension age, deeming rates and thresholds, free areas, tapers, asset thresholds and maximum rates) are listed in §27 and held in `src/rules`. This section defines how they are applied and does not restate them.
 
+Tests: invariant 66 (§22), the deeming, income-test and assets-test unit tests (§23.1), the free-area, asset-threshold and rate-proxy boundary tests (§23.2), and golden cases 11, 34, 35 and 64 (§23.3). Sources: §28. User-facing wording: the Age Pension items in §26 "Results assumptions and limitations", and `UI_DESIGN.md` §14A and §15 (Estimated first Age Pension payment).
+
 ### 16.1 Eligibility age
 
 A person is age-eligible in a month when their exact age at that month's transaction date is at least Age Pension age (§4.3).
@@ -3408,7 +3412,7 @@ export interface FireCapitalRequirement {
   // Analytical PV/value at FIRE of mortgage obligations before first accessible super.
   preSuperMortgageCapitalAtFireReal: number;
 
-  // Analytical signed funding gap at first super access. May be negative.
+  // Analytical signed funding gap at first super access. Can be negative.
   // 0 when first super access is after projectionEndDate (§14.4).
   postSuperFundingGapAtFirstAccessReal: number;
 
@@ -3793,7 +3797,7 @@ Module responsibilities:
 - `retirementSimulation.ts` is the authoritative retirement feasibility and projection engine. The candidate search, the reserve-aware search, the capital solvers and the `expected` SOR scenario all call it, so there is one definition of FIRE feasibility.
 - `sequenceOfReturns.ts` owns the stress-path construction, the 10-year recovery maths and the retirement-year mapping. `runSequenceOfReturns.ts` runs the four scenarios only after a valid reserve-aware `fireDate` exists, through the same retirement simulation with a return-path and withdrawal-order override, so SOR has no separate tax, mortgage, super-access or Age Pension logic.
 
-No file under `src/engine.ts`, `src/model`, `src/tax`, `src/super`, `src/pension`, `src/rules` or `src/types` may import React, use a browser API (such as `window`, `document`, `localStorage` or `fetch`), make a network request or log inputs or results.
+Code under `src/engine.ts`, `src/model`, `src/tax`, `src/super`, `src/pension`, `src/rules` and `src/types` must not import React, use a browser API (such as `window`, `document`, `localStorage` or `fetch`), make a network request or log inputs or results.
 
 ## 22. Core invariants
 
@@ -3896,7 +3900,7 @@ The following must hold for every valid projection. Each invariant restates a ru
 85. while standard Stepped rungs remain, the normal fresh-cash cadence is `$25k`; active deductible standard rungs behave like a binary counter and there is never more than one active physical split of a standard size (`DEBT_RECYCLING.md` §14.4).
 86. a Stepped carry into a higher standard rung sells all required occupied lower-rung recycled holdings, returns their linked deductible principal to private/NDD character, and recycles the existing higher planned split; user-facing newly recycled amount is the net NDD conversion `T−L` (`DEBT_RECYCLING.md` §14.4).
 87. every lower-rung holding required for a Stepped carry must be more than 12 months old and actual after-tax sale proceeds plus pool cash must fully fund the target; otherwise there is no sale, no duplicate split and pool cash waits (`DEBT_RECYCLING.md` §14.4).
-88. the final residual Stepped split, when there is one, is terminal cleanup and can require more than `$25k` of fresh pool cash; this is preferred to duplicate standard split sizes or artificial debt (`DEBT_RECYCLING.md` §14.5).
+88. the final residual Stepped split, when there is one, is terminal cleanup and can require more than `$25k` of fresh pool cash, so the structure never needs duplicate standard split sizes or artificial debt (`DEBT_RECYCLING.md` §14.5).
 89. cash-funded Stepped actions follow deterministic ladder order; the next private planned split is recycled directly without a sale/holding-age test when the pool can fully fund it, and full-opening cash equal to the loan recycles the entire planned structure immediately (`DEBT_RECYCLING.md` §14.6).
 90. standalone embedded CGT used for buy-and-hold wealth reporting assumes zero employment/baseline labour income for hypothetical eventual disposal, while actual Stepped carry sales use entered accumulation-period taxable income (`DEBT_RECYCLING.md` §15.4).
 91. the standalone V1 scenario matrix has no generic investment-realisation dimension; voluntary sales occur only through Stepped carry/consolidation mechanics (`DEBT_RECYCLING.md` §2.4, §19).
@@ -4087,7 +4091,7 @@ Boundary coverage must include the following. The current values are in §27.
 - current-year voluntary concessional contribution below, at and above `maximumModelledExtraConcessionalContribution` (§9.3, §19),
 - a currently valid contribution remaining free of concessional-cap warnings when a later projected year would exceed a forecast cap (§9.3).
 
-Every government threshold requires tests immediately below, exactly at, and immediately above the threshold:
+Each government threshold listed here (§7.3, §9.3, §9.4, §10.1, §16.6, §16.7) requires tests immediately below, exactly at, and immediately above it:
 
 ```text
 each resident tax-bracket threshold - $1 / exact / +$1
@@ -4644,32 +4648,49 @@ Additional v1 hardening conditions:
 
 ## 30. Glossary
 
-This section defines each engine term once. Other sections use the term and link here, rather than redefining it. The user-facing name is the wording the UI uses, from §26; a dash means the term is not shown to users. "Defined in" points to the section that holds the full rule.
-
-*In progress (M1 spec pass). Terms are added as each group of sections is reviewed; the M1 list must include at least `financialIndependenceDate`, `strategyReadyDate`, `fireDate`, real, nominal and accessible capital.*
+This section defines each engine term once. Other sections use the term and link here, rather than redefining it. The user-facing name is the wording the UI uses, from §26 and `UI_DESIGN.md`; a dash means the term is not shown to users. "Defined in" points to the section that holds the full rule, and that section wins if a row disagrees with it. Rows follow the order of the defining sections: FIRE terms first, then standalone Debt Recycling terms, then tests and the browser.
 
 | Term | Meaning | User-facing name (§26) | Defined in |
 | --- | --- | --- | --- |
 | `asOfDate` | The date the inputs describe. Today's dollars are dollars at this date. Projection activity starts on the first day of the following month when it is not the first of a month. | — (set from the device's date; not shown as an input) | §4.1, §5 |
 | `projectionEndDate` | First day of the month in which the youngest person reaches `targetAge`. That month is the last projected month. | Plan-through age (the age, not the date) | §6 |
+| `projectionStartDate` | The first projected month: `asOfDate` when it is the first of a month, otherwise the first day of the following month. | — | §4.1 |
 | Nominal | Dollars at the date of the cash flow. Every internal balance and cash flow is nominal. | Future dollars, only where a value is labelled as such | §2.5, §4.4 |
 | Real | Nominal dollars converted to dollars at `asOfDate` using the inflation assumption. Headline results are real. | Today's dollars | §2.5, §4.4 |
-| `financialIndependenceDate` | Earliest candidate month whose normal retirement simulation passes, ignoring the retirement cash reserve and extra work. | Financially independent from | §14.11 |
+| `financialIndependenceDate` | Earliest candidate month whose normal retirement simulation passes, ignoring the retirement cash reserve and extra work. Reaching it is core financial independence (core FI). | Financially independent from | §14.11 |
 | `strategyReadyDate` | Earliest month at or after `financialIndependenceDate` in which the full retirement cash reserve can be split out and the remaining plan still passes. Equals `financialIndependenceDate` when no reserve is selected. | Retirement plan ready from | §14.11 |
 | `fireDate` | The first retired month: the earliest reserve-aware feasible month at or after both `strategyReadyDate` and `financialIndependenceDate + additionalWorkAfterFireMonths`. | Estimated retirement date | §14.11 |
+| Additional work after FIRE | `additionalWorkAfterFireMonths`: the minimum whole months worked after `financialIndependenceDate`; 0 means none. | Extra time | §6, §14.11 |
+| Ending-balance target | `targetEndingBalanceReal`: ending investable assets the plan must leave at `projectionEndDate`, in today's dollars: non-super, super in every phase and any remaining retirement cash reserve. Excludes the Emergency fund. | Amount to leave at the end | §6 |
+| Homeownership | `homeownership`: the household's Age Pension homeowner status, set by Your home. A `nonHomeowner` household has no mortgage. | Your home (Renting; Own with a mortgage; Own outright) | §5.1, §16.7 |
+| Retirement spending multiplier | `retirementMultiplier`: scales an expense in retired months only; 0.8 means 20% lower. Defaults to 1.0. | Spending in retirement (% of current) | §5.4 |
+| Mortgage offset | Cash in an offset account linked to a mortgage. It reduces the interest charged, against private debt first, and earns no investment return. `currentOffsetBalance` is the opening amount, including the Emergency fund. | Cash currently in offset | §5.5, §12.1, §12.2 |
 | Emergency fund | `minimumRingfencedOffsetBalance`: offset cash kept aside while a mortgage exists. Never spent on ordinary retirement costs, never used for the retirement-date payoff, never recycled and never counted as accessible capital. | Emergency cash kept aside | §5.5, §12.2 |
 | Current excess offset | `currentOffsetBalance - minimumRingfencedOffsetBalance` at `asOfDate`. The working-period strategy decides whether it stays in offset, is recycled or is invested. | — | §5.5, §12.2 |
+| Prioritise offset | `prioritiseOffsetDuringAccumulation`: the working-period strategy that adds working surplus to the offset up to useful offset capacity before investing. If any mortgage uses it, no mortgage uses debt recycling. | Prioritise offset | §5.5, §13.4 |
+| Mortgage strategy at retirement | `mortgageAtRetirement`: `continue_repayments` keeps scheduled repayments in retirement; `pay_off` repays the mortgage at the opening of `fireDate` from offset cash above the Emergency fund, then from assets accessible at that instant. It never sets the working-period strategy. | Continue repayments; Pay off | §5.5, §12.3 |
 | Retirement cash reserve | Months of modelled retirement spending split from accessible non-super into cash at `fireDate`, kept outside ordinary returns and withdrawals, and used only on stressed paths while the market is below its starting level. Not replenished. | Retirement cash reserve | §6.2 |
+| Sequence-of-returns (SOR) scenarios | Four deterministic return paths run from `fireDate`: `expected` and three stylised stress paths. They test the plan and never move `fireDate`. | Sequence risk | §6.1 |
+| Reference market index | SOR: a synthetic index that starts at 1.0 at retirement and follows the scenario's non-super return path. Reserve protection is active while it is below 1.0 before first recovery. | — | §6.2.5 |
 | Ordinary/direct non-super | Non-super investments not funded by recycled borrowing: the opening ordinary pool and every later non-borrowed addition. Owned by the current split and then the future-additions owner. | Direct investments; Investments outside super (with debt-recycled) | §5.3 |
+| Future-additions owner | `nonSuper.futureAdditionsOwnershipShareByPerson`: Person A, Person B or Joint 50/50, the owner of every ordinary/direct non-super addition after model start, including retirement surplus and extra trial capital. The current split covers only the opening pool. | Owner of future investments outside super | §5.3 |
+| Opening embedded gain | `currentUnrealisedCapitalGain`: an optional household estimate of capital gain already in the opening non-super balance, taxed when those holdings are sold. Blank means 0. | Current unrealised capital gain | §5.3, §7.9.4A |
 | Debt-recycled non-super | Non-super investments linked to deductible (recycled) debt, held in their own sub-ledger with their own owner. Included in `nonSuper.balance`. | Debt-recycled investments | §5.3, §5.5, §13.5 |
 | Accessible capital | Assets the household can spend at a given month: non-super investments, plus each person's super once that person meets a condition of release. Excludes the Emergency fund, offset cash and inaccessible super. | Investments needed when you retire (for the requirement at `fireDate`); Investments needed to retire today (for `fireNumberTodayReal`) | §12.5, §14.1, §14.8 |
 | Effective return | The after-fee, before-tax return input less the modelled investment tax for one tax environment: person-specific non-super, super accumulation, or retirement-phase super. | — | §6, §7.9 |
+| Income share and franking | `incomeReturnShare`: the part of the return paid as income, the rest being capital growth. `frankingCreditRate`: franking credits as a share of that income. One composition is shared by non-super and super. | Income share of investment return; Franking credits relative to distributions | §6, §7.9.1 |
+| LITO and WATO | The Low Income Tax Offset and the Working Australians Tax Offset, applied to individual income tax on employment income. | — | §7.4, §7.5 |
+| Medicare levy and MLS | The Medicare levy is modelled per person with the low-income reduction. The Medicare Levy Surcharge (MLS) is not modelled, and every result carries `MLS_NOT_MODELLED`. | — | §7.6, §7.7 |
+| Progressive YTD settlement | Monthly tax taken as the change in year-to-date (YTD) progressive tax since the previous modelled month of the same financial year, reset each 1 July. FIRE uses it for investment tax in normal retirement; the standalone calculator for investment income and deductible interest. | — | §7.9.6, `DEBT_RECYCLING.md` §15.3A |
+| Super guarantee (SG) | Employer super at the legislated rate on salary, and on bonus where the person's input says so, up to the maximum contribution base. | Employer super rate, if different (an override of the SG rate) | §9.1 |
 | Concessional-cap headroom | `maximumModelledExtraConcessionalContribution`: the general concessional cap less expected employer super for the current full financial year. `additionalConcessionalContributionHeadroom` is what remains after the entered salary sacrifice. | Maximum extra contribution included | §9.3 |
+| Division 293 | Additional tax on concessional contributions for a person whose Division 293 income is above the threshold. | — | §9.4 |
+| Division 296 | Additional tax on super earnings for large balances. Not calculated: `DIV296_NOT_MODELLED` appears when a person's projected super reaches the threshold. | — | §9.6 |
 | Preservation age | The age from which a person's super can be released on retirement, set from date of birth. | — | §10.1 |
 | Condition of release | The model's assumption that retiring at or after preservation age, or reaching 65, releases that person's super. | Expected super access (the resulting date) | §10.2, §10.3 |
 | Transfer balance cap | The limit on super a person can move into tax-free retirement phase. Super above it stays in accumulation phase. | — | §11 |
-| Private debt | The part of a mortgage's principal that is not debt-recycled; its interest is not deductible. Offset applies to it first. Without debt recycling, all principal is private debt. | — | §5.5, §12.1 |
-| Deductible debt | The part of a mortgage's principal created by debt recycling, whose interest the model treats as an investment deduction for the debt-recycling owner. A component of the principal, never an extra loan. | Current deductible debt (the opening amount) | §5.5, §12.1, §7.10 |
+| Private debt | Non-deductible debt (NDD): the part of a mortgage's principal that is not debt-recycled; its interest is not deductible. Offset applies to it first. Without debt recycling, all principal is private debt. | — | §5.5, §12.1 |
+| Deductible debt | Deductible debt (DD): the part of a mortgage's principal created by debt recycling, whose interest the model treats as an investment deduction for the debt-recycling owner. A component of the principal, never an extra loan. | Current deductible debt (the opening amount) | §5.5, §12.1, §7.10 |
 | Useful offset capacity | The offset that can still reduce interest: up to `max(Emergency fund, principal)` in total. Retained excess offset above it is released to non-super. | — | §12.2 |
 | Continuous recycling | FIRE's debt-recycling rule: each working-period addition to non-super first converts the same amount of private debt to deductible debt and is invested as debt-recycled non-super, until private debt is zero. No split sizes or timing. | Debt recycling | §13.1 |
 | Linked deductible principal | The deductible debt still linked to debt-recycled investments. Selling a fraction of those investments returns the same fraction of it to private debt. | — | §13.5 |
@@ -4680,6 +4701,7 @@ This section defines each engine term once. Other sections use the term and link
 | Optimistic pre-super estimate | The analytical pre-super living plus mortgage PV. Intended as a lower bound on the capital the simulation needs; not proven for the shipped return conversion and not used to reject candidates. | — | §14.2, §14.3 |
 | Normalised first-access state | The state at the first-access point with non-super set to zero, after a zero-non-super bridge from the candidate month. The analytical post-super gap is measured from it. | — | §14.4 |
 | Signed post-super funding gap | `postSuperFundingGapAtFirstAccessReal`: analytical capital to add (positive) at the first-access point, or that could be removed (negative), for the later plan to succeed. | Extra capital needed after super access (positive); Estimated surplus, under Retirement funding after super becomes available (negative) | §14.4 |
+| Candidate month | A possible first retired month tested by the FIRE search, which runs every month from `projectionStartDate` to `projectionEndDate` in order. | — | §14.9 |
 | Authoritative simulation | The full monthly normal retirement simulation with progressive ordinary investment tax, from a candidate month to `projectionEndDate`. It alone decides feasibility. | — | §14.10 |
 | Authoritative capital requirement | `totalRequiredAccessibleCapitalAtFireReal`: the minimum opening accessible non-super at `fireDate` for which the authoritative simulation is feasible, without the retirement cash reserve. | Investments needed when you retire | §14.8 |
 | Simulation adjustment | `simulationAdjustmentReal`: the authoritative capital requirement less the analytical total. Either sign. | — (never a row: shown inside Living costs before super is available, §26) | §14.8 |
@@ -4689,20 +4711,25 @@ This section defines each engine term once. Other sections use the term and link
 | SOR withdrawal override | On a stressed SOR path, the retirement cash reserve is drawn first while the reference market is below its starting level before first recovery. | — (described with the retirement cash reserve) | §6.2.5, §15.3 |
 | Minimum pension drawdown | The statutory minimum withdrawal from an account-based pension. Not modelled: retirement-phase super is drawn only as needed. | — (disclosed as a limitation) | §15.4 |
 | Age Pension age | The age from which a person can receive Age Pension, a versioned rule value. | — | §16.1, §27 |
-| Assessable assets | The assets counted by the Age Pension assets test: non-super, offset cash, the retirement cash reserve and assessable super; the home is excluded. | — | §16.4 |
+| Assessable assets | The assets counted by the Age Pension assets test: all non-super, the Emergency fund, any retained excess offset, the remaining retirement cash reserve and assessable super; the home is excluded. | — | §16.4 |
 | Deemed income | Income the Age Pension income test assumes financial assets earn, at the deeming rates, regardless of actual returns. | — | §16.5 |
 | Income test | The Age Pension amount after reducing the maximum rate for deemed income above the free area. | — | §16.6 |
 | Assets test | The Age Pension amount after reducing the maximum rate for assessable assets above the threshold. The lower of the two tests is paid. | — | §16.7, §16.8 |
 | Rule continuation | How a government value is set after the latest explicit rule version: a legislated schedule, statutory indexation using the inflation or wage proxy, or held at its last value. | Government values used (the disclosure) | §4.7, §16.10 |
 | Maximum Age Pension rate approximation | Projecting the maximum Age Pension rate by half a year of inflation at each March and September adjustment date, instead of the statutory benchmarks. | Future Age Pension rates are estimated | §4.7, §16.10 |
+| Standalone strategies | Prioritise offset (Strategy A), Invest directly (Strategy B) and Debt recycle (Strategy C): three uses of the same opening offset cash and monthly excess cash, compared at one date. | Prioritise offset; Invest directly; Debt recycle | `DEBT_RECYCLING.md` §11–13 |
+| Monthly excess cash | Standalone: the same monthly cash in every strategy, after normal spending and the scheduled mortgage repayment. | Monthly excess cash | `DEBT_RECYCLING.md` §5.2, §6.1 |
 | Offset cash available to allocate | Standalone calculator: offset cash the user chooses to include in the comparison, allocated at model start by each strategy. Not FIRE's `currentOffsetBalance`. | Offset cash available to allocate | `DEBT_RECYCLING.md` §5.1, §6.4 |
 | Recycling pool | Standalone Debt Recycle: cash waiting in the offset until it can fund the next planned split. It offsets private debt while it waits. | — | `DEBT_RECYCLING.md` §13.1 |
+| Fixed split approach | Standalone: the loan divided into repeated splits of $25k, $50k, $100k or $200k plus at most one final residual split, held buy and hold. | $25k splits; $50k splits; $100k splits; $200k splits | `DEBT_RECYCLING.md` §5.7, §14.2 |
+| Stepped | Standalone: the approach with at most one split of each standard rung plus at most one final residual split, progressing by $25k carries. Internal `ladder` identifiers mean Stepped. | Stepped | `DEBT_RECYCLING.md` §2.3, §5.7, §14.3–14.6 |
 | Planned loan split | Standalone: one of the purpose-specific splits the opening loan is divided into for a fixed or Stepped approach. The set never changes during the projection; each split is private or deductible at any time. | Loan split strategy (the choice of structure) | `DEBT_RECYCLING.md` §14.1–14.3 |
 | `loanSplitsRequired` | The number of planned loan splits for the opening loan. A structural count, not a count of recycling events or deductible splits. | Loan splits required | `DEBT_RECYCLING.md` §14.1, §14.7 |
 | Stepped rung | A Stepped standard split of $25k, $50k, $100k, $200k and so on, at most one of each size. | Stepped (the approach) | `DEBT_RECYCLING.md` §14.3 |
 | Carry | Stepped: selling the holdings linked to every lower rung, once each is more than 12 months old, to recycle the next private rung with their after-tax proceeds and pool cash. | — (described as consolidating lower-rung investments) | `DEBT_RECYCLING.md` §14.4 |
 | Final residual split | The last planned split, smaller or larger than the standard size, that makes the planned splits sum exactly to the opening loan. Recycled only from pool cash, never by a carry. | Final remainder | `DEBT_RECYCLING.md` §14.3, §14.5 |
 | Direct-investment and debt-recycled investment ownership | Standalone: the owner of non-borrowed investments, and separately the owner of investments bought with recycled borrowing and their deductible interest. Person A, Person B or Joint 50/50. | Owner of direct investments; Owner of debt-recycled investments | `DEBT_RECYCLING.md` §2.2, §5.5 |
+| Baseline scheduled payoff | Standalone: the month the mortgage would be repaid by scheduled repayments alone. The comparison date is set from it. | — | `DEBT_RECYCLING.md` §6.2 |
 | Comparison date | Standalone: the common date all strategies are measured at, the first 12-month anniversary of the model start on or after the baseline scheduled payoff. | Compared at | `DEBT_RECYCLING.md` §6.2 |
 | Breakeven investment return | Standalone: the investment return at which a strategy and its matched Offset comparison give the same projected after-tax wealth. | — (not shown) | `DEBT_RECYCLING.md` §20 |
 | `ProjectionMonth` | One returned row of `FireResult.projection`: closing balances and the month's flows in as-of-date dollars, for each month from `projectionStartDate` to `projectionEndDate`. | — (used by the retirement graphs) | §17 |
@@ -4722,6 +4749,7 @@ This section defines each engine term once. Other sections use the term and link
 | Performance diagnostics | `assumptionsSummary.performanceDiagnostics` and `searchDiagnostics`: counts of candidate months, simulations and solver iterations, recorded by `pnpm test:performance`. | — | §18, §24 |
 | Saved draft | A calculator's input draft saved automatically in browser `localStorage` under a versioned key; restored on load, never sent anywhere. | Saved on this device | `UI_DESIGN.md` §23 |
 | Example scenario | The built-in demonstration inputs shown when no draft is saved, or after reset. Not saved until the user edits. | Example figures | `UI_DESIGN.md` §12, §23 |
+| Calculation phase | The state of the displayed result: current, debouncing, calculating, invalid or error. A result retained in any phase other than current is stale. | Results up to date; Update pending; Calculating; Check inputs; Calculation error | `UI_DESIGN.md` §13 |
 
 ---
 
@@ -4729,12 +4757,13 @@ This section defines each engine term once. Other sections use the term and link
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **24 November 2026 (M1 G7: whole file).** Added the requirement-words convention to the header and replaced the remaining permissive or soft wording in §2.6–2.8, §3, §4.3, §4.6–4.8, §5.5, §6, §6.2.5, §18, §21 and invariant 88, without changing a rule. §6 says the Emergency fund is reported separately. §16 lists its tests, user-facing wording and sources. §23.2 cites the section for each threshold boundary. The §30 Glossary is complete: it adds `projectionStartDate`, core FI, extra work, the ending-balance target, homeownership, the retirement multiplier, mortgage offset, Prioritise offset, the retirement mortgage strategy, SOR and the reference market index, the future-additions owner, the opening embedded gain, income share and franking, LITO and WATO, Medicare and MLS, the YTD settlement, SG, Divisions 293 and 296, NDD and DD, candidate months, the standalone strategies, monthly excess cash, the fixed and Stepped approaches, the baseline payoff and calculation phases. Its assessable-assets row now matches §16.4. §6 cites the current heading of the v6 return migration in `UI_DESIGN.md` §23.
 - **24 November 2026 (M1 G6: §20–25, §29).** The optimistic pre-super estimate never rejects a candidate: §2.6, §2.8, §3, §7.9, §21, §22 (invariants 29, 32–33), §23.1, §23.3 (cases 37–38), §24 and §29 (items 12–13) now agree with §14.2 and §14.9. §20 lists the rule files that exist, says which other government values belong there, makes `effectiveTiming` and `roundingMethod` optional as in the code, and points to §4.7 for the proxies. §21 describes the shipped module layout, the stages `calculateFirePlan` runs and the purity rule for every engine directory. Every §22 invariant, §23.1–23.3 test and golden case now names its defining section. Invariants 37 and golden case 40 name `AUTHORITATIVE_SIMULATION_INCONSISTENCY` for a failed rerun or `expected` SOR scenario, and `SOLVER_FAILED_TO_BRACKET` for a solver failure. Invariants 42 and 74, §23.1 and golden cases 71–72 use the current split and the future-additions owner (§5.3). Invariant 34 reports at `fireDate`; invariant 75 and §29 item 32 note the investment-tax sale exception. Golden cases 10 and 19–22 follow the working strategy, not the retirement choice; case 55 uses the full-simulation reference search. §23.1 requires a test for each §19 validation error and warning. §23.2 and the golden hardening list no longer restate government values. §23.4–23.5 require a recorded derivation and a named reason for each rebaselined value. §24 sets no wall-clock budget and lists what `pnpm test:performance` records. §25 is the testable privacy list, adds no console logging and the browser network test, and says export and import do not exist in v1. History and permissive wording removed from §20–25 and §29. Added glossary rows for the rule, test, persistence and example terms (§30). Invariant 76D now cites `DEBT_RECYCLING.md` §15.3A.
 - **24 November 2026 (M1 G5: §17–19, §26).** §19 is now the single list of warning codes, with the condition for each, and of input-validation errors, including those §5–6 state (fees, the household-wide debt-recycled total, the household-wide strategy exclusion, the first-month interest rule, the homeowner rule and the bounds that were missing). `INSUFFICIENT_PRE_SUPER_LIQUIDITY`, `TRANSFER_BALANCE_HISTORY_REQUIRED` and `MORTGAGE_NEGATIVE_AMORTISATION` (as a warning) were removed: nothing emits them, and the last is a validation error. A failed `expected` SOR scenario raises `AUTHORITATIVE_SIMULATION_INCONSISTENCY` (§6.1.5). Clarified, matching the code: the projection rows and their real conversion (§17); `retirementPortfolioWithdrawalsReal`, `householdEmploymentIncomeReal` and `retirementFeasibleFromHere` (§17); `superAccessByPerson`, `balancesAtFire`, `mortgagesAtFire`, the no-`fireDate` offset fields, `projectedEndingBalanceAtFireReal`, `additionalProjectedLegacyFromAdditionalWorkReal`, `ruleSetSummary` and `assumptionsSummary` (§18); the headroom field holds headroom after salary sacrifice, and the maximum comes from `getMaximumModelledExtraContribution` (§18); validation-error delivery and rule-gap errors (§19). §26 now uses the UI's names: **Investments needed to retire today**, the simulation adjustment shown inside **Living costs before super is available** rather than as its own row, and **Estimated surplus**; its offset note follows §5.5 and §12.1; concessional headroom, display rounding and the regulatory position point to §9.3, §4.8 and §2.7. Advice wording rules now list ASIC approval claims. Added glossary rows for the §17–19 and §26 terms and the standalone results terms (§30). Decided Q16: when a person's super access is after `projectionEndDate`, `projectedBalanceAtAccessReal` is `null` (§18).
 - **24 November 2026 (M1 G4: §14–16).** The production search runs a full simulation for every candidate and never rejects on the analytical estimate; the optimistic pre-super bound is described as unproven for the shipped monthly return conversion (§14.2, §14.9). The analytical pre-super mortgage estimate and the post-super handoff use the candidate's full offset and debt state, including retained excess offset and its release (§14.3, §14.4). The analytical decomposition and the authoritative requirement are calculated at `fireDate`, and an analytical failure must not block the authoritative solve (§14.7, §14.9). The authoritative requirement excludes the retirement cash reserve (§14.8). Retirement surplus goes to the future-additions owner (§15.1). Retained excess offset is assessable under either mortgage strategy (§16.4). The Age Pension rate-approximation warning follows §4.7 (§16.10). Clarified, matching the code: first-access timing (§14.1), the normalised first-access state and signed-capital trials (§14.4), solver bracketing, limits and result (§14.5, §14.8), feasibility (§14.10), `fireNumberTodayReal` timing, state and failure (§14.12), the withdrawal order between people and the opening-gain gross-up exception (§15.2), couple assessment (§16.3), the assessable-asset list and timing (§16.4), deemed income, the income and assets test formulas and the 26/12 conversion (§16.5–16.8), and the projection timing and increments (§16.10). §14.11 points to §6.2.2–6.2.3 for the reserve test and §15.3 to §6.2.5 for the SOR order. Current Age Pension values, including the tapers and the couple rate for each person, now live only in §27; §16 points there. History and permissive wording removed from §14–16. Added glossary rows for the §14–16 terms (§30). Decided Q12: extra trial capital the solvers add is owned by the future-additions owner (§14.4, §14.8). Decided Q13: when first super access is after `projectionEndDate`, the analytical breakdown treats the whole horizon as pre-super, the post-super gap is 0 and the simulation adjustment absorbs the rest, including the ending-balance target (§14.1–14.7, §18).
-- **24 November 2026 (M1 G3: §12–13, §7.11).** The useful-offset release now explicitly continues in retirement under `continue_repayments` until principal reaches zero (§12.2, §12.3). §12.5 says the working strategy, not `continue_repayments`, decides the model-start excess-offset transfer. The month list in §13 now points to §4.2. Clarified, matching the code: monthly fees and the error for a later month's interest above the repayment (§12.1), several debt-recycling mortgages (§13.1), several prioritised mortgages and the negative working surplus (§13.4), and per-owner deductibility linkage (§13.5). Duplicated Emergency-fund and release rules now live only in §12.2. Permissive "may" removed from §12–13. Added glossary rows for the debt and debt-recycling terms (§30). §7.11.1–7.11.6 now point to the standalone rules instead of restating them; the formulas and rules moved to `DEBT_RECYCLING.md` (term anchor §5.1, horizon and chart checkpoints §6.2, recycling-event guard §7, equal-final-split rule §14.3, progressive settlement §15.3A, CGT contexts §15.4).
-- **24 November 2026 (M1 G2: §7–11, §27–28).** The `MLS_NOT_MODELLED` warning appears on every result (§7.7). §7.9.5 now follows §5.3: the opening debt-recycled pool and later additions keep their own owner, later ordinary/direct additions use the future-additions owner, and working returns are person-specific on each attributed balance. Clarified, matching the code: low-level tax-helper defaults (§7.2), the Medicare individual and couple formulas (§7.6), WATO limits and its use with debt-recycling interest and the standalone baseline (§7.5, §7.11.4A), the marginal-rate convention (§7.9.2), the CGT minimum-rate warning condition (§7.9.4), progressive opening-gain sale tax and capital-trial gain scaling (§7.9.4A), retirement tax state and refund routing (§7.9.6), the deductible-interest metric window (§7.10), opening Debt Recycle cash after payoff (§7.11.1), an equal final Stepped split being a standard rung and the recycling-event guard (§7.11.4), the Division 296 threshold and check timing (§9.6), and that no prior transfer-balance-cap use is modelled (§11). §11 now cites §7.9.8–7.9.9 for super returns. Current government values now live only in §27, which points to §7.3 and §9.5 for schedules and continuation; §4.5 points to §7.1 and §7.5. §27 no longer says opening gains are not reconstructed; §23.1 and §26 agree with §7.9.4A. §28 says which sources are rule-file sources. History wording, "should" and permissive "may" removed from §7–11, §27–28. Added the first glossary rows (§30).
-- **24 November 2026 (M1 G1: §1–6).** Couple ownership now has a current % split and a separate Person A / Person B / Joint 50/50 owner for future direct additions (`futureAdditionsOwnershipShareByPerson`, §5.3). A mortgage requires a homeowner household (§5.1). Mortgage repayments must exceed the first month's interest, and Prioritise offset excludes debt recycling across the whole household (§5.5). The ending-balance target counts all investable assets (§6, §6.2.7). Percentage inputs display up to 2 decimal places (§4.8). Bonus growth uses the additive salary relationship (§4.6). The Age Pension rate-approximation warning condition is defined (§4.7). Per-person Division 293 draft migration removed (§9.4). Clarified, matching the code: whole-month elapsed time (§4.4), salary-sacrifice and deduction escalation (§4.6), expense date inclusion and the `retirementMultiplier` default (§5.4), `projectionEndDate` (§6), reserve-sale tax and unfunded payoff (§6.2.2–6.2.3), and the tax-funded sale exception (§5.3). §3 no longer excludes the opening-gain approximation. Retirement-date definitions now live only in §14.11 and the wage proxy only in §4.7. History wording and "should" removed from §1–6.
+- **24 November 2026 (M1 G3: §12–13, §7.11).** Decided Q11: the useful-offset release now explicitly continues in retirement under `continue_repayments` until principal reaches zero (§12.2, §12.3). §12.5 says the working strategy, not `continue_repayments`, decides the model-start excess-offset transfer. The month list in §13 now points to §4.2. Clarified, matching the code: monthly fees and the error for a later month's interest above the repayment (§12.1), several debt-recycling mortgages (§13.1), several prioritised mortgages and the negative working surplus (§13.4), and per-owner deductibility linkage (§13.5). Duplicated Emergency-fund and release rules now live only in §12.2. Permissive "may" removed from §12–13. Added glossary rows for the debt and debt-recycling terms (§30). §7.11.1–7.11.6 now point to the standalone rules instead of restating them; the formulas and rules moved to `DEBT_RECYCLING.md` (term anchor §5.1, horizon and chart checkpoints §6.2, recycling-event guard §7, equal-final-split rule §14.3, progressive settlement §15.3A, CGT contexts §15.4).
+- **24 November 2026 (M1 G2: §7–11, §27–28).** The `MLS_NOT_MODELLED` warning appears on every result (§7.7). §7.9.5 now follows §5.3: the opening debt-recycled pool and later additions keep their own owner, later ordinary/direct additions use the future-additions owner, and working returns are person-specific on each attributed balance. Clarified, matching the code: low-level tax-helper defaults (§7.2), the Medicare individual and couple formulas (§7.6), WATO limits and its use with debt-recycling interest and the standalone baseline (§7.5, §7.11.4A), the marginal-rate convention (§7.9.2), the CGT minimum-rate warning condition (§7.9.4), progressive opening-gain sale tax and capital-trial gain scaling (§7.9.4A), retirement tax state and refund routing (§7.9.6), the deductible-interest metric window (§7.10), opening Debt Recycle cash after payoff (§7.11.1), an equal final Stepped split being a standard rung and the recycling-event guard (§7.11.4), the Division 296 threshold and check timing (§9.6), and that no prior transfer-balance-cap use is modelled (§11). §11 now cites §7.9.8–7.9.9 for super returns. Current government values now live only in §27, which points to §7.3 and §9.5 for schedules and continuation; §4.5 points to §7.1 and §7.5. §27 no longer says opening gains are not reconstructed; §23.1 and §26 agree with §7.9.4A. §28 says which sources are rule-file sources. History wording, "should" and permissive "may" removed from §7–11, §27–28. Added the first glossary rows (§30). Decisions: Q9 (§7.11.4A, §7.11.5) and Q10 (§7.7).
+- **24 November 2026 (M1 G1: §1–6).** Couple ownership now has a current % split and a separate Person A / Person B / Joint 50/50 owner for future direct additions (`futureAdditionsOwnershipShareByPerson`, §5.3). A mortgage requires a homeowner household (§5.1). Mortgage repayments must exceed the first month's interest, and Prioritise offset excludes debt recycling across the whole household (§5.5). The ending-balance target counts all investable assets (§6, §6.2.7). Percentage inputs display up to 2 decimal places (§4.8). Bonus growth uses the additive salary relationship (§4.6). The Age Pension rate-approximation warning condition is defined (§4.7). Per-person Division 293 draft migration removed (§9.4). Clarified, matching the code: whole-month elapsed time (§4.4), salary-sacrifice and deduction escalation (§4.6), expense date inclusion and the `retirementMultiplier` default (§5.4), `projectionEndDate` (§6), reserve-sale tax and unfunded payoff (§6.2.2–6.2.3), and the tax-funded sale exception (§5.3). §3 no longer excludes the opening-gain approximation. Retirement-date definitions now live only in §14.11 and the wage proxy only in §4.7. History wording and "should" removed from §1–6. Decisions: Q1 (§5.1), Q2 (§4.8), Q3 (§6), Q4 (§9.4), Q5 (§5.3), Q6 and Q7 (§5.5), Q8 (§4.6).
 - **24 November 2026 (M1 G0).** Added the navigation header, the §30 Glossary and this change log. Moved the dated status history from the top of the file to this log.
 - **1 September 2026.** Revised the simplified FIRE debt-recycling integration contract and the optional opening embedded-CGT input.
 - **31 August 2026.** Specified hybrid simulation-authoritative FIRE feasibility and progressive taxation of ordinary investment income in retirement. Revised the standalone debt-recycling progressive investment-tax settlement, annual-anniversary comparison horizon and rate-sensitivity repayment anchoring.

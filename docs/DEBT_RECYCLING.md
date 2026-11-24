@@ -10,6 +10,10 @@
 
 **Precedence.** `MODEL.md` wins where the two differ; this file is corrected to match. Section numbers are stable because code and tests cite them; new sections are added at the end.
 
+**Requirement words.** *Must* and *must not* state requirements. *May* marks something permitted but optional. *Can* states what is possible. Quoted user-facing copy keeps its own wording.
+
+**Terms.** Debt-recycling terms such as Stepped, carry, final residual split, comparison date and NDD are defined in the `MODEL.md` §30 Glossary.
+
 **Contents**
 
 - [1. Purpose](#1-purpose)
@@ -761,7 +765,7 @@ The transaction converts debt character; it does not create additional gross mor
 
 For fixed strategies, the opening loan structure contains one final residual split when the loan is not an exact multiple of the selected fixed split size. That planned residual recycles when its remaining private balance can be fully funded.
 
-For Stepped, the optional final residual split is defined when the opening loan structure is built under §14.3. It is not another standard binary rung. It recycles only when its remaining private balance can be fully funded under §14.5 and can require more than `$25k` of fresh pool cash.
+For Stepped, the final residual split, when there is one, is defined when the opening loan structure is built under §14.3. It is not another standard binary rung. It recycles only when its remaining private balance can be fully funded under §14.5 and can require more than `$25k` of fresh pool cash.
 
 Neither strategy creates artificial debt merely to avoid a final residual.
 
@@ -780,6 +784,8 @@ That residual cash and all subsequent non-borrowed investable cash use **Direct-
 ---
 
 ## 14. Loan-split strategies
+
+This section is the home of the fixed and Stepped loan-split rules. Their tests are §26.9, §26.10 and §26.17. The matching invariants are 80–89 in `MODEL.md` §22. User-facing names and helper copy are in `UI_DESIGN.md` §3A (Loan split strategy, Compare loan split strategies).
 
 ### 14.1 Structural split count
 
@@ -1045,7 +1051,7 @@ The >12-month condition does not invoke the historical individual 50% CGT discou
 
 ### 14.5 Final residual split
 
-The optional final residual split is not another standard binary rung.
+The final residual split, when there is one, is not another standard binary rung.
 
 The final residual split is next in ladder order only once every standard rung is deductible. It is then recycled directly from pool cash when the pool can fully fund its remaining private balance. It is never a carry target, so no lower-rung holding is sold to fund it; until the pool is large enough, pool cash waits.
 
@@ -2120,10 +2126,11 @@ Tax-return reconstruction, audit tracing and lender-specific implementation deta
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **24 November 2026 (M1 G7: whole file).** Added the requirement-words convention and a pointer to the glossary for debt-recycling terms. §14 now lists its tests, the matching invariants and where the user-facing wording is. The final residual split is described as present only when needed rather than optional (§13.3, §14.5). The glossary rows for the standalone strategies, monthly excess cash, the fixed and Stepped approaches, the baseline payoff, NDD and DD are in `MODEL.md` §30.
 - **24 November 2026 (M1 G6: §1–5, §24–26, §29–31).** §1 asks how results change with ownership rather than who should own. §2.3 states the aggregate and Stepped holding state as current design and that internal `ladder` names mean Stepped and never appear in the UI. §24 lists the actual core types. §25 says which exclusions are standalone only (offset against deductible debt, ownership percentages). §26 tests name their defining section; §26.2 allows the opening cash and freed repayment; §26.13 is standalone only; §26.18–26.19 use the future-additions owner. §29 states the scenario count and sets no time budget. §30's completed implementation plan was removed; its rule on the historical spreadsheet stays. §5.1 says offset cash can be 0 but not blank, and is the only home of the interest-rate anchor rule. History and permissive wording removed from §1–5, §24–26 and §29–31. §1 points to `MODEL.md` §25 for privacy, and `UI_DESIGN.md` §3A now points to this file for the anchor.
 - **24 November 2026 (M1 G5: §17–21, §27–28).** The pre-freeze economics checks in §20 and §21.4 are now test requirements. §26.20 now requires FIRE debt recycling to be accepted with `pay_off`, and §27 covers the standalone calculator only, pointing to `MODEL.md` §19 for FIRE (any current ordinary split; three owner choices for future additions and debt-recycled investments; either retirement mortgage choice). §18 and §19 state what the result must contain; the "Person A · $50k fixed" example and the ownership-sensitivity presentation were removed. Clarified, matching the code: the metric's cash term (§17), the tie tolerance (§18), the matrix's cross-family diagnostics (§19), the breakeven solver bracket, tolerances, sampling and result states (§20), the detail fields and returned diagnostics (§21), the standalone validation list and error delivery (§27), and the zero-debt tolerance and horizon rounding (§28). History and permissive wording removed from §17–21, §27–28. Layout for §18–19 now points to `UI_DESIGN.md` §3A, where the highest card's badge reads **Highest projected** (Q17).
-- **24 November 2026 (M1 G3: §6–16, §22–23).** This file is now the single home of the standalone mechanics: the amortisation-term formulas (§5.1), horizon details (§6.2), recycling-event guard (§7), equal-final-split rule (§14.3) and progressive settlement formulas (§15.3A) moved here. §23 describes the actual module split. Clarified, matching the code: month-end strategy cash recycles in the same month (§7), split-level amortisation (§10), carry targets and leftover proceeds (§14.4), the final residual split is recycled only from pool cash and is never a carry target (§2.4, §14.5), Stepped holdings move to aggregate state when private debt reaches zero (§15.2), and progressive CGT in both tax contexts (§15.4). §5.4 now allows several Stepped holdings at once. §16 Offset points to §11. Standalone-versus-FIRE offset differences are stated in §9–10. Permissive "may" removed from §6–16 and §22–23. §22 now lists where each FIRE debt-recycling rule lives instead of restating them, and its ownership text follows the current split plus future-additions owner; the standalone rules that `MODEL.md` §7.11 restated now live here.
+- **24 November 2026 (M1 G3: §6–16, §22–23).** This file is now the single home of the standalone mechanics: the amortisation-term formulas (§5.1), horizon details (§6.2), recycling-event guard (§7), equal-final-split rule (§14.3) and progressive settlement formulas (§15.3A) moved here. §23 describes the actual module split. Clarified, matching the code: month-end strategy cash recycles in the same month (§7), split-level amortisation (§10), carry targets and leftover proceeds (§14.4), the final residual split is recycled only from pool cash and is never a carry target (§2.4, §14.5), Stepped holdings move to aggregate state when private debt reaches zero (§15.2), and progressive CGT in both tax contexts (§15.4, decision Q9). §5.4 now allows several Stepped holdings at once. §16 Offset points to §11. Standalone-versus-FIRE offset differences are stated in §9–10. Permissive "may" removed from §6–16 and §22–23. §22 now lists where each FIRE debt-recycling rule lives instead of restating them, and its ownership text follows the current split plus future-additions owner; the standalone rules that `MODEL.md` §7.11 restated now live here.
 - **24 November 2026 (M1 G2).** §2.2 FIRE ownership now points to `MODEL.md` §5.3: current split, future-additions owner and debt-recycling owner.
-- **24 November 2026 (M1 spec pass, in progress).** Added the navigation header and this change log. Moved the dated status history from the top of the file to this log.
+- **24 November 2026 (M1 G0).** Added the navigation header and this change log. Moved the dated status history from the top of the file to this log.
 - **1 September 2026.** Aligned the simplified FIRE integration contract with `MODEL.md`.
 - **31 August 2026.** Revised the unique Stepped loan-split structure, $25k binary-carry progression, structural lender split count, opening-offset allocation, progressive ordinary investment taxation, annual-anniversary comparison horizon and interest-rate sensitivity repayment anchoring.

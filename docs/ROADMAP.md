@@ -71,7 +71,7 @@ Follow the default unless a different call is recorded here.
 | G4 | MODEL §14–16 | Done |
 | G5 | MODEL §17–19, §26; DEBT_RECYCLING §17–21, §27–28; UI_DESIGN §13–16, §14A, §18 | Done |
 | G6 | MODEL §20–25, §29; DEBT_RECYCLING §1–5, §24–26, §29–31; UI_DESIGN §23 | Done |
-| G7 | Finish the glossary and change logs, final pass on requirement words, "How to check" | Not started |
+| G7 | Finish the glossary and change logs, final pass on requirement words, "How to check" | Done |
 
 **Open questions from M1.** Questions the pass can't settle are listed here until you decide them; each answer is then written into the spec.
 
@@ -296,7 +296,7 @@ Tests (MODEL §22–24, DEBT_RECYCLING §26; M2 item 2)
 2. **Same-origin build.** Apart from that script, the production build (`dist/index.html` and its assets) loads only same-origin resources.
 3. **Content Security Policy.** A policy is in place (D5), and a test confirms it is present in the build.
 4. **No leaks.** Inputs and results never appear in URLs, console output, analytics or error reports. A test or a lint rule enforces this.
-5. **Saved drafts.** Saved drafts for both calculators are versioned and validated on load. Every past schema version has a migration test. An invalid saved draft never shows a fallback result labelled as current (UI_DESIGN §23, steps 1–6).
+5. **Saved drafts.** Saved drafts for both calculators are versioned and validated on load. Every supported schema version (FIRE v6–v9, Debt Recycling v1–v2) has a migration test, and pre-v6 FIRE drafts have a fallback test (Q4). An invalid saved draft never shows a fallback result labelled as current (UI_DESIGN §23).
 6. **As-of date.** The session as-of date is never restored from saved data (test).
 7. **Clear saved data.** Both calculators say "Saved on this device" and offer an action that clears the saved data, not only resets the inputs. A test confirms `localStorage` is empty afterwards.
 
