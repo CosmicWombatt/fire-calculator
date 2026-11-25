@@ -15,93 +15,19 @@ import {
   simulateRetirement,
   type RetirementSimulationOptions,
 } from '../../src/model/retirementSimulation'
-import type {
-  FireInputs,
-  MortgageInput,
-  PersonInputs,
-} from '../../src/types/inputs'
 import { exhaustiveCandidateFireSearch } from '../helpers/exhaustiveCandidateFireSearch'
-
-function rng(seed: number): () => number {
-  let state = seed >>> 0
-  return () => {
-    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0
-    return state / 2 ** 32
-  }
-}
-
-function person(
-  id: string,
-  dateOfBirth: string,
-  superBalance = 0,
-): PersonInputs {
-  return {
-    id,
-    dateOfBirth,
-    superBalance,
-    annualSalaryExcludingSuper: 0,
-    annualBonus: 0,
-    annualSalarySacrifice: 0,
-    annualTaxDeductions: 0,
-    bonusQualifiesForSuper: false,
-  }
-}
-
-function inputs(overrides: Partial<FireInputs> = {}): FireInputs {
-  const result: FireInputs = {
-    asOfDate: '2026-08-01',
-    household: {
-      relationshipStatus: 'single',
-      homeownership: 'homeowner',
-      assumeAgePensionResidenceEligible: false,
-    },
-    assumptions: {
-      inflation: 0.025,
-      nonSuperNominalReturnAfterFeesBeforeTax: 0.05,
-      superNominalReturnAfterFeesBeforeTax: 0.06,
-      incomeReturnShare: 0,
-      frankingCreditRate: 0,
-      targetAge: 70,
-      targetEndingBalanceReal: 0,
-      retirementCashReserveMonths: 0,
-      additionalWorkAfterFireMonths: 0,
-    },
-    people: [person('person-a', '1960-01-15')],
-    nonSuper: {
-      balance: 50_000,
-      ownershipShareByPerson: { 'person-a': 1 },
-      futureAdditionsOwnershipShareByPerson: { 'person-a': 1 },
-    },
-    expenses: [],
-    debts: [],
-    ...overrides,
-  }
-  if (overrides.people !== undefined && overrides.nonSuper === undefined) {
-    result.nonSuper.ownershipShareByPerson = Object.fromEntries(
-      result.people.map((person) => [person.id, 1 / result.people.length]),
-    )
-    result.nonSuper.futureAdditionsOwnershipShareByPerson = { ...result.nonSuper.ownershipShareByPerson }
-  }
-  return result
-}
-
-function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
-  return {
-    id: 'mortgage',
-    name: 'Synthetic mortgage',
-    type: 'mortgage',
-    currentPrincipalBalance: 1_000,
-    scheduledMonthlyRepaymentExcludingFees: 110,
-    annualInterestRate: 0.12,
-    annualFees: 120,
-    repaymentType: 'principalAndInterest',
-    currentOffsetBalance: 0,
-    minimumRingfencedOffsetBalance: 0,
-    prioritiseOffsetDuringAccumulation: overrides.mortgageAtRetirement === 'pay_off',
-    mortgageAtRetirement: 'continue_repayments',
-    ...overrides,
-  }
-}
+import {
+  additionalWorkHouseholds,
+  finiteValueHouseholds,
+  inputs,
+  longProjectionHousehold,
+  mortgage,
+  person,
+  retirementContributionsHousehold,
+  ringfencedOffsetHousehold,
+  rng,
+  youngestTargetAgeHousehold,
+} from '../helpers/fireScenarioRegistry'
 
 function assertAllNumbersFinite(value: unknown, path = 'result'): void {
   if (typeof value === 'number') {
@@ -123,25 +49,7 @@ function assertAllNumbersFinite(value: unknown, path = 'result'): void {
 
 describe('MODEL.md section 22 engine properties', () => {
   it('returns only finite numeric values for constrained synthetic households', () => {
-    const random = rng(22_001)
-
-    for (let index = 0; index < 12; index += 1) {
-      const model = inputs()
-      model.nonSuper.balance = 20_000 + Math.floor(random() * 180_000)
-      model.expenses = [
-        {
-          id: 'living',
-          name: 'Living',
-          annualAmount: Math.floor(random() * 24_000),
-          inflationMultiplier: random() < 0.25 ? 0 : 1,
-        },
-      ]
-      model.assumptions.inflation = random() * 0.05
-      model.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = random() * 0.08
-      model.assumptions.superNominalReturnAfterFeesBeforeTax =
-        random() * 0.09
-      model.people[0]!.superBalance = Math.floor(random() * 200_000)
-
+    for (const model of finiteValueHouseholds()) {
       assertAllNumbersFinite(calculateFirePlan(model))
     }
   })
@@ -197,15 +105,7 @@ describe('MODEL.md section 22 engine properties', () => {
   })
 
   it('never exposes or withdraws ring-fenced offset cash', () => {
-    const loan = mortgage({ currentOffsetBalance: 400, minimumRingfencedOffsetBalance: 400 })
-    const model = inputs({
-      debts: [loan],
-      nonSuper: {
-        balance: 2_000,
-        ownershipShareByPerson: { 'person-a': 1 },
-        futureAdditionsOwnershipShareByPerson: { 'person-a': 1 },
-      },
-    })
+    const model = ringfencedOffsetHousehold()
     const result = calculateFirePlan(model)
 
     expect(result.accessibleNonSuperAtFireReal).toBe(2_000)
@@ -266,8 +166,7 @@ describe('MODEL.md section 22 engine properties', () => {
   })
 
   it('stops super contributions throughout the returned retirement projection', () => {
-    const model = inputs()
-    model.people[0]!.annualSalaryExcludingSuper = 120_000
+    const model = retirementContributionsHousehold()
     const result = calculateFirePlan(model)
 
     for (const month of result.projection.filter(({ hasRetired }) => hasRetired)) {
@@ -315,12 +214,7 @@ describe('MODEL.md section 22 engine properties', () => {
   })
 
   it('keeps financial independence fixed and shifts FIRE for additional work', () => {
-    const random = rng(22_034)
-    for (let index = 0; index < 6; index += 1) {
-      const model = inputs()
-      model.nonSuper.balance = 10_000 + Math.floor(random() * 90_000)
-      model.people[0]!.annualSalaryExcludingSuper =
-        60_000 + Math.floor(random() * 100_000)
+    for (const model of additionalWorkHouseholds()) {
       const base = calculateFirePlan(model)
       const additional = structuredClone(model)
       additional.assumptions.additionalWorkAfterFireMonths = 12
@@ -332,15 +226,7 @@ describe('MODEL.md section 22 engine properties', () => {
   })
 
   it('is deterministic and ends at the youngest person target-age month', () => {
-    const model = inputs()
-    model.household.relationshipStatus = 'couple'
-    model.people = [
-      person('older', '1958-03-20'),
-      person('youngest', '1960-11-25'),
-    ]
-    model.nonSuper.ownershipShareByPerson = { older: 0.5, youngest: 0.5 }
-    model.nonSuper.futureAdditionsOwnershipShareByPerson = { older: 0.5, youngest: 0.5 }
-    model.assumptions.targetAge = 70
+    const model = youngestTargetAgeHousehold()
 
     const first = calculateFirePlan(model)
     const second = calculateFirePlan(structuredClone(model))
@@ -351,11 +237,7 @@ describe('MODEL.md section 22 engine properties', () => {
   })
 
   it('keeps long-projection balances and cash flows finite', () => {
-    const model = inputs()
-    model.people = [person('person-a', '1990-01-15', 25_000)]
-    model.assumptions.targetAge = 100
-    model.nonSuper.balance = 100_000
-    model.people[0]!.annualSalaryExcludingSuper = 60_000
+    const model = longProjectionHousehold()
 
     const result = calculateFirePlan(model)
 

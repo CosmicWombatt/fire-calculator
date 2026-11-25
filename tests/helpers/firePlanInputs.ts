@@ -1,5 +1,7 @@
 import type { FireInputs } from '../../src/types/inputs'
 
+// The golden and property households in fireScenarioRegistry.ts build on this.
+// Changing a field here changes those fixtures and can break golden values.
 export function firePlanInputs(): FireInputs {
   return {
     asOfDate: '2026-08-01',

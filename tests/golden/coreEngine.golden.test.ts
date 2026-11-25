@@ -1,74 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import { calculateFirePlan } from '../../src/model/calculateFirePlan'
-import type { FireInputs, MortgageInput, PersonInputs } from '../../src/types/inputs'
-
-function person(id: string, dateOfBirth: string): PersonInputs {
-  return {
-    id,
-    dateOfBirth,
-    superBalance: 0,
-    annualSalaryExcludingSuper: 0,
-    annualBonus: 0,
-    annualSalarySacrifice: 0,
-    annualTaxDeductions: 0,
-    bonusQualifiesForSuper: false,
-  }
-}
-
-function inputs(people: PersonInputs[], targetAge: number): FireInputs {
-  return {
-    asOfDate: '2026-08-01',
-    household: {
-      relationshipStatus: people.length === 1 ? 'single' : 'couple',
-      homeownership: 'homeowner',
-      assumeAgePensionResidenceEligible: false,
-    },
-    assumptions: {
-      inflation: 0,
-      nonSuperNominalReturnAfterFeesBeforeTax: 0,
-      superNominalReturnAfterFeesBeforeTax: 0,
-      incomeReturnShare: 0,
-      frankingCreditRate: 0,
-      targetAge,
-      targetEndingBalanceReal: 0,
-      retirementCashReserveMonths: 0,
-      additionalWorkAfterFireMonths: 0,
-    },
-    people,
-    nonSuper: {
-      balance: 0,
-      ownershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])),
-      futureAdditionsOwnershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])),
-    },
-    expenses: [],
-    debts: [],
-  }
-}
-
-function mortgage(
-  strategy: 'continue_repayments' | 'pay_off',
-  offset = 0,
-): MortgageInput {
-  return {
-    id: 'mortgage',
-    name: 'Synthetic mortgage',
-    type: 'mortgage',
-    currentPrincipalBalance: 1_000,
-    scheduledMonthlyRepaymentExcludingFees: 110,
-    annualInterestRate: 0.12,
-    annualFees: 120,
-    repaymentType: 'principalAndInterest',
-    currentOffsetBalance: offset,
-    minimumRingfencedOffsetBalance: offset,
-    prioritiseOffsetDuringAccumulation: strategy === 'pay_off',
-    mortgageAtRetirement: strategy,
-  }
-}
+import { buildGoldenFireScenario } from '../helpers/fireScenarioRegistry'
 
 describe('privacy-safe complete-engine golden scenarios', () => {
   it('scenario 1: a single person reaches FIRE before age 60 without a mortgage', () => {
-    const modelInputs = inputs([person('single', '1990-01-15')], 61)
+    const modelInputs = buildGoldenFireScenario('golden-1')
 
     const result = calculateFirePlan(modelInputs)
 
@@ -81,13 +18,7 @@ describe('privacy-safe complete-engine golden scenarios', () => {
   })
 
   it('scenarios 2 and 3: a couple FIREs before 60 and shares an access month', () => {
-    const modelInputs = inputs(
-      [
-        person('a', '1990-01-05'),
-        person('b', '1990-01-20'),
-      ],
-      61,
-    )
+    const modelInputs = buildGoldenFireScenario('golden-2-3')
 
     const result = calculateFirePlan(modelInputs)
 
@@ -101,13 +32,7 @@ describe('privacy-safe complete-engine golden scenarios', () => {
   })
 
   it('scenario 4: a three-year age gap keeps the younger spouse locked', () => {
-    const modelInputs = inputs(
-      [
-        person('older', '1966-08-15'),
-        person('younger', '1969-08-15'),
-      ],
-      61,
-    )
+    const modelInputs = buildGoldenFireScenario('golden-4')
 
     const result = calculateFirePlan(modelInputs)
 
@@ -120,12 +45,8 @@ describe('privacy-safe complete-engine golden scenarios', () => {
   })
 
   it('scenarios 7 and 8: continued mortgage interest uses only the minimum offset', () => {
-    const withoutOffset = inputs([person('single', '1960-01-15')], 68)
-    withoutOffset.nonSuper.balance = 10_000
-    withoutOffset.debts = [mortgage('continue_repayments')]
-    const withOffset = structuredClone(withoutOffset)
-    withOffset.debts[0]!.minimumRingfencedOffsetBalance = 400
-    withOffset.debts[0]!.currentOffsetBalance = 400
+    const withoutOffset = buildGoldenFireScenario('golden-7')
+    const withOffset = buildGoldenFireScenario('golden-8')
 
     const noOffsetResult = calculateFirePlan(withoutOffset)
     const offsetResult = calculateFirePlan(withOffset)
@@ -142,9 +63,7 @@ describe('privacy-safe complete-engine golden scenarios', () => {
   })
 
   it('scenarios 16–18 and 47: opening payoff uses accessible assets and preserves offset', () => {
-    const modelInputs = inputs([person('single', '1960-01-15')], 68)
-    modelInputs.nonSuper.balance = 2_000
-    modelInputs.debts = [mortgage('pay_off', 400)]
+    const modelInputs = buildGoldenFireScenario('golden-16-18-47')
 
     const result = calculateFirePlan(modelInputs)
     const firstMonth = result.projection[0]!
@@ -160,9 +79,7 @@ describe('privacy-safe complete-engine golden scenarios', () => {
   })
 
   it('scenario 40: a positive target legacy is independently preserved', () => {
-    const modelInputs = inputs([person('single', '1960-01-15')], 68)
-    modelInputs.nonSuper.balance = 500
-    modelInputs.assumptions.targetEndingBalanceReal = 500
+    const modelInputs = buildGoldenFireScenario('golden-40')
 
     const result = calculateFirePlan(modelInputs)
 
