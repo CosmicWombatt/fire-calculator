@@ -163,9 +163,10 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1 and the engine and 
   - T10a–c (item 3, official cases; defects 38 and 94 in part): ATO and Services Australia figures, plus formula cases at every §23.2 threshold neighbour, each labelled by source. Official pages are read with `curl` (WebFetch gets 403 from the ATO); the DSS Social Security Guide refuses both.
   - Medicare shade-out (user decision): MODEL §7.6 now follows the Act at the upper threshold; $35,013 gives $700.20 (was $700.26).
   - T11 (`investmentTaxInvariants.test.ts`, defect 94) and T12a (`debtRecyclingStructure.test.ts`, defect 95 in part: §26.9–26.11, 26.15, 26.17 and the Stepped and buy-and-hold rows).
+  - T12b-1 to T12b-3: `debtRecyclingEconomicsAudit.test.ts` (defect 73 in part: hand-worked F73 and F73L decompositions, §20 breakeven trace, §21.4 terminal ledger), `debtRecyclingAcceptance.test.ts` (§26.2, 26.4, 26.5, 26.6, 26.16) and `fireDebtRecyclingOwnership.test.ts` (§26.19, 26.20). Defect 95 is closed; §26.3 and §26.21 are Covered. DEBT_RECYCLING §6.3 now pins the final-repayment timing (user decision; matches the engine).
   - T9a (`warningCodes.test.ts`), T9b (`validationErrors.test.ts`; a non-finite future-additions share now reports `NON_FINITE_NUMBER` at its own path), T9c-1 (`contractInvariants.test.ts`, includes 29.39), T9c-2 (`strategyReserveInvariants.test.ts`) and T9c-3 (`taxOrderSolverInvariants.test.ts`). Left open: 23.1.121, the non-homeowner mortgage check, an `it.fails` test until defect 25 lands in M2c; and 22.76, where the deductions helper copy has no test (M2c).
 - Next, in order:
-  - T12b (defects 73, 95 rest): DR §26.2–26.6, 26.16, 26.19–26.21 (26.22 is M3), and the §20 / §21.4 economics reconciliation. Defect 73 needs a hand-worked net-borrowing-cost / net-investment-benefit decomposition and yearly checkpoints; work those values out in the brief before running Codex.
+  - T12c (defect 73 rest, DR §21.4): pin the size of each ledger term in the split-strategy differences, at least $25k fixed vs Stepped on the 900k loan, from a hand reference for staggered recycling. The absolute advantage is already reconciled (F73L).
   - T4 and T5: scenario registry, then the item 4 reference-search sweep (29.34, 29.H8, golden H5).
   - A2: reference helpers H1 (mortgage and offset), H2 (pre-super bridge) and H3 (retirement cash flows), written under D19, then comparison tests (covers 23.1.96).
   - T13: goldens for the 64 Partial §23.3 rows, with derivations for the 71 "not recorded".
@@ -173,6 +174,7 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1 and the engine and 
   - T16: direction tests (22.29, 29.19, 23.1.105, 22.47, 23.1.39); any counterexample goes to the user (D19).
   - T17 and T18: the CONFIDENCE.md layer table and the §29 checklist.
 - Briefs live in the session scratchpad and are lost between sessions; regenerate them from this list. Test-fill tasks so far have run on Codex Sol Medium with the expected values pinned in the brief. Find a row's status with `grep '^| <id> ' tests/golden/TRACEABILITY.md`.
+- Minor follow-ups for T13 or later: §26.6 has no whole-scenario joint-CGT check with a gain large enough to tell the halves apart; §26.2 does not pin the post-payoff investment amount; the FIRE retirement allocator gives a zero-share person float residue (last-person remainder, `retirementSimulation.ts` ~940); the pre-existing `console.log` calls in `debtRecyclingEconomicsAudit.test.ts` could go (rule 8).
 - Out of M2b: 22.41 and 29.30 (display rounding, M2c); the 26.22 browser request check (M3). 29.35 is met by process.
 - `pnpm check:spec-refs` reports two unresolved references that predate M2b: DEBT_RECYCLING.md:1384 (§15.3A in MODEL) and MODEL.md:3629 (§14.12 in UI_DESIGN).
 
