@@ -177,6 +177,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
           capitalRequirementAtFireSimulations: 0,
           fireNumberTodaySimulations:
             immediate.authoritative?.simulationsExecuted ?? 0,
+          sorRuns: 0,
           totalRetirementSimulations:
             search.diagnostics.fullProgressiveCandidateSimulationsExecuted +
             (immediate.authoritative?.simulationsExecuted ?? 0),
@@ -341,6 +342,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     startingState: toRetirementOpeningState(fireCandidate),
     rules,
   })
+  const sorRuns = sequenceOfReturns.scenarios.length
   const expectedScenarioFailed = sequenceOfReturns.scenarios.some(
     ({ id, passed }) => id === 'expected' && !passed,
   )
@@ -438,11 +440,12 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
         authoritativeCapitalSolverSimulations,
         capitalRequirementAtFireSimulations,
         fireNumberTodaySimulations,
+        sorRuns,
         totalRetirementSimulations:
           search.diagnostics.fullProgressiveCandidateSimulationsExecuted +
           reserveAwareSimulationsExecuted +
           authoritativeCapitalSolverSimulations +
-          sequenceOfReturns.scenarios.length +
+          sorRuns +
           2, // One forward simulation for each of the core FI and final FIRE validations.
         reserveAwareCandidateMonthsExamined,
       },
@@ -552,6 +555,7 @@ function buildNoStrategyReadyResult(input: {
           capitalRequirementAtFireSimulations: 0,
           fireNumberTodaySimulations:
             input.immediateAuthoritativeRequirement?.simulationsExecuted ?? 0,
+          sorRuns: 0,
           totalRetirementSimulations:
             input.searchDiagnostics.fullProgressiveCandidateSimulationsExecuted +
             input.strategySimulationsExecuted +

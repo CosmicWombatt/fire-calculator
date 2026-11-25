@@ -25,6 +25,7 @@ interface PerformanceDiagnostics {
   authoritativeCapitalSolverSimulations: number
   capitalRequirementAtFireSimulations: number
   fireNumberTodaySimulations: number
+  sorRuns: number
   totalRetirementSimulations: number
 }
 
@@ -286,6 +287,7 @@ describe('section 24 calculation-engine performance structure', () => {
           performanceDiagnostics.authoritativeCapitalSolverIterations,
         capitalSolverSimulations:
           performanceDiagnostics.authoritativeCapitalSolverSimulations,
+        sorRuns: performanceDiagnostics.sorRuns,
         measuredCapitalSolveRuntimeMs: Number(capitalSolveRuntimeMs.toFixed(3)),
         measuredCapitalSolveIterations: capitalSolve.iterations,
       })
@@ -294,6 +296,7 @@ describe('section 24 calculation-engine performance structure', () => {
       expect(Number.isFinite(capitalSolveRuntimeMs)).toBe(true)
       expect(runtimeMs).toBeGreaterThanOrEqual(0)
       expect(performanceDiagnostics.workingAccumulationPathBuilds).toBe(1)
+      expect(performanceDiagnostics.sorRuns).toBe(result.sequenceOfReturns?.scenarios.length ?? 0)
       if (scenario.expectedAgePension) {
         expect(result.projection.some(({ agePensionReal }) => agePensionReal > 0)).toBe(true)
       }
@@ -304,6 +307,7 @@ describe('section 24 calculation-engine performance structure', () => {
         expect(result.fireDate).not.toBeNull()
       } else if (scenario.expectedFireOutcome === 'no-fire') {
         expect(result.fireDate).toBeNull()
+        expect(performanceDiagnostics.sorRuns).toBe(0)
       }
       const reserveAwareCandidates =
         performanceDiagnostics.reserveAwareCandidateMonthsExamined?.length ?? 0
@@ -385,12 +389,14 @@ describe('section 24 calculation-engine performance structure', () => {
         diagnostics.capitalRequirementAtFireSimulations,
       fireNumberTodaySimulations:
         diagnostics.fireNumberTodaySimulations,
+      sorRuns: diagnostics.sorRuns,
       totalRetirementSimulations: diagnostics.totalRetirementSimulations,
     }])
 
     expect(Number.isFinite(runtimeMs)).toBe(true)
     expect(diagnostics.totalCandidateMonthsExamined).toBeGreaterThan(0)
     expect(diagnostics.authoritativeCapitalSolverCalls).toBe(2)
+    expect(diagnostics.sorRuns).toBe(result.sequenceOfReturns?.scenarios.length ?? 0)
     expect({
       candidateRetirementSimulations:
         diagnostics.fullProgressiveCandidateSimulationsExecuted,
@@ -398,11 +404,13 @@ describe('section 24 calculation-engine performance structure', () => {
         diagnostics.capitalRequirementAtFireSimulations,
       fireNumberTodaySimulations:
         diagnostics.fireNumberTodaySimulations,
+      sorRuns: diagnostics.sorRuns,
       totalRetirementSimulations: diagnostics.totalRetirementSimulations,
     }).toEqual({
       candidateRetirementSimulations: 89,
       capitalRequirementAtFireSimulations: 22,
       fireNumberTodaySimulations: 24,
+      sorRuns: 4,
       totalRetirementSimulations: 141,
     })
   }, 30_000)
