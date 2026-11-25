@@ -162,7 +162,7 @@ const f73Input: DebtRecyclingComparisonInput = {
 // invested at month end. Offset releases 4,000 of principal in each of its
 // first 100 months before growth (§7 steps 9–10), then invests the former
 // repayment at step 2. DR and Direct invest the unused final repayment
-// (96.877445) before month 139 growth and 4,000 before growth in months 140–144.
+// (96.877445) before month 139 growth (§6.3) and 4,000 before growth in months 140–144.
 // At 7%, monthly growth g = 1.07^(1/12) − 1.
 function f73Reference(annualReturn: number) {
   const growthFactor = (1 + annualReturn) ** (1 / 12)
@@ -261,7 +261,7 @@ describe('standalone Debt Recycling economics decomposition and long-horizon tra
     for (const [index, expected] of reference.entries()) {
       const year = index + 1
       const month = year * 12
-      const tolerance = month === 144 ? 1.00 : 0.01
+      const tolerance = 0.01
       const checkpoint = debtRecycle.strategyTaxCheckpoints[index]!
       const ownerTax = checkpoint.byPerson.a!
       expect(checkpoint.financialYearEnding).toBe(2026 + year)
@@ -395,18 +395,18 @@ describe('standalone Debt Recycling economics decomposition and long-horizon tra
       expect(scenario.wealthSnapshots[1]!.embeddedCgtTaxNominal).toBe(0)
       expect(scenario.wealthSnapshots[12]!.embeddedCgtTaxNominal).toBe(0)
       expectWithin(scenario.wealthSnapshots[1]!.afterTaxWealthNominal, month12, 0.01, `${scenario.strategy} month 12 wealth`)
-      expectWithin(scenario.wealthSnapshots[12]!.afterTaxWealthNominal, month144, 1.00, `${scenario.strategy} month 144 wealth`)
-      expectWithin(scenario.afterTaxStrategyWealthNominal, month144, 1.00, `${scenario.strategy} terminal wealth`)
+      expectWithin(scenario.wealthSnapshots[12]!.afterTaxWealthNominal, month144, 0.01, `${scenario.strategy} month 144 wealth`)
+      expectWithin(scenario.afterTaxStrategyWealthNominal, month144, 0.01, `${scenario.strategy} terminal wealth`)
     }
 
     const deductibleInterest = debtRecycle.cumulativeDeductibleInterestNominal
     const taxBenefit = debtRecycle.cumulativeDeductibleInterestTaxBenefitNominal
     const drGap = debtRecycle.afterTaxStrategyWealthNominal - offset.afterTaxStrategyWealthNominal
     const directGap = directInvest.afterTaxStrategyWealthNominal - offset.afterTaxStrategyWealthNominal
-    expectWithin(drGap, -82_628.65, 1.00, 'DR gap pin')
+    expectWithin(drGap, -82_628.65, 0.01, 'DR gap pin')
     expectWithin(drGap, -(deductibleInterest - taxBenefit), 0.01, 'DR gap equals after-tax financing cost')
     expectWithin(drGap, -0.53 * deductibleInterest, 0.01, 'DR gap equals 53% of deductible interest')
-    expectWithin(directGap, -155_903.12, 1.00, 'Direct gap pin')
+    expectWithin(directGap, -155_903.12, 0.01, 'Direct gap pin')
     expectWithin(directGap, -deductibleInterest, 0.01, 'Direct gap equals gross financing cost')
   })
 
