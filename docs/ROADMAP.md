@@ -162,11 +162,10 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1 and the engine and 
   - Defects 105 (zero DR pool keeps its linkage), 96 (purity scan covers `engine.ts`, `src/types`, clock, random, logging, URL and timers) and 97 (`performanceDiagnostics.sorRuns`).
   - T10a–c (item 3, official cases; defects 38 and 94 in part): ATO and Services Australia figures, plus formula cases at every §23.2 threshold neighbour, each labelled by source. Official pages are read with `curl` (WebFetch gets 403 from the ATO); the DSS Social Security Guide refuses both.
   - Medicare shade-out (user decision): MODEL §7.6 now follows the Act at the upper threshold; $35,013 gives $700.20 (was $700.26).
+  - T9a (`warningCodes.test.ts`), T9b (`validationErrors.test.ts`; a non-finite future-additions share now reports `NON_FINITE_NUMBER` at its own path), T9c-1 (`contractInvariants.test.ts`, includes 29.39), T9c-2 (`strategyReserveInvariants.test.ts`) and T9c-3 (`taxOrderSolverInvariants.test.ts`). Left open: 23.1.121, the non-homeowner mortgage check, an `it.fails` test until defect 25 lands in M2c; and 22.76, where the deductions helper copy has no test (M2c).
 - Next, in order:
-  - T9a: every §19 warning code, with matched absence cases.
-  - T9b: every §19 validation error at its path, plus the rule-gap error.
-  - T9c: the remaining FIRE invariant fills, 22.2/29.3, 22.8, 22.10, 22.25/29.10, 22.42, 22.43, 22.57, 22.66, 22.67/23.1.S34, 22.76–76F, 29.2, 29.4, 29.17, 29.21, 29.28, 23.1.S18/S30/S32 and 23.2.F.
-  - T11 (defect 94): 23.1.21 three-rate franking, 23.1.28–30, 23.1.104, S5, S6, 22.45, 22.48.
+  - T11 (defect 94): brief written 25 November 2026 with hand-worked franking and CGT-drag values (R 8%, income share 0.35, franking 0.3; T 0.39 and 0.17; CGT drag 0.00858, 0.00704, 0.0066 at 3% inflation). Codex hit its usage limit before starting, so regenerate the brief from these values.
+  - T11 rows: 23.1.21 three-rate franking, 23.1.28–30, 23.1.104, S5, S6, 22.45, 22.48.
   - T12 (defects 73, 95): the DR §26 Partial and Gap rows, plus 22.79, 22.83, 22.87, 22.91 and 23.1.55–63.
   - T4 and T5: scenario registry, then the item 4 reference-search sweep (29.34, 29.H8, golden H5).
   - A2: reference helpers H1 (mortgage and offset), H2 (pre-super bridge) and H3 (retirement cash flows), written under D19, then comparison tests (covers 23.1.96).
@@ -174,8 +173,8 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1 and the engine and 
   - T15: formula cases.
   - T16: direction tests (22.29, 29.19, 23.1.105, 22.47, 23.1.39); any counterexample goes to the user (D19).
   - T17 and T18: the CONFIDENCE.md layer table and the §29 checklist.
-- Briefs for T9a and T9b are written; they live in the session scratchpad, so the next session regenerates them from this list. Find a row's status with `grep '^| <id> ' tests/golden/TRACEABILITY.md`.
-- Out of M2b: 22.41 and 29.30 (display rounding, M2c); the 26.22 browser request check (M3). 29.35 is met by process. 29.39 needs a rule-metadata test (every rule value has a source URL and effective date); fold it into T9c.
+- Briefs live in the session scratchpad and are lost between sessions; regenerate them from this list. Test-fill tasks so far have run on Codex Sol Medium with the expected values pinned in the brief. Find a row's status with `grep '^| <id> ' tests/golden/TRACEABILITY.md`.
+- Out of M2b: 22.41 and 29.30 (display rounding, M2c); the 26.22 browser request check (M3). 29.35 is met by process.
 - `pnpm check:spec-refs` reports two unresolved references that predate M2b: DEBT_RECYCLING.md:1384 (§15.3A in MODEL) and MODEL.md:3629 (§14.12 in UI_DESIGN).
 
 **Defects found in M1.** Places where the shipped code differs from the spec and the spec stays as written (D11). M2 fixes each one, test first. Each entry names the spec section and the code location found in M1.
