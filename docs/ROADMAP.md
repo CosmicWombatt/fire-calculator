@@ -216,7 +216,7 @@ FIRE UI
 
 *From G1 decisions (spec changed in M1; the code must follow):*
 
-25. **Your home** (Renting / Own with a mortgage / Own outright) replaces Homeownership, and Mortgage and its Your plan strategies appear only for Own with a mortgage. Today a household cannot model having no mortgage (Q1; UI_DESIGN §5, §9, §10A). The engine rejects a mortgage for a `nonHomeowner` household (MODEL §5.1). This engine check lands in M2c with the UI change, because the current UI sends a mortgage for a non-homeowner and would otherwise be blocked.
+25. **Your home** (Renting / Own with a mortgage / Own outright) replaces Homeownership, and Mortgage and its Your plan strategies appear only for Own with a mortgage. Today a household cannot model having no mortgage (Q1; UI_DESIGN §5, §9, §10A). The engine rejects a mortgage for a `nonHomeowner` household (MODEL §5.1). This engine check lands in M2c with the UI change, because the current UI sends a mortgage for a non-homeowner and would otherwise be blocked. When it lands, name the error code in MODEL §19 and turn the `it.fails` case in `tests/unit/validationErrors.test.ts` into a passing test that pins that code at `debts[i]`.
 26. Couples: the current split stays an editable percentage; a new `nonSuper.futureAdditionsOwnershipShareByPerson` (Person A / Person B / Joint 50/50) owns all later ordinary/direct additions, including excess offset invested at model start (Q19). Today one map does both (Q5; MODEL §5.3, UI_DESIGN §7).
 27. A repayment equal to the first month's interest must be rejected; FIRE accepts it today (Q6; MODEL §5.5, `src/model/validateInputs.ts`).
 28. Prioritise offset on any mortgage excludes debt recycling on every mortgage; today the check is per mortgage (Q7; MODEL §5.5).
