@@ -3289,7 +3289,7 @@ projectedValue =
 n = number of 1 July dates after effectiveTo, up to the transaction date
 ```
 
-Each value is compounded from the explicit value and then rounded to its statutory increment; the increments are held with the continuation rules in `src/rules`.
+Each value is compounded from the explicit value and then rounded to its statutory increment (§27); the increments are held with the continuation rules in `src/rules`. The Act sets the single non-homeowner assets threshold from the other three (s1203) rather than indexing it; the model indexes all four directly, which can differ from the Act's figure by up to one increment.
 
 Actual future published thresholds can differ.
 
@@ -4451,9 +4451,9 @@ This section is the one place the specs list current government values; other
 sections define the rules and point here for the numbers. It summarises the
 versioned rule files, which are the executable source of truth together with
 their tests. Official enacted or updated values always take precedence over
-this snapshot. The rule files hold further values not listed here (for example
-the Medicare thresholds, the Division 296 threshold, the Age Pension tapers and
-the indexation increments).
+this snapshot. With the schedules it points to (§7.3 for the 2026–27 rates,
+§7.4 for the LITO taper), it lists every rule-file value, including the
+thresholds and increments that other sections only name.
 
 ### Australian resident income tax
 
@@ -4468,7 +4468,14 @@ enacted schedule is continued.
 - ordinary Medicare levy: **2%** subject to the applicable low-income
   reduction/exemption rules,
 - Medicare low-income thresholds use explicit dated income-year rules and are
-  then held/warned rather than automatically CPI-projected.
+  then held/warned rather than automatically CPI-projected. The rule file holds
+  the 2025–26 thresholds, which the Act applies from 2025–26 until new ones are
+  published: individual threshold **$28,011**, individual phase-in limit
+  **$35,013**, family threshold **$47,238**, phase-in rate **10%**.
+
+2027–28 resident schedule (from §7.3), with the base tax at each threshold:
+$0–$18,200 nil; $18,201–$45,000 14% (base $0); $45,001–$135,000 30% (base
+$3,752); $135,001–$190,000 37% (base $30,752); over $190,000 45% (base $51,102).
 
 ### Super — 2026–27
 
@@ -4477,7 +4484,16 @@ enacted schedule is continued.
 - maximum contribution base: $270,830 annual qualifying earnings,
 - Division 293 threshold: $250,000,
 - general transfer balance cap: $2.1 million,
-- preservation age: 60 for people born after 30 June 1964.
+- contributions tax: 15%; Division 293 tax rate: 15%,
+- accumulation-phase earnings tax: 15%; accumulation capital-gains drag rate: 10% (15% on two-thirds of the gain, §7.9.8),
+- Division 296 large-balance threshold: $3 million,
+- preservation age: 60 for people born after 30 June 1964 (55 to 59 for the
+  earlier cohorts in the rule file); unrestricted-access age: 65.
+
+Indexation increments held with the continuation rules: concessional cap
+rounded down to $2,500; maximum contribution base rounded down to $10;
+transfer balance cap rounded down to $100,000; Division 296 threshold rounded
+down to $150,000.
 
 Future treatment: §9.5 (and §4.7 for the projection proxies).
 
@@ -4509,6 +4525,8 @@ Division 296 applies from 2026–27. §9.6 defines the warning-only treatment.
 - full-pension assets threshold, homeowner: $333,000 single; $499,000 couple combined,
 - full-pension assets threshold, non-homeowner: $600,000 single; $766,000 couple combined,
 - assets taper: $3.00/fortnight per $1,000 over the threshold single; $1.50/fortnight per $1,000 of combined assets for each age-eligible partner in a couple.
+
+Indexation increments (Social Security Act 1991 s1191, rounded to the nearest multiple under s1194, halfway rounds up): deeming thresholds $200 (items 35–36); income free areas $52 a year, which is $2 a fortnight (item 14); assets thresholds $250 (items 18–20). The maximum rate is projected unrounded (§16.10).
 
 How these values are applied is defined in §16, and how they are projected after this rule version in §16.10.
 
@@ -4556,13 +4574,25 @@ Each rule-file value must cite the exact source used, with its effective date (�
   https://www.ato.gov.au/tax-rates-and-codes/key-superannuation-rates-and-thresholds/transfer-balance-cap
 - Super withdrawal / preservation age:
   https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/super/withdrawing-and-using-your-super/super-withdrawal-options
+- Complying-fund tax rate (accumulation earnings tax and capital-gains drag):
+  https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/self-managed-super-funds-smsf/smsf-administration-and-reporting/how-smsfs-are-taxed
 
 ### Federal Register of Legislation
 
-- Treasury Laws Amendment (Tax Reform No. 1) Act 2026 — CGT indexation/minimum-tax framework:
+- Treasury Laws Amendment (Tax Reform No. 1) Act 2026 — CGT indexation/minimum-tax framework, WATO (Schedule 3) and the standard work-expense deduction (Schedule 4); the rule files cite the Act for WATO and the standard deduction, and the ATO pages above explain them:
   https://www.legislation.gov.au/C2026A00049/latest
 - Income Tax Rates Amendment (Tax Reform No. 1) Act 2026 — minimum 30% CGT rate:
-  https://www.legislation.gov.au/C2026A00050/asmade
+  https://www.legislation.gov.au/C2026A00050/latest
+- Treasury Laws Amendment (More Cost of Living Relief) Act 2025 — 14% rate from 2027–28:
+  https://www.legislation.gov.au/C2025A00028/latest
+- Treasury Laws Amendment (Delivering an Efficient and Trusted Tax System) Act 2026, Schedule 5 — Medicare levy low-income thresholds:
+  https://www.legislation.gov.au/C2026A00058/latest
+- Treasury Laws Amendment (Building a Stronger and Fairer Super System) Act 2026 — Division 296 threshold and indexation:
+  https://www.legislation.gov.au/C2026A00008/latest
+- Social Security Act 1991 — CPI indexation table and rounding (ss 1191–1194), single non-homeowner assets value limit (s1203):
+  https://www.legislation.gov.au/C2004A04121/latest
+
+The CGT method (cost-base indexation with the minimum rate, §7.9, §27) is a modelling method drawn from C2026A00049 and C2026A00050, not a rule value; only the minimum rate is held in a rule file.
 
 ### Product-default reference
 
@@ -4783,6 +4813,8 @@ This section defines each engine term once. Other sections use the term and link
 ## 31. Change log
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
+
+- **25 November 2026 (M2a B7, F5, W1, rule checks).** §10.1 (decided by the user): preservation and unrestricted-access ages come from the rule version in force when the person reaches them, and access once reached is not withdrawn. §14.11 (Q20, defect 104): `fireDate` must pass both the reserve-aware test and the reserve-free core simulation. §19: from the `fireNumberTodayReal` simulation only the four Age Pension-triggered warnings are collected, and the UI shows each code once. §16.10 and §27 (defect 45): Age Pension indexation increments follow the Social Security Act 1991 s1191 rounding bases, deeming thresholds $200 (was $100) and assets thresholds $250 (was $500); the single non-homeowner assets threshold is indexed directly instead of derived under s1203. §27 now lists the Medicare thresholds, the 2027–28 base amounts, the super tax rates, Division 296 and the continuation increments. §28 (defects 44, 88) adds the Acts the rule files cite (C2025A00028, C2026A00058, C2026A00008, the Social Security Act) and the complying-fund tax page, cites C2026A00050 at `/latest`, and says the CGT method is not a rule value.
 
 - **25 November 2026 (M2a F1b, decided by the user).** §18: when a person's super access month is before `projectionStartDate`, `projectedBalanceAtAccessReal` is the balance at the close of the first projection month; `accessDate` can be before `fireDate` or `projectionStartDate` when the unrestricted-access age was reached earlier. §14.4 (defect 102): the normalised first-access state carries the debt split converted by treating zero non-super as a disposal of the debt-recycled investments; the deductible-interest tax benefit is counted in the authoritative simulation, not the analytical breakdown.
 - **25 November 2026 (M2a F1, decided by the user).** When the analytical decomposition fails for a reason other than first access after `projectionEndDate` and the authoritative solve succeeds, `capitalRequirementAtFire` keeps the authoritative total, with zero analytical components and the whole total in `simulationAdjustmentReal`, and a `SOLVER_FAILED_TO_BRACKET` warning (§14.7, §19).

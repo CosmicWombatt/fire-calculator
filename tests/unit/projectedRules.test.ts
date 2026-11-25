@@ -272,13 +272,13 @@ describe('approved rule continuation', () => {
     }
   })
 
-  it('retains the existing pension indexation and rounding methods', () => {
+  it('rounds projected pension thresholds to the Social Security Act s1191 rounding bases', () => {
     const pensionResult = createProjectedAustralianRuleRepository(0.03).resolvePension('2027-09-20')
     expect(pensionResult.status).toBe('resolved')
     if (pensionResult.status === 'resolved') {
-      expect(pensionResult.value.deemingThresholds.value.single % 100).toBe(0)
+      expect(pensionResult.value.deemingThresholds.value.single % 200).toBe(0)
       expect(pensionResult.value.incomeFreeAreasPerFortnight.value.single % 2).toBe(0)
-      expect(pensionResult.value.assetThresholds.value.homeowner.single % 500).toBe(0)
+      expect(pensionResult.value.assetThresholds.value.homeowner.single % 250).toBe(0)
       expect(pensionResult.value.maximumPensionPerFortnight.value.single).toBeGreaterThan(1_200.9)
     }
   })
@@ -359,5 +359,15 @@ describe('approved rule continuation', () => {
       })
       expect(result.values.maximumPensionPerFortnight?.metadata).toBe(later.maximumPensionPerFortnight.metadata)
     }
+  })
+})
+
+describe('2027–28 tax rule sources (MODEL §28, defect 88)', () => {
+  it('cites each value to its own source', () => {
+    expect(residentIncomeTaxRules2027_28.residentRates.metadata.sourceUrl).toBe('https://www.legislation.gov.au/C2025A00028/latest')
+    expect(residentIncomeTaxRules2027_28.lowIncomeTaxOffset.metadata.sourceUrl).toContain('ato.gov.au')
+    expect(residentIncomeTaxRules2027_28.lowIncomeTaxOffset.metadata.effectiveFrom).toBe('2027-07-01')
+    expect(residentIncomeTaxRules2027_28.workingAustraliansTaxOffset.metadata.sourceUrl).toBe('https://www.legislation.gov.au/C2026A00049/latest')
+    expect(residentIncomeTaxRules2027_28.standardWorkExpenseDeduction.metadata.sourceUrl).toBe('https://www.legislation.gov.au/C2026A00049/latest')
   })
 })

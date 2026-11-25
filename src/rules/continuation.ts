@@ -97,14 +97,15 @@ export const indexationRegistry: {
     },
   },
   pension: {
-    deemingThresholds: pensionThresholdIndexation(100),
+    // Social Security Act 1991 s1191 items 35-36 ($200), 14 ($52 a year = $2 a fortnight), 18-20 ($250).
+    deemingThresholds: pensionThresholdIndexation(200),
     incomeFreeAreasPerFortnight: pensionThresholdIndexation(2),
     assetThresholds: {
       basis: 'cpi',
       countAdjustments: julyAdjustmentCount,
       project(rule, proxyRate, adjustments) {
         const factor = annualFactor(proxyRate, adjustments)
-        const increment = 500
+        const increment = 250
         return {
           homeowner: indexPensionThresholds(rule.value.homeowner, factor, increment),
           nonHomeowner: indexPensionThresholds(rule.value.nonHomeowner, factor, increment),

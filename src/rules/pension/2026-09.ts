@@ -49,7 +49,7 @@ export const pensionRules2026_09 = {
     value: { single: 66_800, coupleCombined: 110_600 },
     metadata: servicesAustraliaDeemingMetadata,
     futurePolicy: 'statutory_indexation',
-    indexation: { ...annualCpiIndexation, roundingMethod: 'round to nearest $100' },
+    indexation: { ...annualCpiIndexation, roundingMethod: 'round to nearest $200 (Social Security Act 1991 s1191 items 35-36, s1194)' },
   },
   lowerDeemingRate: {
     value: 0.0175,
@@ -65,7 +65,7 @@ export const pensionRules2026_09 = {
     value: { single: 226, coupleCombined: 396 },
     metadata: servicesAustraliaIncomeTestMetadata,
     futurePolicy: 'statutory_indexation',
-    indexation: { ...annualCpiIndexation, roundingMethod: 'round to nearest $2' },
+    indexation: { ...annualCpiIndexation, roundingMethod: 'round to nearest $2 a fortnight ($52 a year; Social Security Act 1991 s1191 item 14, s1194)' },
   },
   incomeTaperPerDollarByEligiblePerson: {
     value: 0.25,
@@ -79,7 +79,7 @@ export const pensionRules2026_09 = {
     },
     metadata: servicesAustraliaAssetsTestMetadata,
     futurePolicy: 'statutory_indexation',
-    indexation: { ...annualCpiIndexation, roundingMethod: 'round to nearest $500' },
+    indexation: { ...annualCpiIndexation, roundingMethod: 'round to nearest $250 (Social Security Act 1991 s1191 items 18-20, s1194)' },
   },
   assetTaperPerFortnightPerThousandByEligiblePerson: {
     value: 1.5,
