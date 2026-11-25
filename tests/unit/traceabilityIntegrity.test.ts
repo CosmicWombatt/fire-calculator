@@ -27,16 +27,17 @@ function section(markdown: string, heading: string, nextHeading = '## '): string
   return lines.slice(start + 1, end === -1 ? undefined : end).join('\n')
 }
 
-function rows(markdown: string) {
+function rows(markdown: string, hasDerivation = false) {
   return markdown.split('\n')
     .filter((line) => line.startsWith('|') && !/^\|\s*(?:Id\s*\||[-:])/.test(line))
     .map((line) => {
       const cells = line.split('|').slice(1, -1).map((cell) => cell.trim())
-      if (cells.length !== 5 || !line.endsWith('|')) {
-        throw new Error(`Expected five table cells in ${line}`)
+      const expectedCells = hasDerivation ? 6 : 5
+      if (cells.length !== expectedCells || !line.endsWith('|')) {
+        throw new Error(`Expected ${expectedCells} table cells in ${line}`)
       }
-      const [id, , status, tests] = cells
-      return { id, status, refs: tests ? tests.split('<br>') : [] }
+      const [id, , status, tests, derivation] = cells
+      return { id, status, refs: tests ? tests.split('<br>') : [], derivation: hasDerivation ? derivation : '' }
     })
 }
 
@@ -99,13 +100,16 @@ function bulletIds(specSection: string, prefix: string): string[] {
   return Array.from(specSection.matchAll(/^- /gm), (_, index) => `${prefix}${index + 1}`)
 }
 
-it('maps every MODEL §22, §29, §23.1 and §23.2 item with valid statuses and existing test references', () => {
+it('maps every MODEL §22, §29, §23.1–23.3 and DEBT_RECYCLING §26 item with valid statuses and existing test references', () => {
   const model = readRepoFile('docs/MODEL.md')
+  const debtRecycling = readRepoFile('docs/DEBT_RECYCLING.md')
   const traceability = readRepoFile('tests/golden/TRACEABILITY.md')
   const invariants = rows(section(traceability, '## MODEL §22 core invariants'))
   const workingV1 = rows(section(traceability, '## MODEL §29 definition of a working v1 engine'))
   const unitTests = rows(section(traceability, '## MODEL §23.1 unit tests'))
   const boundaryTests = rows(section(traceability, '## MODEL §23.2 boundary tests'))
+  const goldens = rows(section(traceability, '## MODEL §23.3 golden scenarios'), true)
+  const debtTests = rows(section(traceability, '## DEBT_RECYCLING §26 acceptance and invariant tests'))
   const sequenceHeading = '#### Sequence of returns'
   const [definition, hardening] = section(model, '## 29.').split('Additional v1 hardening conditions:')
   expect(hardening?.match(/^- /gm)).toHaveLength(9)
@@ -123,7 +127,19 @@ it('maps every MODEL §22, §29, §23.1 and §23.2 item with valid statuses and 
     ...Array.from({ length: 6 }, (_, index) => `23.2.T${index + 1}`),
     '23.2.F',
   ].sort())
-  expect(referenceErrors([...invariants, ...workingV1, ...unitTests, ...boundaryTests], (path) => {
+  const goldenHardeningHeading = 'Additional hardening scenarios must include:'
+  expect(goldens.map(({ id }) => id).sort()).toEqual([
+    ...specIds(section(model, '### 23.3', goldenHardeningHeading), '23.3'),
+    ...bulletIds(section(model, goldenHardeningHeading, '### 23.4'), '23.3.H'),
+  ].sort())
+  const debtHeadings = section(debtRecycling, '## 26.').matchAll(/^### (26\.\d+[A-Z]*) /gm)
+  expect(debtTests.map(({ id }) => id).sort()).toEqual(Array.from(debtHeadings, ([, id]) => id).sort())
+  const derivations = ['hand calculation', 'formula case', 'published example', 'not recorded']
+  for (const { id, status, derivation } of goldens) {
+    if (status === 'Gap' && derivation === '') continue
+    expect(derivations, `${id}: invalid derivation`).toContain(derivation)
+  }
+  expect(referenceErrors([...invariants, ...workingV1, ...unitTests, ...boundaryTests, ...goldens, ...debtTests], (path) => {
     const file = new URL(path, repoRoot)
     return existsSync(file) ? readFileSync(file, 'utf8') : undefined
   })).toEqual([])
