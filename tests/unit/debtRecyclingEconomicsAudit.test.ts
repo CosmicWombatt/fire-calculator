@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { calculateBreakevenReturn, evaluateBreakevenDifference, solveBreakevenDifference } from '../../src/model/debtRecyclingBreakeven'
 import { calculateDebtRecyclingBaselineComparison } from '../../src/model/debtRecyclingComparison'
 import { debtRecyclingInputFromDraft, defaultDebtRecyclingDraft } from '../../src/features/debt-recycling/debtRecyclingDraft'
-import type { DebtRecyclingComparisonInput, RecyclingTrancheStrategy } from '../../src/types/debtRecycling'
+import type {
+  DebtRecyclingComparisonInput,
+  DebtRecyclingWealthSnapshot,
+  RecyclingTrancheStrategy,
+} from '../../src/types/debtRecycling'
 
 const largeLoanInput: DebtRecyclingComparisonInput = {
   asOfDate: '2026-09-01',
@@ -127,4 +131,393 @@ describe('standalone Debt Recycling economics audit fixture', () => {
       expect(Math.abs(evaluation.wealthDifferenceReal)).toBeLessThanOrEqual(10)
     }
   })
+})
+const f73Input: DebtRecyclingComparisonInput = {
+  asOfDate: '2026-07-01',
+  relationshipStatus: 'single',
+  mortgage: {
+    ...largeLoanInput.mortgage,
+    currentPrincipalBalance: 400_000,
+    annualInterestRate: 0.06,
+    scheduledMonthlyRepaymentExcludingFees: 4_000,
+    currentOffsetBalance: 400_000,
+  },
+  monthlyExcessCash: 0,
+  people: [{ personId: 'a', taxableNonInvestmentIncome: 300_000 }],
+  ownership: { type: 'person', personId: 'a' },
+  debtRecyclingOwnership: { type: 'person', personId: 'a' },
+  recyclingTrancheStrategy: { type: 'fixed', trancheNominal: 25_000 },
+  assumptions: {
+    nonSuperNominalReturnAfterFeesBeforeTax: 0.07,
+    incomeReturnShare: 0,
+    frankingCreditRate: 0,
+    inflation: 0,
+  },
+}
+
+// F73: 400,000 = 4,000 × (1 − 1.005^−n) / 0.005 gives n ≈ 138.98,
+// so payoff is in month 139 and the comparison is at month 144 (2038-07-01).
+// DR recycles all 16 splits at opening. Deductible debt follows the no-offset
+// schedule and each month's interest earns a 47% benefit (45% + 2% Medicare)
+// invested at month end. Offset releases 4,000 of principal in each of its
+// first 100 months before growth (§7 steps 9–10), then invests the former
+// repayment at step 2. DR and Direct invest the unused final repayment
+// (96.877445) before month 139 growth and 4,000 before growth in months 140–144.
+// At 7%, monthly growth g = 1.07^(1/12) − 1.
+function f73Reference(annualReturn: number) {
+  const growthFactor = (1 + annualReturn) ** (1 / 12)
+  let deductibleDebt = 400_000
+  let recycledInvestment = 400_000
+  let drDirectHoldings = 0
+  let directInvestment = 400_000
+  let offsetInvestment = 0
+  let cumulativeInterest = 0
+  let cumulativeBenefit = 0
+  let drCostBase = 400_000
+  const anniversaries = []
+
+  for (let month = 1; month <= 144; month += 1) {
+    const interest = 0.005 * deductibleDebt
+    const repayment = Math.min(4_000, deductibleDebt + interest)
+    const freedRepayment = 4_000 - repayment
+    const benefit = 0.47 * interest
+    deductibleDebt = deductibleDebt + interest - repayment
+    cumulativeInterest += interest
+    cumulativeBenefit += benefit
+
+    recycledInvestment *= growthFactor
+    drDirectHoldings = (drDirectHoldings + freedRepayment) * growthFactor + benefit
+    drCostBase += freedRepayment + benefit
+    directInvestment = (directInvestment + freedRepayment) * growthFactor
+    offsetInvestment = (offsetInvestment + 4_000) * growthFactor
+
+    if (month % 12 === 0) {
+      anniversaries.push({
+        deductibleDebt,
+        drWealth: recycledInvestment + drDirectHoldings - deductibleDebt,
+        directWealth: directInvestment - deductibleDebt,
+        offsetWealth: offsetInvestment,
+        drDirectHoldings,
+        cumulativeInterest,
+        cumulativeBenefit,
+        netInvestmentBenefit: (recycledInvestment + drDirectHoldings - drCostBase) -
+          (offsetInvestment - month * 4_000),
+        netBorrowingCost: cumulativeInterest - cumulativeBenefit,
+      })
+    }
+  }
+  return anniversaries
+}
+
+function expectWithin(actual: number, expected: number, tolerance: number, label: string) {
+  expect(actual, label).toBeGreaterThanOrEqual(expected - tolerance)
+  expect(actual, label).toBeLessThanOrEqual(expected + tolerance)
+}
+
+function preCgtWealth(snapshot: DebtRecyclingWealthSnapshot) {
+  return snapshot.afterTaxWealthNominal + snapshot.embeddedCgtTaxNominal!
+}
+
+function f73InputAtReturn(annualReturn: number): DebtRecyclingComparisonInput {
+  return {
+    ...f73Input,
+    assumptions: { ...f73Input.assumptions, nonSuperNominalReturnAfterFeesBeforeTax: annualReturn },
+  }
+}
+
+describe('standalone Debt Recycling economics decomposition and long-horizon trace', () => {
+  it('reconciles F73 borrowing cost and investment benefit at every anniversary', () => {
+    const { comparisonDate, baselineMortgagePayoffDate, debtRecycle, directInvest, offset } =
+      calculateDebtRecyclingBaselineComparison(f73Input)
+    expect(comparisonDate).toBe('2038-07-01')
+    expect(baselineMortgagePayoffDate).toBe('2038-01-01')
+    expect(debtRecycle.recyclingEvents).toHaveLength(16)
+    expect(debtRecycle.recyclingEvents.map(({ date }) => date)).toEqual(Array(16).fill('2026-07-01'))
+
+    for (const scenario of [debtRecycle, directInvest, offset]) {
+      expect(scenario.monthsSimulated).toBe(144)
+      expect(scenario.totalExternalExcessCashNominal).toBe(0)
+      expect(scenario.wealthSnapshots.map(({ date }) => date)).toEqual(
+        Array.from({ length: 13 }, (_, index) => `${2026 + index}-07-01`),
+      )
+    }
+    const annualInterest = [
+      23_328.88, 21_807.21, 20_191.70, 18_476.55, 16_655.60, 14_722.35,
+      12_669.86, 10_490.77, 8_177.28, 5_721.11, 3_113.44, 548.38,
+    ]
+    expect(debtRecycle.strategyTaxCheckpoints).toHaveLength(12)
+
+    const pinnedAnniversaries = new Map([
+      [12, [375_328.88, 63_987.19, 49_801.19, 23_328.88, 10_964.57, 26_550.30, 12_364.30]],
+      [60, [260_459.94, 357_240.37, 286_393.64, 100_459.94, 47_216.17, 124_090.50, 53_243.77]],
+      [120, [72_241.31, 823_874.66, 688_075.53, 152_241.31, 71_553.41, 216_487.02, 80_687.89]],
+      [132, [27_354.74, 933_006.32, 786_042.01, 155_354.74, 73_016.73, 229_302.33, 82_338.01]],
+      [144, [0, 1_048_299.54, 890_866.14, 155_903.12, 73_274.47, 240_062.06, 82_628.65]],
+    ])
+
+    let cumulativeInterest = 0
+    let cumulativeBenefit = 0
+    const reference = f73Reference(0.07)
+    for (const [index, expected] of reference.entries()) {
+      const year = index + 1
+      const month = year * 12
+      const tolerance = month === 144 ? 1.00 : 0.01
+      const checkpoint = debtRecycle.strategyTaxCheckpoints[index]!
+      const ownerTax = checkpoint.byPerson.a!
+      expect(checkpoint.financialYearEnding).toBe(2026 + year)
+      expect(checkpoint.throughMonth).toBe(`${2026 + year}-06-01`)
+      expectWithin(ownerTax.deductibleInterestNominal, annualInterest[index]!, 0.01, `FY ${year} deductible interest`)
+      expectWithin(ownerTax.deductibleInterestTaxBenefitNominal, 0.47 * annualInterest[index]!, 0.01, `FY ${year} tax benefit`)
+      expectWithin(checkpoint.debtRecycledInvestmentMarketValueNominal, 400_000 * 1.07 ** year, 0.01, `FY ${year} recycled investment`)
+      cumulativeInterest += ownerTax.deductibleInterestNominal
+      cumulativeBenefit += ownerTax.deductibleInterestTaxBenefitNominal
+
+      const dr = debtRecycle.wealthSnapshots[year]!
+      const direct = directInvest.wealthSnapshots[year]!
+      const off = offset.wealthSnapshots[year]!
+      expectWithin(dr.privateDebtNominal!, 0, 0.01, `month ${month} private debt`)
+      const drGrowth = dr.investmentMarketValueNominal! - dr.aggregateInvestmentCostBaseNominal!
+      const offsetGrowth = off.investmentMarketValueNominal! - off.aggregateInvestmentCostBaseNominal!
+      const netInvestmentBenefit = drGrowth - offsetGrowth
+      const netBorrowingCost = cumulativeInterest - cumulativeBenefit
+      const amounts = [
+        ['deductible debt', dr.deductibleDebtNominal!, expected.deductibleDebt],
+        ['DR pre-CGT wealth', preCgtWealth(dr), expected.drWealth],
+        ['Offset pre-CGT wealth', preCgtWealth(off), expected.offsetWealth],
+        ['cumulative deductible interest', cumulativeInterest, expected.cumulativeInterest],
+        ['cumulative tax benefit', cumulativeBenefit, expected.cumulativeBenefit],
+        ['net investment benefit', netInvestmentBenefit, expected.netInvestmentBenefit],
+        ['net borrowing cost', netBorrowingCost, expected.netBorrowingCost],
+      ] as const
+      const pinned = pinnedAnniversaries.get(month)
+      for (const [column, [label, actual, handWorked]] of amounts.entries()) {
+        expectWithin(actual, handWorked, tolerance, `month ${month} ${label} vs reference`)
+        if (pinned) {
+          expectWithin(handWorked, pinned[column]!, tolerance, `month ${month} reference ${label} vs pin`)
+          expectWithin(actual, pinned[column]!, tolerance, `month ${month} engine ${label} vs pin`)
+        }
+      }
+      expectWithin(
+        preCgtWealth(dr) - preCgtWealth(off), netInvestmentBenefit - netBorrowingCost,
+        tolerance, `month ${month} DR vs Offset decomposition`,
+      )
+      expectWithin(preCgtWealth(direct), expected.directWealth, tolerance, `month ${month} Direct pre-CGT wealth`)
+      const drVsDirect = preCgtWealth(dr) - preCgtWealth(direct)
+      expectWithin(drVsDirect, expected.drWealth - expected.directWealth, tolerance, `month ${month} DR vs Direct`)
+      if (month <= 132) {
+        const drDirectHoldings = dr.investmentMarketValueNominal! - checkpoint.debtRecycledInvestmentMarketValueNominal
+        expectWithin(drVsDirect, drDirectHoldings, tolerance, `month ${month} DR direct holdings`)
+        expectWithin(drDirectHoldings, expected.drDirectHoldings, tolerance, `month ${month} reference DR direct holdings`)
+      }
+      if (month === 12) expectWithin(drVsDirect, 11_316.06, tolerance, 'month 12 DR vs Direct pin')
+      if (month === 120) expectWithin(drVsDirect, 109_255.42, tolerance, 'month 120 DR vs Direct pin')
+      if (month === 144) {
+        expectWithin(drVsDirect, 126_980.87, tolerance, 'terminal DR vs Direct pin')
+        expectWithin(preCgtWealth(direct), 921_318.66, tolerance, 'terminal Direct pre-CGT wealth pin')
+      }
+    }
+
+    expectWithin(debtRecycle.strategyTaxCheckpoints[0]!.byPerson.a!.deductibleInterestTaxBenefitNominal, 10_964.57, 0.01, 'FY 2027 benefit')
+    expectWithin(debtRecycle.strategyTaxCheckpoints[11]!.byPerson.a!.deductibleInterestTaxBenefitNominal, 257.74, 0.01, 'FY 2038 benefit')
+    expectWithin(debtRecycle.cumulativeDeductibleInterestNominal, 155_903.12, 0.01, 'terminal deductible interest')
+    expectWithin(debtRecycle.cumulativeGrossMortgageInterestNominal, 155_903.12, 0.01, 'terminal gross mortgage interest')
+    expectWithin(debtRecycle.cumulativeDeductibleInterestTaxBenefitNominal, 73_274.47, 0.01, 'terminal interest tax benefit')
+  })
+
+  it('explains the F73 after-tax breakeven through borrowing cost, growth and embedded CGT', () => {
+    const preCgtBreakeven = 0.0328307142
+    const preCgt = f73Reference(preCgtBreakeven).at(-1)!
+    expectWithin(preCgt.netInvestmentBenefit, preCgt.netBorrowingCost, 0.01, 'reference pre-CGT breakeven')
+
+    const strategy = {
+      family: 'debt_recycle' as const,
+      directOwnership: f73Input.ownership,
+      debtRecyclingOwnership: f73Input.debtRecyclingOwnership,
+      trancheStrategy: f73Input.recyclingTrancheStrategy,
+    }
+    const defaultBracket = calculateBreakevenReturn(f73Input, strategy)
+    expect(defaultBracket.status).toBe('non_monotonic')
+    const comparisonDate = defaultBracket.comparisonDate
+    const samples = [
+      [-0.2, -136_388.51],
+      [-0.1, -159_476.23],
+      [0, -82_628.65],
+      [0.1, 355_209.09],
+      [0.2, 1_833_752.73],
+    ] as const
+    for (const [annualReturn, pinnedPreCgtDifference] of samples) {
+      const reference = f73Reference(annualReturn).at(-1)!
+      const referenceDifference = reference.drWealth - reference.offsetWealth
+      const evaluation = evaluateBreakevenDifference(f73Input, strategy, annualReturn, comparisonDate, 144)
+      const { debtRecycle, offset } = calculateDebtRecyclingBaselineComparison(f73InputAtReturn(annualReturn))
+      const embeddedCgtDifference = debtRecycle.terminalEmbeddedCgtTaxNominal - offset.terminalEmbeddedCgtTaxNominal
+      expectWithin(referenceDifference, pinnedPreCgtDifference, 0.05, `${annualReturn} reference pre-CGT difference pin`)
+      expectWithin(
+        evaluation.wealthDifferenceReal + embeddedCgtDifference, referenceDifference,
+        0.05, `${annualReturn} engine vs reference pre-CGT difference`,
+      )
+      if (annualReturn <= 0) {
+        expect(debtRecycle.terminalEmbeddedCgtTaxNominal).toBe(0)
+        expect(offset.terminalEmbeddedCgtTaxNominal).toBe(0)
+        expectWithin(evaluation.wealthDifferenceReal, pinnedPreCgtDifference, 0.05, `${annualReturn} engine difference pin`)
+      }
+    }
+
+    const result = solveBreakevenDifference(
+      (annualReturn) => evaluateBreakevenDifference(f73Input, strategy, annualReturn, comparisonDate, 144).wealthDifferenceReal,
+      comparisonDate, 0, 0.1,
+    )
+    expect(result.status).toBe('found')
+    if (result.status !== 'found') return
+
+    const annualReturn = result.breakevenAnnualNominalReturn
+    expect(annualReturn).toBeGreaterThan(preCgtBreakeven)
+    expectWithin(annualReturn, 0.0517086, 1e-6, 'positive-bracket breakeven return pin')
+    const evaluation = evaluateBreakevenDifference(f73Input, strategy, annualReturn, result.comparisonDate, 144)
+    expectWithin(evaluation.wealthDifferenceReal, 0, 0.01, 'after-tax breakeven residual')
+
+    const reference = f73Reference(annualReturn).at(-1)!
+    const { debtRecycle, offset } = calculateDebtRecyclingBaselineComparison(f73InputAtReturn(annualReturn))
+    const embeddedCgtDifference = debtRecycle.terminalEmbeddedCgtTaxNominal - offset.terminalEmbeddedCgtTaxNominal
+    expect(embeddedCgtDifference).toBeGreaterThan(0)
+    expectWithin(reference.drWealth - reference.offsetWealth, embeddedCgtDifference, 1.00, 'pre-CGT advantage at the engine root')
+  })
+
+  it('reconciles F73 zero-return wealth gaps to financing costs across all three strategies', () => {
+    const { debtRecycle, directInvest, offset } = calculateDebtRecyclingBaselineComparison(f73InputAtReturn(0))
+    for (const [scenario, month12, month144] of [
+      [debtRecycle, 35_635.70, 493_371.35],
+      [directInvest, 24_671.12, 420_096.88],
+      [offset, 48_000.00, 576_000.00],
+    ] as const) {
+      expect(scenario.cumulativeInvestmentCapitalGrowthNominal).toBe(0)
+      expect(scenario.terminalEmbeddedCgtTaxNominal).toBe(0)
+      expect(scenario.wealthSnapshots[1]!.embeddedCgtTaxNominal).toBe(0)
+      expect(scenario.wealthSnapshots[12]!.embeddedCgtTaxNominal).toBe(0)
+      expectWithin(scenario.wealthSnapshots[1]!.afterTaxWealthNominal, month12, 0.01, `${scenario.strategy} month 12 wealth`)
+      expectWithin(scenario.wealthSnapshots[12]!.afterTaxWealthNominal, month144, 1.00, `${scenario.strategy} month 144 wealth`)
+      expectWithin(scenario.afterTaxStrategyWealthNominal, month144, 1.00, `${scenario.strategy} terminal wealth`)
+    }
+
+    const deductibleInterest = debtRecycle.cumulativeDeductibleInterestNominal
+    const taxBenefit = debtRecycle.cumulativeDeductibleInterestTaxBenefitNominal
+    const drGap = debtRecycle.afterTaxStrategyWealthNominal - offset.afterTaxStrategyWealthNominal
+    const directGap = directInvest.afterTaxStrategyWealthNominal - offset.afterTaxStrategyWealthNominal
+    expectWithin(drGap, -82_628.65, 1.00, 'DR gap pin')
+    expectWithin(drGap, -(deductibleInterest - taxBenefit), 0.01, 'DR gap equals after-tax financing cost')
+    expectWithin(drGap, -0.53 * deductibleInterest, 0.01, 'DR gap equals 53% of deductible interest')
+    expectWithin(directGap, -155_903.12, 1.00, 'Direct gap pin')
+    expectWithin(directGap, -deductibleInterest, 0.01, 'Direct gap equals gross financing cost')
+  })
+
+  it('reconciles the large-loan cash ledger and explains adjacent fixed-split wealth differences', () => {
+    const input = { ...largeLoanInput, asOfDate: '2026-07-01' }
+    const openingOffset = 100_000
+    const openingDebt = 900_000
+    const monthlyExcess = 3_000
+    const monthlyRepayment = 5_395.53
+    const rows = approaches.map((strategy) => {
+      const { debtRecycle: dr } = calculateDebtRecyclingBaselineComparison({
+        ...input, recyclingTrancheStrategy: strategy,
+      })
+      const label = strategy.type === 'fixed' ? `$${strategy.trancheNominal / 1_000}k fixed` : 'Stepped'
+      const ledger = {
+        mortgageInterest: -dr.cumulativeGrossMortgageInterestNominal,
+        capitalGrowth: dr.cumulativeInvestmentCapitalGrowthNominal,
+        cashIncome: dr.cumulativeInvestmentCashIncomeNominal,
+        ordinaryTax: -dr.cumulativeNetOrdinaryStrategyTaxNominal,
+        realisedCgt: -dr.cumulativeRealisedCgtTaxNominal,
+        embeddedCgt: -dr.terminalEmbeddedCgtTaxNominal,
+      }
+      const preCgt = dr.afterTaxStrategyWealthNominal + dr.terminalEmbeddedCgtTaxNominal
+      expectWithin(
+        preCgt,
+        openingOffset - openingDebt + dr.monthsSimulated * (monthlyExcess + monthlyRepayment) +
+          ledger.mortgageInterest + ledger.capitalGrowth + ledger.cashIncome + ledger.ordinaryTax + ledger.realisedCgt,
+        0.05, `${label} terminal pre-CGT ledger`,
+      )
+
+      return { strategy, dr, ledger, label }
+    })
+
+    const fixed = rows.filter(({ strategy }) => strategy.type === 'fixed')
+    for (const [index, smaller] of fixed.slice(0, -1).entries()) {
+      const larger = fixed[index + 1]!
+      const label = `${smaller.label} vs ${larger.label}`
+      expect(smaller.dr.monthsSimulated, label).toBe(larger.dr.monthsSimulated)
+      expect(smaller.dr.cumulativeDeductibleInterestNominal, label).toBeGreaterThan(larger.dr.cumulativeDeductibleInterestNominal)
+      expect(smaller.dr.cumulativeDeductibleInterestTaxBenefitNominal, label).toBeGreaterThan(larger.dr.cumulativeDeductibleInterestTaxBenefitNominal)
+      expect(smaller.ledger.capitalGrowth, label).toBeGreaterThan(larger.ledger.capitalGrowth)
+
+      // Equal opening balances and household cash cancel. Earlier recycling
+      // moves deductible interest, tax benefits and growth, with the rest of
+      // the after-tax wealth difference accounted for by the other ledger terms.
+      const ledgerDifference =
+        (smaller.ledger.mortgageInterest - larger.ledger.mortgageInterest) +
+        (smaller.ledger.capitalGrowth - larger.ledger.capitalGrowth) +
+        (smaller.ledger.cashIncome - larger.ledger.cashIncome) +
+        (smaller.ledger.ordinaryTax - larger.ledger.ordinaryTax) +
+        (smaller.ledger.realisedCgt - larger.ledger.realisedCgt) +
+        (smaller.ledger.embeddedCgt - larger.ledger.embeddedCgt)
+      expectWithin(
+        smaller.dr.afterTaxStrategyWealthNominal - larger.dr.afterTaxStrategyWealthNominal,
+        ledgerDifference, 0.05, `${label} terminal after-tax wealth difference`,
+      )
+    }
+  })
+
+  it.each(approaches.filter((strategy) => strategy.type === 'fixed'))(
+    'reconciles the large-loan FY cost base and cash for the $trancheNominal fixed split',
+    (strategy) => {
+      // Use a zero-inflation companion for annual cash and recycled-value checks.
+      // The terminal ledger above keeps the original 2.5% inflation assumption.
+      // Cost-base indexation for CGT would otherwise add a non-cash ledger term.
+      const input = {
+        ...largeLoanInput,
+        asOfDate: '2026-07-01',
+        recyclingTrancheStrategy: strategy,
+        assumptions: { ...largeLoanInput.assumptions, inflation: 0 },
+      }
+      const { debtRecycle: dr } = calculateDebtRecyclingBaselineComparison(input)
+      const prePayoffAnniversaries = dr.wealthSnapshots.slice(1)
+        .filter(({ date }) => date < dr.mortgagePayoffDate)
+      expect(prePayoffAnniversaries.length).toBeGreaterThan(0)
+      let cumulativeNetStrategyCash = 0
+      for (const [index, snapshot] of prePayoffAnniversaries.entries()) {
+        const year = index + 1
+        const checkpoint = dr.strategyTaxCheckpoints[index]!
+        expect(checkpoint.financialYearEnding).toBe(2026 + year)
+        expect(snapshot.date).toBe(`${checkpoint.financialYearEnding}-07-01`)
+        for (const { personId } of input.people) {
+          const tax = checkpoint.byPerson[personId]!
+          cumulativeNetStrategyCash += tax.grossedUpInvestmentIncomeNominal -
+            tax.frankingCreditsNominal - tax.netOrdinaryStrategyTaxNominal
+        }
+        // DR snapshots expose cash offset as the remaining recycling pool.
+        expectWithin(
+          snapshot.aggregateInvestmentCostBaseNominal! + snapshot.recyclingPoolNominal!,
+          100_000 + year * 12 * 3_000 + cumulativeNetStrategyCash,
+          0.05, `FY ${checkpoint.financialYearEnding} cost base and cash`,
+        )
+        if (snapshot.privateDebtNominal! > 0) {
+          // Until private debt is fully recycled, all holdings are recycled.
+          expectWithin(
+            checkpoint.debtRecycledInvestmentMarketValueNominal,
+            snapshot.investmentMarketValueNominal!, 0.05,
+            `FY ${checkpoint.financialYearEnding} recycled investment value`,
+          )
+        } else if (dr.wealthSnapshots[index]!.privateDebtNominal === 0) {
+          // After recycling finishes, distributions and benefits fund direct
+          // holdings, so the recycled portfolio earns capital growth alone.
+          const monthlyCapitalGrowth = (1.07 ** (1 / 12) - 1) * (1 - 0.35)
+          expectWithin(
+            checkpoint.debtRecycledInvestmentMarketValueNominal,
+            dr.strategyTaxCheckpoints[index - 1]!.debtRecycledInvestmentMarketValueNominal *
+              (1 + monthlyCapitalGrowth) ** 12,
+            0.05, `FY ${checkpoint.financialYearEnding} recycled capital growth`,
+          )
+        }
+      }
+    },
+  )
 })
