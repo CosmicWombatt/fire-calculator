@@ -4,6 +4,9 @@ import { calculateMortgageRepaymentForTerm } from '../../src/model/debt'
 import {
   calculateBaselineMortgagePayoff,
   calculateDebtRecyclingBaselineComparison,
+  debitDebtRecycleStrategyCash,
+  simulateBaselineScenario,
+  simulateDebtRecycleScenario,
 } from '../../src/model/debtRecyclingComparison'
 import type { DebtRecyclingComparisonInput } from '../../src/types/debtRecycling'
 import type { MortgageInput } from '../../src/types/inputs'
@@ -52,6 +55,141 @@ function input(
     ...overrides,
   }
 }
+
+describe('standalone couple tax when the partner has no holding (§16)', () => {
+  function coupleWithOffset(loan: number, offset: number) {
+    return input({
+      relationshipStatus: 'couple',
+      mortgage: mortgage({
+        currentPrincipalBalance: loan,
+        scheduledMonthlyRepaymentExcludingFees: loan,
+        annualInterestRate: 0,
+        currentOffsetBalance: offset,
+      }),
+      monthlyExcessCash: 0,
+      people: [
+        { personId: 'a', taxableNonInvestmentIncome: 10_000 },
+        { personId: 'b', taxableNonInvestmentIncome: 30_000 },
+      ],
+      assumptions: {
+        nonSuperNominalReturnAfterFeesBeforeTax: 1.01 ** 12 - 1,
+        incomeReturnShare: 1,
+        frankingCreditRate: 0,
+        inflation: 0,
+      },
+    })
+  }
+
+  it.each(['direct_invest', 'offset'] as const)(
+    'pays the partner’s Medicare levy from direct holdings in %s',
+    (strategy) => {
+      const result = simulateBaselineScenario(
+        coupleWithOffset(10_000, 800_000), strategy, '2026-08-01', 1, {},
+      )
+
+      expect(result.cumulativeInvestmentCashIncomeNominal).toBeCloseTo(8_000, 8)
+      expect(result.cumulativeInvestmentIncomeTaxNominal).toBeCloseTo(47.625, 8)
+      expect(result.investmentMarketValueNominal).toBeCloseTo(807_952.375, 8)
+      expect(result.aggregateInvestmentCostBaseNominal).toBeCloseTo(807_952.375, 8)
+    },
+  )
+
+  it('pays negative Debt recycle strategy cash from direct holdings', () => {
+    const result = simulateDebtRecycleScenario(
+      coupleWithOffset(1_000, 801_000), '2026-08-01', 1, {},
+    )
+
+    expect(result.remainingRecyclingPoolNominal).toBe(0)
+    expect(result.cumulativeInvestmentCashIncomeNominal).toBeCloseTo(8_010, 8)
+    expect(result.cumulativeInvestmentIncomeTaxNominal).toBeCloseTo(48.239950010, 9)
+    const recycled = result.strategyTaxCheckpoints[0]!.debtRecycledInvestmentMarketValueNominal
+    expect(recycled).toBe(1_000)
+    expect(result.investmentMarketValueNominal - recycled).toBeCloseTo(807_961.760050, 6)
+    expect(result.aggregateInvestmentCostBaseNominal - recycled).toBeCloseTo(807_961.760050, 6)
+    expect(result.investmentMarketValueNominal).toBeCloseTo(808_961.760050, 6)
+    expect(result.cumulativeRealisedCgtTaxNominal).toBe(0)
+  })
+})
+
+describe('debitDebtRecycleStrategyCash (§16)', () => {
+  function holding(marketValue: number) {
+    return { a: { marketValueNominal: marketValue, aggregateCostBaseNominal: marketValue } }
+  }
+
+  it('uses the pool first and leaves holdings intact when the pool covers the debit', () => {
+    const direct = holding(1_000)
+    const recycled = [holding(60), holding(40)]
+
+    expect(debitDebtRecycleStrategyCash(38.24, 100, direct, recycled)).toEqual({
+      recyclingPool: 61.76,
+      directInvestments: direct,
+      recycledHoldings: recycled,
+    })
+  })
+
+  it('takes the remainder from direct holdings after exhausting the pool', () => {
+    expect(debitDebtRecycleStrategyCash(38.24, 30, holding(1_000), [])).toEqual({
+      recyclingPool: 0,
+      directInvestments: holding(991.76),
+      recycledHoldings: [],
+    })
+  })
+
+  it('shares the remaining debit across aggregate and Stepped holdings by market value', () => {
+    expect(debitDebtRecycleStrategyCash(25, 0, holding(5), [
+      holding(60), holding(40),
+    ])).toEqual({
+      recyclingPool: 0,
+      directInvestments: holding(0),
+      recycledHoldings: [holding(48), holding(32)],
+    })
+  })
+
+  it('shares the direct debit between joint owners by market value', () => {
+    expect(debitDebtRecycleStrategyCash(40, 0, {
+      ...holding(300),
+      b: { marketValueNominal: 100, aggregateCostBaseNominal: 100 },
+    }, []).directInvestments).toEqual({
+      ...holding(270),
+      b: { marketValueNominal: 90, aggregateCostBaseNominal: 90 },
+    })
+  })
+
+  it('throws a RangeError when the pool and holdings cannot cover the debit', () => {
+    expect(() => debitDebtRecycleStrategyCash(20, 1, holding(5), [
+      holding(6), holding(7),
+    ])).toThrow(RangeError)
+  })
+
+  it('reduces unequal cost bases by the same amounts as market value', () => {
+    const direct = { a: { marketValueNominal: 100, aggregateCostBaseNominal: 80 } }
+    const result = debitDebtRecycleStrategyCash(25, 0, direct, [])
+
+    expect(result.directInvestments).toEqual({
+      a: { marketValueNominal: 75, aggregateCostBaseNominal: 55 },
+    })
+    expect(direct).toEqual({
+      a: { marketValueNominal: 100, aggregateCostBaseNominal: 80 },
+    })
+  })
+
+  it('can exhaust joint recycled holdings exactly, including an empty holding', () => {
+    expect(debitDebtRecycleStrategyCash(100, 0, holding(0), [
+      holding(0),
+      {
+        ...holding(7),
+        b: { marketValueNominal: 93, aggregateCostBaseNominal: 93 },
+      },
+    ])).toEqual({
+      recyclingPool: 0,
+      directInvestments: holding(0),
+      recycledHoldings: [
+        holding(0),
+        { ...holding(0), b: { marketValueNominal: 0, aggregateCostBaseNominal: 0 } },
+      ],
+    })
+  })
+})
 
 describe('baseline comparison horizon', () => {
   it('derives payoff using no offset benefit', () => {

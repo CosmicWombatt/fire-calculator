@@ -1377,6 +1377,12 @@ This allows deductible-interest tax benefits and investment cashflows to acceler
 
 A Stepped consolidation sale is not an external cash contribution. Its after-tax proceeds remain within the strategy and are governed by the Stepped consolidation rule.
 
+### Tax on a person with no holding, and negative strategy cash
+
+In a couple, one owner's investment income can change the other person's tax, for example through the family Medicare levy threshold (`MODEL.md` §7.6). Each person's monthly tax change (§15.3A) is paid from, or added to, that person's own holdings in the strategy. When the person has no holding there, it is paid from the household strategy cash of the same month: in Offset and Invest directly, from the direct holdings, in proportion to each owner's market value; in Debt recycle, from the eligible strategy cash above.
+
+When a month's eligible strategy cash in Debt recycle is negative, it is taken from recycling-pool cash first. Any remainder reduces the strategy's holdings as a capital withdrawal: market value and aggregate cost base fall by the same amount, no gain is realised and debt character does not change. The withdrawal comes from direct holdings first, then from debt-recycled holdings (aggregate and Stepped) in proportion to their market value. Within each, owners share it in proportion to their market value. Offset and Invest directly already treat tax above a holding's distributions the same way.
+
 ## 17. Primary comparison metric
 
 Do **not** use raw portfolio value as the headline and do not describe the result as total household net worth.
@@ -2130,6 +2136,7 @@ Tax-return reconstruction, audit tracing and lender-specific implementation deta
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **25 November 2026 (M2a G3).** §16 says who pays a tax change that falls on a person with no holding in the strategy (household strategy cash) and how negative Debt recycle strategy cash is paid (pool, then a capital withdrawal from direct then debt-recycled holdings). Decisions Q21 and Q22.
 - **24 November 2026 (M1 D13 review).** §26.2 counts strategy-generated cash (§16) among the cash a no-excess-cash scenario can invest or recycle.
 - **24 November 2026 (M1 G7: whole file).** Added the requirement-words convention and a pointer to the glossary for debt-recycling terms. §14 now lists its tests, the matching invariants and where the user-facing wording is. The final residual split is described as present only when needed rather than optional (§13.3, §14.5). The glossary rows for the standalone strategies, monthly excess cash, the fixed and Stepped approaches, the baseline payoff, NDD and DD are in `MODEL.md` §30.
 - **24 November 2026 (M1 G6: §1–5, §24–26, §29–31).** §1 asks how results change with ownership rather than who should own. §2.3 states the aggregate and Stepped holding state as current design and that internal `ladder` names mean Stepped and never appear in the UI. §24 lists the actual core types. §25 says which exclusions are standalone only (offset against deductible debt, ownership percentages). §26 tests name their defining section; §26.2 allows the opening cash and freed repayment; §26.13 is standalone only; §26.18–26.19 use the future-additions owner. §29 states the scenario count and sets no time budget. §30's completed implementation plan was removed; its rule on the historical spreadsheet stays. §5.1 says offset cash can be 0 but not blank, and is the only home of the interest-rate anchor rule. History and permissive wording removed from §1–5, §24–26 and §29–31. §1 points to `MODEL.md` §25 for privacy, and `UI_DESIGN.md` §3A now points to this file for the anchor.

@@ -300,6 +300,52 @@ function subtractPersonAmounts(
   )
 }
 
+/** Pays a §16 capital withdrawal without changing any loan or sale state. */
+export function debitDebtRecycleStrategyCash(
+  debitNominal: number,
+  recyclingPool: number,
+  directInvestments: AttributedInvestmentState,
+  recycledHoldings: readonly AttributedInvestmentState[],
+): {
+  recyclingPool: number
+  directInvestments: AttributedInvestmentState
+  recycledHoldings: readonly AttributedInvestmentState[]
+} {
+  requireNonNegativeFinite(debitNominal, 'debitNominal')
+  requireNonNegativeFinite(recyclingPool, 'recyclingPool')
+  const poolDebit = Math.min(debitNominal, recyclingPool)
+  const remainder = debitNominal - poolDebit
+  const directValue = totalInvestmentState(directInvestments).marketValueNominal
+  const recycledValue = recycledHoldings.reduce(
+    (sum, holding) => sum + totalInvestmentState(holding).marketValueNominal,
+    0,
+  )
+  if (remainder > directValue + recycledValue) {
+    throw new RangeError('Strategy holdings cannot cover negative strategy cash')
+  }
+  const directDebit = Math.min(remainder, directValue)
+  const recycledDebit = remainder - directDebit
+  const withdraw = (
+    holding: AttributedInvestmentState,
+    debit: number,
+    totalValue: number,
+  ): AttributedInvestmentState => {
+    if (debit === 0) return holding
+    return applyInvestmentCashByPerson(holding, Object.fromEntries(
+      Object.entries(holding).map(([personId, investment]) => [
+        personId,
+        -investment.marketValueNominal * (debit / totalValue),
+      ]),
+    ))
+  }
+  return {
+    recyclingPool: recyclingPool - poolDebit,
+    directInvestments: withdraw(directInvestments, directDebit, directValue),
+    recycledHoldings: recycledHoldings.map((holding) =>
+      withdraw(holding, recycledDebit, recycledValue)),
+  }
+}
+
 export function simulateBaselineScenario(
   input: DebtRecyclingComparisonInput,
   strategy: DebtRecyclingBaselineStrategy,
@@ -436,12 +482,28 @@ export function simulateBaselineScenario(
       settlement.investmentIncomeTaxNominal
     cumulativeInvestmentCapitalGrowthNominal +=
       investmentMonth.capitalGrowthNominal
+    const investmentCashByPerson = subtractPersonAmounts(
+      investmentMonth.cashIncomeByPersonNominal,
+      settlement.investmentIncomeTaxByPersonNominal,
+    )
+    const cashWithNoHolding = Object.entries(investmentCashByPerson).reduce(
+      (sum, [personId, cash]) =>
+        investmentState[personId] === undefined ? sum + cash : sum,
+      0,
+    )
+    const investmentValue = totalInvestmentState(investmentState).marketValueNominal
+    if (cashWithNoHolding !== 0 && investmentValue === 0) {
+      throw new RangeError('No direct holdings to fund household strategy cash')
+    }
     investmentState = applyInvestmentCashByPerson(
       investmentState,
-      subtractPersonAmounts(
-        investmentMonth.cashIncomeByPersonNominal,
-        settlement.investmentIncomeTaxByPersonNominal,
-      ),
+      Object.fromEntries(Object.entries(investmentState).map(([personId, holding]) => [
+        personId,
+        (investmentCashByPerson[personId] ?? 0) +
+          (cashWithNoHolding === 0
+            ? 0
+            : cashWithNoHolding * (holding.marketValueNominal / investmentValue)),
+      ])),
     )
 
     if ((index + 1) % 12 === 0) {
@@ -1104,6 +1166,23 @@ export function simulateDebtRecycleScenario(
         contributeDirect(recyclingPool)
         recyclingPool = 0
       }
+    } else if (generatedCash < 0) {
+      const debited = debitDebtRecycleStrategyCash(
+        -generatedCash,
+        recyclingPool,
+        directInvestments,
+        [
+          recycledInvestments,
+          ...currentLadderHoldings.map((holding) => holding.investmentState),
+        ],
+      )
+      recyclingPool = debited.recyclingPool
+      directInvestments = debited.directInvestments
+      recycledInvestments = debited.recycledHoldings[0]!
+      currentLadderHoldings = currentLadderHoldings.map((holding, index) => ({
+        ...holding,
+        investmentState: debited.recycledHoldings[index + 1]!,
+      }))
     }
     debtState = { ...debtState, offset: recyclingPool }
     if (
