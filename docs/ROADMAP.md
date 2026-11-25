@@ -10,7 +10,7 @@ Each milestone is one branch and one pull request. Start each by checking the cu
 | --- | --- |
 | M1. Spec pass | Done (PR #2) |
 | M2a. Accuracy pass: engine and rule fixes | In progress (branch `m2a/engine-fixes`) |
-| M2b. Accuracy pass: verification | Not started |
+| M2b. Accuracy pass: verification | In progress (branch `m2b/verification`) |
 | M2c. Accuracy pass: UI and saved drafts | Not started |
 | M3. Privacy pass | Not started |
 | M4. Ethical analytics | Not started (needs spec additions first) |
@@ -45,6 +45,7 @@ Follow the default unless a different call is recorded here.
 | D16 | Where each rule file's check date and result are recorded (M2 item 1). | Decided: in a "Rule checks" table in `docs/CONFIDENCE.md` (the confidence record, M2 item 3), one row per rule file, and `retrievedAt` in the metadata is updated to the check date. The metadata type does not change. |
 | D17 | Defect 77 overlaps M5 item 1. | Decided: M2c fixes **Government values used** to the current UI_DESIGN §14A. Source links wait for M5. |
 | D18 | Rule-continuation questions raised while briefing defects 6, 32, 44, 60 and 87 (Q1–Q15). | Decided: the recommended defaults. No indexed value decreases under negative inflation (including the maximum-rate approximation); each value projects from after its own explicit `effectiveTo`; the maximum contribution base is derived as cap × 100 ÷ SG rate rounded down to $10; an optional unrounded statutory base is allowed, and the cap and transfer balance cap use the rounded figure until the index numbers are researched (a known limitation in `docs/CONFIDENCE.md`); current pension rounding increments stay until defect 45 is researched (researched in M2a: the Social Security Act s1191 bases now apply); a value held past its horizon still counts as projected; per-value provenance is added to `ruleSetSummary` alongside the family fields; moved goldens are listed with their cause. The spec text lands with the B3 and B4 commits. |
+| D19 | How M2b runs its independent checks (asked while planning, 25 November 2026). | Decided: (a) A2 reference helpers are written by a subagent that reads only `docs/` and `tests/helpers`; its tool calls are audited for reads under `src/`; helpers may import `src/types` interfaces and rule-file data, never `src` functions; a separate spec-only review checks them. (b) A3 official cases use published worked examples (ATO, Services Australia, explanatory memoranda, DSS Social Security Guide) and formula cases from official pages, labelled by source type in `docs/CONFIDENCE.md`; the user can run the ATO or Services Australia calculators by hand where an example is missing. (c) Item 4's exhaustive reference search checks the core FI date only (MODEL §29 item 34). (d) A direction-test counterexample stops the work and goes to the user, with whether it is an engine bug or a real non-monotonic effect. |
 
 ## M1. Spec pass
 
