@@ -138,11 +138,10 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1, the reference code
 
 **M2a progress (handoff, 25 November 2026).** Branch `m2a/engine-fixes`. Commits are one per task; their messages name the defects, the Codex tier and every rebaselined value.
 
-- Done: item 1 (rule checks in `docs/CONFIDENCE.md`, September 2026 Age Pension version added); defects 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 13, 15, 16, 26 (engine side), 27, 28, 30, 31, 32, 33, 34, 35, 37, 42, 44 (pension dates), 47, 50, 52, 54, 60, 61, 63, 64, 65 (`CONCESSIONAL_CAP_EXCEEDED` part), 66, 68, 69, 70, 71, 72, 87, 89, 90, 98.
+- Done: item 1 (rule checks in `docs/CONFIDENCE.md`, September 2026 Age Pension version added); defects 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 16, 26 (engine side), 27, 28, 30, 31, 32, 33, 34, 35, 37, 42, 44 (pension dates), 47, 48, 50, 52, 54, 60, 61, 63, 64, 65 (`CONCESSIONAL_CAP_EXCEEDED` part), 66, 68, 69, 70, 71, 72, 87, 89, 90, 98.
 - Moved to M2c: the engine side of 25 (with the **Your home** UI); 99 (new, Government values used per-value horizon).
 - Remaining M2a tasks, with tier:
-  - E3 retained excess offset release (8, 48), Sol High
-  - E4 later-access handoff state (49, 58), Sol High
+  - E4 later-access handoff state (49, 58), Sol High. From the E3 review: `postSuperFundingGap.ts` ~190–196 drops `mortgageExcessOffsetNominal` from the first-access state, so the post-super problem under-counts retained excess offset; and no candidate-search, capital-requirement or FIRE-plan test yet has a `continue_repayments` mortgage with retained excess offset at retirement (every shared fixture sets `prioritiseOffsetDuringAccumulation` only for `pay_off`). Add one.
   - F1 analytical failure must not block the authoritative result (55, 67), Sol High
   - F2 reserve-free solver trials and fresh consistency rerun (56, 57), Sol High
   - G2 opening snapshot, split targeting, one shared conversion, remove `recyclingTrancheStrategy.ts` (39, 40, 51, 53), Sol High

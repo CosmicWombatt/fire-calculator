@@ -235,6 +235,19 @@ export function allocateOpeningMortgageOffset(mortgage: MortgageInput) {
   }
 }
 
+export function releaseExcessMortgageOffset(
+  excessOffset: number,
+  emergencyFund: number,
+  closingPrincipalBalance: number,
+) {
+  const usefulExcessOffset = Math.max(0, closingPrincipalBalance - emergencyFund)
+  const retainedExcessOffset = Math.min(excessOffset, usefulExcessOffset)
+  return {
+    retainedExcessOffset,
+    releasedExcessOffset: excessOffset - retainedExcessOffset,
+  }
+}
+
 export function calculateDebtMortgageInterest(
   openingDebtState: MortgageDebtState,
   annualInterestRate: number,

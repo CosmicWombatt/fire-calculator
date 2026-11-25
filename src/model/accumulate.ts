@@ -20,7 +20,7 @@ import {
   isFirstDayOfMonth,
   lastDayOfMonth,
 } from './dates'
-import { allocateOpeningMortgageOffset, calculateDebtMortgageMonth } from './debt'
+import { allocateOpeningMortgageOffset, calculateDebtMortgageMonth, releaseExcessMortgageOffset } from './debt'
 import { calculateHouseholdExpensesForMonth } from './expenses'
 import { toNominalAtDate } from './money'
 import { annualEffectiveRateToMonthly } from './returns'
@@ -623,11 +623,13 @@ export function buildWorkingAccumulationPath(
         mortgageMonth.closingDebtState.deductibleDebt,
       )
       debtCharacterStates.set(debt.id, closingDebtCharacterState)
-      const emergencyApplied = Math.min(debt.minimumRingfencedOffsetBalance, mortgageMonth.closingPrincipalBalance)
-      const maximumUsefulReserve = debt.prioritiseOffsetDuringAccumulation
-        ? Math.max(0, mortgageMonth.closingPrincipalBalance - emergencyApplied)
+      const closingMortgageExcessOffsetNominal = debt.prioritiseOffsetDuringAccumulation
+        ? releaseExcessMortgageOffset(
+            openingMortgageExcessOffsetNominal,
+            debt.minimumRingfencedOffsetBalance,
+            mortgageMonth.closingPrincipalBalance,
+          ).retainedExcessOffset
         : 0
-      const closingMortgageExcessOffsetNominal = Math.min(openingMortgageExcessOffsetNominal, maximumUsefulReserve)
       excessOffsets.set(debt.id, closingMortgageExcessOffsetNominal)
 
       return {

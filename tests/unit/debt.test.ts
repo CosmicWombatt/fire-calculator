@@ -5,6 +5,7 @@ import {
   calculateMortgageMonth,
   calculateMortgageRepaymentForTerm,
   deriveMortgageAmortisationTermMonths,
+  releaseExcessMortgageOffset,
 } from '../../src/model/debt'
 import type { MortgageInput } from '../../src/types/inputs'
 
@@ -25,6 +26,23 @@ function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
     ...overrides,
   }
 }
+
+describe('releaseExcessMortgageOffset', () => {
+  it('retains only useful excess offset and leaves the Emergency fund in place', () => {
+    expect(releaseExcessMortgageOffset(5_000, 5_000, 9_000)).toEqual({
+      retainedExcessOffset: 4_000,
+      releasedExcessOffset: 1_000,
+    })
+    expect(releaseExcessMortgageOffset(1_000, 5_000, 3_000)).toEqual({
+      retainedExcessOffset: 0,
+      releasedExcessOffset: 1_000,
+    })
+    expect(releaseExcessMortgageOffset(0, 5_000, 3_000)).toEqual({
+      retainedExcessOffset: 0,
+      releasedExcessOffset: 0,
+    })
+  })
+})
 
 describe('calculateMortgageMonth', () => {
   it('amortises a mortgage without an offset from current principal', () => {

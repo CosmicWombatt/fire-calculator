@@ -25,7 +25,7 @@ import {
   isFirstDayOfMonth,
   lastDayOfMonth,
 } from './dates'
-import { calculateDebtMortgageInterest, calculateDebtMortgageMonth } from './debt'
+import { calculateDebtMortgageInterest, calculateDebtMortgageMonth, releaseExcessMortgageOffset } from './debt'
 import { calculateHouseholdExpensesForMonth } from './expenses'
 import { toNominalAtDate } from './money'
 import { annualEffectiveRateToMonthly } from './returns'
@@ -233,6 +233,7 @@ export interface RetirementSimulationMonth {
   debts: readonly RetirementDebtMonthState[]
   ringfencedOffsetEmergencyCashNominal: number
   mortgageExcessOffsetNominal: number
+  releasedExcessOffsetNominal: number
   openingMortgagePayoffRequiredNominal: number
   openingMortgagePayoffFundedNominal: number
   openingMortgagePayoffUnfundedNominal: number
@@ -1132,6 +1133,7 @@ export function simulateRetirement(
       )
     }
 
+    let releasedExcessOffsetNominal = 0
     const debtMonthStates = mortgageOpenings.map(
       ({ debt, debtCharacter, openingDebtState }): RetirementDebtMonthState => {
         const openingPrincipalBalanceNominal = debtBalances.get(debt.id)!
@@ -1192,6 +1194,13 @@ export function simulateRetirement(
             mortgageMonth.closingDebtState.deductibleDebt,
           )
         debtCharacterStates.set(debt.id, closingDebtCharacterState)
+        const { retainedExcessOffset, releasedExcessOffset } = releaseExcessMortgageOffset(
+          excessOffsets.get(debt.id) ?? 0,
+          debt.minimumRingfencedOffsetBalance,
+          mortgageMonth.closingPrincipalBalance,
+        )
+        excessOffsets.set(debt.id, retainedExcessOffset)
+        releasedExcessOffsetNominal += releasedExcessOffset
         return {
           debtId: debt.id,
           strategy: 'continue_repayments',
@@ -1241,17 +1250,17 @@ export function simulateRetirement(
       openingReserveUnfundedNominal +
       progressiveTaxUnfundedNominal
 
-    if (endOfMonthCashSurplusBeforeWithdrawalsNominal >= 0) {
+    const investOrdinaryNonSuperAddition = (amountNominal: number): void => {
       fireNonSuperState = addUnlinkedToFireNonSuperPool(
         fireNonSuperState,
         'ordinary',
-        endOfMonthCashSurplusBeforeWithdrawalsNominal,
+        amountNominal,
         inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       )
-      nonSuperBalanceNominal += endOfMonthCashSurplusBeforeWithdrawalsNominal
+      nonSuperBalanceNominal += amountNominal
       nonSuperBalanceByPersonNominal = addToNonSuperLedger(
         nonSuperBalanceByPersonNominal,
-        endOfMonthCashSurplusBeforeWithdrawalsNominal,
+        amountNominal,
         inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       )
       nonSuperBalanceByPersonNominal = reconcileNonSuperLedger(
@@ -1259,6 +1268,13 @@ export function simulateRetirement(
         nonSuperBalanceNominal,
         nonSuperPersonIds,
       )
+    }
+
+    if (releasedExcessOffsetNominal > 0) {
+      investOrdinaryNonSuperAddition(releasedExcessOffsetNominal)
+    }
+    if (endOfMonthCashSurplusBeforeWithdrawalsNominal >= 0) {
+      investOrdinaryNonSuperAddition(endOfMonthCashSurplusBeforeWithdrawalsNominal)
     } else {
       let requiredCash = -endOfMonthCashSurplusBeforeWithdrawalsNominal
       if (
@@ -1337,6 +1353,7 @@ export function simulateRetirement(
       debts: debtMonthStates,
       ringfencedOffsetEmergencyCashNominal,
       mortgageExcessOffsetNominal: [...excessOffsets.values()].reduce((sum, value) => sum + value, 0),
+      releasedExcessOffsetNominal,
       openingMortgagePayoffRequiredNominal,
       openingMortgagePayoffFundedNominal,
       openingMortgagePayoffUnfundedNominal,

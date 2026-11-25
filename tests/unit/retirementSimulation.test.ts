@@ -607,6 +607,61 @@ describe('simulateRetirement mortgages', () => {
     expect(month.closingNonSuperBalanceNominal).toBe(380)
   })
 
+  it('releases excess offset to the future owner before each withdrawal', () => {
+    const modelOptions = options({ projectionEndDate: '2027-07-01' })
+    modelOptions.inputs.household.relationshipStatus = 'couple'
+    modelOptions.inputs.people = [person('a'), person('b')]
+    modelOptions.inputs.nonSuper = {
+      balance: 10_000,
+      ownershipShareByPerson: { a: 1, b: 0 },
+      futureAdditionsOwnershipShareByPerson: { a: 0, b: 1 },
+    }
+    modelOptions.inputs.debts = [mortgage({
+      currentPrincipalBalance: 10_000,
+      scheduledMonthlyRepaymentExcludingFees: 1_000,
+      annualInterestRate: 0.06,
+      annualFees: 0,
+      currentOffsetBalance: 10_000,
+      minimumRingfencedOffsetBalance: 5_000,
+      prioritiseOffsetDuringAccumulation: true,
+    })]
+    modelOptions.startingState = {
+      nonSuperInvestmentsBalanceNominal: 10_000,
+      people: [startingPerson('a'), startingPerson('b')],
+      debts: [{ debtId: 'mortgage', principalBalanceNominal: 10_000, mortgageExcessOffsetNominal: 5_000 }],
+    }
+
+    const { months } = simulateRetirement(modelOptions)
+
+    expect(months.map((month) => month.releasedExcessOffsetNominal)).toEqual([
+      1_000, 1_000, 1_000, 1_000, 1_000, 0, 0, 0, 0, 0, 0, 0,
+    ])
+    expect(months.map((month) => month.mortgageExcessOffsetNominal)).toEqual([
+      4_000, 3_000, 2_000, 1_000, 0, 0, 0, 0, 0, 0, 0, 0,
+    ])
+    expect(months.map((month) => month.debts[0]!.closingPrincipalBalanceNominal)).toEqual([
+      9_000, 8_000, 7_000, 6_000, 5_000, 4_000, 3_000, 2_000, 1_000, 0, 0, 0,
+    ])
+    expect(months.reduce((sum, month) => sum + month.releasedExcessOffsetNominal, 0)).toBe(5_000)
+    expect(months.reduce((sum, month) => sum + month.mortgageCashOutflowNominal, 0)).toBe(10_000)
+    for (const month of months) {
+      expect(month.debts[0]!.interestNominal).toBe(0)
+      expect(month.ringfencedOffsetEmergencyCashNominal).toBe(5_000)
+    }
+
+    for (const month of months.slice(0, 5)) {
+      const opening = month.openingFireNonSuperState.ordinary.balanceByPersonNominal
+      const closing = month.closingFireNonSuperState.ordinary.balanceByPersonNominal
+      // The $1,000 mortgage withdrawal is pro rata after b alone receives $1,000.
+      const aBeforeWithdrawal = opening.a!
+      const bBeforeWithdrawal = opening.b! + 1_000
+      const fractionRemaining = 1 - 1_000 / (aBeforeWithdrawal + bBeforeWithdrawal)
+      expect(month.amountFundedByWithdrawalsNominal).toBe(1_000)
+      expect(closing.a).toBeCloseTo(aBeforeWithdrawal * fractionRemaining, 9)
+      expect(closing.b).toBeCloseTo(bBeforeWithdrawal * fractionRemaining, 9)
+    }
+  })
+
   it('reports an unfunded full-principal payoff before super access', () => {
     const modelOptions = options()
     modelOptions.inputs.debts = [
