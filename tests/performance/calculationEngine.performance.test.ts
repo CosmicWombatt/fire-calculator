@@ -394,7 +394,7 @@ describe('section 24 calculation-engine performance structure', () => {
       candidateRetirementSimulations: 89,
       capitalRequirementAtFireSimulations: 22,
       fireNumberTodaySimulations: 24,
-      totalRetirementSimulations: 139,
+      totalRetirementSimulations: 141,
     })
   }, 30_000)
 })

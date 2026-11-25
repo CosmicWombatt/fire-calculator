@@ -197,7 +197,6 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     projectionEndDate,
     rules,
     calculateCapitalRequirement: false,
-    knownCandidateSimulation: search.winningCandidate ?? undefined,
   })
   const reserveMonths = inputs.assumptions.retirementCashReserveMonths
   const strategySearch = reserveMonths === 0
@@ -294,8 +293,6 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     projectionEndDate,
     rules,
     reserveAware: reserveMonths > 0,
-    knownCandidateSimulation:
-      finalStrategySearch.winningCandidate?.knownSimulation,
   })
   const immediate = fireDate === projectionStartDate
     ? {
@@ -447,7 +444,8 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
           search.diagnostics.fullProgressiveCandidateSimulationsExecuted +
           reserveAwareSimulationsExecuted +
           authoritativeCapitalSolverSimulations +
-          4,
+          sequenceOfReturns.scenarios.length +
+          2, // One forward simulation for each of the core FI and final FIRE validations.
         reserveAwareCandidateMonthsExamined,
       },
     },
@@ -455,7 +453,13 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     balancesAtFire: buildBalancesAtFire(inputs, fireCandidate, fireYears),
     mortgagesAtFire: buildMortgagesAtFire(inputs, fireCandidate, fireYears),
     sequenceOfReturns,
-    validation: validation.validation,
+    // A failed core-FI rerun (§14.9) reports its own validation; the solve only runs at fireDate.
+    validation: thresholdValidation.validation.authoritativeRetirementSimulationValidated === false
+      ? {
+          ...thresholdValidation.validation,
+          ...(validation.validation.solverError === undefined ? {} : { solverError: validation.validation.solverError }),
+        }
+      : validation.validation,
     warnings,
     projection,
   }
@@ -553,7 +557,8 @@ function buildNoStrategyReadyResult(input: {
           totalRetirementSimulations:
             input.searchDiagnostics.fullProgressiveCandidateSimulationsExecuted +
             input.strategySimulationsExecuted +
-            (input.immediateAuthoritativeRequirement?.simulationsExecuted ?? 0),
+            (input.immediateAuthoritativeRequirement?.simulationsExecuted ?? 0) +
+            1, // Core FI validation still runs when there is no final FIRE date.
       },
     },
     superAccessByPerson: buildSuperAccessSummary(input.inputs, input.superAccessRules, null, projection),

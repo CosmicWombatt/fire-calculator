@@ -23,11 +23,7 @@ import { SOLVER_MONETARY_TOLERANCE } from './solver'
 import { sumNonSuperLedger } from './nonSuperLedger'
 import { calendarMonthsBetween, firstDayOfMonth } from './dates'
 import { toAsOfReal } from './money'
-import {
-  canReuseKnownCandidateSimulation,
-  toRetirementOpeningState,
-  type KnownCandidateSimulation,
-} from './candidateFireSearch'
+import { toRetirementOpeningState } from './candidateFireSearch'
 
 export interface ValidateFireDateInput {
   inputs: FireInputs
@@ -41,7 +37,6 @@ export interface ValidateFireDateInput {
   reserveAware?: boolean
   /** Candidate consistency checks can skip the expensive reporting solve. */
   calculateCapitalRequirement?: boolean
-  knownCandidateSimulation?: KnownCandidateSimulation
 }
 
 export interface FireDateValidationResult {
@@ -70,38 +65,19 @@ export function validateFireDate(
   }
 
   const requireFullRetirementCashReserve = input.reserveAware === true
-  const knownCandidateSimulation = input.knownCandidateSimulation
-  const reusable = canReuseKnownCandidateSimulation(
-    knownCandidateSimulation,
-    {
-      inputs: input.inputs,
-      candidate,
-      projectionEndDate: input.projectionEndDate,
-      rules: input.rules,
-      assessableIncomePerFortnightExcludingDeemingNominal:
-        input.assessableIncomePerFortnightExcludingDeemingNominal,
-      requireFullRetirementCashReserve,
-    },
-  )
-  const startingState = reusable
-    ? knownCandidateSimulation.startingState
-    : toRetirementOpeningState(candidate)
+  const startingState = toRetirementOpeningState(candidate)
   const accessibleNonSuperAtFireNominal =
     sumNonSuperLedger(startingState.nonSuperBalanceByPersonNominal!)
   const productionCandidateFeasible =
     input.productionCandidateFeasible ?? true
   const warnings: ModelWarning[] = []
-  const retirementSimulation = reusable
-    ? knownCandidateSimulation.simulation
-    : simulateRetirement({
+  const retirementSimulation = simulateRetirement({
     inputs: input.inputs,
     retirementStartDate: input.fireDate,
     projectionEndDate: input.projectionEndDate,
     startingState,
     nonSuperTaxation: 'person_progressive_ytd',
-    ...(input.reserveAware === true
-      ? { requireFullRetirementCashReserve: true }
-      : {}),
+    requireFullRetirementCashReserve,
     ...(input.rules === undefined ? {} : { rules: input.rules }),
     ...(input.assessableIncomePerFortnightExcludingDeemingNominal === undefined
       ? {}
@@ -157,7 +133,7 @@ export function validateFireDate(
       authoritativeCapitalRequirement = solveAuthoritativeCapitalRequirement({
         ...requirementInput,
         retirementStartDate: input.fireDate,
-        knownFeasibleActualCandidate: forwardSimulationFeasible
+        knownFeasibleActualCandidate: forwardSimulationFeasible && !requireFullRetirementCashReserve
           ? {
               inputs: input.inputs,
               retirementStartDate: input.fireDate,
