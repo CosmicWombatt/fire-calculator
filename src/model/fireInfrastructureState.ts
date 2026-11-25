@@ -1,4 +1,5 @@
 import type { FireInputs, MortgageInput } from '../types/inputs'
+import { hasMeaningfulDebt, recycleDebt } from './debtRecycling'
 import type { NonSuperBalanceByPersonNominal } from './nonSuperLedger'
 
 export interface FireMortgageDebtCharacterState {
@@ -233,11 +234,24 @@ export function calculateWorkingDebtRecycling(
   debtState: Pick<FireMortgageDebtCharacterState, 'privateDebtNominal' | 'deductibleDebtNominal'>,
   eligibleAdditionNominal: number,
 ) {
+  if (!hasMeaningfulDebt(debtState.privateDebtNominal)) {
+    return {
+      recycledAmountNominal: 0,
+      privateDebtNominal: debtState.privateDebtNominal,
+      deductibleDebtNominal: debtState.deductibleDebtNominal,
+    }
+  }
+
   const recycledAmountNominal = Math.min(eligibleAdditionNominal, debtState.privateDebtNominal)
+  const transition = recycleDebt({
+    privateDebt: debtState.privateDebtNominal,
+    deductibleDebt: debtState.deductibleDebtNominal,
+    offset: 0,
+  }, recycledAmountNominal)
   return {
     recycledAmountNominal,
-    privateDebtNominal: debtState.privateDebtNominal - recycledAmountNominal,
-    deductibleDebtNominal: debtState.deductibleDebtNominal + recycledAmountNominal,
+    privateDebtNominal: transition.debtState.privateDebt,
+    deductibleDebtNominal: transition.debtState.deductibleDebt,
   }
 }
 

@@ -34,7 +34,9 @@ import {
   isEffectivelyZeroDebt,
   normalizeDebtBalance,
   normalizeMortgageDebtState,
+  recycleDebt,
   recycleDebtFromPool,
+  reverseDebtRecycling,
 } from './debtRecycling'
 import { buildPlannedLoanSplits } from './debtRecyclingLoanSplits'
 import {
@@ -592,7 +594,7 @@ export function simulateDebtRecycleScenario(
     target: number,
     before: typeof debtState,
     poolBefore: number,
-    plannedSplit?: PlannedLoanSplitState,
+    plannedSplit: PlannedLoanSplitState,
   ) => {
     const activeInvestmentLoanSplitsBefore = activeInvestmentLoanSplits
     activeInvestmentLoanSplits += 1
@@ -621,7 +623,7 @@ export function simulateDebtRecycleScenario(
           : undefined,
       activeInvestmentLoanSplitsBefore,
       activeInvestmentLoanSplitsAfter: activeInvestmentLoanSplits,
-      plannedSplitId: plannedSplit?.splitId,
+      plannedSplitId: plannedSplit.splitId,
       activeStandardRungsAfterNominal: activeStandardRungsNominal(),
     })
   }
@@ -692,13 +694,19 @@ export function simulateDebtRecycleScenario(
       }
     })
     const selectedProceeds = selected.reduce((sum, item) => sum + item.proceeds, 0)
-    const selectedLinkedPrincipal = selected.reduce(
+    const linkedPrincipalSum = selected.reduce(
       (sum, item) => sum + item.holding.linkedDeductiblePrincipalNominal,
       0,
     )
+    // Split balances and aggregate debt amortise separately, so their sums can
+    // differ by floating-point residue when all deductible splits are sold.
+    const selectedLinkedPrincipal = isEffectivelyZeroDebt(
+      linkedPrincipalSum - debtState.deductibleDebt,
+    ) ? Math.min(linkedPrincipalSum, debtState.deductibleDebt) : linkedPrincipalSum
+    const restoredDebt = reverseDebtRecycling(debtState, selectedLinkedPrincipal)
     const target = Math.min(
       targetSplit.remainingPrincipalNominal,
-      debtState.privateDebt + selectedLinkedPrincipal,
+      restoredDebt.privateDebt,
     )
     if (recyclingPool + selectedProceeds < target) return false
 
@@ -719,11 +727,7 @@ export function simulateDebtRecycleScenario(
       }
       return split
     })
-    debtState = normalizeMortgageDebtState({
-      ...debtState,
-      privateDebt: debtState.privateDebt + selectedLinkedPrincipal - target,
-      deductibleDebt: debtState.deductibleDebt - selectedLinkedPrincipal + target,
-    })
+    debtState = recycleDebt(restoredDebt, target).debtState
     recyclingPool = recyclingPool + selectedProceeds - target
     currentLadderHoldings.push({
       splitId: targetSplit.splitId,
@@ -819,9 +823,12 @@ export function simulateDebtRecycleScenario(
   const runFixedRecycles = (month: ISODate) => {
     let count = 0
     while (hasMeaningfulDebt(debtState.privateDebt)) {
-      if (trancheStrategy.type !== 'fixed') return
-      const standardTarget = trancheStrategy.trancheNominal
-      const target = Math.min(standardTarget, debtState.privateDebt)
+      const nextSplit = plannedLoanSplitStates.find(
+        (split) => split.purpose === 'private' &&
+          hasMeaningfulDebt(split.remainingPrincipalNominal),
+      )
+      if (nextSplit === undefined) break
+      const target = Math.min(nextSplit.remainingPrincipalNominal, debtState.privateDebt)
       if (recyclingPool < target) break
       const before = { ...debtState }
       const poolBefore = recyclingPool
@@ -832,13 +839,14 @@ export function simulateDebtRecycleScenario(
       )
       debtState = transition.debtState
       recyclingPool -= target
+      nextSplit.purpose = 'deductible'
       totalInvestmentContributionsNominal += target
       recycledInvestments = contributeToInvestment(
         recycledInvestments,
         target,
         input.debtRecyclingOwnership,
       )
-      recordRecycle(month, target, before, poolBefore)
+      recordRecycle(month, target, before, poolBefore, nextSplit)
       count += 1
       if (count > 100_000) throw new RangeError('too many recycling events in one month')
     }
@@ -869,6 +877,10 @@ export function simulateDebtRecycleScenario(
   // Opening allocatable offset cash is strategy capital and can recycle before
   // first-month interest or investment returns.
   runOrdinaryRecycles(projectionStart)
+  if (!hasMeaningfulDebt(debtState.privateDebt) && recyclingPool > 0) {
+    contributeDirect(recyclingPool)
+    recyclingPool = 0
+  }
 
   const captureSnapshot = (date: ISODate) => {
     const allInvestments = mergeInvestmentStates(

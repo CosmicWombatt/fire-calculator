@@ -21,6 +21,7 @@ import {
   lastDayOfMonth,
 } from './dates'
 import { allocateOpeningMortgageOffset, calculateDebtMortgageMonth, releaseExcessMortgageOffset } from './debt'
+import { hasMeaningfulDebt } from './debtRecycling'
 import { calculateHouseholdExpensesForMonth } from './expenses'
 import { toNominalAtDate } from './money'
 import { annualEffectiveRateToMonthly } from './returns'
@@ -927,6 +928,9 @@ export function buildWorkingAccumulationPath(
           continue
         }
         const currentDebtState = debtCharacterStates.get(debt.id)!
+        // Private debt within the shared tolerance is treated as repaid, so
+        // none of this cash is recycled against it (DEBT_RECYCLING §23.1).
+        if (!hasMeaningfulDebt(currentDebtState.privateDebtNominal)) continue
         const amountForThisDebt = Math.min(
           eligibleWorkingAdditionNominal,
           currentDebtState.privateDebtNominal,

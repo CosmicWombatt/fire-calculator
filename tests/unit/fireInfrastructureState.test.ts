@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   applyAuthoritativeReturnToFireNonSuperState,
+  calculateWorkingDebtRecycling,
   cloneFireNonSuperState,
   createFireMortgageDebtCharacterState,
   createFireNonSuperState,
@@ -70,6 +71,25 @@ function fixture(): FireInputs {
 }
 
 describe('FIRE debt-recycling and opening-gain infrastructure state', () => {
+  it('leaves floating-point private debt residue unchanged when recycling working cash', () => {
+    const debtState = { privateDebtNominal: 5e-8, deductibleDebtNominal: 100 }
+    expect(calculateWorkingDebtRecycling(debtState, 1_000)).toEqual({
+      ...debtState,
+      recycledAmountNominal: 0,
+    })
+  })
+
+  it('recycles working cash up to the private debt balance', () => {
+    expect(calculateWorkingDebtRecycling({
+      privateDebtNominal: 300,
+      deductibleDebtNominal: 100,
+    }, 1_000)).toEqual({
+      recycledAmountNominal: 300,
+      privateDebtNominal: 0,
+      deductibleDebtNominal: 400,
+    })
+  })
+
   it('creates the controlled $1m / $300k DR / $400k gain opening split', () => {
     const inputs = fixture()
     expect(validateInputs(inputs).valid).toBe(true)
