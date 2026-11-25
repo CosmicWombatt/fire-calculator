@@ -18,6 +18,7 @@ import type { FireInputs } from '../../src/types/inputs'
 import type { FireResult } from '../../src/types/result'
 import { firePlanInputs as inputs } from '../helpers/firePlanInputs'
 import { ruleRepositoryForTest } from '../helpers/ruleRepositoryForTest'
+import { loweredSuperAccessRules, raisedSuperAccessRules } from '../helpers/superAccessRulesForTest'
 
 function buildWorkingPath(
   inputs: FireInputs,
@@ -509,6 +510,52 @@ describe('calculateFirePlan', () => {
       person.superAccumulationBalanceReal + person.superRetirementBalanceReal,
       6,
     )
+  })
+
+  it('reports the raised preservation date and delays retirement super withdrawals until that month', () => {
+    const modelInputs = inputs()
+    modelInputs.people[0]!.dateOfBirth = '1967-09-10'
+    modelInputs.people[0]!.superBalance = 10_000
+    modelInputs.assumptions.targetAge = 63
+    // Fund 37 months from August 2026 through August 2029 at $100 per month.
+    modelInputs.nonSuper.balance = 3_700
+    modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 1_200 }]
+    const rules = raisedSuperAccessRules
+
+    const result = calculateFirePlan(modelInputs, { rules })
+    expect(result.fireDate).toBe('2026-08-01')
+    expect(result.superAccessByPerson['person-a']!.accessDate).toBe('2029-09-10')
+
+    const { projectionStartDate, projectionEndDate } = result
+    // Exhaust non-super after 12 months so the simulation attempts to draw on super before access.
+    const simulationInputs = { ...modelInputs, nonSuper: { ...modelInputs.nonSuper, balance: 1_200 } }
+    const accumulationPath = buildWorkingAccumulationPath({ inputs: simulationInputs, projectionStartDate, projectionEndDate, rules })
+    const simulation = simulateRetirement({
+      inputs: simulationInputs,
+      retirementStartDate: projectionStartDate,
+      projectionEndDate,
+      startingState: toRetirementOpeningState(accumulationPath.months[0]!),
+      rules,
+    })
+    expect(simulation.firstUnfundedMonth).toBe('2027-08-01')
+    const firstSuperWithdrawal = simulation.months.find(({ withdrawals }) => withdrawals.some(
+      ({ accountType, personId }) => personId === 'person-a' &&
+        (accountType === 'retirement_phase_super' || accountType === 'accessible_accumulation_super'),
+    ))
+    expect(firstSuperWithdrawal?.month).toBe('2029-09-01')
+  })
+
+  it('uses the lowered unrestricted access date in the working projection', () => {
+    const modelInputs = inputs()
+    modelInputs.people[0]!.dateOfBirth = '1963-08-20'
+    modelInputs.people[0]!.superBalance = 10_000
+    modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 1_200_000 }]
+
+    const result = calculateFirePlan(modelInputs, { rules: loweredSuperAccessRules })
+
+    expect(result.fireDate).toBeNull()
+    expect(result.projection.find(({ date }) => date === '2027-06-01')?.people[0]?.canAccessSuper).toBe(false)
+    expect(result.projection.find(({ date }) => date === '2027-07-01')?.people[0]?.canAccessSuper).toBe(true)
   })
 
   it('reports immediate FIRE when the projection ends before first super access', () => {

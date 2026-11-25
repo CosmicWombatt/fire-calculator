@@ -1,4 +1,5 @@
-import { getEarliestModelledSuperAccess, resolveSuperAccessRules } from '../super/preservation'
+import { australianRuleRepository } from '../rules/repository'
+import { getEarliestModelledSuperAccess } from '../super/preservation'
 import type { FireInputs, ISODate } from '../types/inputs'
 import {
   buildAccessibilityPeriods,
@@ -92,13 +93,14 @@ export function evaluatePostSuperFundingGapCandidate(
 function prepareNormalisedFirstAccessState(
   input: PostSuperFundingGapInput,
 ): PreparedFirstAccessState {
-  const superAccessRules = resolveSuperAccessRules(input.inputs.asOfDate, input.rules)
+  const rules = input.rules ?? australianRuleRepository
   const accessDates = input.inputs.people.map((person) => ({
     personId: person.id,
     exactAccessDate: getEarliestModelledSuperAccess(
       person.dateOfBirth,
       input.candidateRetirementMonth,
-      superAccessRules,
+      rules,
+      input.inputs.asOfDate,
     ).exactAccessDate,
   }))
   const point = buildAccessibilityPeriods(

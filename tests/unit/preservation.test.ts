@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { australianRuleRepository, createRuleRepository } from '../../src/rules/repository'
+import { ProjectionRuleGapError } from '../../src/rules/ruleGapError'
 import { superRules2026_27 } from '../../src/rules/super/2026-27'
 import {
   getEarliestModelledSuperAccess,
@@ -7,6 +9,9 @@ import {
   getPreservationDate,
   isAtOrAbovePreservationAge,
 } from '../../src/super/preservation'
+import { loweredSuperAccessRules, raisedSuperAccessRules } from '../helpers/superAccessRulesForTest'
+
+const asOfDate = '2026-08-01'
 
 describe('preservation age', () => {
   it.each([
@@ -46,20 +51,82 @@ describe('preservation age', () => {
 
 describe('earliest modelled super access', () => {
   it('uses the unrestricted access age from the supplied super rules', () => {
-    const rules = {
-      ...superRules2026_27,
-      unrestrictedAccessAge: { ...superRules2026_27.unrestrictedAccessAge, value: 67 },
-    }
+    const rules = createRuleRepository({
+      tax: [],
+      pension: [],
+      super: [{
+        value: {
+          ...superRules2026_27,
+          unrestrictedAccessAge: { ...superRules2026_27.unrestrictedAccessAge, value: 67 },
+        },
+        metadata: superRules2026_27.sgRate.metadata,
+        futurePolicy: 'hold_nominal',
+      }],
+    })
 
-    expect(getEarliestModelledSuperAccess('1970-01-15', '2040-01-01', rules).exactAccessDate).toBe('2037-01-15')
-    expect(getEarliestModelledSuperAccess('1970-01-15', '2040-01-01', superRules2026_27).exactAccessDate).toBe('2035-01-15')
+    expect(getEarliestModelledSuperAccess('1970-01-15', '2040-01-01', rules, asOfDate).exactAccessDate).toBe('2037-01-15')
+    expect(getEarliestModelledSuperAccess('1970-01-15', '2040-01-01', australianRuleRepository, asOfDate).exactAccessDate).toBe('2035-01-15')
+  })
+
+  it('uses the raised ages when neither threshold was reached under the first version', () => {
+    const access = getEarliestModelledSuperAccess('1967-09-10', '2026-09-01', raisedSuperAccessRules, asOfDate)
+
+    expect(access).toMatchObject({
+      preservationDate: '2029-09-10',
+      preservationAge: 62,
+      age65Date: '2034-09-10',
+      exactAccessDate: '2029-09-10',
+      accessInstant: 'end_of_month',
+    })
+  })
+
+  it('keeps preservation access reached before a raise', () => {
+    const access = getEarliestModelledSuperAccess('1967-03-10', '2026-09-01', raisedSuperAccessRules, asOfDate)
+
+    expect(access).toMatchObject({
+      preservationDate: '2027-03-10',
+      preservationAge: 60,
+      age65Date: '2034-03-10',
+      exactAccessDate: '2027-03-10',
+    })
+  })
+
+  it('opens access at the start of the month that lowers the unrestricted age', () => {
+    const access = getEarliestModelledSuperAccess('1963-08-20', '2030-01-01', loweredSuperAccessRules, asOfDate)
+
+    expect(access).toMatchObject({
+      preservationDate: '2022-08-20',
+      preservationAge: 59,
+      age65Date: '2027-07-01',
+      exactAccessDate: '2027-07-01',
+      accessInstant: 'start_of_month',
+      accessibleAtStartOfMonth: true,
+    })
+  })
+
+  it('keeps the exact birthday when preservation age was reached before asOfDate', () => {
+    const access = getEarliestModelledSuperAccess('1960-01-15', '2026-09-01', australianRuleRepository, asOfDate)
+
+    expect(access).toMatchObject({ preservationDate: '2015-01-15', preservationAge: 55 })
+  })
+
+  it('reports missing super coverage at the end of the asOfDate month', () => {
+    const resolveAccess = () =>
+      getEarliestModelledSuperAccess('1967-09-10', '2026-09-01', australianRuleRepository, '2026-05-10')
+
+    expect(resolveAccess).toThrow(ProjectionRuleGapError)
+    expect(resolveAccess).toThrow(expect.objectContaining({
+      ruleKind: 'super',
+      transactionDate: '2026-05-31',
+    }))
   })
 
   it('delays access to preservation age when retirement is earlier', () => {
     const access = getEarliestModelledSuperAccess(
       '1990-09-17',
       '2048-01-01',
-      superRules2026_27,
+      australianRuleRepository,
+      asOfDate,
     )
 
     expect(access.exactAccessDate).toBe('2050-09-17')
@@ -73,7 +140,8 @@ describe('earliest modelled super access', () => {
     const access = getEarliestModelledSuperAccess(
       '1990-09-17',
       '2051-02-01',
-      superRules2026_27,
+      australianRuleRepository,
+      asOfDate,
     )
 
     expect(access.exactAccessDate).toBe('2051-02-01')
@@ -85,7 +153,8 @@ describe('earliest modelled super access', () => {
     const access = getEarliestModelledSuperAccess(
       '1990-09-01',
       '2048-01-01',
-      superRules2026_27,
+      australianRuleRepository,
+      asOfDate,
     )
 
     expect(access.exactAccessDate).toBe('2050-09-01')
@@ -97,7 +166,8 @@ describe('earliest modelled super access', () => {
     const access = getEarliestModelledSuperAccess(
       '1990-09-17',
       '2048-01-01',
-      superRules2026_27,
+      australianRuleRepository,
+      asOfDate,
     )
 
     expect(access.accessMonth).toBe('2050-09-01')
@@ -109,7 +179,8 @@ describe('earliest modelled super access', () => {
     const access = getEarliestModelledSuperAccess(
       '2000-05-20',
       '2070-01-01',
-      superRules2026_27,
+      australianRuleRepository,
+      asOfDate,
     )
 
     expect(access.age65Date).toBe('2065-05-20')
@@ -122,12 +193,14 @@ describe('earliest modelled super access', () => {
     const olderPerson = getEarliestModelledSuperAccess(
       '1985-03-10',
       '2044-01-01',
-      superRules2026_27,
+      australianRuleRepository,
+      asOfDate,
     )
     const youngerPerson = getEarliestModelledSuperAccess(
       '1988-11-25',
       '2044-01-01',
-      superRules2026_27,
+      australianRuleRepository,
+      asOfDate,
     )
 
     expect(olderPerson.exactAccessDate).toBe('2045-03-10')
@@ -136,7 +209,7 @@ describe('earliest modelled super access', () => {
 
   it('requires retirement to use the model first-of-month convention', () => {
     expect(() =>
-      getEarliestModelledSuperAccess('1990-01-01', '2050-01-02', superRules2026_27),
+      getEarliestModelledSuperAccess('1990-01-01', '2050-01-02', australianRuleRepository, asOfDate),
     ).toThrow(RangeError)
   })
 })

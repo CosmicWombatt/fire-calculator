@@ -8,7 +8,7 @@ import type {
   SuperRuleSet,
 } from '../rules/repository'
 import { australianRuleRepository } from '../rules/repository'
-import { getEarliestModelledSuperAccess, resolveSuperAccessRules } from '../super/preservation'
+import { getEarliestModelledSuperAccess } from '../super/preservation'
 import {
   calculateRetirementPhaseCommencement,
   type PersonalTransferBalanceCapBasis,
@@ -300,7 +300,6 @@ export function simulateRetirement(
   const { inputs, retirementStartDate, projectionEndDate } = options
   const simulationStartDate = options.simulationStartDate ?? retirementStartDate
   const rules = options.rules ?? australianRuleRepository
-  const superAccessRules = resolveSuperAccessRules(inputs.asOfDate, rules)
   const personInputs = new Map(inputs.people.map((person) => [person.id, person]))
   const debtInputs = new Map(inputs.debts.map((debt) => [debt.id, debt]))
   const people: MutablePersonState[] = options.startingState.people.map(
@@ -311,7 +310,8 @@ export function simulateRetirement(
         exactAccessDate: getEarliestModelledSuperAccess(
           modelPerson.dateOfBirth,
           retirementStartDate,
-          superAccessRules,
+          rules,
+          inputs.asOfDate,
         ).exactAccessDate,
       }
     },

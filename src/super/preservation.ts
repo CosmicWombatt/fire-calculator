@@ -3,8 +3,9 @@ import {
   compareISODates,
   firstDayOfMonth,
   isFirstDayOfMonth,
+  lastDayOfMonth,
 } from '../model/dates'
-import { australianRuleRepository, type RuleRepository, type SuperRuleSet } from '../rules/repository'
+import type { RuleRepository, SuperRuleSet } from '../rules/repository'
 import { ProjectionRuleGapError } from '../rules/ruleGapError'
 import type { ISODate } from '../types/inputs'
 
@@ -21,14 +22,7 @@ export interface ModelledSuperAccessPoint {
   accessibleForEndOfMonth: true
 }
 
-export function resolveSuperAccessRules(
-  asOfDate: ISODate,
-  rules: Pick<RuleRepository<unknown, SuperRuleSet, unknown>, 'resolveSuper'> = australianRuleRepository,
-): SuperRuleSet {
-  const resolution = rules.resolveSuper(asOfDate)
-  if (resolution.status === 'missing') throw new ProjectionRuleGapError('super', asOfDate)
-  return resolution.value
-}
+type SuperAccessRuleRepository = Pick<RuleRepository<unknown, SuperRuleSet, unknown>, 'resolveSuper'>
 
 export function getPreservationAge(dateOfBirth: ISODate, rules: SuperRuleSet): number {
   for (const cohort of rules.preservationAgeCohorts.value) {
@@ -64,10 +58,34 @@ function earlierDate(left: ISODate, right: ISODate): ISODate {
   return compareISODates(left, right) <= 0 ? left : right
 }
 
+function resolveAccessThreshold(
+  dateOfBirth: ISODate,
+  startMonth: ISODate,
+  rules: SuperAccessRuleRepository,
+  getAge: (ruleSet: SuperRuleSet) => number,
+): { age: number; date: ISODate } {
+  for (let month = startMonth; ; month = addCalendarMonths(month, 1)) {
+    const monthEnd = lastDayOfMonth(month)
+    const resolution = rules.resolveSuper(monthEnd)
+    if (resolution.status === 'missing') throw new ProjectionRuleGapError('super', monthEnd)
+
+    const age = getAge(resolution.value)
+    const threshold = addCalendarMonths(dateOfBirth, age * 12)
+    if (compareISODates(threshold, monthEnd) <= 0) {
+      return { age, date: month === startMonth ? threshold : laterDate(threshold, month) }
+    }
+    // Access ages are held nominally beyond the known horizon.
+    if (resolution.projectedBeyondKnownHorizon) {
+      return { age, date: laterDate(threshold, month) }
+    }
+  }
+}
+
 export function getEarliestModelledSuperAccess(
   dateOfBirth: ISODate,
   retirementDate: ISODate,
-  rules: SuperRuleSet,
+  rules: SuperAccessRuleRepository,
+  asOfDate: ISODate,
 ): ModelledSuperAccessPoint {
   if (compareISODates(retirementDate, dateOfBirth) < 0) {
     throw new RangeError('retirementDate must not be before dateOfBirth')
@@ -77,9 +95,19 @@ export function getEarliestModelledSuperAccess(
     throw new RangeError('retirementDate must be a first-of-month date')
   }
 
-  const preservationAge = getPreservationAge(dateOfBirth, rules)
-  const preservationDate = addCalendarMonths(dateOfBirth, preservationAge * 12)
-  const unrestrictedAccessDate = addCalendarMonths(dateOfBirth, rules.unrestrictedAccessAge.value * 12)
+  const startMonth = firstDayOfMonth(asOfDate)
+  const { age: preservationAge, date: preservationDate } = resolveAccessThreshold(
+    dateOfBirth,
+    startMonth,
+    rules,
+    (ruleSet) => getPreservationAge(dateOfBirth, ruleSet),
+  )
+  const { date: unrestrictedAccessDate } = resolveAccessThreshold(
+    dateOfBirth,
+    startMonth,
+    rules,
+    (ruleSet) => ruleSet.unrestrictedAccessAge.value,
+  )
   const retirementConditionAccessDate = laterDate(
     retirementDate,
     preservationDate,
