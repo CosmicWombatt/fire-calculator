@@ -3625,7 +3625,7 @@ interface ModelWarning {
 }
 ```
 
-A warning has no severity field. The UI assigns each code to one of the three result levels in `UI_DESIGN.md` §14A. `FireResult.warnings` holds each code at most once per distinct message, collected from the working projection, the final retirement simulation and the solvers. A `ProjectionMonth.warnings` entry holds the warnings raised in that month.
+A warning has no severity field. The UI assigns each code to one of the three result levels in `UI_DESIGN.md` §14A. `FireResult.warnings` holds each code at most once per distinct message, collected from the working projection, the final retirement simulation and the solvers. From the immediate-retirement simulation behind `fireNumberTodayReal` (§14.12), only the four Age Pension-triggered codes are collected (`AGE_PENSION_TAX_APPROXIMATED`, `AGE_PENSION_RATE_INDEXATION_APPROXIMATED`, `AGE_PENSION_RESIDENCE_ASSUMED`, `CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED`), because that number can rely on Age Pension even when there is no FIRE date; its other warnings describe a hypothetical retirement and are not reported. The UI shows each code once, however many messages it has. A `ProjectionMonth.warnings` entry holds the warnings raised in that month.
 
 | Code | Emitted when | Defined in |
 | --- | --- | --- |

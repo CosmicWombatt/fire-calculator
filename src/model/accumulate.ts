@@ -201,7 +201,7 @@ function addWarning(
   code: ModelWarningCode,
   message: string,
 ): void {
-  if (!warnings.some((warning) => warning.code === code)) {
+  if (!warnings.some((warning) => warning.code === code && warning.message === message)) {
     warnings.push({ code, message })
   }
 }

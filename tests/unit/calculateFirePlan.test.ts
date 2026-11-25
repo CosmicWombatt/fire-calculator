@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 
 import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
 import { solveAuthoritativeCapitalRequirement } from '../../src/model/authoritativeCapitalRequirement'
@@ -16,6 +16,7 @@ import { superRules2026_27 } from '../../src/rules/super/2026-27'
 import { getMaximumModelledExtraContribution } from '../../src/super/maximumModelledExtraContribution'
 import type { FireInputs, ISODate } from '../../src/types/inputs'
 import type { FireResult } from '../../src/types/result'
+import type { ModelWarningCode } from '../../src/types/warnings'
 import { firePlanInputs as inputs } from '../helpers/firePlanInputs'
 import { ruleRepositoryForTest } from '../helpers/ruleRepositoryForTest'
 import { loweredSuperAccessRules, raisedSuperAccessRules } from '../helpers/superAccessRulesForTest'
@@ -45,6 +46,52 @@ function negativeReturnReserveInputs(): FireInputs {
 }
 
 describe('calculateFirePlan', () => {
+  it('excludes obsolete model warning codes', () => {
+    expectTypeOf<Extract<ModelWarningCode,
+      | 'INSUFFICIENT_PRE_SUPER_LIQUIDITY'
+      | 'TRANSFER_BALANCE_HISTORY_REQUIRED'
+      | 'MORTGAGE_NEGATIVE_AMORTISATION'
+    >>().toBeNever()
+  })
+
+  it.each([
+    { balance: 100, fireDate: null },
+    { balance: 100_000, fireDate: '2026-08-01' },
+  ])('reports immediate-solve Age Pension warnings with starting balance $balance and FIRE date $fireDate', ({ balance, fireDate }) => {
+    const modelInputs = inputs()
+    modelInputs.nonSuper.balance = balance
+    modelInputs.household.assumeAgePensionResidenceEligible = true
+    modelInputs.assumptions.inflation = 0.02
+    modelInputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.04
+    modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 36_000 }]
+
+    const result = calculateFirePlan(modelInputs)
+    expect(result.fireDate).toBe(fireDate)
+    expect(result.fireNumberTodayReal).not.toBeNull()
+
+    const { projectionStartDate, projectionEndDate } = result
+    const { rules, accumulationPath } = buildWorkingPath(modelInputs, result)
+    const { simulationAtRequiredCapital } = solveAuthoritativeCapitalRequirement({
+      inputs: modelInputs,
+      retirementStartDate: projectionStartDate,
+      projectionEndDate,
+      retirementStartingState: toRetirementOpeningState(accumulationPath.months[0]!),
+      rules,
+    })
+    expect(simulationAtRequiredCapital.months.some(({ agePensionIncomeNominal }) =>
+      agePensionIncomeNominal > 0,
+    )).toBe(true)
+    expect(simulationAtRequiredCapital.warnings.map(({ code }) => code))
+      .toContain('CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED')
+    const codes = result.warnings.map(({ code }) => code)
+    expect(codes).toEqual(expect.arrayContaining([
+      'AGE_PENSION_TAX_APPROXIMATED',
+      'AGE_PENSION_RATE_INDEXATION_APPROXIMATED',
+      'AGE_PENSION_RESIDENCE_ASSUMED',
+    ]))
+    expect(codes).toContain('CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED')
+  })
+
   it('has no FIRE date when every final candidate fails the core plan, and solves core capital without a reserve', () => {
     const modelInputs = negativeReturnReserveInputs()
     const result = calculateFirePlan(modelInputs)

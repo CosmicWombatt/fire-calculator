@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
 import { calculateDebtMortgageMonth } from '../../src/model/debt'
 import { resolveRetiredNonSuperMonthlyReturn } from '../../src/model/nonSuperReturnSchedule'
 import {
@@ -127,10 +128,10 @@ describe('resolveRetiredNonSuperMonthlyReturn', () => {
 })
 
 describe('simulateRetirement cash flow and access', () => {
-  it.each(['tax', 'medicare'] as const)('reports unsupported %s continuation in a retirement month', (family) => {
+  it('reports projected and unsupported continuation for both tax and Medicare in working and retirement months', () => {
     const tax = residentIncomeTaxRules2026_27
     const medicare = medicareRules2026_27
-    const rules = createProjectedRuleRepository(ruleRepositoryForTest(family === 'tax' ? {
+    const rules = createProjectedRuleRepository(ruleRepositoryForTest({
       tax: [{
         value: {
           ...tax,
@@ -143,7 +144,6 @@ describe('simulateRetirement cash flow and access', () => {
         metadata: tax.residentRates.metadata,
         futurePolicy: 'hold_nominal',
       }],
-    } : {
       medicare: [{
         value: {
           ...medicare,
@@ -158,14 +158,31 @@ describe('simulateRetirement cash flow and access', () => {
       }],
     }), 0.03)
 
-    const result = simulateRetirement(options({
+    const retirementOptions = options({
       retirementStartDate: '2026-07-01', projectionEndDate: '2026-08-01', rules,
-    }))
-    const [july, august] = result.months.map(({ warnings }) => warnings.map(({ code }) => code))
-    expect(july).not.toContain('RULES_PROJECTED_BEYOND_KNOWN_HORIZON')
-    expect(july).not.toContain('UNSUPPORTED_RULE_INDEXATION')
-    expect(august).toContain('RULES_PROJECTED_BEYOND_KNOWN_HORIZON')
-    expect(august).toContain('UNSUPPORTED_RULE_INDEXATION')
+    })
+    retirementOptions.inputs.asOfDate = '2026-07-01'
+    const working = buildWorkingAccumulationPath({
+      inputs: retirementOptions.inputs,
+      projectionStartDate: retirementOptions.retirementStartDate,
+      projectionEndDate: retirementOptions.projectionEndDate,
+      rules,
+    })
+    const retirement = simulateRetirement(retirementOptions)
+    for (const { months } of [working, retirement]) {
+      const [july, august] = months
+      for (const code of ['RULES_PROJECTED_BEYOND_KNOWN_HORIZON', 'UNSUPPORTED_RULE_INDEXATION']) {
+        expect(july!.warnings.map((warning) => warning.code)).not.toContain(code)
+        const messages = august!.warnings
+          .filter((warning) => warning.code === code)
+          .map(({ message }) => message)
+        expect(messages).toHaveLength(2)
+        expect(messages).toEqual(expect.arrayContaining([expect.stringMatching(/^tax /), expect.stringMatching(/^medicare /)]))
+      }
+    }
+    for (const code of ['RULES_PROJECTED_BEYOND_KNOWN_HORIZON', 'UNSUPPORTED_RULE_INDEXATION']) {
+      expect(retirement.warnings.filter((warning) => warning.code === code)).toHaveLength(2)
+    }
   })
 
   it('carries DR state through retirement without initiating new recycling', () => {

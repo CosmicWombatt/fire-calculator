@@ -300,11 +300,25 @@ describe('reserve-aware retirement date presentation', () => {
     expect(html).not.toMatch(/used (first )?(only )?in negative-return/i)
   })
 
+  it('shows one row per warning code and counts distinct attention codes', () => {
+    const html = renderFireOutcome(fireResultFixture({
+      warnings: [
+        { code: 'UNSUPPORTED_RULE_INDEXATION', message: 'tax statutory indexation is unsupported.' },
+        { code: 'UNSUPPORTED_RULE_INDEXATION', message: 'medicare statutory indexation is unsupported.' },
+        { code: 'DIV296_NOT_MODELLED', message: 'Division 296 is not separately calculated for you.' },
+        { code: 'DIV296_NOT_MODELLED', message: 'Division 296 is not separately calculated for partner.' },
+      ],
+    }))
+    expect(html.match(/<strong>A future government value could not be estimated<\/strong>/g)).toHaveLength(1)
+    expect(html.match(/<strong>Tax on large super balances is not included<\/strong>/g)).toHaveLength(1)
+    expect(html).toContain('<summary><span>Needs attention</span><strong>1</strong></summary>')
+  })
+
   it('orders planning context immediately before final disclosures and omits the standalone ending target', () => {
     const html = renderFireOutcome(fireResultFixture({
       fireAgeByPerson: { you: 58, partner: 56 },
       sequenceOfReturns: sequenceResult(),
-      warnings: [{ code: 'MORTGAGE_NEGATIVE_AMORTISATION', message: 'Diagnostic warning text.' }],
+      warnings: [{ code: 'UNSUPPORTED_RULE_INDEXATION', message: 'Diagnostic warning text.' }],
     }))
     const labels = [
       'Estimated retirement date',

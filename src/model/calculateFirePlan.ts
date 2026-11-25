@@ -87,7 +87,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
   const calculateImmediateRequirement = (): {
     totalRequiredAccessibleCapitalReal: number | null
     authoritative?: AuthoritativeCapitalRequirementResult
-    warning?: ModelWarning
+    warnings: ModelWarning[]
   } => {
     const retirementStartingState = toRetirementOpeningState(
       findOpeningMonth(accumulationPath, projectionStartDate),
@@ -109,15 +109,16 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
       return {
         totalRequiredAccessibleCapitalReal: authoritativeReal,
         authoritative,
+        warnings: collectImmediatePensionWarnings(authoritative),
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       return {
         totalRequiredAccessibleCapitalReal: null,
-        warning: {
+        warnings: [{
           code: 'SOLVER_FAILED_TO_BRACKET',
           message: `Immediate-retirement capital requirement could not be calculated: ${message}`,
-        },
+        }],
       }
     }
   }
@@ -184,10 +185,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
       superAccessByPerson: buildSuperAccessSummary(inputs, rules, null, projection),
       sequenceOfReturns: null,
       validation: { authoritativeRetirementSimulationValidated: null },
-      warnings: mergeWarnings(
-        baseWarnings,
-        immediate.warning === undefined ? [] : [immediate.warning],
-      ),
+      warnings: mergeWarnings(baseWarnings, immediate.warnings),
       projection,
     }
   }
@@ -232,10 +230,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
         strategySearch!.candidateMonthsExamined,
       strategySimulationsExecuted: strategySearch!.simulationsExecuted,
       common,
-      warnings: mergeWarnings(
-        baseWarnings,
-        immediate.warning === undefined ? [] : [immediate.warning],
-      ),
+      warnings: mergeWarnings(baseWarnings, immediate.warnings),
     })
   }
   const minimumRetirementDateFromExtraWork = addCalendarMonths(
@@ -285,10 +280,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
         (strategySearch?.simulationsExecuted ?? 0) +
         finalStrategySearch.simulationsExecuted,
       common,
-      warnings: mergeWarnings(
-        baseWarnings,
-        immediate.warning === undefined ? [] : [immediate.warning],
-      ),
+      warnings: mergeWarnings(baseWarnings, immediate.warnings),
     })
   }
   const validation = validateFireDate({
@@ -305,6 +297,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
           validation.capitalRequirement
             ?.totalRequiredAccessibleCapitalAtFireReal ?? null,
         authoritative: validation.authoritativeCapitalRequirement,
+        warnings: collectImmediatePensionWarnings(validation.authoritativeCapitalRequirement),
       }
     : calculateImmediateRequirement()
   const fireNumberTodayReal =
@@ -358,7 +351,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     ...thresholdValidation.warnings,
     ...validation.warnings,
     ...validation.retirementSimulation!.warnings,
-    ...(immediate.warning === undefined ? [] : [immediate.warning]),
+    ...immediate.warnings,
     ...(expectedScenarioFailed ? [{
       code: 'AUTHORITATIVE_SIMULATION_INCONSISTENCY' as const,
       message: 'The expected sequence-of-returns scenario failed.',
@@ -838,6 +831,15 @@ function collectWorkingWarnings(path: WorkingAccumulationPath, retirementDate?: 
     .filter(({ month }) => retirementDate === undefined || compareISODates(month, retirementDate) < 0)
     .flatMap(({ warnings }) => warnings)
   return mergeWarnings([], warnings)
+}
+
+function collectImmediatePensionWarnings(authoritative?: AuthoritativeCapitalRequirementResult): ModelWarning[] {
+  return authoritative?.simulationAtRequiredCapital.warnings.filter(({ code }) =>
+    code === 'AGE_PENSION_TAX_APPROXIMATED' ||
+    code === 'AGE_PENSION_RATE_INDEXATION_APPROXIMATED' ||
+    code === 'AGE_PENSION_RESIDENCE_ASSUMED' ||
+    code === 'CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED'
+  ) ?? []
 }
 
 function mergeWarnings(initial: readonly ModelWarning[], additions: readonly ModelWarning[]): ModelWarning[] {
