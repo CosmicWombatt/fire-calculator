@@ -1442,9 +1442,10 @@ The levy for one person with taxable income `I` is:
 individualLevy =
   0                                               if I <= individualThreshold
   min(levyRate × I, phaseInRate × (I - individualThreshold))
-                                                  if I < individualPhaseInLimit
-  levyRate × I                                    otherwise
+                                                  otherwise
 ```
+
+Above the statutory shade-out point the full levy is the smaller amount, so the formula needs no upper limit. `individualPhaseInLimit` is the ATO's published upper threshold (the shade-out point rounded down to a dollar); it is recorded in the rule file but does not enter the calculation, so income exactly at it still takes the shade-in amount, as the ATO and the Act do.
 
 For a couple, with household taxable income `H` (the sum of both people's
 taxable income, each floored at zero):
@@ -4471,7 +4472,7 @@ enacted schedule is continued.
   then held/warned rather than automatically CPI-projected. The rule file holds
   the 2025–26 thresholds, which the Act applies from 2025–26 until new ones are
   published: individual threshold **$28,011**, individual phase-in limit
-  **$35,013**, family threshold **$47,238**, phase-in rate **10%**.
+  **$35,013** (reference only, §7.6), family threshold **$47,238**, phase-in rate **10%**.
 
 2027–28 resident schedule (from §7.3), with the base tax at each threshold:
 $0–$18,200 nil; $18,201–$45,000 14% (base $0); $45,001–$135,000 30% (base
@@ -4814,6 +4815,7 @@ This section defines each engine term once. Other sections use the term and link
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **25 November 2026 (M2b, Medicare shade-out).** §7.6: the individual shade-in applies to every income above the threshold, so income exactly at the published upper threshold ($35,013 for 2025–26 figures) takes the shade-in amount ($700.20), matching the ATO and the Act; `individualPhaseInLimit` no longer enters the formula. User decision.
 - **25 November 2026 (M2a, defect 101).** §12.1: closing balances at or below the shared zero-debt tolerance are zero, so final-month residue charges no further fee.
 - **25 November 2026 (M2a B7, F5, W1, rule checks).** §10.1 (decided by the user): preservation and unrestricted-access ages come from the rule version in force when the person reaches them, and access once reached is not withdrawn. §14.11 (Q20, defect 104): `fireDate` must pass both the reserve-aware test and the reserve-free core simulation. §19: from the `fireNumberTodayReal` simulation only the four Age Pension-triggered warnings are collected, and the UI shows each code once. §16.10 and §27 (defect 45): Age Pension indexation increments follow the Social Security Act 1991 s1191 rounding bases, deeming thresholds $200 (was $100) and assets thresholds $250 (was $500); the single non-homeowner assets threshold is indexed directly instead of derived under s1203. §27 now lists the Medicare thresholds, the 2027–28 base amounts, the super tax rates, Division 296 and the continuation increments. §28 (defects 44, 88) adds the Acts the rule files cite (C2025A00028, C2026A00058, C2026A00008, the Social Security Act) and the complying-fund tax page, cites C2026A00050 at `/latest`, and says the CGT method is not a rule value.
 

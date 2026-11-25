@@ -103,14 +103,15 @@ describe('2026–27 Low Income Tax Offset threshold neighbours', () => {
   })
 })
 
-// MODEL §7.6 formula with the 2026–27 rule values (thresholds from Act C2026A00058, https://www.legislation.gov.au/C2026A00058/latest). At exactly $35,013 MODEL §7.6 gives 2% × I = $700.26; the ATO page and the Act's shade-out point (35,013.75) give $700.20. Open question to the user (M2b).
+// MODEL §7.6 formula with the 2026–27 rule values (thresholds from Act C2026A00058, https://www.legislation.gov.au/C2026A00058/latest). At exactly $35,013 the levy is the shade-in amount, $700.20, as on the ATO page (at or below the upper threshold) and under the Act's 35,013.75 shade-out point (user decision, M2b).
 describe('2026–27 single Medicare levy threshold neighbours', () => {
   it.each([
     [28_010, 0],
     [28_011, 0],
     [28_012, 0.10],
     [35_012, 700.10],
-    [35_013, 700.26],
+    [35_013, 700.20],
+    [35_013.5, 700.25],
     [35_014, 700.28],
   ])('calculates Medicare levy at taxable income $%i', (income, expectedLevy) => {
     expect(calculateMedicareLevy(income, {

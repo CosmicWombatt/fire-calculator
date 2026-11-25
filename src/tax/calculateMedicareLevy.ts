@@ -9,10 +9,12 @@ export function calculateIndividualMedicareLevy(taxableIncome: number, rules: Me
   const income = Math.max(0, taxableIncome)
   const threshold = rules.individualThreshold.value
   if (income <= threshold) return 0
-  const fullLevy = income * rules.levyRate.value
-  return income < rules.individualPhaseInLimit.value
-    ? Math.min(fullLevy, (income - threshold) * rules.phaseInRate.value)
-    : fullLevy
+  // MODEL §7.6: the shade-in applies to every income above the threshold. Above the
+  // statutory shade-out point the full levy is the smaller amount, so no upper limit test is needed.
+  return Math.min(
+    income * rules.levyRate.value,
+    (income - threshold) * rules.phaseInRate.value,
+  )
 }
 
 export function calculateMedicareLevy(taxableIncome: number, context: MedicareHouseholdContext, rules: MedicareRuleSet): number {

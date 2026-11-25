@@ -155,6 +155,29 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1 and the engine and 
 - M2a is complete; A2 and A3 moved to M2b.
 - Conventions used so far: briefs follow `docs/codex-brief.md` and give hand-worked expected values; every engine task gets a `model-reviewer` pass before commit; spec gaps found while briefing are decided by the user and written into the spec in the same commit. Rule-value rebaselines from official sources need no separate approval; other rebaselines are named in the commit and the pull request.
 
+**M2b progress (handoff, 25 November 2026).** Branch `m2b/verification`. One commit per task; messages name the defects, Codex tier, review result and any rebaselined value.
+
+- Done:
+  - T1–T3: `tests/golden/TRACEABILITY.md` maps MODEL §22, §23.1–23.3, §29 and DEBT_RECYCLING §26 to named tests; `tests/unit/traceabilityIntegrity.test.ts` fails on a missing file, title or spec item. No row is "not representable".
+  - Defects 105 (zero DR pool keeps its linkage), 96 (purity scan covers `engine.ts`, `src/types`, clock, random, logging, URL and timers) and 97 (`performanceDiagnostics.sorRuns`).
+  - T10a–c (item 3, official cases; defects 38 and 94 in part): ATO and Services Australia figures, plus formula cases at every §23.2 threshold neighbour, each labelled by source. Official pages are read with `curl` (WebFetch gets 403 from the ATO); the DSS Social Security Guide refuses both.
+  - Medicare shade-out (user decision): MODEL §7.6 now follows the Act at the upper threshold; $35,013 gives $700.20 (was $700.26).
+- Next, in order:
+  - T9a: every §19 warning code, with matched absence cases.
+  - T9b: every §19 validation error at its path, plus the rule-gap error.
+  - T9c: the remaining FIRE invariant fills, 22.2/29.3, 22.8, 22.10, 22.25/29.10, 22.42, 22.43, 22.57, 22.66, 22.67/23.1.S34, 22.76–76F, 29.2, 29.4, 29.17, 29.21, 29.28, 23.1.S18/S30/S32 and 23.2.F.
+  - T11 (defect 94): 23.1.21 three-rate franking, 23.1.28–30, 23.1.104, S5, S6, 22.45, 22.48.
+  - T12 (defects 73, 95): the DR §26 Partial and Gap rows, plus 22.79, 22.83, 22.87, 22.91 and 23.1.55–63.
+  - T4 and T5: scenario registry, then the item 4 reference-search sweep (29.34, 29.H8, golden H5).
+  - A2: reference helpers H1 (mortgage and offset), H2 (pre-super bridge) and H3 (retirement cash flows), written under D19, then comparison tests (covers 23.1.96).
+  - T13: goldens for the 64 Partial §23.3 rows, with derivations for the 71 "not recorded".
+  - T15: formula cases.
+  - T16: direction tests (22.29, 29.19, 23.1.105, 22.47, 23.1.39); any counterexample goes to the user (D19).
+  - T17 and T18: the CONFIDENCE.md layer table and the §29 checklist.
+- Briefs for T9a and T9b are written; they live in the session scratchpad, so the next session regenerates them from this list. Find a row's status with `grep '^| <id> ' tests/golden/TRACEABILITY.md`.
+- Out of M2b: 22.41 and 29.30 (display rounding, M2c); the 26.22 browser request check (M3). 29.35 is met by process. 29.39 needs a rule-metadata test (every rule value has a source URL and effective date); fold it into T9c.
+- `pnpm check:spec-refs` reports two unresolved references that predate M2b: DEBT_RECYCLING.md:1384 (§15.3A in MODEL) and MODEL.md:3629 (§14.12 in UI_DESIGN).
+
 **Defects found in M1.** Places where the shipped code differs from the spec and the spec stays as written (D11). M2 fixes each one, test first. Each entry names the spec section and the code location found in M1.
 
 *From G1 (MODEL §1–6, UI_DESIGN §3A inputs, §5–10A):*
