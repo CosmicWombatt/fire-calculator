@@ -198,6 +198,7 @@ export interface RetirementDebtMonthState {
   debtId: string
   strategy: 'continue_repayments' | 'pay_off'
   openingPrincipalBalanceNominal: number
+  openingMortgageExcessOffsetNominal: number
   openingPayoffNominal: number
   interestNominal: number
   repaymentExcludingFeesNominal: number
@@ -456,6 +457,7 @@ export function simulateRetirement(
       nonSuperBalanceByPersonNominal,
     )
     const openingFireNonSuperState = cloneFireNonSuperState(fireNonSuperState)
+    const openingExcessOffsets = new Map(excessOffsets)
     let openingRetirementCashReserveNominal = retirementCashReserveNominal
     const nonSuperReturn = calculateNonSuperMonthlyReturn(inputs, month, taxResolution.value, medicareResolution.value, {}, 0)
     const normalNonSuperMonthlyReturn = resolveNormalMonthlyReturn('non_super', month, nonSuperReturn.monthlyEffectiveReturn)
@@ -1155,6 +1157,7 @@ export function simulateRetirement(
                     ({ debtId }) => debtId === debt.id,
                   )?.principalBalanceNominal ?? 0)
                 : 0,
+            openingMortgageExcessOffsetNominal: openingExcessOffsets.get(debt.id) ?? 0,
             openingPayoffNominal:
               month === retirementStartDate
                 ? (options.startingState.debts.find(
@@ -1205,6 +1208,7 @@ export function simulateRetirement(
           debtId: debt.id,
           strategy: 'continue_repayments',
           openingPrincipalBalanceNominal,
+          openingMortgageExcessOffsetNominal: openingExcessOffsets.get(debt.id) ?? 0,
           openingPayoffNominal: 0,
           interestNominal: mortgageMonth.interest,
           repaymentExcludingFeesNominal:

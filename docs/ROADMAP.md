@@ -138,10 +138,10 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1, the reference code
 
 **M2a progress (handoff, 25 November 2026).** Branch `m2a/engine-fixes`. Commits are one per task; their messages name the defects, the Codex tier and every rebaselined value.
 
-- Done: item 1 (rule checks in `docs/CONFIDENCE.md`, September 2026 Age Pension version added); defects 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 16, 26 (engine side), 27, 28, 30, 31, 32, 33, 34, 35, 37, 42, 44 (pension dates), 47, 48, 50, 52, 54, 60, 61, 63, 64, 65 (`CONCESSIONAL_CAP_EXCEEDED` part), 66, 68, 69, 70, 71, 72, 87, 89, 90, 98.
+- Done: item 1 (rule checks in `docs/CONFIDENCE.md`, September 2026 Age Pension version added); defects 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 16, 26 (engine side), 27, 28, 30, 31, 32, 33, 34, 35, 37, 42, 44 (pension dates), 47, 48, 49, 50, 52, 54, 58, 60, 61, 63, 64, 65 (`CONCESSIONAL_CAP_EXCEEDED` part), 66, 68, 69, 70, 71, 72, 87, 89, 90, 98.
+- Open spec question from E4 review: defect 102.
 - Moved to M2c: the engine side of 25 (with the **Your home** UI); 99 (new, Government values used per-value horizon).
 - Remaining M2a tasks, with estimated tier (set the real tier from the finished brief, CLAUDE.md "Effort tiers"):
-  - E4 later-access handoff state (49, 58), Sol High. From the E3 review: `postSuperFundingGap.ts` ~190–196 drops `mortgageExcessOffsetNominal` from the first-access state, so the post-super problem under-counts retained excess offset; and no candidate-search, capital-requirement or FIRE-plan test yet has a `continue_repayments` mortgage with retained excess offset at retirement (every shared fixture sets `prioritiseOffsetDuringAccumulation` only for `pay_off`). Add one.
   - F1 analytical failure must not block the authoritative result (55, 67), Sol High
   - F2 reserve-free solver trials and fresh consistency rerun (56, 57), Sol High
   - G2 opening snapshot, split targeting, one shared conversion, remove `recyclingTrancheStrategy.ts` (39, 40, 51, 53), Sol High
@@ -317,6 +317,7 @@ Tests (MODEL §22–24, DEBT_RECYCLING §26; M2 item 2)
 99. Government values used reads only the family-level rule fields, so it shows the Age Pension family as projected only after 2027-06-30, although the maximum rate is approximated from 2027-03-20. Read the per-value `explicitHorizonEnd` and status from `ruleSetSummary.values` (MODEL §18; `src/App.tsx`). M2c, with defect 77.
 100. In the first retired month with `requireFullRetirementCashReserve` and no `pay_off` mortgage, the reserve carve runs before linked deductible principal is synced to the debt states, so a starting state whose non-super linkage disagrees with the supplied debts reclassifies against the unsynced linkage (MODEL §13.5; `src/model/retirementSimulation.ts`, reserve carve before the settlement sync). Found in the E2 review; pre-existing.
 101. In the final repayment month, floating-point differences between opening gross debt and the split components can leave a residual principal of about 1e-13, which charges one more month's fee (MODEL §12.1, §22 invariant 4; `src/model/debt.ts`). Seen in a JavaScript copy of the split in the E2 review, not yet confirmed in the engine; pre-existing.
+102. The analytical bridge to a later first access starts with zero non-super, so at the end of its first month the linked deductible debt is reclassified to private (8,000/2,000 opens September at 9,000/0 in the E4 fixture) although nothing was sold. Only the private/deductible split of interest is affected, which the analytical tax does not use, so no gap changes. MODEL §14.4 does not say whether "its private and deductible debt" means this converted split. Spec question for the user (`src/model/postSuperFundingGap.ts`, `src/model/retirementSimulation.ts`). Found in the E4 review; pre-existing.
 
 **How to check.** Read the confidence record. Pick one tax or Age Pension case, enter it into the official calculator and into this app, and compare the two.
 

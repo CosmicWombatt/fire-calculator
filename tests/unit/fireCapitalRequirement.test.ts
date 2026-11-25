@@ -207,6 +207,42 @@ describe('calculateFireCapitalRequirement', () => {
     expect(compatible.totalRequiredAccessibleCapitalAtFireReal).toBe(660)
   })
 
+  it('accounts for excess offset released before and after later super access', () => {
+    const model = input('1966-10-15')
+    model.projectionEndDate = '2027-12-01'
+    model.inputs.nonSuper.balance = 3_000
+    model.inputs.nonSuper.currentUnrealisedCapitalGain = 1_200
+    model.inputs.debts = [{
+      ...mortgage(),
+      currentPrincipalBalance: 10_000,
+      scheduledMonthlyRepaymentExcludingFees: 1_000,
+      annualInterestRate: 0.06,
+      annualFees: 0,
+      currentOffsetBalance: 10_000,
+      minimumRingfencedOffsetBalance: 5_000,
+      prioritiseOffsetDuringAccumulation: true,
+      debtRecycling: {
+        enabled: true,
+        currentDeductibleDebt: 2_000,
+        currentDebtRecycledInvestmentsBalance: 3_000,
+        ownershipShareByPerson: { 'person-a': 1 },
+      },
+    }]
+    model.retirementStartingState.nonSuperInvestmentsBalanceNominal = 3_000
+    model.retirementStartingState.debts = [{
+      debtId: 'mortgage',
+      principalBalanceNominal: 10_000,
+      mortgageExcessOffsetNominal: 5_000,
+    }]
+
+    const result = calculateFireCapitalRequirement(model)
+
+    expect(result.preSuperMortgageCapitalAtFireNominal).toBe(0)
+    expect(result.preSuperLivingCapitalAtFireNominal).toBe(0)
+    expect(result.positivePostSuperGapCapitalAtFireNominal).toBe(5_000)
+    expect(result.totalRequiredAccessibleCapitalAtFireNominal).toBe(5_000)
+  })
+
   it('does not let a negative post-access surplus reduce the pre-super bridge', () => {
     const model = input('1966-10-15')
     model.projectionEndDate = '2026-10-01'

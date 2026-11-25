@@ -109,6 +109,20 @@ export function cloneFireMortgageDebtCharacterState(
   }
 }
 
+export function createZeroFireNonSuperState(
+  personIds: readonly string[],
+): FireNonSuperState {
+  return {
+    ordinary: emptyPool(personIds),
+    debtRecycled: emptyPool(personIds),
+    linkedDebtRecycledMarketValueNominal: 0,
+    linkedDeductiblePrincipalNominal: 0,
+    linkedDeductiblePrincipalByPersonNominal: Object.fromEntries(
+      personIds.map((id) => [id, 0]),
+    ),
+  }
+}
+
 export function createFireNonSuperState(
   inputs: FireInputs,
   authoritativeOpeningTotalNominal = inputs.nonSuper.balance,

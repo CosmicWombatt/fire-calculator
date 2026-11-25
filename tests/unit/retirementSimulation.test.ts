@@ -639,6 +639,9 @@ describe('simulateRetirement mortgages', () => {
     expect(months.map((month) => month.mortgageExcessOffsetNominal)).toEqual([
       4_000, 3_000, 2_000, 1_000, 0, 0, 0, 0, 0, 0, 0, 0,
     ])
+    expect(months.map((month) => month.debts[0]!.openingMortgageExcessOffsetNominal)).toEqual([
+      5_000, 4_000, 3_000, 2_000, 1_000, 0, 0, 0, 0, 0, 0, 0,
+    ])
     expect(months.map((month) => month.debts[0]!.closingPrincipalBalanceNominal)).toEqual([
       9_000, 8_000, 7_000, 6_000, 5_000, 4_000, 3_000, 2_000, 1_000, 0, 0, 0,
     ])

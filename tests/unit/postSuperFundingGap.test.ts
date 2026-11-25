@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
+import { createZeroFireNonSuperState } from '../../src/model/fireInfrastructureState'
 import {
   calculatePostSuperFundingGap,
   evaluatePostSuperFundingGapCandidate,
   type PostSuperFundingGapInput,
 } from '../../src/model/postSuperFundingGap'
+import { simulateRetirement } from '../../src/model/retirementSimulation'
 import type { FireInputs, MortgageInput, PersonInputs } from '../../src/types/inputs'
 
 function person(id: string, dateOfBirth: string): PersonInputs {
@@ -86,6 +88,39 @@ function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
     ...overrides,
     currentOffsetBalance: overrides.currentOffsetBalance ?? 0,
   }
+}
+
+function inputWithRetainedOffset(
+  dateOfBirth = '1966-10-15',
+  mortgageAtRetirement: MortgageInput['mortgageAtRetirement'] = 'continue_repayments',
+): PostSuperFundingGapInput {
+  const model = input({ projectionEndDate: '2027-12-01' })
+  model.inputs.people = [person('older', dateOfBirth)]
+  model.inputs.nonSuper.balance = 3_000
+  model.inputs.nonSuper.currentUnrealisedCapitalGain = 1_200
+  model.inputs.debts = [mortgage({
+    currentPrincipalBalance: 10_000,
+    scheduledMonthlyRepaymentExcludingFees: 1_000,
+    annualInterestRate: 0.06,
+    annualFees: 0,
+    currentOffsetBalance: 10_000,
+    minimumRingfencedOffsetBalance: 5_000,
+    prioritiseOffsetDuringAccumulation: true,
+    mortgageAtRetirement,
+    debtRecycling: {
+      enabled: true,
+      currentDeductibleDebt: 2_000,
+      currentDebtRecycledInvestmentsBalance: 3_000,
+      ownershipShareByPerson: { older: 1 },
+    },
+  })]
+  model.retirementStartingState.nonSuperInvestmentsBalanceNominal = 3_000
+  model.retirementStartingState.debts = [{
+    debtId: 'mortgage',
+    principalBalanceNominal: 10_000,
+    mortgageExcessOffsetNominal: 5_000,
+  }]
+  return model
 }
 
 describe('calculatePostSuperFundingGap', () => {
@@ -374,6 +409,124 @@ describe('calculatePostSuperFundingGap', () => {
     ]
 
     expect(calculatePostSuperFundingGap(model).postSuperFundingGapAtFirstAccess).toBe(120)
+  })
+
+  it('carries the bridge mortgage state into later first access', () => {
+    const model = inputWithRetainedOffset()
+    const result = calculatePostSuperFundingGap(model)
+
+    expect(result.firstAccessibleSuperPointAtCandidate).toMatchObject({
+      month: '2026-10-01',
+      instant: 'end_of_month',
+      returnPeriodsFromCandidateStart: 3,
+    })
+    const debt = result.normalisedFirstAccessState.debts[0]!
+    expect(debt).toMatchObject({
+      debtId: 'mortgage',
+      principalBalanceNominal: 8_000,
+      mortgageExcessOffsetNominal: 3_000,
+    })
+    const bridge = simulateRetirement({
+      inputs: model.inputs,
+      retirementStartDate: model.candidateRetirementMonth,
+      projectionEndDate: '2026-10-01',
+      startingState: {
+        ...model.retirementStartingState,
+        nonSuperInvestmentsBalanceNominal: 0,
+        nonSuperBalanceByPersonNominal: { older: 0 },
+        fireNonSuperState: createZeroFireNonSuperState(['older']),
+      },
+      enableProgressiveInvestmentTaxShadow: false,
+    })
+    expect(debt.debtCharacterState).toEqual(bridge.months[2]!.debts[0]!.openingDebtCharacterState)
+    expect(debt.debtCharacterState!.privateDebtNominal + debt.debtCharacterState!.deductibleDebtNominal).toBe(8_000)
+  })
+
+  it('uses retained excess offset to fund repayments from later first access', () => {
+    const result = calculatePostSuperFundingGap(inputWithRetainedOffset())
+
+    // Offset releases cover October through December. Capital funds January through May.
+    expect(result.postSuperFundingGapAtFirstAccess).toBe(5_000)
+  })
+
+  it('starts later first access with zero pools and adds trial capital to the ordinary pool', () => {
+    const model = inputWithRetainedOffset()
+    const result = calculatePostSuperFundingGap(model)
+
+    expect(result.normalisedFirstAccessState.fireNonSuperState).toBeDefined()
+    const zeroState = createZeroFireNonSuperState(['older'])
+    expect(result.normalisedFirstAccessState.fireNonSuperState).toEqual(zeroState)
+    const opening = result.solutionEvaluation.simulation!.months[0]!.openingFireNonSuperState
+    expect(opening.debtRecycled.balanceByPersonNominal).toEqual({ older: 0 })
+    expect(opening.debtRecycled.openingEmbeddedGainRemainingByPersonNominal).toEqual({ older: 0 })
+    expect(opening.ordinary.openingEmbeddedGainRemainingByPersonNominal).toEqual({ older: 0 })
+    expect(opening.ordinary.balanceByPersonNominal).toEqual({ older: 5_000 })
+
+    const zeroTrial = evaluatePostSuperFundingGapCandidate(model, 0)
+    expect(zeroTrial.simulation!.months[0]!.openingFireNonSuperState).toEqual(zeroState)
+  })
+
+  it('starts opening access with zero pools even without a supplied sub-ledger', () => {
+    const model = inputWithRetainedOffset('1960-01-01')
+    const result = calculatePostSuperFundingGap(model)
+
+    expect(result.firstAccessibleSuperPointAtCandidate.instant).toBe('start_of_month')
+    expect(result.normalisedFirstAccessState.fireNonSuperState).toBeDefined()
+    const zeroState = createZeroFireNonSuperState(['older'])
+    expect(result.normalisedFirstAccessState.fireNonSuperState).toEqual(zeroState)
+    const zeroTrial = evaluatePostSuperFundingGapCandidate(model, 0)
+    expect(zeroTrial.simulation!.months[0]!.openingFireNonSuperState).toEqual(zeroState)
+  })
+
+  it('carries the cleared mortgage state after a payoff before later first access', () => {
+    const result = calculatePostSuperFundingGap(inputWithRetainedOffset('1966-10-15', 'pay_off'))
+
+    expect(result.normalisedFirstAccessState.debts[0]).toMatchObject({
+      debtId: 'mortgage',
+      principalBalanceNominal: 0,
+      mortgageExcessOffsetNominal: 0,
+      debtCharacterState: {
+        privateDebtNominal: 0,
+        deductibleDebtNominal: 0,
+      },
+    })
+  })
+
+  it('carries the cleared payoff state when first access is later in the candidate month', () => {
+    // The access-month row's opening character is the pre-payoff state, so
+    // only the closing character is the cleared state MODEL §14.4 requires.
+    const result = calculatePostSuperFundingGap(inputWithRetainedOffset('1966-08-15', 'pay_off'))
+
+    expect(result.firstAccessibleSuperPointAtCandidate).toMatchObject({
+      month: '2026-08-01',
+      instant: 'end_of_month',
+    })
+    expect(result.normalisedFirstAccessState.debts[0]).toMatchObject({
+      principalBalanceNominal: 0,
+      mortgageExcessOffsetNominal: 0,
+      debtCharacterState: {
+        privateDebtNominal: 0,
+        deductibleDebtNominal: 0,
+        linkedDeductiblePrincipalNominal: 0,
+      },
+    })
+    expect(result.postSuperFundingGapAtFirstAccess).toBe(0)
+  })
+
+  it('carries the opening mortgage state when first access is later in the candidate month', () => {
+    const result = calculatePostSuperFundingGap(inputWithRetainedOffset('1966-08-15'))
+
+    expect(result.normalisedFirstAccessState.debts[0]).toMatchObject({
+      principalBalanceNominal: 10_000,
+      mortgageExcessOffsetNominal: 5_000,
+      debtCharacterState: {
+        privateDebtNominal: 8_000,
+        deductibleDebtNominal: 2_000,
+        linkedDeductiblePrincipalNominal: 2_000,
+      },
+    })
+    // Five releases cover August to December; capital funds January to May.
+    expect(result.postSuperFundingGapAtFirstAccess).toBe(5_000)
   })
 
   it('lets opening-accessible super fund an opening mortgage payoff', () => {

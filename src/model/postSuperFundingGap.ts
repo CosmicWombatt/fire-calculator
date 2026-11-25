@@ -20,7 +20,7 @@ import {
 import { createNonSuperLedger } from './nonSuperLedger'
 import {
   cloneFireMortgageDebtCharacterState,
-  cloneFireNonSuperState,
+  createZeroFireNonSuperState,
   reconcileFireNonSuperStateToLedger,
 } from './fireInfrastructureState'
 
@@ -142,6 +142,7 @@ function prepareNormalisedFirstAccessState(
         }),
   })
   const accessMonth = bridge.months.at(-1)!
+  const personIds = accessMonth.people.map(({ personId }) => personId)
   const accessTransactionDate = lastDayOfMonth(point.month)
   const withdrawalByPersonAndAccount = new Map<string, number>()
   for (const withdrawal of accessMonth.withdrawals) {
@@ -159,8 +160,9 @@ function prepareNormalisedFirstAccessState(
     state: {
       nonSuperInvestmentsBalanceNominal: 0,
       nonSuperBalanceByPersonNominal: Object.fromEntries(
-        input.inputs.people.map(({ id }) => [id, 0]),
+        personIds.map((id) => [id, 0]),
       ),
+      fireNonSuperState: createZeroFireNonSuperState(personIds),
       people: accessMonth.people.map((person) => ({
         personId: person.personId,
         accumulationSuperBalanceNominal:
@@ -187,13 +189,23 @@ function prepareNormalisedFirstAccessState(
           )!,
         ),
       })),
-      debts: accessMonth.debts.map((debt) => ({
-        debtId: debt.debtId,
-        principalBalanceNominal:
-          debt.strategy === 'continue_repayments'
+      debts: accessMonth.debts.map((debt) => {
+        const continuesRepayments = debt.strategy === 'continue_repayments'
+        return {
+          debtId: debt.debtId,
+          principalBalanceNominal: continuesRepayments
             ? debt.openingPrincipalBalanceNominal
             : 0,
-      })),
+          mortgageExcessOffsetNominal: continuesRepayments
+            ? debt.openingMortgageExcessOffsetNominal
+            : 0,
+          debtCharacterState: cloneFireMortgageDebtCharacterState(
+            continuesRepayments
+              ? debt.openingDebtCharacterState
+              : debt.closingDebtCharacterState,
+          ),
+        }
+      }),
     },
   }
 }
@@ -335,18 +347,13 @@ function fromWithdrawalState(
 function cloneWithZeroNonSuper(
   state: RetirementStartingState,
 ): RetirementStartingState & { nonSuperInvestmentsBalanceNominal: number } {
-  const zeroLedger = Object.fromEntries(
-    state.people.map(({ personId }) => [personId, 0]),
-  )
+  const personIds = state.people.map(({ personId }) => personId)
   return {
     nonSuperInvestmentsBalanceNominal: 0,
-    nonSuperBalanceByPersonNominal: zeroLedger,
-    ...(state.fireNonSuperState === undefined ? {} : {
-      fireNonSuperState: reconcileFireNonSuperStateToLedger(
-        cloneFireNonSuperState(state.fireNonSuperState),
-        zeroLedger,
-      ),
-    }),
+    nonSuperBalanceByPersonNominal: Object.fromEntries(
+      personIds.map((id) => [id, 0]),
+    ),
+    fireNonSuperState: createZeroFireNonSuperState(personIds),
     people: state.people.map((person) => ({ ...person })),
     debts: state.debts.map((debt) => ({
       ...debt,
