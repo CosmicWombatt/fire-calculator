@@ -164,22 +164,22 @@ const f73Input: DebtRecyclingComparisonInput = {
 // repayment at step 2. DR and Direct invest the unused final repayment
 // (96.877445) before month 139 growth (§6.3) and 4,000 before growth in months 140–144.
 // At 7%, monthly growth g = 1.07^(1/12) − 1.
-function f73Reference(annualReturn: number) {
+function f73Reference(annualReturn: number, loan = 400_000, scheduledRepayment = 4_000, months = 144) {
   const growthFactor = (1 + annualReturn) ** (1 / 12)
-  let deductibleDebt = 400_000
-  let recycledInvestment = 400_000
+  let deductibleDebt = loan
+  let recycledInvestment = loan
   let drDirectHoldings = 0
-  let directInvestment = 400_000
+  let directInvestment = loan
   let offsetInvestment = 0
   let cumulativeInterest = 0
   let cumulativeBenefit = 0
-  let drCostBase = 400_000
+  let drCostBase = loan
   const anniversaries = []
 
-  for (let month = 1; month <= 144; month += 1) {
+  for (let month = 1; month <= months; month += 1) {
     const interest = 0.005 * deductibleDebt
-    const repayment = Math.min(4_000, deductibleDebt + interest)
-    const freedRepayment = 4_000 - repayment
+    const repayment = Math.min(scheduledRepayment, deductibleDebt + interest)
+    const freedRepayment = scheduledRepayment - repayment
     const benefit = 0.47 * interest
     deductibleDebt = deductibleDebt + interest - repayment
     cumulativeInterest += interest
@@ -189,7 +189,7 @@ function f73Reference(annualReturn: number) {
     drDirectHoldings = (drDirectHoldings + freedRepayment) * growthFactor + benefit
     drCostBase += freedRepayment + benefit
     directInvestment = (directInvestment + freedRepayment) * growthFactor
-    offsetInvestment = (offsetInvestment + 4_000) * growthFactor
+    offsetInvestment = (offsetInvestment + scheduledRepayment) * growthFactor
 
     if (month % 12 === 0) {
       anniversaries.push({
@@ -201,7 +201,7 @@ function f73Reference(annualReturn: number) {
         cumulativeInterest,
         cumulativeBenefit,
         netInvestmentBenefit: (recycledInvestment + drDirectHoldings - drCostBase) -
-          (offsetInvestment - month * 4_000),
+          (offsetInvestment - month * scheduledRepayment),
         netBorrowingCost: cumulativeInterest - cumulativeBenefit,
       })
     }
@@ -324,6 +324,94 @@ describe('standalone Debt Recycling economics decomposition and long-horizon tra
     expectWithin(debtRecycle.cumulativeDeductibleInterestTaxBenefitNominal, 73_274.47, 0.01, 'terminal interest tax benefit')
   })
 
+  it('reconciles F73L large-loan absolute advantage at every anniversary', () => {
+    const input: DebtRecyclingComparisonInput = {
+      ...f73Input,
+      mortgage: {
+        ...f73Input.mortgage,
+        currentPrincipalBalance: 900_000,
+        scheduledMonthlyRepaymentExcludingFees: 5_395.53,
+        currentOffsetBalance: 900_000,
+      },
+    }
+    // F73L's no-offset loan takes 361 payments, giving a 372-month horizon.
+    // Offset repays in month 167. Its last principal release plus the unused
+    // repayment still invests 5,395.53 before return, as in every other month.
+    const { baselineMortgagePayoffDate, comparisonDate, debtRecycle, directInvest, offset } =
+      calculateDebtRecyclingBaselineComparison(input)
+    expect(baselineMortgagePayoffDate).toBe('2056-07-01')
+    expect(comparisonDate).toBe('2057-07-01')
+    expect(offset.mortgagePayoffDate).toBe('2040-05-01')
+    expect(debtRecycle.recyclingEvents).toHaveLength(36)
+    expect(debtRecycle.recyclingEvents.map(({ date }) => date)).toEqual(Array(36).fill('2026-07-01'))
+    for (const scenario of [debtRecycle, directInvest, offset]) {
+      expect(scenario.monthsSimulated).toBe(372)
+      expect(scenario.totalExternalExcessCashNominal).toBe(0)
+      expect(scenario.wealthSnapshots.map(({ date }) => date)).toEqual(
+        Array.from({ length: 32 }, (_, index) => `${2026 + index}-07-01`),
+      )
+    }
+    const pinnedAnniversaries = new Map([
+      [12, [888_953.13, 100_087.28, 67_175.95, 32_911.32, 53_699.49, 25_238.76, 61_372.06, 28_460.73]],
+      [120, [753_241.13, 1_355_894.74, 928_133.04, 427_761.70, 500_704.73, 235_331.22, 693_135.20, 265_373.51]],
+      [240, [486_228.52, 3_923_560.34, 2_753_911.21, 1_169_649.12, 881_155.72, 414_143.19, 1_636_661.65, 467_012.53]],
+      [360, [426.64, 8_793_363.33, 6_345_493.23, 2_447_870.11, 1_042_817.44, 490_124.20, 3_000_563.36, 552_693.25]],
+      [372, [0, 9_476_073.50, 6_856_853.70, 2_619_219.80, 1_042_819.58, 490_125.20, 3_171_914.18, 552_694.38]],
+    ])
+    const reference = f73Reference(0.07, 900_000, 5_395.53, 372)
+    expect(debtRecycle.strategyTaxCheckpoints).toHaveLength(31)
+    let cumulativeInterest = 0
+    let cumulativeBenefit = 0
+    for (const [index, expected] of reference.entries()) {
+      const year = index + 1
+      const month = year * 12
+      const checkpoint = debtRecycle.strategyTaxCheckpoints[index]!
+      const ownerTax = checkpoint.byPerson.a!
+      expect(checkpoint.financialYearEnding).toBe(2026 + year)
+      expect(checkpoint.throughMonth).toBe(`${2026 + year}-06-01`)
+      const priorInterest = reference[index - 1]?.cumulativeInterest ?? 0
+      expectWithin(ownerTax.deductibleInterestNominal, expected.cumulativeInterest - priorInterest, 0.01, `F73L FY ${2026 + year} interest`)
+      expectWithin(ownerTax.deductibleInterestTaxBenefitNominal, 0.47 * ownerTax.deductibleInterestNominal, 0.01, `F73L FY ${2026 + year} benefit`)
+      expectWithin(checkpoint.debtRecycledInvestmentMarketValueNominal, 900_000 * 1.07 ** year, 0.01, `F73L FY ${2026 + year} recycled investment`)
+      cumulativeInterest += ownerTax.deductibleInterestNominal
+      cumulativeBenefit += ownerTax.deductibleInterestTaxBenefitNominal
+
+      const dr = debtRecycle.wealthSnapshots[year]!
+      const off = offset.wealthSnapshots[year]!
+      const direct = directInvest.wealthSnapshots[year]!
+      const drAdvantage = preCgtWealth(dr) - preCgtWealth(off)
+      const netInvestmentBenefit =
+        (dr.investmentMarketValueNominal! - dr.aggregateInvestmentCostBaseNominal!) -
+        (off.investmentMarketValueNominal! - off.aggregateInvestmentCostBaseNominal!)
+      const netBorrowingCost = cumulativeInterest - cumulativeBenefit
+      expectWithin(dr.privateDebtNominal!, 0, 0.01, `F73L month ${month} private debt`)
+      expectWithin(preCgtWealth(direct), expected.directWealth, 0.01, `F73L month ${month} Direct pre-CGT wealth`)
+      const amounts = [
+        ['deductible debt', dr.deductibleDebtNominal!, expected.deductibleDebt],
+        ['DR pre-CGT wealth', preCgtWealth(dr), expected.drWealth],
+        ['Offset pre-CGT wealth', preCgtWealth(off), expected.offsetWealth],
+        ['DR advantage', drAdvantage, expected.drWealth - expected.offsetWealth],
+        ['cumulative deductible interest', cumulativeInterest, expected.cumulativeInterest],
+        ['cumulative tax benefit', cumulativeBenefit, expected.cumulativeBenefit],
+        ['net investment benefit', netInvestmentBenefit, expected.netInvestmentBenefit],
+        ['net borrowing cost', netBorrowingCost, expected.netBorrowingCost],
+      ] as const
+      const pinned = pinnedAnniversaries.get(month)
+      for (const [column, [label, actual, handWorked]] of amounts.entries()) {
+        expectWithin(actual, handWorked, 0.01, `F73L month ${month} ${label} vs reference`)
+        if (pinned) {
+          expectWithin(handWorked, pinned[column]!, 0.01, `F73L month ${month} reference ${label} vs pin`)
+          expectWithin(actual, pinned[column]!, 0.01, `F73L month ${month} engine ${label} vs pin`)
+        }
+      }
+      expectWithin(drAdvantage, netInvestmentBenefit - netBorrowingCost, 0.01, `F73L month ${month} absolute advantage decomposition`)
+    }
+    expectWithin(debtRecycle.strategyTaxCheckpoints[0]!.byPerson.a!.deductibleInterestNominal, 53_699.49, 0.01, 'F73L FY 2027 interest pin')
+    expectWithin(debtRecycle.cumulativeDeductibleInterestNominal, 1_042_819.58, 0.01, 'F73L terminal deductible interest')
+    expectWithin(debtRecycle.cumulativeGrossMortgageInterestNominal, 1_042_819.58, 0.01, 'F73L terminal gross mortgage interest')
+    expectWithin(debtRecycle.cumulativeDeductibleInterestTaxBenefitNominal, 490_125.20, 0.01, 'F73L terminal benefit')
+  })
+
   it('explains the F73 after-tax breakeven through borrowing cost, growth and embedded CGT', () => {
     const preCgtBreakeven = 0.0328307142
     const preCgt = f73Reference(preCgtBreakeven).at(-1)!
@@ -372,6 +460,11 @@ describe('standalone Debt Recycling economics decomposition and long-horizon tra
 
     const annualReturn = result.breakevenAnnualNominalReturn
     expect(annualReturn).toBeGreaterThan(preCgtBreakeven)
+    // DEBT_RECYCLING §15.4 and MODEL §7.9.4A give zero-income disposal tax
+    // max(income tax on gain, 30% × gain) + 2% × gain, using 2027–28 brackets.
+    // At inflation 0, the reference gains are 369,503.16 (DR) and 217,067.68
+    // (Offset). Their CGT difference is 69,806.83. Equating the reference
+    // pre-CGT advantage to that liability difference gives the 0.0517086 pin.
     expectWithin(annualReturn, 0.0517086, 1e-6, 'positive-bracket breakeven return pin')
     const evaluation = evaluateBreakevenDifference(f73Input, strategy, annualReturn, result.comparisonDate, 144)
     expectWithin(evaluation.wealthDifferenceReal, 0, 0.01, 'after-tax breakeven residual')
@@ -379,6 +472,15 @@ describe('standalone Debt Recycling economics decomposition and long-horizon tra
     const reference = f73Reference(annualReturn).at(-1)!
     const { debtRecycle, offset } = calculateDebtRecyclingBaselineComparison(f73InputAtReturn(annualReturn))
     const embeddedCgtDifference = debtRecycle.terminalEmbeddedCgtTaxNominal - offset.terminalEmbeddedCgtTaxNominal
+    expectWithin(
+      debtRecycle.investmentMarketValueNominal - debtRecycle.aggregateInvestmentCostBaseNominal,
+      369_503.16, 0.05, 'positive-bracket root DR embedded gain pin',
+    )
+    expectWithin(
+      offset.investmentMarketValueNominal - offset.aggregateInvestmentCostBaseNominal,
+      217_067.68, 0.05, 'positive-bracket root Offset embedded gain pin',
+    )
+    expectWithin(embeddedCgtDifference, 69_806.83, 0.05, 'positive-bracket root embedded CGT difference pin')
     expect(embeddedCgtDifference).toBeGreaterThan(0)
     expectWithin(reference.drWealth - reference.offsetWealth, embeddedCgtDifference, 1.00, 'pre-CGT advantage at the engine root')
   })
