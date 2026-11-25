@@ -8,6 +8,7 @@ import type {
   DebtRecyclingWealthSnapshot,
   RecyclingTrancheStrategy,
 } from '../../src/types/debtRecycling'
+import { staggeredDebtRecyclingReference, type StaggeredReferenceEvent } from '../helpers/staggeredDebtRecyclingReference'
 
 const largeLoanInput: DebtRecyclingComparisonInput = {
   asOfDate: '2026-09-01',
@@ -623,3 +624,210 @@ describe('standalone Debt Recycling economics decomposition and long-horizon tra
     },
   )
 })
+
+// F73S: the 900k F73L loan with no opening offset and $3,000 monthly excess
+// cash, so recycling is staggered over 174–199 months instead of happening at
+// opening. The F73 tax context keeps every tax effect linear at 47% (deduction,
+// Stepped sale CGT and the gain difference in embedded CGT), so
+// `staggeredDebtRecyclingReference` reproduces each month exactly from
+// DEBT_RECYCLING §6–§16 and MODEL §12.1. The no-offset loan takes 361 payments
+// (comparison month 372, 2057-07-01) in both strategies.
+const f73sInput: DebtRecyclingComparisonInput = {
+  ...f73Input,
+  mortgage: {
+    ...f73Input.mortgage,
+    currentPrincipalBalance: 900_000,
+    scheduledMonthlyRepaymentExcludingFees: 5_395.53,
+    currentOffsetBalance: 0,
+  },
+  monthlyExcessCash: 3_000,
+}
+
+const f73sCases = [
+  {
+    label: '$25k fixed',
+    strategy: { type: 'fixed', trancheNominal: 25_000 } as RecyclingTrancheStrategy,
+    reference: { type: 'fixed', tranche: 25_000 } as const,
+    privateDebtZeroMonth: 199,
+    payoffDate: '2055-11-01',
+    // month: private debt, deductible debt, pool, market value, cost base, pre-CGT wealth
+    pins: new Map([
+      [12, [863_581.40, 24_677.64, 11_450.29, 25_347.56, 24_782.30, -851_461.19]],
+      [60, [670_816.78, 162_316.57, 22_738.35, 199_608.26, 168_616.54, -610_786.74]],
+      [120, [370_842.46, 372_829.35, 26.12, 566_775.34, 409_461.81, -176_870.35]],
+      [180, [102_602.17, 520_710.93, 16_986.03, 1_063_574.39, 636_074.51, 457_247.31]],
+      [240, [0, 463_288.79, 0, 1_818_637.80, 908_150.17, 1_355_349.00]],
+      [300, [0, 248_460.87, 0, 2_827_269.95, 1_139_334.99, 2_578_809.08]],
+      [360, [0, 0, 0, 4_242_436.43, 1_376_249.75, 4_242_436.43]],
+    ]),
+    events: '9s:d:25 17s:d:25 25s:d:25 32s:d:25 40s:d:25 47s:d:25 54s:d:25 61s:d:25 67s:d:25 74s:d:25 80s:d:25 86s:d:25 92e:d:25 98s:d:25 104s:d:25 110s:d:25 115s:d:25 120e:d:25 126s:d:25 131s:d:25 136s:d:25 141s:d:25 146s:d:25 150e:d:25 155s:d:25 159e:d:25 164s:d:25 168s:d:25 172e:d:25 176e:d:25 181s:d:25 184e:d:25 188e:d:25 192s:d:25 196s:d:25 199e:d:25',
+    // interest, deductible interest, benefit, growth, realised CGT, terminal gain, pre-CGT wealth
+    terminal: [1_001_754.16, 543_857.67, 255_613.11, 3_166_937.72, 0, 3_166_937.72, 4_643_933.83],
+  },
+  {
+    label: 'Stepped',
+    strategy: { type: 'ladder' } as RecyclingTrancheStrategy,
+    reference: { type: 'stepped' } as const,
+    privateDebtZeroMonth: 174,
+    payoffDate: '2055-03-01',
+    pins: new Map([
+      [12, [863_581.40, 24_677.64, 11_450.29, 25_347.56, 24_782.30, -851_461.19]],
+      [60, [668_885.80, 162_048.55, 29_937.06, 183_928.24, 166_119.81, -617_069.05]],
+      [120, [346_104.26, 387_915.91, 70_418.19, 426_320.14, 398_430.04, -237_281.84]],
+      [180, [0, 603_664.75, 0, 975_043.22, 733_967.46, 371_378.48]],
+      [240, [0, 437_806.99, 0, 1_671_166.46, 988_168.27, 1_233_359.47]],
+      [300, [0, 214_089.73, 0, 2_615_517.79, 1_215_175.10, 2_401_428.05]],
+      [360, [0, 0, 0, 3_986_984.49, 1_491_491.51, 3_986_984.49]],
+    ]),
+    // Carries (c) list the sold lower rungs after '<'. Month 73 recycles $50k
+    // directly because the $25k holding bought in month 65 is not yet eligible.
+    events: '9s:d:25 22s:c:50<25 24s:d:25 37s:c:100<25+50 38s:d:25 51s:c:50<25 52s:d:25 65s:c:200<25+50+100 65s:d:25 73s:d:50 86s:c:100<25+50 86s:d:25 96s:d:50 109s:c:400<25+50+100+200 109s:d:25 109s:d:50 122s:c:100<25+50 122s:d:25 122s:d:50 135s:c:200<25+50+100 135s:d:25 138e:d:50 151s:c:100<25+50 151s:d:25 155s:d:50 174s:d:125',
+    terminal: [957_891.48, 550_490.06, 258_730.33, 2_907_158.34, 60_534.11, 2_778_362.37, 4_370_600.25],
+  },
+] as const
+
+describe('standalone Debt Recycling staggered split-strategy trace (F73S)', () => {
+  it('reconciles staggered $25k fixed and Stepped recycling against the hand reference and explains their difference', () => {
+    const results = f73sCases.map((testCase) => {
+      const { label } = testCase
+      const result = calculateDebtRecyclingBaselineComparison({ ...f73sInput, recyclingTrancheStrategy: testCase.strategy })
+      const dr = result.debtRecycle
+      expect(result.comparisonDate, label).toBe('2057-07-01')
+      expect(dr.monthsSimulated, label).toBe(372)
+      expect(dr.totalExternalExcessCashNominal, label).toBe(372 * 3_000)
+      expect(dr.mortgagePayoffDate, label).toBe(testCase.payoffDate)
+      const ref = staggeredDebtRecyclingReference({
+        loan: 900_000, annualRate: 0.06, scheduledRepayment: 5_395.53, monthlyExcessCash: 3_000,
+        openingPool: 0, annualReturn: 0.07, months: 372, marginalRate: 0.47, strategy: testCase.reference,
+      })
+      expect(ref.privateDebtZeroMonth, label).toBe(testCase.privateDebtZeroMonth)
+      expect(monthDate(ref.mortgagePayoffMonth!), label).toBe(testCase.payoffDate)
+
+      // Events: same order, timing, kind, target and carry accounting (§14.4).
+      expect(ref.events.map(eventCode).join(' '), label).toBe(testCase.events)
+      expect(dr.recyclingEvents, label).toHaveLength(ref.events.length)
+      for (const [index, expected] of ref.events.entries()) {
+        const event = dr.recyclingEvents[index]!
+        const eventLabel = `${label} event ${index} (${eventCode(expected)})`
+        expect(event.date, eventLabel).toBe(monthDate(expected.month))
+        expect(event.eventType, eventLabel).toBe(expected.kind === 'carry' ? 'ladder_rollover' : 'recycle')
+        expectWithin(event.targetTrancheNominal, expected.recycledAmount, 0.01, `${eventLabel} target balance`)
+        expectWithin(event.recycledAmountNominal, expected.recycledAmount - expected.linkedPrincipalReturned, 0.01, `${eventLabel} newly recycled private debt`)
+        expectWithin(event.grossDebtAfterNominal ?? event.privateDebtAfterNominal + event.deductibleDebtAfterNominal,
+          event.privateDebtBeforeNominal + event.deductibleDebtBeforeNominal, 0.01, `${eventLabel} gross debt unchanged`)
+        if (expected.kind === 'carry') {
+          expect(event.soldRungsNominal, eventLabel).toEqual(expected.soldSplitOpenings)
+          expect(event.holdingMonths, eventLabel).toBeGreaterThanOrEqual(13)
+          expectWithin(event.marketValueBeforeSaleNominal!, expected.saleMarketValue, 0.01, `${eventLabel} sale value`)
+          expectWithin(event.costBaseBeforeSaleNominal!, expected.saleCostBase, 0.01, `${eventLabel} sale cost base`)
+          expectWithin(event.realisedCgtTaxNominal!, 0.47 * (expected.saleMarketValue - expected.saleCostBase), 0.01, `${eventLabel} realised CGT`)
+          expectWithin(event.linkedDeductiblePrincipalBeforeNominal!, expected.linkedPrincipalReturned, 0.01, `${eventLabel} linked principal`)
+        }
+      }
+
+      // Every anniversary: balances and pre-CGT wealth; every FY: deductible interest.
+      expect(dr.wealthSnapshots, label).toHaveLength(32)
+      let cumulativeDeductibleInterest = 0
+      for (const [index, expected] of ref.anniversaries.entries()) {
+        const month = expected.month
+        const snapshot = dr.wealthSnapshots[index + 1]!
+        expect(snapshot.date, label).toBe(monthDate(month + 1))
+        const checkpoint = dr.strategyTaxCheckpoints[index]
+        if (checkpoint) {
+          expect(checkpoint.financialYearEnding, label).toBe(2026 + month / 12)
+          const ownerTax = checkpoint.byPerson.a!
+          cumulativeDeductibleInterest += ownerTax.deductibleInterestNominal
+          expectWithin(ownerTax.deductibleInterestTaxBenefitNominal, 0.47 * ownerTax.deductibleInterestNominal, 0.01, `${label} FY ${checkpoint.financialYearEnding} benefit`)
+          expectWithin(cumulativeDeductibleInterest, expected.cumulativeDeductibleInterest, 0.01, `${label} month ${month} cumulative deductible interest`)
+        }
+        const amounts = [
+          ['private debt', snapshot.privateDebtNominal!, expected.privateDebt],
+          ['deductible debt', snapshot.deductibleDebtNominal!, expected.deductibleDebt],
+          ['pool', snapshot.recyclingPoolNominal!, expected.pool],
+          ['market value', snapshot.investmentMarketValueNominal!, expected.marketValue],
+          ['cost base', snapshot.aggregateInvestmentCostBaseNominal!, expected.costBase],
+          ['pre-CGT wealth', preCgtWealth(snapshot), expected.preCgtWealth],
+        ] as const
+        const pinned = testCase.pins.get(month)
+        for (const [column, [name, actual, handWorked]] of amounts.entries()) {
+          expectWithin(actual, handWorked, 0.01, `${label} month ${month} ${name} vs reference`)
+          if (pinned) {
+            expectWithin(handWorked, pinned[column]!, 0.01, `${label} month ${month} reference ${name} vs pin`)
+            expectWithin(actual, pinned[column]!, 0.01, `${label} month ${month} engine ${name} vs pin`)
+          }
+        }
+      }
+      expect(dr.strategyTaxCheckpoints, label).toHaveLength(31)
+
+      // Terminal ledger (§21.4): engine vs reference vs pin.
+      const terminal = ref.anniversaries.at(-1)!
+      expect(terminal.month, label).toBe(372)
+      const ledger = [
+        ['gross mortgage interest', dr.cumulativeGrossMortgageInterestNominal, terminal.cumulativeInterest],
+        ['deductible interest', dr.cumulativeDeductibleInterestNominal, terminal.cumulativeDeductibleInterest],
+        ['interest tax benefit', dr.cumulativeDeductibleInterestTaxBenefitNominal, terminal.cumulativeBenefit],
+        ['capital growth', dr.cumulativeInvestmentCapitalGrowthNominal, terminal.cumulativeGrowth],
+        ['realised CGT', dr.cumulativeRealisedCgtTaxNominal, terminal.cumulativeRealisedCgt],
+        ['terminal gain', dr.investmentMarketValueNominal - dr.aggregateInvestmentCostBaseNominal, terminal.marketValue - terminal.costBase],
+        ['pre-CGT wealth', dr.afterTaxStrategyWealthNominal + dr.terminalEmbeddedCgtTaxNominal, terminal.preCgtWealth],
+      ] as const
+      for (const [column, [name, actual, handWorked]] of ledger.entries()) {
+        expectWithin(actual, handWorked, 0.01, `${label} terminal ${name} vs reference`)
+        expectWithin(handWorked, testCase.terminal[column]!, 0.01, `${label} terminal reference ${name} vs pin`)
+        expectWithin(actual, testCase.terminal[column]!, 0.01, `${label} terminal engine ${name} vs pin`)
+      }
+      expectWithin(dr.cumulativeNetOrdinaryStrategyTaxNominal, -terminal.cumulativeBenefit, 0.01, `${label} net ordinary tax is the interest benefit`)
+      expect(dr.cumulativeInvestmentCashIncomeNominal, label).toBe(0)
+      // Same external cash (§6.1): opening debt, 372 months of excess cash plus repayment.
+      expectWithin(
+        terminal.preCgtWealth,
+        -900_000 + 372 * (3_000 + 5_395.53) - terminal.cumulativeInterest + terminal.cumulativeGrowth +
+          terminal.cumulativeBenefit - terminal.cumulativeRealisedCgt,
+        0.01, `${label} terminal pre-CGT ledger`,
+      )
+      return { dr, terminal }
+    })
+
+    // $25k fixed minus Stepped, each term as its contribution to after-tax wealth.
+    // Stepped's larger waiting pool offsets private interest and brings payoff
+    // forward 8 months, so it pays 43,862.68 less interest. That waiting cash
+    // and the 60,534.11 of carry CGT forgo 7% growth: 259,779.38 less growth.
+    // The smaller gain carries 182,630.41 less embedded CGT. Net: 90,703.17.
+    const [fixed, stepped] = results as [typeof results[0], typeof results[0]]
+    const differences = [
+      ['interest', -(fixed.terminal.cumulativeInterest - stepped.terminal.cumulativeInterest), -43_862.68],
+      ['capital growth', fixed.terminal.cumulativeGrowth - stepped.terminal.cumulativeGrowth, 259_779.38],
+      ['interest tax benefit', fixed.terminal.cumulativeBenefit - stepped.terminal.cumulativeBenefit, -3_117.22],
+      ['realised CGT', -(fixed.terminal.cumulativeRealisedCgt - stepped.terminal.cumulativeRealisedCgt), 60_534.11],
+      ['pre-CGT wealth', fixed.terminal.preCgtWealth - stepped.terminal.preCgtWealth, 273_333.58],
+      ['embedded CGT', -0.47 * ((fixed.terminal.marketValue - fixed.terminal.costBase) - (stepped.terminal.marketValue - stepped.terminal.costBase)), -182_630.41],
+    ] as const
+    for (const [name, handWorked, pin] of differences) {
+      expectWithin(handWorked, pin, 0.02, `F73S $25k fixed vs Stepped ${name} difference`)
+    }
+    // Both terminal gains sit far above the top threshold in the zero-income
+    // disposal context (§15.4), so the embedded-CGT difference is 47% of the gain difference.
+    expectWithin(
+      -(fixed.dr.terminalEmbeddedCgtTaxNominal - stepped.dr.terminalEmbeddedCgtTaxNominal),
+      -182_630.41, 0.02, 'F73S engine embedded CGT difference',
+    )
+    const afterTaxDifference = fixed.dr.afterTaxStrategyWealthNominal - stepped.dr.afterTaxStrategyWealthNominal
+    expectWithin(afterTaxDifference, 90_703.17, 0.02, 'F73S after-tax wealth difference')
+    expectWithin(
+      afterTaxDifference,
+      differences.filter(([name]) => name !== 'pre-CGT wealth').reduce((total, [, value]) => total + value, 0),
+      0.02, 'F73S difference is the sum of its ledger terms',
+    )
+  })
+})
+
+function eventCode(event: StaggeredReferenceEvent) {
+  const sold = event.soldSplitOpenings.length ? `<${event.soldSplitOpenings.map((value) => value / 1_000).join('+')}` : ''
+  return `${event.month}${event.boundary[0]}:${event.kind[0]}:${event.splitOpening / 1_000}${sold}`
+}
+
+// Model month m (1-based) starts on 2026-07-01 plus m − 1 months.
+function monthDate(month: number) {
+  const index = 2026 * 12 + 6 + month - 1
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}-01`
+}
