@@ -9,7 +9,8 @@ import {
   getPreservationDate,
   isAtOrAbovePreservationAge,
 } from '../../src/super/preservation'
-import { loweredSuperAccessRules, raisedSuperAccessRules } from '../helpers/superAccessRulesForTest'
+import { createProjectedRuleRepository } from '../../src/rules/continuation'
+import { laterRaiseSuperAccessRules, loweredSuperAccessRules, raisedSuperAccessRules } from '../helpers/superAccessRulesForTest'
 
 const asOfDate = '2026-08-01'
 
@@ -50,6 +51,16 @@ describe('preservation age', () => {
 })
 
 describe('earliest modelled super access', () => {
+  it('keeps scanning when only unrelated super values are beyond their horizon', () => {
+    // V2's sgRate and other members end 2027-06-30, so the projected family
+    // is beyond its horizon in V2; the access age itself is explicit until V3
+    // raises it to 67. DOB 1970-01-15: 65 would be 2035-01-15, 67 is 2037-01-15.
+    const projected = createProjectedRuleRepository(laterRaiseSuperAccessRules, 0.025)
+    const access = getEarliestModelledSuperAccess('1970-01-15', '2040-01-01', projected, '2026-08-01')
+    expect(access.age65Date).toBe('2037-01-15')
+    expect(access.exactAccessDate).toBe('2037-01-15')
+  })
+
   it('uses the unrestricted access age from the supplied super rules', () => {
     const rules = createRuleRepository({
       tax: [],

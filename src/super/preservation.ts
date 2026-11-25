@@ -62,6 +62,7 @@ function resolveAccessThreshold(
   dateOfBirth: ISODate,
   startMonth: ISODate,
   rules: SuperAccessRuleRepository,
+  valueName: 'preservationAgeCohorts' | 'unrestrictedAccessAge',
   getAge: (ruleSet: SuperRuleSet) => number,
 ): { age: number; date: ISODate } {
   for (let month = startMonth; ; month = addCalendarMonths(month, 1)) {
@@ -74,8 +75,14 @@ function resolveAccessThreshold(
     if (compareISODates(threshold, monthEnd) <= 0) {
       return { age, date: month === startMonth ? threshold : laterDate(threshold, month) }
     }
-    // Access ages are held nominally beyond the known horizon.
-    if (resolution.projectedBeyondKnownHorizon) {
+    // Access ages are held nominally beyond their own known horizon. Use the
+    // value's own provenance where the repository gives it: the family flag
+    // is also set when an unrelated value is past its horizon.
+    const valueStatus = resolution.values[valueName]?.status
+    const beyondHorizon = valueStatus === undefined
+      ? resolution.projectedBeyondKnownHorizon
+      : valueStatus !== 'explicit'
+    if (beyondHorizon) {
       return { age, date: laterDate(threshold, month) }
     }
   }
@@ -100,12 +107,14 @@ export function getEarliestModelledSuperAccess(
     dateOfBirth,
     startMonth,
     rules,
+    'preservationAgeCohorts',
     (ruleSet) => getPreservationAge(dateOfBirth, ruleSet),
   )
   const { date: unrestrictedAccessDate } = resolveAccessThreshold(
     dateOfBirth,
     startMonth,
     rules,
+    'unrestrictedAccessAge',
     (ruleSet) => ruleSet.unrestrictedAccessAge.value,
   )
   const retirementConditionAccessDate = laterDate(

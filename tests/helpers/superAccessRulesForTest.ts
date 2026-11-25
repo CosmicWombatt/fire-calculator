@@ -55,3 +55,50 @@ export const loweredSuperAccessRules = ruleRepositoryForTest({
     },
   ],
 })
+
+const thirdVersionDates = {
+  effectiveFrom: '2028-07-01',
+  effectiveTo: '2029-06-30',
+} as const
+
+/**
+ * V2 changes no access age and leaves its other members dated to V1, so a
+ * projected repository reports the family as beyond its horizon in V2.
+ * V3 raises the unrestricted-access age to 67.
+ */
+export const laterRaiseSuperAccessRules = ruleRepositoryForTest({
+  super: [
+    firstVersion,
+    {
+      ...firstVersion,
+      metadata: { ...firstVersion.metadata, effectiveFrom: '2027-07-01', effectiveTo: '2028-06-30' },
+      value: {
+        ...superRules2026_27,
+        unrestrictedAccessAge: {
+          ...superRules2026_27.unrestrictedAccessAge,
+          metadata: { ...superRules2026_27.unrestrictedAccessAge.metadata, effectiveFrom: '2027-07-01', effectiveTo: '2028-06-30' },
+        },
+        preservationAgeCohorts: {
+          ...superRules2026_27.preservationAgeCohorts,
+          metadata: { ...superRules2026_27.preservationAgeCohorts.metadata, effectiveFrom: '2027-07-01', effectiveTo: '2028-06-30' },
+        },
+      },
+    },
+    {
+      ...firstVersion,
+      metadata: { ...firstVersion.metadata, ...thirdVersionDates },
+      value: {
+        ...superRules2026_27,
+        unrestrictedAccessAge: {
+          ...superRules2026_27.unrestrictedAccessAge,
+          metadata: { ...superRules2026_27.unrestrictedAccessAge.metadata, ...thirdVersionDates },
+          value: 67,
+        },
+        preservationAgeCohorts: {
+          ...superRules2026_27.preservationAgeCohorts,
+          metadata: { ...superRules2026_27.preservationAgeCohorts.metadata, ...thirdVersionDates },
+        },
+      },
+    },
+  ],
+})
