@@ -50,7 +50,24 @@ export function SecondaryFireResults({ result }: { result: FireResult }) {
     <ResultsChart title="Retirement assets" points={view.assets.map((point) => ({ date: point.date, first: point.accessible, second: point.nonSuper, third: point.cashReserves, thirdDetails: [{ label: 'Retirement cash reserve', value: point.retirementReserve }, { label: 'Emergency cash kept aside', value: point.emergencyFund }, { label: 'Excess offset', value: point.excessOffset }] }))} events={view.events} firstLabel="Assets available to spend" secondLabel="Investments outside super" thirdLabel="Cash reserves" />
     <ResultsChart title="Retirement funding" context="Annual amounts in today's dollars" points={view.funding.map((point) => ({ date: point.date, first: point.householdSpending, second: point.portfolioFunding, firstDetails: [{ label: 'Living expenses', value: point.livingExpenses }, { label: 'Mortgage', value: point.mortgage }] }))} events={view.events} firstLabel="Total household spending" secondLabel="Withdrawn from investments" />
     <SequenceRisk sequenceOfReturns={result.sequenceOfReturns} targetEndingBalanceReal={result.targetEndingBalanceReal} />
-    <section className="secondary-detail secondary-detail--tertiary"><h3>Super access</h3>{view.superAccess.map((person) => <div className="person-result" key={person.id}><h4>{person.label}</h4><DetailList><div><dt>Expected super access</dt><dd>{person.accessDate <= result.fireDate! ? 'Already accessible' : formatDate(person.accessDate)}</dd></div><div><dt>Estimated balance at access</dt><dd>{formatResultMoney(person.balance)}</dd></div></DetailList></div>)}</section>
+    <section className="secondary-detail secondary-detail--tertiary">
+      <h3>Super access</h3>
+      {view.superAccess.map((person) => (
+        <div className="person-result" key={person.id}>
+          <h4>{person.label}</h4>
+          <DetailList>
+            <div>
+              <dt>Expected super access</dt>
+              <dd>{person.accessDate <= result.fireDate! ? 'Already accessible' : formatDate(person.accessDate)}</dd>
+            </div>
+            <div>
+              <dt>Estimated balance at access</dt>
+              <dd>{person.balance === null ? 'After plan end' : formatResultMoney(person.balance)}</dd>
+            </div>
+          </DetailList>
+        </div>
+      ))}
+    </section>
     <section className="secondary-detail secondary-detail--tertiary"><h3>Later-life outlook</h3><DetailList><div><dt>Estimated first Age Pension payment</dt><dd>{view.agePensionStart === null ? 'Not projected' : view.agePensionStart.alreadyReceiving ? 'Already receiving' : formatDate(view.agePensionStart.date)}<small className="detail-value-help">Subject to eligibility and future rules.</small></dd></div>{view.endingBalance !== null && <div><dt>Estimated assets at plan end</dt><dd>{formatResultMoney(view.endingBalance)}</dd></div>}</DetailList></section>
   </div>
 }

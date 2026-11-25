@@ -2834,7 +2834,7 @@ The **normalised first-access state** is:
 - when the first-access point is `start_of_month`, the candidate's opening state with non-super set to zero;
 - otherwise, the state reached by simulating from the candidate month to the first-access month with zero non-super and the analytical effective-return tax (§7.9), with no progressive tax settlement. Shortfalls in these months are treated as funded by the pre-super components (§14.2–14.3). The state is taken at the end of the first-access month, after that month's returns and the access transition and before its cash flows, with non-super set to zero.
 
-The state carries each person's super balances, phase and transfer-balance basis, and each mortgage's full state at that point: gross principal (zero after a `pay_off` payoff), retained excess offset, and its private and deductible debt.
+The state carries each person's super balances, phase and transfer-balance basis, and each mortgage's full state at that point: gross principal (zero after a `pay_off` payoff), retained excess offset, and its private and deductible debt. Setting non-super to zero counts as disposing of the debt-recycled investments under §13.5, so in the simulated case the linked deductible debt is reclassified to private at the end of the candidate month and the state carries that converted split, as a zero-capital trial does in §14.8. The analytical effective-return tax does not use the split, so the gap does not change. The tax benefit of deductible interest is counted in the authoritative simulation (§7.9.6, §7.10), which sets the headline requirement; the analytical breakdown leaves it out, and the difference is part of `simulationAdjustmentReal` (§14.8).
 
 For a signed capital `x`:
 
@@ -3525,12 +3525,16 @@ export interface FireResult {
   // getMaximumModelledExtraContribution export, not from this result.
   concessionalCapHeadroomRealByPerson: Record<string, number>;
 
-  // accessDate: the person's first modelled super access at or after fireDate
-  // (§10.2–10.3), or after projectionStartDate when fireDate is null.
+  // accessDate: the person's first modelled super access (§10.2–10.3) with
+  // retirement at fireDate, or at projectionStartDate when fireDate is null.
+  // It is before that date when the person reached the unrestricted-access
+  // age earlier, and can be before projectionStartDate.
   // projectedBalanceAtAccessReal: accumulation plus retirement-phase super
   // at the close of the access month in `projection` (the final retirement
   // simulation, or the working projection when fireDate is null), after that
-  // month's withdrawals. null when the access month is after projectionEndDate.
+  // month's withdrawals. When the access month is before projectionStartDate,
+  // the close of the first projection month is used. null when the access
+  // month is after projectionEndDate.
   superAccessByPerson: Record<string, {
     accessDate: ISODate;
     projectedBalanceAtAccessReal: number | null;
@@ -4780,6 +4784,7 @@ This section defines each engine term once. Other sections use the term and link
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **25 November 2026 (M2a F1b, decided by the user).** §18: when a person's super access month is before `projectionStartDate`, `projectedBalanceAtAccessReal` is the balance at the close of the first projection month; `accessDate` can be before `fireDate` or `projectionStartDate` when the unrestricted-access age was reached earlier. §14.4 (defect 102): the normalised first-access state carries the debt split converted by treating zero non-super as a disposal of the debt-recycled investments; the deductible-interest tax benefit is counted in the authoritative simulation, not the analytical breakdown.
 - **25 November 2026 (M2a F1, decided by the user).** When the analytical decomposition fails for a reason other than first access after `projectionEndDate` and the authoritative solve succeeds, `capitalRequirementAtFire` keeps the authoritative total, with zero analytical components and the whole total in `simulationAdjustmentReal`, and a `SOLVER_FAILED_TO_BRACKET` warning (§14.7, §19).
 - **25 November 2026 (M2a B3–B4, decision D18).** Rule continuation is per value: each value is explicit until its own `effectiveTo`, then indexed, held or flagged unsupported by its own policy, stepping from its latest explicit value at `max(0, proxy)`. The conventions are in §4.7, and the registry in §20. The maximum contribution base is derived from the cap and SG rate (§9.5). `ruleSetSummary` gives per-value provenance (§18). `RULES_PROJECTED_BEYOND_KNOWN_HORIZON` follows each value's horizon (§19). Added `pension/2026-09.ts`: the 20 September 2026 maximum rates and 1.75% / 3.75% deeming (§20, §27). The 2026-07 version now ends on 19 September 2026, and its maximum rate is dated from 20 March 2026. §16.10 projects each Age Pension value from its own horizon, with the non-decrease floor. The MODEL §20 note on the wage and CPI proxies, and the B1 rule fields, are also from M2a.
 - **24 November 2026 (M1 D13 review).** Q19: excess offset invested at model start is owned by the future-additions owner (§5.3, §12.2, §13.1). Golden case 57 and its §23.1 test require the exact extra-work `fireDate` only when that candidate is feasible. Invariant 66 and §23 use "ending investable assets" (Q3).

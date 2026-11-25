@@ -17,7 +17,7 @@ export interface SecondaryFireResultView {
   assets: AssetChartPoint[]
   funding: FundingChartPoint[]
   events: ResultEvent[]
-  superAccess: Array<{ id: string; label: string; accessDate: string; accessAge: number | null; balance: number }>
+  superAccess: Array<{ id: string; label: string; accessDate: string; accessAge: number | null; balance: number | null }>
   agePensionStart: { date: string; alreadyReceiving: boolean } | null
   endingBalance: number | null
   targetEndingBalance: number

@@ -6,7 +6,7 @@ import {
   FireInputValidationError,
 } from '../../src/model/calculateFirePlan'
 import { calendarMonthsBetween, firstDayOfMonth } from '../../src/model/dates'
-import { toNominalAtDate } from '../../src/model/money'
+import { toAsOfReal, toNominalAtDate } from '../../src/model/money'
 import { validateFireDate } from '../../src/model/validateFireDate'
 import * as continuation from '../../src/rules/continuation'
 import { superRules2026_27 } from '../../src/rules/super/2026-27'
@@ -407,6 +407,41 @@ describe('calculateFirePlan', () => {
     expect(result.additionalProjectedLegacyFromAdditionalWorkReal).toBe(0)
   })
 
+  it.each([
+    { dateOfBirth: '1960-01-15', accessDate: '2025-01-15', reachesFire: true },
+    { dateOfBirth: '1960-01-15', accessDate: '2025-01-15', reachesFire: false },
+    { dateOfBirth: '1961-07-20', accessDate: '2026-07-20', reachesFire: true },
+    { dateOfBirth: '1961-07-20', accessDate: '2026-07-20', reachesFire: false },
+  ] as const)('uses the first projection balance for earlier super access ($dateOfBirth, reaches FIRE: $reachesFire)', ({ dateOfBirth, accessDate, reachesFire }) => {
+    const modelInputs = inputs()
+    modelInputs.people[0]!.dateOfBirth = dateOfBirth
+    modelInputs.people[0]!.superBalance = 300_000
+    if (!reachesFire) {
+      modelInputs.assumptions.targetEndingBalanceReal = 1_000_000
+      modelInputs.nonSuper.balance = 0
+      modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 1_200_000 }]
+    }
+
+    const result = calculateFirePlan(modelInputs)
+    if (reachesFire) {
+      expect(result.fireDate).not.toBeNull()
+    } else {
+      expect(result.fireDate).toBeNull()
+    }
+    const access = result.superAccessByPerson['person-a']!
+    expect(access.accessDate).toBe(accessDate)
+    expect(result.projectionStartDate).toBe('2026-08-01')
+    expect(firstDayOfMonth(access.accessDate) < result.projectionStartDate).toBe(true)
+    const firstRow = result.projection[0]!
+    expect(firstRow.date).toBe(result.projectionStartDate)
+    const person = firstRow.people.find(({ id }) => id === 'person-a')!
+    expect(access.projectedBalanceAtAccessReal).not.toBeNull()
+    expect(access.projectedBalanceAtAccessReal).toBeCloseTo(
+      person.superAccumulationBalanceReal + person.superRetirementBalanceReal,
+      6,
+    )
+  })
+
   it('reports immediate FIRE when the projection ends before first super access', () => {
     const modelInputs = inputs()
     modelInputs.people[0]!.dateOfBirth = '1990-03-15'
@@ -420,6 +455,10 @@ describe('calculateFirePlan', () => {
     expect(result.projectionEndDate).toBe('2027-03-01')
     expect(result.projectionStartDate).toBe('2026-08-01')
     expect(result.fireDate).toBe(result.projectionStartDate)
+    const access = result.superAccessByPerson['person-a']!
+    expect(access.accessDate).toBe('2050-03-15')
+    expect(access.accessDate > result.projectionEndDate).toBe(true)
+    expect(access.projectedBalanceAtAccessReal).toBeNull()
     expect(result.capitalRequirementAtFire).toMatchObject({
       preSuperLivingCapitalAtFireReal: 8_000,
       preSuperMortgageCapitalAtFireReal: 0,
@@ -438,6 +477,59 @@ describe('calculateFirePlan', () => {
       signedGapSolverCalls: 0,
       signedGapSolverIterations: 0,
     })
+  })
+
+  it('reports a null super access balance after plan end when FIRE is not reached', () => {
+    const modelInputs = inputs()
+    modelInputs.people[0]!.dateOfBirth = '1990-03-15'
+    modelInputs.assumptions.targetAge = 37
+    modelInputs.assumptions.targetEndingBalanceReal = 5_000
+    modelInputs.nonSuper.balance = 0
+    modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 1_200_000 }]
+
+    const result = calculateFirePlan(modelInputs)
+
+    expect(result.fireDate).toBeNull()
+    expect(result.superAccessByPerson['person-a']!.projectedBalanceAtAccessReal).toBeNull()
+  })
+
+  it.each([
+    { nonSuper: 0, living: 1_200_000, reachesFire: false },
+    { nonSuper: 2_000_000, living: 40_000, reachesFire: true },
+  ])('uses the projection for super access within the plan (reaches FIRE: $reachesFire)', ({ nonSuper, living, reachesFire }) => {
+    const modelInputs = inputs()
+    modelInputs.people[0]!.dateOfBirth = '1980-01-15'
+    modelInputs.people[0]!.superBalance = 200_000
+    modelInputs.assumptions.superNominalReturnAfterFeesBeforeTax = 0.04
+    if (!reachesFire) modelInputs.assumptions.targetEndingBalanceReal = 1_000_000
+    modelInputs.nonSuper.balance = nonSuper
+    modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: living }]
+
+    const result = calculateFirePlan(modelInputs)
+    const access = result.superAccessByPerson['person-a']!
+    const accessMonth = firstDayOfMonth(access.accessDate)
+
+    if (reachesFire) {
+      expect(result.fireDate).not.toBeNull()
+      expect(result.fireDate! < accessMonth).toBe(true)
+    } else {
+      expect(result.fireDate).toBeNull()
+    }
+
+    const row = result.projection.find(({ date }) => date === accessMonth)
+    expect(row).toBeDefined()
+    const person = row!.people.find(({ id }) => id === 'person-a')!
+    expect(access.projectedBalanceAtAccessReal).toBeCloseTo(
+      person.superAccumulationBalanceReal + person.superRetirementBalanceReal,
+      6,
+    )
+    if (!reachesFire) {
+      const years = calendarMonthsBetween(firstDayOfMonth(modelInputs.asOfDate), accessMonth) / 12
+      expect(access.projectedBalanceAtAccessReal).not.toBeCloseTo(
+        toAsOfReal(200_000, years, modelInputs.assumptions.inflation),
+        6,
+      )
+    }
   })
 
   it('reports FIRE number today as a total requirement rather than a current-asset gap', () => {

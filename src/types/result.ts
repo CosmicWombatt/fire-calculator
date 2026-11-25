@@ -83,7 +83,7 @@ export interface FireResult {
     string,
     {
       accessDate: ISODate
-      projectedBalanceAtAccessReal: number
+      projectedBalanceAtAccessReal: number | null
     }
   >
 

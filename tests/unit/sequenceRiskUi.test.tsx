@@ -252,6 +252,28 @@ describe('Retirement cash reserve input', () => {
   })
 })
 
+describe('Super access presentation', () => {
+  it('shows the date and After plan end when the access balance is null', () => {
+    const html = renderFireOutcome(fireResultFixture({
+      projectionEndDate: '2080-01-01',
+      superAccessByPerson: {
+        you: { accessDate: '2085-03-01', projectedBalanceAtAccessReal: null },
+      },
+    }))
+    const section = html.match(/<h3>Super access<\/h3>.*?<\/section>/)?.[0]
+
+    expect(section).toContain('<dt>Expected super access</dt><dd>Mar 2085</dd>')
+    expect(section).toContain('<dt>Estimated balance at access</dt><dd>After plan end</dd>')
+  })
+
+  it('shows the formatted money value when an access balance is available', () => {
+    const html = renderFireOutcome(fireResultFixture())
+    const section = html.match(/<h3>Super access<\/h3>.*?<\/section>/)?.[0]
+
+    expect(section).toContain('<dt>Estimated balance at access</dt><dd>$500,000</dd>')
+  })
+})
+
 describe('reserve-aware retirement date presentation', () => {
   it('shows the cumulative deductible-interest tax benefit only when the engine supplies it', () => {
     const withMetric = renderFireOutcome(fireResultFixture({

@@ -46,6 +46,13 @@ function resultWithGap(signedGap: number, positiveAtFire: number): FireResult {
 }
 
 describe('secondary FIRE result mapping', () => {
+  it('preserves a null super access balance after plan end', () => {
+    const result = resultWithGap(0, 0)
+    result.superAccessByPerson.you = { accessDate: '2065-01-01', projectedBalanceAtAccessReal: null }
+
+    expect(buildSecondaryFireResultView(result)!.superAccess[0]!.balance).toBeNull()
+  })
+
   it('places a positive super top-up inside the additive capital rows', () => {
     const view = buildSecondaryFireResultView(resultWithGap(150_000, 140_000))!
     expect(view.rows).toEqual([
