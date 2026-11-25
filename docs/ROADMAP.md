@@ -116,11 +116,11 @@ Decided in G6 (24 November 2026):
 Decided in the D13 review (24 November 2026):
 - Q19. Excess offset invested at model start is owned by the future-additions owner, with or without debt recycling (MODEL §5.3, §12.2, §13.1): part of M2 defect 26.
 
-Decided in the T13 briefing (25 November 2026), written into MODEL §23.4:
+Decided in the T13 briefing (25 November 2026); Q23–Q25 written into MODEL §23.4:
 - Q23. A §23.3 golden may take its expected values from a spec-only reference helper (`reference`) or from a spec-fixed equality or strict direction between two production runs (`relational`), as well as hand calculation, formula case or published example.
 - Q24. A whole-household golden may observe internal calls inside a `calculateFirePlan` run to read state the results don't expose, without changing them.
 - Q25. Rows whose state exists only inside capital-solver trials (23.3.78, 23.3.84) stay Partial for that reason.
-- Q26. 23.3.27 "FIRE one month after preservation age" means FIRE in the calendar month after the month super access begins.
+- Q26. 23.3.27 "FIRE one month after preservation age": FIRE in the calendar month after the month super access begins. Correction (Claude, for the user to confirm): the question assumed access begins on the preservation-age date. Under §10.2, for someone aged 60–64 who is still working, access begins at retirement, so §18 `accessDate` equals `fireDate`. The test therefore puts FIRE in the calendar month after the preservation-age month (preservation age 15 September 2026, FIRE and access 1 October).
 
 Decided in the F2 review (25 November 2026):
 - Q20. `fireDate` must pass both the reserve-aware test and the reserve-free core simulation; a month that passes only the reserve-aware test is skipped, so `capitalSurplusAtFireReal` is never negative at `fireDate` (MODEL §14.11): M2 defect 104.
