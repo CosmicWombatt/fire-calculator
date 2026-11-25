@@ -1,5 +1,6 @@
 import type { MortgageInput } from '../types/inputs'
 import type { MortgageDebtState } from '../types/debtRecycling'
+import { normalizeDebtBalance } from './debtRecycling'
 
 export interface MortgageMonthResult {
   openingPrincipalBalance: number
@@ -410,14 +411,16 @@ export function calculateDebtMortgageMonth(
     debtBeforeRepayment.deductibleDebt - deductiblePrincipalPaid,
     remainingAcceleration,
   )
-  const closingPrivateDebt = Math.max(
+  // A residual within the shared zero-debt tolerance is floating-point
+  // residue from the pro rata split, so the loan is repaid (MODEL §12.1).
+  const closingPrivateDebt = normalizeDebtBalance(Math.max(
     0,
     debtBeforeRepayment.privateDebt - privatePrincipalPaid,
-  )
-  const closingDeductibleDebt = Math.max(
+  ))
+  const closingDeductibleDebt = normalizeDebtBalance(Math.max(
     0,
     debtBeforeRepayment.deductibleDebt - deductiblePrincipalPaid,
-  )
+  ))
   const closingGrossDebt = closingPrivateDebt + closingDeductibleDebt
   const fees = mortgage.annualFees / 12
   const totalCashOutflow = cashRepaymentExcludingFees + fees

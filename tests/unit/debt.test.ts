@@ -423,3 +423,40 @@ describe('standalone mortgage amortisation sensitivity helpers', () => {
     ).toThrow('termMonths must be greater than zero')
   })
 })
+
+describe('final repayment month (M2 defect 101)', () => {
+  it.each([
+    [53_276.72, 21_895.92],
+    [83_096.53, 3_457.21],
+    [26_614.45, 9_073.29],
+    [52_974.74, 46_444.58],
+  ])('clears a split loan exactly when the repayment covers it (%d private, %d deductible)', (privateDebt, deductibleDebt) => {
+    const result = calculateDebtMortgageMonth(
+      mortgage({
+        currentPrincipalBalance: privateDebt + deductibleDebt,
+        scheduledMonthlyRepaymentExcludingFees: 200_000,
+        annualInterestRate: 0.06,
+      }),
+      { privateDebt, deductibleDebt, offset: 0 },
+    )
+
+    // These splits used to leave 4.5e-13 to 7.3e-12 of principal, so the
+    // loan was not repaid and the next month charged another fee.
+    expect(result.isRepaid).toBe(true)
+    expect(result.closingDebtState.privateDebt).toBe(0)
+    expect(result.closingDebtState.deductibleDebt).toBe(0)
+    expect(result.closingGrossDebt).toBe(0)
+
+    // MODEL §22 invariant 4: the next month opens repaid and charges no fee.
+    const next = calculateDebtMortgageMonth(
+      mortgage({
+        currentPrincipalBalance: privateDebt + deductibleDebt,
+        scheduledMonthlyRepaymentExcludingFees: 200_000,
+        annualInterestRate: 0.06,
+      }),
+      result.closingDebtState,
+    )
+    expect(next.fees).toBe(0)
+    expect(next.totalCashOutflow).toBe(0)
+  })
+})

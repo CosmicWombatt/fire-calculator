@@ -2371,7 +2371,7 @@ Fees are cash expenses and do not reduce principal. Each month in which the mort
 
 The model never applies negative amortisation. Validation (§5.5) rejects a repayment that does not exceed the first projected month's interest, and if a later month's interest exceeds the repayment the calculation stops with an error. The final repayment is reduced to the amount required to clear remaining principal plus that month's interest; the loan is never overpaid.
 
-The mortgage ends when principal reaches zero. Because the ring-fenced offset lowers interest while the scheduled repayment remains unchanged, the mortgage can be repaid earlier than it would be without the offset.
+The mortgage ends when principal reaches zero. A private, deductible or gross closing balance at or below the shared zero-debt tolerance ($0.0000001, `DEBT_RECYCLING.md` §23.1) is zero, so floating-point residue from splitting the final repayment never keeps the mortgage open or charges another month's fee. Because the ring-fenced offset lowers interest while the scheduled repayment remains unchanged, the mortgage can be repaid earlier than it would be without the offset.
 
 The model uses monthly rather than daily interest in v1.
 
@@ -4814,6 +4814,7 @@ This section defines each engine term once. Other sections use the term and link
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **25 November 2026 (M2a, defect 101).** §12.1: closing balances at or below the shared zero-debt tolerance are zero, so final-month residue charges no further fee.
 - **25 November 2026 (M2a B7, F5, W1, rule checks).** §10.1 (decided by the user): preservation and unrestricted-access ages come from the rule version in force when the person reaches them, and access once reached is not withdrawn. §14.11 (Q20, defect 104): `fireDate` must pass both the reserve-aware test and the reserve-free core simulation. §19: from the `fireNumberTodayReal` simulation only the four Age Pension-triggered warnings are collected, and the UI shows each code once. §16.10 and §27 (defect 45): Age Pension indexation increments follow the Social Security Act 1991 s1191 rounding bases, deeming thresholds $200 (was $100) and assets thresholds $250 (was $500); the single non-homeowner assets threshold is indexed directly instead of derived under s1203. §27 now lists the Medicare thresholds, the 2027–28 base amounts, the super tax rates, Division 296 and the continuation increments. §28 (defects 44, 88) adds the Acts the rule files cite (C2025A00028, C2026A00058, C2026A00008, the Social Security Act) and the complying-fund tax page, cites C2026A00050 at `/latest`, and says the CGT method is not a rule value.
 
 - **25 November 2026 (M2a F1b, decided by the user).** §18: when a person's super access month is before `projectionStartDate`, `projectedBalanceAtAccessReal` is the balance at the close of the first projection month; `accessDate` can be before `fireDate` or `projectionStartDate` when the unrestricted-access age was reached earlier. §14.4 (defect 102): the normalised first-access state carries the debt split converted by treating zero non-super as a disposal of the debt-recycled investments; the deductible-interest tax benefit is counted in the authoritative simulation, not the analytical breakdown.

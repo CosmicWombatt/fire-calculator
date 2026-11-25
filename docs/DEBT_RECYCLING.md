@@ -559,7 +559,7 @@ gross mortgage debt
 + deductible debt
 ```
 
-Debt Recycle treats a private, deductible or gross debt balance at or below $0.0000001 as zero, so floating-point residue cannot keep a repaid component alive. Offset, Invest directly and the baseline payoff count (§6.2) use exact zero.
+Debt Recycle, and every FIRE mortgage month (`MODEL.md` §12.1), treat a private, deductible or gross debt balance at or below $0.0000001 as zero, so floating-point residue cannot keep a repaid component alive. Offset, Invest directly and the baseline payoff count (§6.2) use exact zero.
 
 The standalone calculator starts with:
 
@@ -2138,6 +2138,7 @@ Tax-return reconstruction, audit tracing and lender-specific implementation deta
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **25 November 2026 (M2a, defect 101).** §8: the zero-debt tolerance also applies to the FIRE mortgage month (`MODEL.md` §12.1).
 - **25 November 2026 (M2a G4).** §15.4 says both CGT contexts tax the household in one calculation, embedded CGT includes a partner's Medicare increase, and a carry pays the tax of a person with no gain from its proceeds pro rata to gain (applies Q21).
 - **25 November 2026 (M2a G3).** §16 says who pays a tax change that falls on a person with no holding in the strategy (household strategy cash) and how negative Debt recycle strategy cash is paid (pool, then a capital withdrawal from direct then debt-recycled holdings). Decisions Q21 and Q22.
 - **24 November 2026 (M1 D13 review).** §26.2 counts strategy-generated cash (§16) among the cash a no-excess-cash scenario can invest or recycle.
