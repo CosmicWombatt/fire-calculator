@@ -1325,7 +1325,9 @@ Embedded CGT is a **memo liability only**. Calculating it must not:
 - create or remove strategy cash; or
 - realise a gain.
 
-For Joint 50/50 ownership, split the unrealised gain 50/50 and calculate each person's embedded liability independently under the same zero-employment-income disposal context.
+For Joint 50/50 ownership, split the unrealised gain 50/50 and calculate each person's income tax on their share under the same zero-employment-income disposal context; Medicare uses household income.
+
+Both contexts tax the household in one calculation, so in a couple one person's gain can raise the other's Medicare levy. Embedded CGT includes that increase. For a Stepped carry, the tax of a person with no gain in the carry is paid from the carry's proceeds, shared across the sold holdings in proportion to their gain (§16, Q21). Each person's own tax is shared across their sold holdings in proportion to their gain.
 
 Do not add a user input for retirement income or future sale income in V1.
 
@@ -2136,6 +2138,7 @@ Tax-return reconstruction, audit tracing and lender-specific implementation deta
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **25 November 2026 (M2a G4).** §15.4 says both CGT contexts tax the household in one calculation, embedded CGT includes a partner's Medicare increase, and a carry pays the tax of a person with no gain from its proceeds pro rata to gain (applies Q21).
 - **25 November 2026 (M2a G3).** §16 says who pays a tax change that falls on a person with no holding in the strategy (household strategy cash) and how negative Debt recycle strategy cash is paid (pool, then a capital withdrawal from direct then debt-recycled holdings). Decisions Q21 and Q22.
 - **24 November 2026 (M1 D13 review).** §26.2 counts strategy-generated cash (§16) among the cash a no-excess-cash scenario can invest or recycle.
 - **24 November 2026 (M1 G7: whole file).** Added the requirement-words convention and a pointer to the glossary for debt-recycling terms. §14 now lists its tests, the matching invariants and where the user-facing wording is. The final residual split is described as present only when needed rather than optional (§13.3, §14.5). The glossary rows for the standalone strategies, monthly excess cash, the fixed and Stepped approaches, the baseline payoff, NDD and DD are in `MODEL.md` §30.

@@ -46,10 +46,6 @@ import {
   getProjectionStartMonth,
   lastDayOfMonth,
 } from './dates'
-import {
-  calculateMarginalInvestmentTaxRate,
-  type MarginalInvestmentTaxRate,
-} from './investmentTax'
 import { toAsOfReal } from './money'
 import {
   settleStandaloneStrategyTaxMonth,
@@ -194,50 +190,6 @@ function validateInput(input: DebtRecyclingComparisonInput): void {
   ) {
     throw new RangeError('unsupported fixed recycling tranche')
   }
-}
-
-function resolveTaxByPerson(
-  input: DebtRecyclingComparisonInput,
-  month: ISODate,
-  rules: DebtRecyclingComparisonRuleResolver,
-): Readonly<Record<string, MarginalInvestmentTaxRate>> {
-  const resolved = resolveInvestmentTaxRules(month, rules)
-  const householdIncome = input.people.reduce(
-    (sum, person) => sum + person.taxableNonInvestmentIncome,
-    0,
-  )
-  return Object.fromEntries(
-    input.people.map((person) => [
-      person.personId,
-      calculateMarginalInvestmentTaxRate(
-        person.taxableNonInvestmentIncome,
-        householdIncome,
-        input.relationshipStatus,
-        resolved.taxRules,
-        resolved.medicareRules,
-      ),
-    ]),
-  )
-}
-
-function resolveEmbeddedCgtTaxByPerson(
-  input: DebtRecyclingComparisonInput,
-  month: ISODate,
-  rules: DebtRecyclingComparisonRuleResolver,
-): Readonly<Record<string, MarginalInvestmentTaxRate>> {
-  const resolved = resolveInvestmentTaxRules(month, rules)
-  return Object.fromEntries(
-    input.people.map((person) => [
-      person.personId,
-      calculateMarginalInvestmentTaxRate(
-        0,
-        0,
-        input.relationshipStatus,
-        resolved.taxRules,
-        resolved.medicareRules,
-      ),
-    ]),
-  )
 }
 
 function resolveInvestmentTaxRules(
@@ -393,7 +345,8 @@ export function simulateBaselineScenario(
     const investment = totalInvestmentState(investmentState)
     const embeddedCgt = calculateEmbeddedCgtTax(
       investmentState,
-      resolveEmbeddedCgtTaxByPerson(input, date, rules),
+      input.people,
+      { ...resolveInvestmentTaxRules(date, rules), relationshipStatus: input.relationshipStatus },
     ).cgtTaxNominal
     const afterTaxWealth = cashOffset + investment.marketValueNominal - mortgageDebt - embeddedCgt
     wealthSnapshots.push({
@@ -519,7 +472,8 @@ export function simulateBaselineScenario(
   const investment = totalInvestmentState(investmentState)
   const terminalEmbeddedCgtTaxNominal = calculateEmbeddedCgtTax(
     investmentState,
-    resolveEmbeddedCgtTaxByPerson(input, comparisonDate, rules),
+    input.people,
+    { ...resolveInvestmentTaxRules(comparisonDate, rules), relationshipStatus: input.relationshipStatus },
   ).cgtTaxNominal
   const afterTaxStrategyWealthNominal =
     cashOffset +
@@ -743,10 +697,14 @@ export function simulateDebtRecycleScenario(
       )
     ) return false
 
-    const taxByPerson = resolveTaxByPerson(input, month, rules)
-    const selected = requiredHoldings.map((holding) => {
+    const sales = sellAndRebuyInvestment(
+      requiredHoldings.map((holding) => holding!.investmentState),
+      input.people,
+      { ...resolveInvestmentTaxRules(month, rules), relationshipStatus: input.relationshipStatus },
+    )
+    const selected = requiredHoldings.map((holding, index) => {
       const requiredHolding = holding!
-      const sale = sellAndRebuyInvestment(requiredHolding.investmentState, taxByPerson)
+      const sale = sales[index]!
       const proceeds = totalInvestmentState(sale.state).marketValueNominal
       return {
         holding: requiredHolding,
@@ -952,7 +910,8 @@ export function simulateDebtRecycleScenario(
     const investment = totalInvestmentState(allInvestments)
     const embeddedCgt = calculateEmbeddedCgtTax(
       allInvestments,
-      resolveEmbeddedCgtTaxByPerson(input, date, rules),
+      input.people,
+      { ...resolveInvestmentTaxRules(date, rules), relationshipStatus: input.relationshipStatus },
     ).cgtTaxNominal
     const grossDebt = debtState.privateDebt + debtState.deductibleDebt
     const afterTaxWealth = recyclingPool + investment.marketValueNominal - grossDebt - embeddedCgt
@@ -1226,7 +1185,8 @@ export function simulateDebtRecycleScenario(
   const investment = totalInvestmentState(allInvestments)
   const terminalEmbeddedCgtTaxNominal = calculateEmbeddedCgtTax(
     allInvestments,
-    resolveEmbeddedCgtTaxByPerson(input, comparisonDate, rules),
+    input.people,
+    { ...resolveInvestmentTaxRules(comparisonDate, rules), relationshipStatus: input.relationshipStatus },
   ).cgtTaxNominal
   const grossMortgageDebtNominal = debtState.privateDebt + debtState.deductibleDebt
   const cashOffsetNominal = recyclingPool

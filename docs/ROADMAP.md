@@ -119,7 +119,7 @@ Decided in the F2 review (25 November 2026):
 - Q20. `fireDate` must pass both the reserve-aware test and the reserve-free core simulation; a month that passes only the reserve-aware test is skipped, so `capitalSurplusAtFireReal` is never negative at `fireDate` (MODEL §14.11): M2 defect 104.
 
 Decided in the G3 briefing (25 November 2026), written into DEBT_RECYCLING §16:
-- Q21. In the standalone calculator, a person's tax change with no holding in that strategy (for example the partner's family Medicare levy) is paid from household strategy cash: the direct holdings in Offset and Invest directly, the eligible strategy cash in Debt recycle: M2 defect 41.
+- Q21. In the standalone calculator, a person's tax change with no holding in that strategy (for example the partner's family Medicare levy) is paid from household strategy cash: the direct holdings in Offset and Invest directly, the eligible strategy cash in Debt recycle; in a Stepped carry, the carry's proceeds, which join the pool (DEBT_RECYCLING §15.4): M2 defects 41 and 46.
 - Q22. Negative Debt recycle strategy cash comes from the recycling pool first, then as a capital withdrawal (market value and cost base down equally, no CGT, debt character unchanged) from direct holdings, then debt-recycled holdings: M2 defect 41.
 
 ## M2. Accuracy pass

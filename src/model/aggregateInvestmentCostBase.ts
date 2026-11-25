@@ -2,13 +2,14 @@ import type {
   AggregateInvestmentState,
   DebtRecyclingComparisonInput,
   InvestmentOwnership,
+  StandalonePersonTaxInput,
 } from '../types/debtRecycling'
 import {
-  calculateFutureCgtTaxRate,
   calculatePersonInvestmentIncomeReturn,
   decomposeMonthlyInvestmentReturn,
   type MarginalInvestmentTaxRate,
 } from './investmentTax'
+import { calculateProgressiveInvestmentTaxYtd } from './progressiveInvestmentTax'
 import { annualEffectiveRateToMonthly } from './returns'
 
 export type AttributedInvestmentState = Readonly<
@@ -257,66 +258,94 @@ export function applyInvestmentMonth(
   }
 }
 
-export function calculateEmbeddedCgtTax(
-  state: AttributedInvestmentState,
-  taxByPerson: Readonly<Record<string, MarginalInvestmentTaxRate>>,
-): { taxableRealGainNominal: number; cgtTaxNominal: number } {
-  validateState(state)
-  let taxableRealGainNominal = 0
-  let cgtTaxNominal = 0
+type CgtRules = Omit<Parameters<typeof calculateProgressiveInvestmentTaxYtd>[0], 'people'>
 
-  for (const [personId, personState] of Object.entries(state)) {
-    const tax = taxByPerson[personId]
-    if (tax === undefined) {
-      throw new RangeError(`Missing investment tax context for ${personId}`)
+function positiveGain(state: AggregateInvestmentState): number {
+  return Math.max(0, state.marketValueNominal - state.aggregateCostBaseNominal)
+}
+
+function calculateCgtByPerson(
+  states: readonly AttributedInvestmentState[],
+  people: readonly StandalonePersonTaxInput[],
+  rules: CgtRules,
+  useBaselineIncome: boolean,
+) {
+  const gains = new Map(people.map(({ personId }) => [personId, 0]))
+  for (const state of states) {
+    validateState(state)
+    for (const [personId, holding] of Object.entries(state)) {
+      const gainSoFar = gains.get(personId)
+      if (gainSoFar === undefined) {
+        throw new RangeError(`Missing investment tax context for ${personId}`)
+      }
+      gains.set(personId, gainSoFar + positiveGain(holding))
     }
-    const gain = Math.max(
-      0,
-      personState.marketValueNominal -
-        personState.aggregateCostBaseNominal,
-    )
-    taxableRealGainNominal += gain
-    cgtTaxNominal += gain * calculateFutureCgtTaxRate(tax)
   }
 
-  return { taxableRealGainNominal, cgtTaxNominal }
+  const { byPerson } = calculateProgressiveInvestmentTaxYtd({
+    ...rules,
+    people: people.map(({ personId, taxableNonInvestmentIncome }) => ({
+      personId,
+      taxableNonInvestmentIncomeYtd: useBaselineIncome ? taxableNonInvestmentIncome : 0,
+      realisedOpeningCapitalGainYtd: gains.get(personId)!,
+      grossedUpInvestmentIncomeYtd: 0,
+      frankingCreditsYtd: 0,
+      deductibleInterestYtd: 0,
+    })),
+  })
+  return { gains, taxByPerson: byPerson }
+}
+
+export function calculateEmbeddedCgtTax(
+  state: AttributedInvestmentState,
+  people: readonly StandalonePersonTaxInput[],
+  rules: CgtRules,
+): { taxableRealGainNominal: number; cgtTaxNominal: number } {
+  const { gains, taxByPerson } = calculateCgtByPerson([state], people, rules, false)
+  return {
+    taxableRealGainNominal: [...gains.values()].reduce((sum, gain) => sum + gain, 0),
+    cgtTaxNominal: Object.values(taxByPerson).reduce(
+      (sum, tax) => sum + tax.cumulativeOpeningCapitalGainsTaxNominal,
+      0,
+    ),
+  }
 }
 
 export function sellAndRebuyInvestment(
-  state: AttributedInvestmentState,
-  taxByPerson: Readonly<Record<string, MarginalInvestmentTaxRate>>,
-): InvestmentRealisationResult {
-  const { taxableRealGainNominal, cgtTaxNominal } =
-    calculateEmbeddedCgtTax(state, taxByPerson)
-  const result = Object.fromEntries(
-    Object.entries(state).map(([personId, personState]) => {
-      const tax = taxByPerson[personId]
-      if (tax === undefined) {
-        throw new RangeError(`Missing investment tax context for ${personId}`)
-      }
-      const gain = Math.max(
-        0,
-        personState.marketValueNominal -
-          personState.aggregateCostBaseNominal,
-      )
-      const proceeds =
-        personState.marketValueNominal -
-        gain * calculateFutureCgtTaxRate(tax)
-      return [
-        personId,
-        {
-          marketValueNominal: proceeds,
-          aggregateCostBaseNominal: proceeds,
-        },
-      ]
-    }),
-  )
-  validateState(result)
-  return {
-    state: result,
-    realisedGainNominal: taxableRealGainNominal,
-    cgtTaxNominal,
+  states: readonly AttributedInvestmentState[],
+  people: readonly StandalonePersonTaxInput[],
+  rules: CgtRules,
+): InvestmentRealisationResult[] {
+  const { gains, taxByPerson } = calculateCgtByPerson(states, people, rules, true)
+  let householdGain = 0
+  let taxWithoutGain = 0
+  for (const [personId, gain] of gains) {
+    householdGain += gain
+    if (gain === 0) {
+      taxWithoutGain += taxByPerson[personId]!.cumulativeOpeningCapitalGainsTaxNominal
+    }
   }
+
+  return states.map((state) => {
+    let realisedGainNominal = 0
+    let cgtTaxNominal = 0
+    const result = Object.fromEntries(
+      Object.entries(state).map(([personId, holding]) => {
+        const gain = positiveGain(holding)
+        const personTax = taxByPerson[personId]!.cumulativeOpeningCapitalGainsTaxNominal
+        const tax = gain > 0
+          ? personTax * (gain / gains.get(personId)!) +
+            taxWithoutGain * (gain / householdGain)
+          : 0
+        const proceeds = holding.marketValueNominal - tax
+        realisedGainNominal += gain
+        cgtTaxNominal += tax
+        return [personId, { marketValueNominal: proceeds, aggregateCostBaseNominal: proceeds }]
+      }),
+    )
+    validateState(result)
+    return { state: result, realisedGainNominal, cgtTaxNominal }
+  })
 }
 
 export function totalInvestmentState(
