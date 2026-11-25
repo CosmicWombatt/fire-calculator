@@ -162,11 +162,10 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1 and the engine and 
   - Defects 105 (zero DR pool keeps its linkage), 96 (purity scan covers `engine.ts`, `src/types`, clock, random, logging, URL and timers) and 97 (`performanceDiagnostics.sorRuns`).
   - T10a–c (item 3, official cases; defects 38 and 94 in part): ATO and Services Australia figures, plus formula cases at every §23.2 threshold neighbour, each labelled by source. Official pages are read with `curl` (WebFetch gets 403 from the ATO); the DSS Social Security Guide refuses both.
   - Medicare shade-out (user decision): MODEL §7.6 now follows the Act at the upper threshold; $35,013 gives $700.20 (was $700.26).
+  - T11 (`investmentTaxInvariants.test.ts`, defect 94) and T12a (`debtRecyclingStructure.test.ts`, defect 95 in part: §26.9–26.11, 26.15, 26.17 and the Stepped and buy-and-hold rows).
   - T9a (`warningCodes.test.ts`), T9b (`validationErrors.test.ts`; a non-finite future-additions share now reports `NON_FINITE_NUMBER` at its own path), T9c-1 (`contractInvariants.test.ts`, includes 29.39), T9c-2 (`strategyReserveInvariants.test.ts`) and T9c-3 (`taxOrderSolverInvariants.test.ts`). Left open: 23.1.121, the non-homeowner mortgage check, an `it.fails` test until defect 25 lands in M2c; and 22.76, where the deductions helper copy has no test (M2c).
 - Next, in order:
-  - T11 (defect 94): brief written 25 November 2026 with hand-worked franking and CGT-drag values (R 8%, income share 0.35, franking 0.3; T 0.39 and 0.17; CGT drag 0.00858, 0.00704, 0.0066 at 3% inflation). Codex hit its usage limit before starting, so regenerate the brief from these values.
-  - T11 rows: 23.1.21 three-rate franking, 23.1.28–30, 23.1.104, S5, S6, 22.45, 22.48.
-  - T12 (defects 73, 95): the DR §26 Partial and Gap rows, plus 22.79, 22.83, 22.87, 22.91 and 23.1.55–63.
+  - T12b (defects 73, 95 rest): DR §26.2–26.6, 26.16, 26.19–26.21 (26.22 is M3), and the §20 / §21.4 economics reconciliation. Defect 73 needs a hand-worked net-borrowing-cost / net-investment-benefit decomposition and yearly checkpoints; work those values out in the brief before running Codex.
   - T4 and T5: scenario registry, then the item 4 reference-search sweep (29.34, 29.H8, golden H5).
   - A2: reference helpers H1 (mortgage and offset), H2 (pre-super bridge) and H3 (retirement cash flows), written under D19, then comparison tests (covers 23.1.96).
   - T13: goldens for the 64 Partial §23.3 rows, with derivations for the 71 "not recorded".
