@@ -115,6 +115,9 @@ Decided in G6 (24 November 2026):
 Decided in the D13 review (24 November 2026):
 - Q19. Excess offset invested at model start is owned by the future-additions owner, with or without debt recycling (MODEL §5.3, §12.2, §13.1): part of M2 defect 26.
 
+Decided in the F2 review (25 November 2026):
+- Q20. `fireDate` must pass both the reserve-aware test and the reserve-free core simulation; a month that passes only the reserve-aware test is skipped, so `capitalSurplusAtFireReal` is never negative at `fireDate` (MODEL §14.11): M2 defect 104.
+
 ## M2. Accuracy pass
 
 M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1, the reference code and official-calculator cases for item 3, and the engine and Debt Recycling engine defects below. M2b covers items 2–5 and the test defects (38, 73, 92–97). M2c covers the UI and saved-draft defects. Items 81–86 move to M3 (D14). Item 6 applies to all three.
@@ -139,7 +142,6 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1, the reference code
 **M2a progress (handoff, 25 November 2026).** Branch `m2a/engine-fixes`. Commits are one per task; their messages name the defects, the Codex tier and every rebaselined value.
 
 - Done: item 1 (rule checks in `docs/CONFIDENCE.md`, September 2026 Age Pension version added); defects 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 16, 26 (engine side), 27, 28, 30, 31, 32, 33, 34, 35, 37, 42, 44 (pension dates), 47, 48, 49, 50, 52, 54, 55, 56, 57, 58, 60, 61, 63, 64, 65 (`CONCESSIONAL_CAP_EXCEEDED` part), 66, 67, 68, 69, 70, 71, 72, 87, 89, 90, 98.
-- Open spec question from F2 review: defect 104.
 - Defect 102 decided by the user (25 November 2026): spec-only, MODEL §14.4 keeps the converted split.
 - Moved to M2c: the engine side of 25 (with the **Your home** UI); 99 (new, Government values used per-value horizon); 103 (new, breakdown-only solver warning wording).
 - Remaining M2a tasks, with estimated tier (set the real tier from the finished brief, CLAUDE.md "Effort tiers"):
@@ -147,6 +149,7 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1, the reference code
   - G3 couple tax and negative strategy cash in the standalone engine (41), Sol High
   - G4 standalone progressive CGT (46; rebaseline approved in M1 Q9), Sol High
   - Rule values: 44 (remaining source differences between §28 and the rule files), 45 (unlisted values, pension increments), 88 (2027-28 tax sources: rates from C2025A00028, LITO from the ATO page), 59 (pension warnings from the `fireNumberTodayReal` solve), 36 (Medicare warnings), 65 (remaining dead warning codes)
+  - F5 `fireDate` also requires the reserve-free core plan to pass (104, Q20; MODEL §14.11), Sol Medium
   - B7 access ages from the version in force when reached (MODEL §10.1, decided by the user 25 November 2026; from B6 review), Sol Medium
   - A2 and A3 (Claude: spec-only reference code in `tests/helpers`, official-calculator cases); these may move to M2b.
 - Conventions used so far: briefs follow `docs/codex-brief.md` and give hand-worked expected values; every engine task gets a `model-reviewer` pass before commit; spec gaps found while briefing are decided by the user and written into the spec in the same commit. Rule-value rebaselines from official sources need no separate approval; other rebaselines are named in the commit and the pull request.
@@ -318,7 +321,7 @@ Tests (MODEL §22–24, DEBT_RECYCLING §26; M2 item 2)
 101. In the final repayment month, floating-point differences between opening gross debt and the split components can leave a residual principal of about 1e-13, which charges one more month's fee (MODEL §12.1, §22 invariant 4; `src/model/debt.ts`). Seen in a JavaScript copy of the split in the E2 review, not yet confirmed in the engine; pre-existing.
 102. The analytical bridge to a later first access starts with zero non-super, so at the end of its first month the linked deductible debt is reclassified to private (8,000/2,000 opens September at 9,000/0 in the E4 fixture) although nothing was sold. Only the private/deductible split of interest is affected, which the analytical tax does not use, so no gap changes. Decided by the user (25 November 2026): MODEL §14.4 now states the converted split and where the deductible-interest benefit is counted; no code change (`src/model/postSuperFundingGap.ts`, `src/model/retirementSimulation.ts`). Found in the E4 review; pre-existing.
 103. When only the analytical breakdown fails, `SOLVER_FAILED_TO_BRACKET` still shows "A reliable retirement funding requirement could not be found for these inputs." beside a valid authoritative total. Pick the wording from the result (`capitalRequirementAtFire` not null) with no new code (MODEL §14.7; `src/App.tsx`). Found in the F1a review. M2c.
-104. With a retirement cash reserve, `fireDate` can be a month where the reserve-aware plan is feasible but the reserve-free core plan is not (with negative returns, cash held in the reserve loses less than invested assets). §14.8 then gives a requirement above the actual balance, and `capitalSurplusAtFireReal` is negative on a valid `fireDate`. §14.11 says the base plan must remain feasible without using the reserve. Spec question for the user: does the reserve-aware search also require the reserve-free plan to be feasible at `fireDate`, or is a negative surplus acceptable there (`src/model/reserveAwareRetirementSearch.ts`, MODEL §14.8, §14.11). Found in the F2 review; the F2 fixture in `tests/unit/calculateFirePlan.test.ts` shows it.
+104. With a retirement cash reserve, `fireDate` can be a month where the reserve-aware plan is feasible but the reserve-free core plan is not (with negative returns, cash held in the reserve loses less than invested assets). §14.8 then gives a requirement above the actual balance, and `capitalSurplusAtFireReal` is negative on a valid `fireDate`. §14.11 says the base plan must remain feasible without using the reserve. Decided by the user (25 November 2026, Q20): `fireDate` requires both to pass; MODEL §14.11 updated (`src/model/reserveAwareRetirementSearch.ts`, MODEL §14.8, §14.11). Found in the F2 review; the F2 fixture in `tests/unit/calculateFirePlan.test.ts` shows it.
 
 **How to check.** Read the confidence record. Pick one tax or Age Pension case, enter it into the official calculator and into this app, and compare the two.
 

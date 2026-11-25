@@ -3095,11 +3095,11 @@ minimumRetirementDateFromExtraWork =
   + additionalWorkAfterFireMonths
 ```
 
-`fireDate` is the earliest reserve-aware feasible candidate at or after both `strategyReadyDate` and `minimumRetirementDateFromExtraWork`. Do not add the extra-work duration again after strategy readiness: time spent working while waiting for reserve readiness counts toward the selected extra-work period. With no selected reserve the same rule applies, with `strategyReadyDate = financialIndependenceDate` and no reserve in the test.
+`fireDate` is the earliest candidate at or after both `strategyReadyDate` and `minimumRetirementDateFromExtraWork` that passes both the reserve-aware test and the ordinary/core authoritative normal simulation with no reserve. A month that passes only the reserve-aware test is not `fireDate`: with negative returns, cash held in the reserve can lose less than invested assets, so the reserve-aware plan can pass while the core plan fails. The search continues month by month until both pass, which keeps `capitalSurplusAtFireReal` non-negative at `fireDate`. Do not add the extra-work duration again after strategy readiness: time spent working while waiting for reserve readiness counts toward the selected extra-work period. With no selected reserve the same rule applies, with `strategyReadyDate = financialIndependenceDate` and no reserve in the test.
 
 For each reserve-aware candidate, read the actual working state for that month, apply the reserve test in §6.2.2–6.2.3 (retirement-start transitions and any `pay_off` payoff first, then the full reserve split pro rata from person-attributed accessible non-super), and run the authoritative normal simulation (§14.10) with the reserve outside ordinary returns and withdrawals. The search runs month by month from `financialIndependenceDate`; the first passing candidate is `strategyReadyDate`.
 
-For final `fireDate`, begin at the later of strategy readiness and the extra-work minimum, apply the complete reserve-aware test at that month's actual state, and continue sequentially if necessary. An earlier evaluation of the same month with the same inputs and reserve setting can be reused, because it gives the same result.
+For final `fireDate`, begin at the later of strategy readiness and the extra-work minimum, apply the complete reserve-aware test and the core test at that month's actual state, and continue sequentially if necessary. An earlier evaluation of the same month with the same inputs and reserve setting can be reused, because it gives the same result.
 
 If no candidate passes by `projectionEndDate`, `strategyReadyDate` (or `fireDate`) and the fields that depend on it are `null`; `financialIndependenceDate` and `fireNumberTodayReal` are still reported.
 
