@@ -1,5 +1,6 @@
-import type { ResidentIncomeTaxRuleSet, MedicareRuleSet } from '../rules/repository'
+import type { ResidentIncomeTaxRuleSet, MedicareRuleSet, SuperRuleSet } from '../rules/repository'
 import { calculateIndividualMedicareLevy, calculateMedicareLevy } from '../tax/calculateMedicareLevy'
+import { annualEffectiveRateToMonthly } from './returns'
 
 export interface ReturnDecomposition {
   incomeReturnRate: number
@@ -10,6 +11,7 @@ export interface ReturnDecomposition {
 export interface MarginalInvestmentTaxRate {
   incomeTaxRate: number
   medicareRate: number
+  minimumCapitalGainsTaxRate: number
 }
 
 export interface InvestmentIncomeReturn {
@@ -22,16 +24,38 @@ export function decomposeInvestmentReturn(
   incomeReturnShare: number,
   frankingCreditRate: number,
 ): ReturnDecomposition {
-  for (const [name, value] of [['annualReturnAfterFeesBeforeTax', annualReturnAfterFeesBeforeTax], ['incomeReturnShare', incomeReturnShare], ['frankingCreditRate', frankingCreditRate]] as const) {
-    if (!Number.isFinite(value)) throw new RangeError(`${name} must be finite`)
-  }
+  if (!Number.isFinite(annualReturnAfterFeesBeforeTax)) throw new RangeError('annualReturnAfterFeesBeforeTax must be finite')
   if (annualReturnAfterFeesBeforeTax <= -1) throw new RangeError('annualReturnAfterFeesBeforeTax must be greater than -1')
-  if (incomeReturnShare < 0 || incomeReturnShare > 1) throw new RangeError('incomeReturnShare must be between 0 and 1')
-  if (frankingCreditRate < 0 || frankingCreditRate > 1) throw new RangeError('frankingCreditRate must be between 0 and 1')
-  const incomeReturnRate = annualReturnAfterFeesBeforeTax * incomeReturnShare
+  return splitInvestmentReturn(annualReturnAfterFeesBeforeTax, incomeReturnShare, frankingCreditRate)
+}
+
+export function decomposeMonthlyInvestmentReturn(
+  annualReturnAfterFeesBeforeTax: number,
+  incomeReturnShare: number,
+  frankingCreditRate: number,
+): ReturnDecomposition & { monthlyGrossReturnRate: number } {
+  if (!Number.isFinite(annualReturnAfterFeesBeforeTax)) throw new RangeError('annualReturnAfterFeesBeforeTax must be finite')
+  if (annualReturnAfterFeesBeforeTax <= -1) throw new RangeError('annualReturnAfterFeesBeforeTax must be greater than -1')
+  const monthlyGrossReturnRate = annualEffectiveRateToMonthly(annualReturnAfterFeesBeforeTax)
+  return {
+    monthlyGrossReturnRate,
+    ...splitInvestmentReturn(monthlyGrossReturnRate, incomeReturnShare, frankingCreditRate),
+  }
+}
+
+function splitInvestmentReturn(
+  totalReturnRate: number,
+  incomeReturnShare: number,
+  frankingCreditRate: number,
+): ReturnDecomposition {
+  for (const [name, value] of [['incomeReturnShare', incomeReturnShare], ['frankingCreditRate', frankingCreditRate]] as const) {
+    if (!Number.isFinite(value)) throw new RangeError(`${name} must be finite`)
+    if (value < 0 || value > 1) throw new RangeError(`${name} must be between 0 and 1`)
+  }
+  const incomeReturnRate = Math.max(0, totalReturnRate * incomeReturnShare)
   return {
     incomeReturnRate,
-    capitalGrowthRate: annualReturnAfterFeesBeforeTax * (1 - incomeReturnShare),
+    capitalGrowthRate: totalReturnRate - incomeReturnRate,
     frankingCreditRateOnBalance: incomeReturnRate * frankingCreditRate,
   }
 }
@@ -54,7 +78,7 @@ export function calculateMarginalInvestmentTaxRate(
     ? calculateIndividualMedicareLevy(value, medicareRules)
     : calculateMedicareLevy(value, { relationshipStatus, householdTaxableIncome: household }, medicareRules)
   const medicareRate = Math.max(0, levy(income + 1, householdTaxableNonInvestmentIncome + 1) - levy(income, householdTaxableNonInvestmentIncome))
-  return { incomeTaxRate, medicareRate }
+  return { incomeTaxRate, medicareRate, minimumCapitalGainsTaxRate: taxRules.minimumCapitalGainsTaxRate.value }
 }
 
 export function calculatePersonNonSuperEffectiveReturn(
@@ -67,7 +91,7 @@ export function calculatePersonNonSuperEffectiveReturn(
   // inflation as the future cost-base proxy and deliberately excludes embedded
   // gains in the opening balance and any transaction-level tax on withdrawal.
   const realCapitalGainRate = Math.max(0, decomposition.capitalGrowthRate - inflation)
-  const estimatedCgtDragRate = realCapitalGainRate * (Math.max(tax.incomeTaxRate, 0.3) + tax.medicareRate)
+  const estimatedCgtDragRate = realCapitalGainRate * calculateFutureCgtTaxRate(tax)
   return {
     effectiveReturn: income.afterTaxIncomeRate + decomposition.capitalGrowthRate - estimatedCgtDragRate,
     incomeTaxDragRate: income.incomeTaxDragRate,
@@ -95,7 +119,7 @@ export function calculatePersonInvestmentIncomeReturn(
 export function calculateFutureCgtTaxRate(
   tax: MarginalInvestmentTaxRate,
 ): number {
-  return Math.max(tax.incomeTaxRate, 0.3) + tax.medicareRate
+  return Math.max(tax.incomeTaxRate, tax.minimumCapitalGainsTaxRate) + tax.medicareRate
 }
 
 export function calculateHouseholdNonSuperEffectiveReturn(
@@ -131,9 +155,13 @@ export function calculateHouseholdNonSuperReturnDetail(
 
 export function calculateSuperEffectiveReturns(
   decomposition: ReturnDecomposition,
+  superRules: SuperRuleSet,
 ): { accumulation: number; retirement: number; incomeTaxDragRate: number; cgtDragRate: number } {
-  const incomeTaxDragRate = 0.15 * (decomposition.incomeReturnRate + decomposition.frankingCreditRateOnBalance) - decomposition.frankingCreditRateOnBalance
-  const cgtDragRate = decomposition.capitalGrowthRate * 0.1
+  const incomeTaxDragRate =
+    superRules.accumulationEarningsTaxRate.value *
+      (decomposition.incomeReturnRate + decomposition.frankingCreditRateOnBalance) -
+    decomposition.frankingCreditRateOnBalance
+  const cgtDragRate = Math.max(0, decomposition.capitalGrowthRate) * superRules.accumulationCapitalGainsDragRate.value
   return {
     accumulation: decomposition.incomeReturnRate + decomposition.capitalGrowthRate - incomeTaxDragRate - cgtDragRate,
     retirement: decomposition.incomeReturnRate + decomposition.capitalGrowthRate + decomposition.frankingCreditRateOnBalance,

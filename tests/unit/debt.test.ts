@@ -5,6 +5,7 @@ import {
   calculateMortgageMonth,
   calculateMortgageRepaymentForTerm,
   deriveMortgageAmortisationTermMonths,
+  releaseExcessMortgageOffset,
 } from '../../src/model/debt'
 import type { MortgageInput } from '../../src/types/inputs'
 
@@ -20,10 +21,28 @@ function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
     repaymentType: 'principalAndInterest',
     currentOffsetBalance: 0,
     minimumRingfencedOffsetBalance: 0,
+    prioritiseOffsetDuringAccumulation: overrides.mortgageAtRetirement === 'pay_off',
     mortgageAtRetirement: 'continue_repayments',
     ...overrides,
   }
 }
+
+describe('releaseExcessMortgageOffset', () => {
+  it('retains only useful excess offset and leaves the Emergency fund in place', () => {
+    expect(releaseExcessMortgageOffset(5_000, 5_000, 9_000)).toEqual({
+      retainedExcessOffset: 4_000,
+      releasedExcessOffset: 1_000,
+    })
+    expect(releaseExcessMortgageOffset(1_000, 5_000, 3_000)).toEqual({
+      retainedExcessOffset: 0,
+      releasedExcessOffset: 1_000,
+    })
+    expect(releaseExcessMortgageOffset(0, 5_000, 3_000)).toEqual({
+      retainedExcessOffset: 0,
+      releasedExcessOffset: 0,
+    })
+  })
+})
 
 describe('calculateMortgageMonth', () => {
   it('amortises a mortgage without an offset from current principal', () => {
@@ -298,6 +317,44 @@ describe('FIRE private/deductible mortgage mechanics', () => {
     )
   })
 
+  it('uses opening offset savings and splits baseline principal after reclassification', () => {
+    const loan = mortgage({
+      currentPrincipalBalance: 300_000,
+      scheduledMonthlyRepaymentExcludingFees: 2_000,
+      annualInterestRate: 0.06,
+      annualFees: 0,
+    })
+    const opening = { privateDebt: 100_000, deductibleDebt: 200_000, offset: 150_000 }
+    const unchanged = calculateDebtMortgageMonth(loan, opening, fireOptions)
+    const reclassified = calculateDebtMortgageMonth(loan, opening, {
+      ...fireOptions,
+      debtStateBeforeRepayment: { privateDebt: 120_000, deductibleDebt: 180_000 },
+    })
+
+    for (const month of [unchanged, reclassified]) {
+      expect(month).toMatchObject({
+        monthlyLoanRate: 0.005,
+        privateInterest: 0,
+        deductibleInterest: 750,
+        interest: 750,
+        principalPaid: 1_250,
+        baselinePrincipalPaid: 500,
+        additionalPrivatePrincipalPaid: 500,
+        additionalDeductiblePrincipalPaid: 250,
+        closingGrossDebt: 298_750,
+      })
+    }
+    expect(unchanged.closingDebtState.privateDebt).toBeCloseTo(99_333.333333, 6)
+    expect(unchanged.closingDebtState.deductibleDebt).toBeCloseTo(199_416.666667, 6)
+    expect(reclassified.privatePrincipalPaid - reclassified.additionalPrivatePrincipalPaid).toBe(200)
+    expect(reclassified.deductiblePrincipalPaid - reclassified.additionalDeductiblePrincipalPaid).toBe(300)
+    expect(reclassified.closingDebtState).toEqual({
+      privateDebt: 119_300,
+      deductibleDebt: 179_450,
+      offset: 150_000,
+    })
+  })
+
   it('caps the final repayment and clears both debt characters exactly', () => {
     const result = calculateDebtMortgageMonth(
       mortgage({ scheduledMonthlyRepaymentExcludingFees: 110, annualInterestRate: 0.12 }),
@@ -364,5 +421,42 @@ describe('standalone mortgage amortisation sensitivity helpers', () => {
     expect(() =>
       calculateMortgageRepaymentForTerm(1_000, 0.05, 0),
     ).toThrow('termMonths must be greater than zero')
+  })
+})
+
+describe('final repayment month (M2 defect 101)', () => {
+  it.each([
+    [53_276.72, 21_895.92],
+    [83_096.53, 3_457.21],
+    [26_614.45, 9_073.29],
+    [52_974.74, 46_444.58],
+  ])('clears a split loan exactly when the repayment covers it (%d private, %d deductible)', (privateDebt, deductibleDebt) => {
+    const result = calculateDebtMortgageMonth(
+      mortgage({
+        currentPrincipalBalance: privateDebt + deductibleDebt,
+        scheduledMonthlyRepaymentExcludingFees: 200_000,
+        annualInterestRate: 0.06,
+      }),
+      { privateDebt, deductibleDebt, offset: 0 },
+    )
+
+    // These splits used to leave 4.5e-13 to 7.3e-12 of principal, so the
+    // loan was not repaid and the next month charged another fee.
+    expect(result.isRepaid).toBe(true)
+    expect(result.closingDebtState.privateDebt).toBe(0)
+    expect(result.closingDebtState.deductibleDebt).toBe(0)
+    expect(result.closingGrossDebt).toBe(0)
+
+    // MODEL §22 invariant 4: the next month opens repaid and charges no fee.
+    const next = calculateDebtMortgageMonth(
+      mortgage({
+        currentPrincipalBalance: privateDebt + deductibleDebt,
+        scheduledMonthlyRepaymentExcludingFees: 200_000,
+        annualInterestRate: 0.06,
+      }),
+      result.closingDebtState,
+    )
+    expect(next.fees).toBe(0)
+    expect(next.totalCashOutflow).toBe(0)
   })
 })

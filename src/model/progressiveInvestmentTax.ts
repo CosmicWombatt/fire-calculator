@@ -63,19 +63,27 @@ export function calculateProgressiveInvestmentTaxYtd(args: {
     assertFiniteField(person.personId, 'frankingCreditsYtd', person.frankingCreditsYtd)
     assertFiniteField(person.personId, 'deductibleInterestYtd', person.deductibleInterestYtd)
     assertFiniteField(person.personId, 'realisedOpeningCapitalGainYtd', person.realisedOpeningCapitalGainYtd ?? 0)
-    baselineHouseholdIncome += person.taxableNonInvestmentIncomeYtd
-    householdIncomeWithInvestments +=
+    // MODEL §7.6: each person's taxable income is floored at zero before it
+    // enters the couple's Medicare household income.
+    baselineHouseholdIncome += Math.max(0, person.taxableNonInvestmentIncomeYtd)
+    householdIncomeWithInvestments += Math.max(
+      0,
       person.taxableNonInvestmentIncomeYtd +
-      person.grossedUpInvestmentIncomeYtd
-    householdIncomeAfterDeductions +=
+        person.grossedUpInvestmentIncomeYtd,
+    )
+    householdIncomeAfterDeductions += Math.max(
+      0,
       person.taxableNonInvestmentIncomeYtd +
-      person.grossedUpInvestmentIncomeYtd -
-      person.deductibleInterestYtd
-    householdIncomeAfterDeductionsAndOpeningGains +=
+        person.grossedUpInvestmentIncomeYtd -
+        person.deductibleInterestYtd,
+    )
+    householdIncomeAfterDeductionsAndOpeningGains += Math.max(
+      0,
       person.taxableNonInvestmentIncomeYtd +
-      person.grossedUpInvestmentIncomeYtd -
-      person.deductibleInterestYtd +
-      (person.realisedOpeningCapitalGainYtd ?? 0)
+        person.grossedUpInvestmentIncomeYtd -
+        person.deductibleInterestYtd +
+        (person.realisedOpeningCapitalGainYtd ?? 0),
+    )
   }
 
   const byPerson: Record<string, ProgressiveInvestmentTaxPersonYtdResult> = {}
@@ -131,7 +139,10 @@ export function calculateProgressiveInvestmentTaxYtd(args: {
         taxAfterSupportedDeductionsBreakdown.incomeTaxAfterOffsets,
     )
     const cumulativeOpeningCapitalGainsTaxNominal =
-      Math.max(progressiveGainIncomeTax, realisedOpeningCapitalGainYtd * 0.3) +
+      Math.max(
+        progressiveGainIncomeTax,
+        realisedOpeningCapitalGainYtd * args.taxRules.minimumCapitalGainsTaxRate.value,
+      ) +
       Math.max(
         0,
         taxAfterOpeningGainYtd.medicareLevy -

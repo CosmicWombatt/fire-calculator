@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { australianRuleRepository } from '../../src/rules/repository'
 import { superRules2026_27 } from '../../src/rules/super/2026-27'
 import { getEarliestModelledSuperAccess } from '../../src/super/preservation'
 import {
@@ -24,7 +25,7 @@ const calculate = (
 
 describe('retirementPhaseCommencementDate', () => {
   it('uses the super access date when retirement is before preservation access', () => {
-    const access = getEarliestModelledSuperAccess('1990-09-17', '2048-01-01')
+    const access = getEarliestModelledSuperAccess('1990-09-17', '2048-01-01', australianRuleRepository, '2026-08-01')
 
     expect(
       retirementPhaseCommencementDate('2048-01-01', access.exactAccessDate),
@@ -32,7 +33,7 @@ describe('retirementPhaseCommencementDate', () => {
   })
 
   it('uses retirement when retirement is after preservation access', () => {
-    const access = getEarliestModelledSuperAccess('1990-09-17', '2051-02-01')
+    const access = getEarliestModelledSuperAccess('1990-09-17', '2051-02-01', australianRuleRepository, '2026-08-01')
 
     expect(access.exactAccessDate).toBe('2051-02-01')
     expect(
@@ -102,10 +103,14 @@ describe('calculateRetirementPhaseCommencement', () => {
     const firstAccess = getEarliestModelledSuperAccess(
       '1985-03-10',
       retirementDate,
+      australianRuleRepository,
+      '2026-08-01',
     )
     const secondAccess = getEarliestModelledSuperAccess(
       '1988-11-25',
       retirementDate,
+      australianRuleRepository,
+      '2026-08-01',
     )
 
     const first = calculateRetirementPhaseCommencement(

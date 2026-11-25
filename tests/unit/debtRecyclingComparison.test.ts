@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
+import { calculateMortgageRepaymentForTerm } from '../../src/model/debt'
 import {
   calculateBaselineMortgagePayoff,
   calculateDebtRecyclingBaselineComparison,
+  debitDebtRecycleStrategyCash,
+  simulateBaselineScenario,
+  simulateDebtRecycleScenario,
 } from '../../src/model/debtRecyclingComparison'
 import type { DebtRecyclingComparisonInput } from '../../src/types/debtRecycling'
 import type { MortgageInput } from '../../src/types/inputs'
@@ -10,6 +14,7 @@ import { medicareRules2026_27 } from '../../src/rules/medicare/2026-27'
 import { residentIncomeTaxRules2026_27 } from '../../src/rules/tax/2026-27'
 import { calculateResidentIncomeTax } from '../../src/tax/calculateIncomeTax'
 import { calculateIndividualMedicareLevy } from '../../src/tax/calculateMedicareLevy'
+import { ruleRepositoryForTest } from '../helpers/ruleRepositoryForTest'
 
 function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
   return {
@@ -23,6 +28,7 @@ function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
     repaymentType: 'principalAndInterest',
     currentOffsetBalance: 0,
     minimumRingfencedOffsetBalance: 0,
+    prioritiseOffsetDuringAccumulation: overrides.mortgageAtRetirement === 'pay_off',
     mortgageAtRetirement: 'continue_repayments',
     ...overrides,
   }
@@ -49,6 +55,141 @@ function input(
     ...overrides,
   }
 }
+
+describe('standalone couple tax when the partner has no holding (§16)', () => {
+  function coupleWithOffset(loan: number, offset: number) {
+    return input({
+      relationshipStatus: 'couple',
+      mortgage: mortgage({
+        currentPrincipalBalance: loan,
+        scheduledMonthlyRepaymentExcludingFees: loan,
+        annualInterestRate: 0,
+        currentOffsetBalance: offset,
+      }),
+      monthlyExcessCash: 0,
+      people: [
+        { personId: 'a', taxableNonInvestmentIncome: 10_000 },
+        { personId: 'b', taxableNonInvestmentIncome: 30_000 },
+      ],
+      assumptions: {
+        nonSuperNominalReturnAfterFeesBeforeTax: 1.01 ** 12 - 1,
+        incomeReturnShare: 1,
+        frankingCreditRate: 0,
+        inflation: 0,
+      },
+    })
+  }
+
+  it.each(['direct_invest', 'offset'] as const)(
+    'pays the partner’s Medicare levy from direct holdings in %s',
+    (strategy) => {
+      const result = simulateBaselineScenario(
+        coupleWithOffset(10_000, 800_000), strategy, '2026-08-01', 1, {},
+      )
+
+      expect(result.cumulativeInvestmentCashIncomeNominal).toBeCloseTo(8_000, 8)
+      expect(result.cumulativeInvestmentIncomeTaxNominal).toBeCloseTo(47.625, 8)
+      expect(result.investmentMarketValueNominal).toBeCloseTo(807_952.375, 8)
+      expect(result.aggregateInvestmentCostBaseNominal).toBeCloseTo(807_952.375, 8)
+    },
+  )
+
+  it('pays negative Debt recycle strategy cash from direct holdings', () => {
+    const result = simulateDebtRecycleScenario(
+      coupleWithOffset(1_000, 801_000), '2026-08-01', 1, {},
+    )
+
+    expect(result.remainingRecyclingPoolNominal).toBe(0)
+    expect(result.cumulativeInvestmentCashIncomeNominal).toBeCloseTo(8_010, 8)
+    expect(result.cumulativeInvestmentIncomeTaxNominal).toBeCloseTo(48.239950010, 9)
+    const recycled = result.strategyTaxCheckpoints[0]!.debtRecycledInvestmentMarketValueNominal
+    expect(recycled).toBe(1_000)
+    expect(result.investmentMarketValueNominal - recycled).toBeCloseTo(807_961.760050, 6)
+    expect(result.aggregateInvestmentCostBaseNominal - recycled).toBeCloseTo(807_961.760050, 6)
+    expect(result.investmentMarketValueNominal).toBeCloseTo(808_961.760050, 6)
+    expect(result.cumulativeRealisedCgtTaxNominal).toBe(0)
+  })
+})
+
+describe('debitDebtRecycleStrategyCash (§16)', () => {
+  function holding(marketValue: number) {
+    return { a: { marketValueNominal: marketValue, aggregateCostBaseNominal: marketValue } }
+  }
+
+  it('uses the pool first and leaves holdings intact when the pool covers the debit', () => {
+    const direct = holding(1_000)
+    const recycled = [holding(60), holding(40)]
+
+    expect(debitDebtRecycleStrategyCash(38.24, 100, direct, recycled)).toEqual({
+      recyclingPool: 61.76,
+      directInvestments: direct,
+      recycledHoldings: recycled,
+    })
+  })
+
+  it('takes the remainder from direct holdings after exhausting the pool', () => {
+    expect(debitDebtRecycleStrategyCash(38.24, 30, holding(1_000), [])).toEqual({
+      recyclingPool: 0,
+      directInvestments: holding(991.76),
+      recycledHoldings: [],
+    })
+  })
+
+  it('shares the remaining debit across aggregate and Stepped holdings by market value', () => {
+    expect(debitDebtRecycleStrategyCash(25, 0, holding(5), [
+      holding(60), holding(40),
+    ])).toEqual({
+      recyclingPool: 0,
+      directInvestments: holding(0),
+      recycledHoldings: [holding(48), holding(32)],
+    })
+  })
+
+  it('shares the direct debit between joint owners by market value', () => {
+    expect(debitDebtRecycleStrategyCash(40, 0, {
+      ...holding(300),
+      b: { marketValueNominal: 100, aggregateCostBaseNominal: 100 },
+    }, []).directInvestments).toEqual({
+      ...holding(270),
+      b: { marketValueNominal: 90, aggregateCostBaseNominal: 90 },
+    })
+  })
+
+  it('throws a RangeError when the pool and holdings cannot cover the debit', () => {
+    expect(() => debitDebtRecycleStrategyCash(20, 1, holding(5), [
+      holding(6), holding(7),
+    ])).toThrow(RangeError)
+  })
+
+  it('reduces unequal cost bases by the same amounts as market value', () => {
+    const direct = { a: { marketValueNominal: 100, aggregateCostBaseNominal: 80 } }
+    const result = debitDebtRecycleStrategyCash(25, 0, direct, [])
+
+    expect(result.directInvestments).toEqual({
+      a: { marketValueNominal: 75, aggregateCostBaseNominal: 55 },
+    })
+    expect(direct).toEqual({
+      a: { marketValueNominal: 100, aggregateCostBaseNominal: 80 },
+    })
+  })
+
+  it('can exhaust joint recycled holdings exactly, including an empty holding', () => {
+    expect(debitDebtRecycleStrategyCash(100, 0, holding(0), [
+      holding(0),
+      {
+        ...holding(7),
+        b: { marketValueNominal: 93, aggregateCostBaseNominal: 93 },
+      },
+    ])).toEqual({
+      recyclingPool: 0,
+      directInvestments: holding(0),
+      recycledHoldings: [
+        holding(0),
+        { ...holding(0), b: { marketValueNominal: 0, aggregateCostBaseNominal: 0 } },
+      ],
+    })
+  })
+})
 
 describe('baseline comparison horizon', () => {
   it('derives payoff using no offset benefit', () => {
@@ -96,6 +237,42 @@ describe('baseline comparison horizon', () => {
     expect(result.comparisonDate).toBe('2056-08-01')
   })
 
+  it('keeps an exact 12-month payoff on its anniversary despite residue (§6.2)', () => {
+    const result = calculateBaselineMortgagePayoff(
+      mortgage({
+        currentPrincipalBalance: 10_513.80,
+        scheduledMonthlyRepaymentExcludingFees: 876.15,
+        annualInterestRate: 0,
+      }),
+      '2026-07-01',
+    )
+
+    expect(result.monthsUntilPayoff).toBe(12)
+    expect(result.comparisonMonths).toBe(12)
+  })
+
+  it.each([0, ...Array.from({ length: 13 }, (_, step) => (500 + 25 * step) / 10_000)])(
+    'preserves the 300-month payoff at annual rate %s (UI_DESIGN §3A)',
+    (annualInterestRate) => {
+      const currentPrincipalBalance = 600_000
+      const repayment = calculateMortgageRepaymentForTerm(
+        currentPrincipalBalance,
+        annualInterestRate,
+        300,
+      )
+      const result = calculateBaselineMortgagePayoff(
+        mortgage({
+          currentPrincipalBalance,
+          annualInterestRate,
+          scheduledMonthlyRepaymentExcludingFees: repayment,
+        }),
+        '2026-07-01',
+      )
+
+      expect(result.monthsUntilPayoff).toBe(300)
+    },
+  )
+
   it('rounds a 20-year-and-one-month payoff to year 21', () => {
     const result = calculateBaselineMortgagePayoff(
       mortgage({
@@ -119,9 +296,69 @@ describe('baseline comparison horizon', () => {
       ),
     ).toThrow('scheduled monthly repayment does not amortise the mortgage')
   })
+
+  it.each([
+    { principal: 500_000, rate: 0.06, repayment: 2_500 },
+    { principal: 1e15, rate: 0, repayment: 0.01 },
+  ])('rejects a stalled stored principal of $principal promptly (§27)', ({ principal, rate, repayment }) => {
+    const started = performance.now()
+    expect(() =>
+      calculateBaselineMortgagePayoff(
+        mortgage({
+          currentPrincipalBalance: principal,
+          annualInterestRate: rate,
+          scheduledMonthlyRepaymentExcludingFees: repayment,
+        }),
+        '2026-07-01',
+      ),
+    ).toThrow('scheduled monthly repayment does not amortise the mortgage')
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+
+  it('allows payoff in month 1,200 and rejects payoff in month 1,201 (§27)', () => {
+    const payoff = (currentPrincipalBalance: number) => calculateBaselineMortgagePayoff(
+      mortgage({
+        currentPrincipalBalance,
+        annualInterestRate: 0,
+        scheduledMonthlyRepaymentExcludingFees: 1,
+      }),
+      '2026-07-01',
+    )
+
+    expect(payoff(1_200).monthsUntilPayoff).toBe(1_200)
+    expect(() => payoff(1_201)).toThrow('scheduled monthly repayment does not amortise the mortgage')
+  })
 })
 
 describe('offset and direct-invest baseline comparison', () => {
+  it.each(['tax', 'medicare'] as const)('reports a %s rule gap at the transaction date', (ruleKind) => {
+    const rules = ruleRepositoryForTest({ [ruleKind]: [] })
+
+    expect(() => calculateDebtRecyclingBaselineComparison(input(), rules))
+      .toThrow(expect.objectContaining({
+        ruleKind,
+        transactionDate: '2026-07-31',
+        message: `No ${ruleKind} rule coverage for 2026-07-31`,
+      }))
+  })
+
+  it('records payoff at the shared horizon when only rounding residue remains (§6.2, §23.1)', () => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: mortgage({
+        currentPrincipalBalance: 10_513.80,
+        scheduledMonthlyRepaymentExcludingFees: 876.15,
+        annualInterestRate: 0,
+      }),
+      monthlyExcessCash: 0,
+    }))
+
+    expect(result.comparisonDate).toBe('2027-07-01')
+    for (const scenario of [result.offset, result.directInvest, result.debtRecycle]) {
+      expect(scenario.mortgagePayoffDate).toBe('2027-06-01')
+      expect(scenario.mortgageDebtNominal).toBe(0)
+    }
+  })
+
   it('uses balance-dependent progressive tax when investment income crosses a threshold', () => {
     const scenario = (openingInvestment: number) =>
       calculateDebtRecyclingBaselineComparison(input({
@@ -438,13 +675,10 @@ describe('offset and direct-invest baseline comparison', () => {
     expect(result.debtRecycle.afterTaxStrategyWealthNominal).toBe(2_300)
   })
 
-  it('uses completed projection periods for first-day, mid-month and one-month real values', () => {
+  it('uses the as-of calendar month for terminal real values', () => {
     const assumptions = { ...input().assumptions, inflation: 0.12 }
     const firstDay = calculateDebtRecyclingBaselineComparison(
       input({ asOfDate: '2026-07-01', assumptions }),
-    ).directInvest
-    const midMonth = calculateDebtRecyclingBaselineComparison(
-      input({ asOfDate: '2026-07-15', assumptions }),
     ).directInvest
     const oneMonth = calculateDebtRecyclingBaselineComparison(input({
       mortgage: mortgage({
@@ -456,23 +690,77 @@ describe('offset and direct-invest baseline comparison', () => {
       assumptions,
     })).directInvest
 
-    for (const result of [firstDay, midMonth]) {
-      expect(result.monthsSimulated).toBe(12)
-      expect(result.afterTaxStrategyWealthReal).toBeCloseTo(
-        result.afterTaxStrategyWealthNominal / 1.12,
-        12,
-      )
-      expect(result.investmentMarketValueReal).toBeCloseTo(
-        result.investmentMarketValueNominal / 1.12,
-        12,
-      )
-    }
+    expect(firstDay.monthsSimulated).toBe(12)
+    expect(firstDay.afterTaxStrategyWealthReal).toBeCloseTo(
+      firstDay.afterTaxStrategyWealthNominal / 1.12,
+      12,
+    )
+    expect(firstDay.investmentMarketValueReal).toBeCloseTo(
+      firstDay.investmentMarketValueNominal / 1.12,
+      12,
+    )
     expect(oneMonth.monthsSimulated).toBe(12)
     expect(oneMonth.investmentMarketValueReal).toBeCloseTo(
       oneMonth.investmentMarketValueNominal / 1.12,
       12,
     )
     expect(oneMonth.investmentMarketValueNominal).toBe(2_300)
+  })
+
+  it('deflates mid-month terminal wealth and chart snapshots by one additional calendar month', () => {
+    const assumptions = { ...input().assumptions, inflation: 0.03 }
+    const firstDay = calculateDebtRecyclingBaselineComparison(
+      input({ asOfDate: '2026-09-01', assumptions }),
+    )
+    const midMonth = calculateDebtRecyclingBaselineComparison(
+      input({ asOfDate: '2026-08-18', assumptions }),
+    )
+    const extraMonthFactor = 1.03 ** (-1 / 12)
+
+    expect(firstDay.comparisonDate).toBe('2027-09-01')
+    expect(midMonth.comparisonDate).toBe(firstDay.comparisonDate)
+    for (const strategy of ['offset', 'directInvest', 'debtRecycle'] as const) {
+      const first = firstDay[strategy]
+      const mid = midMonth[strategy]
+      expect(first.wealthSnapshots.map(({ date }) => date)).toEqual([
+        '2026-09-01',
+        '2027-09-01',
+      ])
+      expect(mid.afterTaxStrategyWealthNominal).toBe(first.afterTaxStrategyWealthNominal)
+      expect(mid.afterTaxStrategyWealthReal).toBeCloseTo(
+        first.afterTaxStrategyWealthReal * extraMonthFactor,
+        10,
+      )
+      expect(mid.wealthSnapshots).toHaveLength(first.wealthSnapshots.length)
+      for (const [index, snapshot] of first.wealthSnapshots.entries()) {
+        const midSnapshot = mid.wealthSnapshots[index]!
+        expect(midSnapshot.date).toBe(snapshot.date)
+        expect(midSnapshot.afterTaxWealthNominal).toBe(snapshot.afterTaxWealthNominal)
+        expect(midSnapshot.afterTaxWealthReal).toBeCloseTo(
+          snapshot.afterTaxWealthReal * extraMonthFactor,
+          10,
+        )
+      }
+    }
+  })
+
+  it('deflates terminal wealth by 13 calendar months for a July mid-month as-of date', () => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      asOfDate: '2026-07-15',
+      assumptions: { ...input().assumptions, inflation: 0.12 },
+    })).directInvest
+    const extraMonthFactor = 1.12 ** (-1 / 12)
+
+    expect(result.monthsSimulated).toBe(12)
+    expect(result.comparisonDate).toBe('2027-08-01')
+    expect(result.afterTaxStrategyWealthReal).toBeCloseTo(
+      (result.afterTaxStrategyWealthNominal / 1.12) * extraMonthFactor,
+      12,
+    )
+    expect(result.investmentMarketValueReal).toBeCloseTo(
+      (result.investmentMarketValueNominal / 1.12) * extraMonthFactor,
+      12,
+    )
   })
 })
 
@@ -596,4 +884,49 @@ describe('buy-and-hold investment treatment', () => {
     expect(result.aggregateInvestmentCostBaseNominal).toBe(1_000)
   })
 
+})
+
+
+describe('standalone input validation', () => {
+  it.each([
+    ['couple', 1], ['couple', 3], ['single', 2],
+  ] as const)('rejects a %s with %s people', (relationshipStatus, count) => {
+    const model = input({
+      relationshipStatus,
+      people: Array.from({ length: count }, (_, index) => ({
+        personId: index === 0 ? 'a' : String(index),
+        taxableNonInvestmentIncome: 0,
+      })),
+    })
+    expect(() => calculateDebtRecyclingBaselineComparison(model)).toThrow(/households require (one person|two people)/)
+  })
+
+  it.each([
+    ['nonSuperNominalReturnAfterFeesBeforeTax', -1],
+    ['incomeReturnShare', 1.01],
+    ['incomeReturnShare', -0.01],
+    ['frankingCreditRate', -0.01],
+    ['frankingCreditRate', 1.01],
+    ['inflation', -1],
+  ] as const)('rejects %s of %s', (field, value) => {
+    const model = input()
+    model.assumptions[field] = value
+    expect(() => calculateDebtRecyclingBaselineComparison(model, {
+      resolveTax: () => { throw new Error('calculation started before validation') },
+    })).toThrow(RangeError)
+  })
+
+  it.each(['cash', 'offset', 'income'] as const)('rejects negative %s', (field) => {
+    const model = input()
+    if (field === 'cash') model.monthlyExcessCash = -1
+    if (field === 'offset') model.mortgage.currentOffsetBalance = -1
+    if (field === 'income') model.people = [{ personId: 'a', taxableNonInvestmentIncome: -1 }]
+    expect(() => calculateDebtRecyclingBaselineComparison(model)).toThrow(RangeError)
+  })
+
+  it('reports the first broken rule', () => {
+    const model = input({ monthlyExcessCash: -1 })
+    model.assumptions.incomeReturnShare = 1.01
+    expect(() => calculateDebtRecyclingBaselineComparison(model)).toThrow('monthlyExcessCash')
+  })
 })

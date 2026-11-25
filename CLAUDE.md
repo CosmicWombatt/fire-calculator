@@ -44,7 +44,7 @@ Codex writes the code. Claude plans the work, writes the briefs, reviews the res
 
 **Overseer settings.**
 - Run the Claude session on Opus 5.5 at medium effort.
-- Switch to high for milestone planning, and after Codex has failed review twice on the same task.
+- Keep the session on medium. Work that needs high effort (milestone planning, or a task Codex has failed review on twice) goes to a subagent spawned at high effort.
 - Don't use Fable, max effort or fast mode for overseeing.
 - Start a fresh session for each milestone. Long sessions cost more than any effort setting.
 
@@ -61,12 +61,12 @@ codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s workspace-write \
 
 Read only the report file and `git diff`, not Codex's event stream. Send review findings to the same session with `codex exec resume --last -o <report> "<numbered findings>"`.
 
-**Effort tiers.** Pass the model and effort explicitly every time; don't rely on the global Codex config.
+**Effort tiers.** Pass the model and effort explicitly every time; don't rely on the global Codex config. Choose the tier after the brief is written, from what the brief pins down. A tier in the roadmap or a handoff is an estimate made before the brief: check it against the table, and if the brief gives the change and its expected values, drop to Medium.
 
 | Tier | Use for |
 | --- | --- |
 | Sol, Medium (default) | Everything not listed below |
-| Sol, High | Tax, Medicare, super, Division 293, Age Pension and rule-continuation logic; the FIRE candidate search, capital solvers and retirement simulation; debt-recycling loan-split and Stepped ladder logic; saved-draft migration and hydration; a task that failed review twice on Medium |
+| Sol, High | Tasks where Codex must work out the logic itself in: tax, Medicare, super, Division 293, Age Pension and rule continuation; the FIRE candidate search, capital solvers and retirement simulation; debt-recycling loan-split and Stepped ladder logic; saved-draft migration and hydration. Also a task that failed review twice on Medium. A task in these areas stays on Medium when the brief pins down the change and its expected values, or the change is small or mechanical (moving values, encoding given test cases, reporting-only fields). |
 | Astra (`gpt-6.2-astra`), High | A bug that spans several parts (engine, worker, UI), or a task that failed review twice on Sol High |
 | Claude does it | Fails on Astra; changes of a few lines; docs and spec edits; rule-value research; anything where the brief would cost more than the change |
 
@@ -74,12 +74,18 @@ Don't use Ultra or ask Codex to spawn subagents. The pull request lists the tier
 
 **Review.** Every task: read the report and the diff, then run the checks yourself. Codex's report is not evidence that checks passed; these models are known to leave out obstacles that blocked them. Check the diff against `AGENTS.md`: scope, no financial maths in React, no inline government values, no changed expected values, no new dependencies, no network or logging. For UI tasks, do the browser check in `AGENTS.md` yourself if Codex reports it couldn't.
 
-Also spawn the `model-reviewer` subagent (`.claude/agents/model-reviewer.md`; Opus, high effort), giving it the brief and the diff, for any change to:
+Also spawn the `model-reviewer` subagent (`.claude/agents/model-reviewer.md`; Opus, high effort by default) for any code change to:
 - `src/engine.ts`, `src/model`, `src/tax`, `src/super`, `src/pension` or `src/rules`
 - the debt-recycling engine or its comparison logic
 - golden, acceptance, property or boundary tests, or any expected value
 - saved-draft persistence, migration and hydration
 - `index.html`, anything that makes a network request, analytics, or anything else that touches privacy
+
+Give it the brief, the diff, and the summary of the checks you ran (pass/fail counts and any failure output). It reads the summary and doesn't rerun the suites.
+
+Pick its effort by the same rule as the Codex tiers. Pass `effort: "medium"` when the brief pins down the change and its expected values, or the change is small or mechanical. Keep the default high when the code had to work out logic in one of the Sol High areas, or the task failed review before.
+
+Don't use `model-reviewer` for spec-only or docs-only reviews. For those, write a one-off review prompt scoped to the changed sections, and run one review per spec file when the diff is large.
 
 Commit only after the review passes.
 

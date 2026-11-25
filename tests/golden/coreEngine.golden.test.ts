@@ -32,10 +32,15 @@ function inputs(people: PersonInputs[], targetAge: number): FireInputs {
       frankingCreditRate: 0,
       targetAge,
       targetEndingBalanceReal: 0,
+      retirementCashReserveMonths: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people,
-    nonSuper: { balance: 0, ownershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])) },
+    nonSuper: {
+      balance: 0,
+      ownershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])),
+      futureAdditionsOwnershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])),
+    },
     expenses: [],
     debts: [],
   }
@@ -56,6 +61,7 @@ function mortgage(
     repaymentType: 'principalAndInterest',
     currentOffsetBalance: offset,
     minimumRingfencedOffsetBalance: offset,
+    prioritiseOffsetDuringAccumulation: strategy === 'pay_off',
     mortgageAtRetirement: strategy,
   }
 }

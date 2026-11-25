@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { superRules2026_27 } from '../../src/rules/super/2026-27'
 import { getPreservationAge } from '../../src/super/preservation'
 
 describe.each([
@@ -17,7 +18,7 @@ describe.each([
   'preservation-age DOB boundary %s',
   (dateOfBirth, expectedPreservationAge) => {
     it(`uses preservation age ${expectedPreservationAge}`, () => {
-      expect(getPreservationAge(dateOfBirth)).toBe(expectedPreservationAge)
+      expect(getPreservationAge(dateOfBirth, superRules2026_27)).toBe(expectedPreservationAge)
     })
   },
 )

@@ -18,6 +18,7 @@ function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
     repaymentType: 'principalAndInterest',
     currentOffsetBalance: 0,
     minimumRingfencedOffsetBalance: 0,
+    prioritiseOffsetDuringAccumulation: overrides.mortgageAtRetirement === 'pay_off',
     mortgageAtRetirement: 'continue_repayments',
     ...overrides,
   }
@@ -26,6 +27,7 @@ function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
 function input(overrides: Partial<PreSuperCapitalInput> = {}): PreSuperCapitalInput {
   return {
     candidateRetirementMonth: '2050-09-01',
+    projectionEndDate: '2051-09-01',
     asOfDate: '2050-09-01',
     personSuperAccessDates: [
       { personId: 'person-a', exactAccessDate: '2050-11-17' },
@@ -115,6 +117,22 @@ describe('calculatePreSuperCapital living bridge', () => {
 })
 
 describe('calculatePreSuperCapital mortgage requirements', () => {
+  it('includes living costs and continued repayments through plan end before access', () => {
+    const loan = mortgage()
+    const result = calculatePreSuperCapital(input({
+      candidateRetirementMonth: '2026-08-01',
+      projectionEndDate: '2027-03-01',
+      asOfDate: '2026-08-01',
+      personSuperAccessDates: [{ personId: 'person-a', exactAccessDate: '2050-03-15' }],
+      debts: [loan],
+      debtStates: [{ debtId: loan.id, openingPrincipalBalanceNominal: 1_000 }],
+      nominalMonthlyNonSuperReturns: Array<number>(8).fill(0),
+    }))
+
+    expect(result.preSuperLivingCashFlowsNominal).toEqual(Array<number>(8).fill(100))
+    expect(result.preSuperContinuedMortgageCashFlowsNominal).toEqual(Array<number>(8).fill(120))
+  })
+
   it('includes only continued repayments before access', () => {
     const loan = mortgage()
     const result = calculatePreSuperCapital(
@@ -130,6 +148,35 @@ describe('calculatePreSuperCapital mortgage requirements', () => {
     // November payment is post-access and excluded.
     expect(result.preSuperContinuedMortgageCashFlowsNominal).toEqual([120, 120])
     expect(result.preSuperMortgageCapitalAtFire).toBe(240)
+  })
+
+  it('nets monthly offset releases against continued mortgage cash flows', () => {
+    const loan = mortgage({
+      currentPrincipalBalance: 10_000,
+      scheduledMonthlyRepaymentExcludingFees: 1_000,
+      annualInterestRate: 0.06,
+      annualFees: 0,
+      currentOffsetBalance: 10_000,
+      minimumRingfencedOffsetBalance: 5_000,
+      prioritiseOffsetDuringAccumulation: true,
+    })
+    const result = calculatePreSuperCapital(input({
+      personSuperAccessDates: [{ personId: 'person-a', exactAccessDate: '2051-09-01' }],
+      debts: [loan],
+      debtStates: [{
+        debtId: loan.id,
+        openingPrincipalBalanceNominal: 10_000,
+        mortgageExcessOffsetNominal: 5_000,
+      }],
+      nominalMonthlyNonSuperReturns: Array<number>(12).fill(0),
+    }))
+
+    // The first five $1,000 repayments release $1,000 each. The Emergency
+    // fund offsets all interest on the remaining principal.
+    expect(result.preSuperContinuedMortgageCashFlowsNominal).toEqual([
+      0, 0, 0, 0, 0, 1_000, 1_000, 1_000, 1_000, 1_000, 0, 0,
+    ])
+    expect(result.preSuperMortgageCapitalAtFire).toBe(5_000)
   })
 
   it('includes full opening principal for pay_off before super access', () => {

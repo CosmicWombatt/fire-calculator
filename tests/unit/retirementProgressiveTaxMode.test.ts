@@ -36,6 +36,7 @@ function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
     annualFees: 0,
     repaymentType: 'principalAndInterest',
     minimumRingfencedOffsetBalance: 0,
+    prioritiseOffsetDuringAccumulation: overrides.mortgageAtRetirement === 'pay_off',
     mortgageAtRetirement: 'continue_repayments',
     ...overrides,
   }
@@ -88,6 +89,9 @@ function options(args: {
         ? {}
         : { currentUnrealisedCapitalGain: args.openingGain }),
       ownershipShareByPerson: Object.fromEntries(
+        people.map(({ id }) => [id, 1 / people.length]),
+      ),
+      futureAdditionsOwnershipShareByPerson: Object.fromEntries(
         people.map(({ id }) => [id, 1 / people.length]),
       ),
     },

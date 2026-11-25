@@ -547,6 +547,17 @@ If a statutory indexation mechanism cannot be supported adequately, fall back to
 `hold_nominal` and emit `UNSUPPORTED_RULE_INDEXATION` rather than silently
 inventing a value.
 
+### Per-value continuation conventions (v1)
+
+These conventions apply the policies above to each rule value (decision D18 in `ROADMAP.md`):
+
+- **Explicit horizon.** A value is explicit while the date is on or before its own `metadata.effectiveTo` (always, if it has none). After that it is continued by its own `futurePolicy`. The version window still selects which version is in force.
+- **Steps.** An annually indexed value takes one step for each 1 July after its `effectiveTo`, up to the date; the maximum Age Pension rate takes one half-year step for each 20 March and 20 September (§16.10). Steps count from the latest explicit value of that member, never from fixed dates.
+- **No decrease.** Every indexed value is compounded at `max(0, proxy rate)`, so a negative inflation assumption never lowers a projected government value. This includes the maximum-rate approximation.
+- **Statutory base.** A rule value may carry an unrounded statutory base amount; projection then compounds from it rather than from the rounded published figure. Where none is recorded, the published figure is the base, a known limitation recorded in `docs/CONFIDENCE.md`.
+- **Held values.** `hold_nominal`, and `legislated_schedule` after its last scheduled value, hold the last explicit value. A value used past its horizon counts as projected for `RULES_PROJECTED_BEYOND_KNOWN_HORIZON`, whether indexed or held.
+- **Unsupported.** A `statutory_indexation` value with no supported method in the continuation registry (`src/rules/continuation.ts`) is held and raises `UNSUPPORTED_RULE_INDEXATION`.
+
 ### 4.8 Numeric precision and rounding
 
 Financial calculations use full JavaScript numeric precision. Do not round intermediate balances to cents, dollars, or displayed values unless the applicable government rule explicitly requires a statutory rounding step.
@@ -2117,7 +2128,7 @@ This subsection is the one home for their future treatment:
 
 - SG remains **12%** until legislation changes it,
 - concessional cap uses statutory AWOTE indexation with its legislated increment,
-- maximum contribution base uses its statutory AWOTE-based indexation/rounding,
+- maximum contribution base is derived at each date as concessional cap × 100 ÷ SG rate (as a percentage), rounded down to the nearest $10, from the cap and SG rate in force at that date (ATO, checked 24 November 2026),
 - Division 293 threshold is held nominally until legislation changes it,
 - transfer balance cap uses statutory CPI indexation with its legislated
   increment.
@@ -2170,6 +2181,8 @@ Preservation age is derived from DOB using ATO rules.
 For anyone born after 30 June 1964, preservation age is 60.
 
 Do not hard-code `60` globally because older DOBs have different preservation ages.
+
+Preservation age and the unrestricted-access age (65 today) are rule values (§20). Each is read from the rule version in force when the person reaches it, not from the version in force at `asOfDate`. A person's access date is the first month-end at which their age is at least the age given by the rule version in force at that month-end. Once reached, access is not withdrawn by a later version that raises the age. Beyond the known rule horizon the value follows its continuation policy (§4.7).
 
 ### 10.2 FIRE condition-of-release assumption
 
@@ -2340,6 +2353,8 @@ deductibleOffsetInterestSaving =
 
 Allocate `baselinePrincipalPaid` pro rata across opening private and deductible debt; in the final repayment month it is first capped at the principal actually paid. Apply the private-offset interest saving as additional private principal reduction and the deductible-offset interest saving as additional deductible principal reduction. Cap all reductions so neither component becomes negative and their sum equals closing gross principal: any principal paid that these caps leave unallocated goes to remaining private debt first, then to remaining deductible debt.
 
+Events apply in the §4.2 order. Interest, `offsetAgainstPrivate`, `offsetAgainstDeductible` and both offset savings use the debt at the start of the month, after any start-of-month transition. A reclassification earlier in the same month (a retirement tax-funded sale, §13.5) acts on that start-of-month debt. The end-of-month repayment then splits `baselinePrincipalPaid` pro rata across the private and deductible debt as they stand after that reclassification, with the same caps (decided 25 November 2026).
+
 A recycling transaction changes debt character but not gross debt:
 
 ```text
@@ -2356,7 +2371,7 @@ Fees are cash expenses and do not reduce principal. Each month in which the mort
 
 The model never applies negative amortisation. Validation (§5.5) rejects a repayment that does not exceed the first projected month's interest, and if a later month's interest exceeds the repayment the calculation stops with an error. The final repayment is reduced to the amount required to clear remaining principal plus that month's interest; the loan is never overpaid.
 
-The mortgage ends when principal reaches zero. Because the ring-fenced offset lowers interest while the scheduled repayment remains unchanged, the mortgage can be repaid earlier than it would be without the offset.
+The mortgage ends when principal reaches zero. A private, deductible or gross closing balance at or below the shared zero-debt tolerance ($0.0000001, `DEBT_RECYCLING.md` §23.1) is zero, so floating-point residue from splitting the final repayment never keeps the mortgage open or charges another month's fee. Because the ring-fenced offset lowers interest while the scheduled repayment remains unchanged, the mortgage can be repaid earlier than it would be without the offset.
 
 The model uses monthly rather than daily interest in v1.
 
@@ -2819,7 +2834,7 @@ The **normalised first-access state** is:
 - when the first-access point is `start_of_month`, the candidate's opening state with non-super set to zero;
 - otherwise, the state reached by simulating from the candidate month to the first-access month with zero non-super and the analytical effective-return tax (§7.9), with no progressive tax settlement. Shortfalls in these months are treated as funded by the pre-super components (§14.2–14.3). The state is taken at the end of the first-access month, after that month's returns and the access transition and before its cash flows, with non-super set to zero.
 
-The state carries each person's super balances, phase and transfer-balance basis, and each mortgage's full state at that point: gross principal (zero after a `pay_off` payoff), retained excess offset, and its private and deductible debt.
+The state carries each person's super balances, phase and transfer-balance basis, and each mortgage's full state at that point: gross principal (zero after a `pay_off` payoff), retained excess offset, and its private and deductible debt. Setting non-super to zero counts as disposing of the debt-recycled investments under §13.5, so in the simulated case the linked deductible debt is reclassified to private at the end of the candidate month and the state carries that converted split, as a zero-capital trial does in §14.8. The analytical effective-return tax does not use the split, so the gap does not change. The tax benefit of deductible interest is counted in the authoritative simulation (§7.9.6, §7.10), which sets the headline requirement; the analytical breakdown leaves it out, and the difference is part of `simulationAdjustmentReal` (§14.8).
 
 For a signed capital `x`:
 
@@ -2889,7 +2904,7 @@ When first access is after `projectionEndDate` (§14.1), the total is the pre-su
 
 This total is **not** the FIRE threshold. The authoritative requirement is §14.8.
 
-A failure in the analytical decomposition must not stop the authoritative solve in §14.8 or the calculation of `fireNumberTodayReal` (§14.12).
+A failure in the analytical decomposition must not stop the authoritative solve in §14.8 or the calculation of `fireNumberTodayReal` (§14.12). When the decomposition fails for any other reason and the authoritative solve succeeds, `capitalRequirementAtFire` keeps the authoritative total: every analytical component and the analytical total are 0, `simulationAdjustmentReal` equals the authoritative total, and the result carries a `SOLVER_FAILED_TO_BRACKET` warning whose message says only the breakdown could not be calculated.
 
 ### 14.8 Authoritative capital requirement and simulation adjustment
 
@@ -3080,11 +3095,11 @@ minimumRetirementDateFromExtraWork =
   + additionalWorkAfterFireMonths
 ```
 
-`fireDate` is the earliest reserve-aware feasible candidate at or after both `strategyReadyDate` and `minimumRetirementDateFromExtraWork`. Do not add the extra-work duration again after strategy readiness: time spent working while waiting for reserve readiness counts toward the selected extra-work period. With no selected reserve the same rule applies, with `strategyReadyDate = financialIndependenceDate` and no reserve in the test.
+`fireDate` is the earliest candidate at or after both `strategyReadyDate` and `minimumRetirementDateFromExtraWork` that passes both the reserve-aware test and the ordinary/core authoritative normal simulation with no reserve. A month that passes only the reserve-aware test is not `fireDate`: with negative returns, cash held in the reserve can lose less than invested assets, so the reserve-aware plan can pass while the core plan fails. The search continues month by month until both pass, which keeps `capitalSurplusAtFireReal` non-negative at `fireDate`. Do not add the extra-work duration again after strategy readiness: time spent working while waiting for reserve readiness counts toward the selected extra-work period. With no selected reserve the same rule applies, with `strategyReadyDate = financialIndependenceDate` and no reserve in the test.
 
 For each reserve-aware candidate, read the actual working state for that month, apply the reserve test in §6.2.2–6.2.3 (retirement-start transitions and any `pay_off` payoff first, then the full reserve split pro rata from person-attributed accessible non-super), and run the authoritative normal simulation (§14.10) with the reserve outside ordinary returns and withdrawals. The search runs month by month from `financialIndependenceDate`; the first passing candidate is `strategyReadyDate`.
 
-For final `fireDate`, begin at the later of strategy readiness and the extra-work minimum, apply the complete reserve-aware test at that month's actual state, and continue sequentially if necessary. An earlier evaluation of the same month with the same inputs and reserve setting can be reused, because it gives the same result.
+For final `fireDate`, begin at the later of strategy readiness and the extra-work minimum, apply the complete reserve-aware test and the core test at that month's actual state, and continue sequentially if necessary. An earlier evaluation of the same month with the same inputs and reserve setting can be reused, because it gives the same result.
 
 If no candidate passes by `projectionEndDate`, `strategyReadyDate` (or `fireDate`) and the fields that depend on it are `null`; `financialIndependenceDate` and `fireNumberTodayReal` are still reported.
 
@@ -3260,18 +3275,21 @@ Each month with a positive payment adds an `AGE_PENSION_TAX_APPROXIMATED` warnin
 
 ### 16.10 Future Age Pension rule projection
 
-The current Age Pension values are versioned normally (§20, §27). For dates after the latest explicit rule version, each value is projected as below (§4.7).
+The current Age Pension values are versioned normally (§20, §27). After each value's own explicit horizon (its `effectiveTo`), it is projected as below, following the per-value conventions in §4.7.
 
 #### CPI-linked thresholds
 
-The assets-test thresholds, income-test free areas and deeming thresholds use `statutory_indexation`, with the inflation assumption as the CPI proxy. They change on each 1 July after the latest explicit rule version:
+The assets-test thresholds, income-test free areas and deeming thresholds use `statutory_indexation`, with the inflation assumption as the CPI proxy. They change on each 1 July after the value's `effectiveTo`, and never fall below the explicit value:
 
 ```text
 projectedValue =
-  roundToIncrement(explicitValue × (1 + inflation)^yearsSinceExplicitVersion, increment)
+  max(explicitValue,
+      roundToIncrement(explicitValue × (1 + max(0, inflation))^n, increment))
+
+n = number of 1 July dates after effectiveTo, up to the transaction date
 ```
 
-Each value is compounded from the explicit value and then rounded to its statutory increment; the increments are held with the continuation rules in `src/rules`.
+Each value is compounded from the explicit value and then rounded to its statutory increment (§27); the increments are held with the continuation rules in `src/rules`. The Act sets the single non-homeowner assets threshold from the other three (s1203) rather than indexing it; the model indexes all four directly, which can differ from the Act's figure by up to one increment.
 
 Actual future published thresholds can differ.
 
@@ -3283,7 +3301,7 @@ Deeming rates are set by the government, not by a CPI formula. Hold the latest k
 
 The model does not reproduce the component-by-component CPI/PBLCI/MTAWE benchmarking process.
 
-Instead, the maximum rates (§16.8) are multiplied by `(1 + inflation)^(n / 2)`, where `n` is the number of 20 March and 20 September adjustment dates after the latest explicit maximum-rate value, up to the transaction date. The projected rate is not rounded.
+Instead, the maximum rates (§16.8) are multiplied by `(1 + max(0, inflation))^(n / 2)`, where `n` is the number of 20 March and 20 September adjustment dates after the explicit maximum-rate value's `effectiveTo`, up to the transaction date (§4.7 conventions). The projected rate is not rounded and never falls below the explicit rate.
 
 This is a deliberate deterministic approximation. The `AGE_PENSION_RATE_INDEXATION_APPROXIMATED` warning follows the condition in §4.7: a positive Age Pension payment in any month whose maximum rate was projected rather than taken from a rule version.
 
@@ -3396,6 +3414,8 @@ export interface PersonProjection {
   canAccessSuper: boolean;
 
   grossConcessionalContributionsReal: number;
+  // Full financial-year headroom (§9.3) under this month's rules, in real
+  // dollars at this month; not a monthly amount.
   additionalConcessionalContributionHeadroomReal: number;
   contributionsTaxReal: number;
   division293TaxReal: number;
@@ -3505,12 +3525,16 @@ export interface FireResult {
   // getMaximumModelledExtraContribution export, not from this result.
   concessionalCapHeadroomRealByPerson: Record<string, number>;
 
-  // accessDate: the person's first modelled super access at or after fireDate
-  // (§10.2–10.3), or after projectionStartDate when fireDate is null.
+  // accessDate: the person's first modelled super access (§10.2–10.3) with
+  // retirement at fireDate, or at projectionStartDate when fireDate is null.
+  // It is before that date when the person reached the unrestricted-access
+  // age earlier, and can be before projectionStartDate.
   // projectedBalanceAtAccessReal: accumulation plus retirement-phase super
   // at the close of the access month in `projection` (the final retirement
   // simulation, or the working projection when fireDate is null), after that
-  // month's withdrawals. null when the access month is after projectionEndDate.
+  // month's withdrawals. When the access month is before projectionStartDate,
+  // the close of the first projection month is used. null when the access
+  // month is after projectionEndDate.
   superAccessByPerson: Record<string, {
     accessDate: ISODate;
     projectedBalanceAtAccessReal: number | null;
@@ -3561,7 +3585,7 @@ When `fireDate` is null, `ringfencedOffsetEmergencyCashAtFireReal` and `mortgage
 
 `projectedEndingBalanceAtFireReal` is the ending investable assets of the final `fireDate` simulation at `projectionEndDate`, including any unused retirement cash reserve, in as-of-date dollars. `additionalProjectedLegacyFromAdditionalWorkReal` is that amount less the ending investable assets of the `financialIndependenceDate` simulation. It therefore includes the effect of waiting for strategy readiness as well as the selected extra work. Both are `null` when `fireDate` is null.
 
-`ruleSetSummary` gives, for each rule family (tax, Medicare, super, Age Pension), the resolved rule version and continuation policy at `asOfDate` and at `projectionEndDate`, with source metadata, plus the CPI and wage-growth proxies (§4.7). `assumptionsSummary` echoes the model assumptions and ownership inputs and names the investment-tax method. It also holds `searchDiagnostics` and `performanceDiagnostics` (candidate months examined and simulation and solver counts, §24), which are diagnostic and never user copy.
+`ruleSetSummary` gives, for each rule family (tax, Medicare, super, Age Pension), the resolved rule version and continuation policy at `asOfDate` and at `projectionEndDate`, with source metadata, plus the CPI and wage-growth proxies (§4.7). For each value it also gives its provenance: status (explicit, indexed, held or approximated), whether its indexation is unsupported, the source metadata of the explicit value, the configured and applied policy, its explicit horizon, the number of adjustments applied, the proxy used and the rounding method. `assumptionsSummary` echoes the model assumptions and ownership inputs and names the investment-tax method. It also holds `searchDiagnostics` and `performanceDiagnostics` (candidate months examined and simulation and solver counts, §24), which are diagnostic and never user copy.
 
 If no candidate passes the authoritative normal retirement simulation before `projectionEndDate`, `financialIndependenceDate`, `strategyReadyDate` and `fireDate` are all `null`.
 
@@ -3601,7 +3625,7 @@ interface ModelWarning {
 }
 ```
 
-A warning has no severity field. The UI assigns each code to one of the three result levels in `UI_DESIGN.md` §14A. `FireResult.warnings` holds each code at most once per distinct message, collected from the working projection, the final retirement simulation and the solvers. A `ProjectionMonth.warnings` entry holds the warnings raised in that month.
+A warning has no severity field. The UI assigns each code to one of the three result levels in `UI_DESIGN.md` §14A. `FireResult.warnings` holds each code at most once per distinct message, collected from the working projection, the final retirement simulation and the solvers. From the immediate-retirement simulation behind `fireNumberTodayReal` (§14.12), only the four Age Pension-triggered codes are collected (`AGE_PENSION_TAX_APPROXIMATED`, `AGE_PENSION_RATE_INDEXATION_APPROXIMATED`, `AGE_PENSION_RESIDENCE_ASSUMED`, `CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED`), because that number can rely on Age Pension even when there is no FIRE date; its other warnings describe a hypothetical retirement and are not reported. The UI shows each code once, however many messages it has. A `ProjectionMonth.warnings` entry holds the warnings raised in that month.
 
 | Code | Emitted when | Defined in |
 | --- | --- | --- |
@@ -3612,10 +3636,10 @@ A warning has no severity field. The UI assigns each code to one of the three re
 | `AGE_PENSION_TAX_APPROXIMATED` | Any month pays a positive Age Pension. | §16.9 |
 | `AGE_PENSION_RATE_INDEXATION_APPROXIMATED` | Any month pays a positive Age Pension using a projected maximum rate. | §4.7, §16.10 |
 | `AGE_PENSION_RESIDENCE_ASSUMED` | Any month pays a positive Age Pension. | §16.2 |
-| `RULES_PROJECTED_BEYOND_KNOWN_HORIZON` | A month uses a rule value projected beyond the latest explicit rule version. | §4.7 |
+| `RULES_PROJECTED_BEYOND_KNOWN_HORIZON` | A month uses a rule value past its own explicit horizon, whether indexed, approximated or held. | §4.7 |
 | `NEGATIVE_INVESTABLE_SURPLUS` | A working month's cash surplus is negative; the message gives any amount non-super cannot fund. | §13.4 |
 | `AUTHORITATIVE_SIMULATION_INCONSISTENCY` | The fresh deterministic rerun of the selected candidate, or the `expected` SOR scenario, fails. | §6.1.5, §14.9 |
-| `SOLVER_FAILED_TO_BRACKET` | The authoritative capital solver for `fireDate` or for `fireNumberTodayReal` fails; the result value is then `null`. | §14.5, §14.8, §14.12 |
+| `SOLVER_FAILED_TO_BRACKET` | The authoritative capital solver for `fireDate` or for `fireNumberTodayReal` fails; the result value is then `null`. Also raised when only the analytical decomposition fails; `capitalRequirementAtFire` then keeps the authoritative total with zero analytical components (§14.7). | §14.5, §14.7, §14.8, §14.12 |
 | `UNSUPPORTED_RULE_INDEXATION` | A rule value needs statutory indexation the engine does not support, so its last value is held. | §4.7 |
 | `CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED` | A month pays a positive Age Pension while the non-super capital-growth rate is above inflation. | §7.9.4 |
 
@@ -3671,12 +3695,13 @@ src/
       2026-27.ts
     pension/
       2026-07.ts
+      2026-09.ts
     repository.ts
     continuation.ts
     indexation.ts
 ```
 
-`repository.ts` defines the rule types and resolves the version in force at a date. `continuation.ts` and `indexation.ts` project values after the latest version (§4.7). Preservation-age cohorts, the age-65 condition of release, the minimum CGT rate, the super investment-tax rates, the Medicare phase-in rate and the national wage proxy are government or rule values too, and must live in rule files on the same terms.
+`repository.ts` defines the rule types and resolves the version in force at a date. `continuation.ts` and `indexation.ts` project values after the latest version (§4.7). Preservation-age cohorts, the age-65 condition of release, the minimum CGT rate, the super investment-tax rates and the Medicare phase-in rate are government values too, and must live in rule files on the same terms. The national wage proxy and the CPI proxy are internal modelling assumptions (§4.7), not government values: the wage proxy lives in `indexation.ts` as a single named constant, needs no source URL, and is reported in `ruleSetSummary` methodology.
 
 Each rule value carries its source and effective-date metadata:
 
@@ -3713,7 +3738,7 @@ interface VersionedRuleValue<T> {
 
 A value whose `futurePolicy` is `statutory_indexation` must carry `indexation`, and the engine must implement its timing and rounding; otherwise §4.7 applies (hold the value and emit `UNSUPPORTED_RULE_INDEXATION`). The CPI and national wage proxies are defined in §4.7. Current values are listed in §27 and their sources in §28.
 
-Continuation operates **per value**, not by freezing or escalating a whole tax, super or pension family as one block.
+Continuation operates **per value**, not by freezing or escalating a whole tax, super or pension family as one block (conventions in §4.7). Increments, timing, rounding direction and the non-decrease rule for each indexed value are held in a typed registry in `continuation.ts`; the rule files keep the descriptive `indexation` text. `indexation` may also carry `unroundedIndexedValue`, the unrounded statutory base amount.
 
 For every projected value, the engine retains enough provenance for `ruleSetSummary` (§18) to give:
 
@@ -4426,9 +4451,9 @@ This section is the one place the specs list current government values; other
 sections define the rules and point here for the numbers. It summarises the
 versioned rule files, which are the executable source of truth together with
 their tests. Official enacted or updated values always take precedence over
-this snapshot. The rule files hold further values not listed here (for example
-the Medicare thresholds, the Division 296 threshold, the Age Pension tapers and
-the indexation increments).
+this snapshot. With the schedules it points to (§7.3 for the 2026–27 rates,
+§7.4 for the LITO taper), it lists every rule-file value, including the
+thresholds and increments that other sections only name.
 
 ### Australian resident income tax
 
@@ -4443,7 +4468,14 @@ enacted schedule is continued.
 - ordinary Medicare levy: **2%** subject to the applicable low-income
   reduction/exemption rules,
 - Medicare low-income thresholds use explicit dated income-year rules and are
-  then held/warned rather than automatically CPI-projected.
+  then held/warned rather than automatically CPI-projected. The rule file holds
+  the 2025–26 thresholds, which the Act applies from 2025–26 until new ones are
+  published: individual threshold **$28,011**, individual phase-in limit
+  **$35,013**, family threshold **$47,238**, phase-in rate **10%**.
+
+2027–28 resident schedule (from §7.3), with the base tax at each threshold:
+$0–$18,200 nil; $18,201–$45,000 14% (base $0); $45,001–$135,000 30% (base
+$3,752); $135,001–$190,000 37% (base $30,752); over $190,000 45% (base $51,102).
 
 ### Super — 2026–27
 
@@ -4452,7 +4484,16 @@ enacted schedule is continued.
 - maximum contribution base: $270,830 annual qualifying earnings,
 - Division 293 threshold: $250,000,
 - general transfer balance cap: $2.1 million,
-- preservation age: 60 for people born after 30 June 1964.
+- contributions tax: 15%; Division 293 tax rate: 15%,
+- accumulation-phase earnings tax: 15%; accumulation capital-gains drag rate: 10% (15% on two-thirds of the gain, §7.9.8),
+- Division 296 large-balance threshold: $3 million,
+- preservation age: 60 for people born after 30 June 1964 (55 to 59 for the
+  earlier cohorts in the rule file); unrestricted-access age: 65.
+
+Indexation increments held with the continuation rules: concessional cap
+rounded down to $2,500; maximum contribution base rounded down to $10;
+transfer balance cap rounded down to $100,000; Division 296 threshold rounded
+down to $150,000.
 
 Future treatment: §9.5 (and §4.7 for the projection proxies).
 
@@ -4472,18 +4513,20 @@ v1 models future CGT as the simplified return drag in §7.9 rather than tax-lot 
 
 Division 296 applies from 2026–27. §9.6 defines the warning-only treatment.
 
-### Age Pension — current on 18 August 2026
+### Age Pension — current on 20 September 2026
 
 - Age Pension age: 67,
-- deeming: 1.25% / 3.25%,
+- deeming: 1.75% / 3.75% (1.25% / 3.25% before 20 September 2026),
 - single deeming threshold: $66,800,
 - pension-couple combined deeming threshold: $110,600,
 - standard income free area: $226/fortnight single; $396/fortnight couple combined,
 - income taper: $0.50 per $1 over the free area single; $0.25 per $1 of combined income for each age-eligible partner in a couple,
-- maximum normal pension: $1,200.90/fortnight single; $905.20/fortnight for each person in a couple ($1,810.40 combined),
+- maximum normal pension from 20 September 2026: $1,237.70/fortnight single; $933.00/fortnight for each person in a couple ($1,866.00 combined). From 20 March to 19 September 2026: $1,200.90 single, $905.20 each in a couple,
 - full-pension assets threshold, homeowner: $333,000 single; $499,000 couple combined,
 - full-pension assets threshold, non-homeowner: $600,000 single; $766,000 couple combined,
 - assets taper: $3.00/fortnight per $1,000 over the threshold single; $1.50/fortnight per $1,000 of combined assets for each age-eligible partner in a couple.
+
+Indexation increments (Social Security Act 1991 s1191, rounded to the nearest multiple under s1194, halfway rounds up): deeming thresholds $200 (items 35–36); income free areas $52 a year, which is $2 a fortnight (item 14); assets thresholds $250 (items 18–20). The maximum rate is projected unrounded (§16.10).
 
 How these values are applied is defined in §16, and how they are projected after this rule version in §16.10.
 
@@ -4531,13 +4574,25 @@ Each rule-file value must cite the exact source used, with its effective date (�
   https://www.ato.gov.au/tax-rates-and-codes/key-superannuation-rates-and-thresholds/transfer-balance-cap
 - Super withdrawal / preservation age:
   https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/super/withdrawing-and-using-your-super/super-withdrawal-options
+- Complying-fund tax rate (accumulation earnings tax and capital-gains drag):
+  https://www.ato.gov.au/individuals-and-families/super-for-individuals-and-families/self-managed-super-funds-smsf/smsf-administration-and-reporting/how-smsfs-are-taxed
 
 ### Federal Register of Legislation
 
-- Treasury Laws Amendment (Tax Reform No. 1) Act 2026 — CGT indexation/minimum-tax framework:
+- Treasury Laws Amendment (Tax Reform No. 1) Act 2026 — CGT indexation/minimum-tax framework, WATO (Schedule 3) and the standard work-expense deduction (Schedule 4); the rule files cite the Act for WATO and the standard deduction, and the ATO pages above explain them:
   https://www.legislation.gov.au/C2026A00049/latest
 - Income Tax Rates Amendment (Tax Reform No. 1) Act 2026 — minimum 30% CGT rate:
-  https://www.legislation.gov.au/C2026A00050/asmade
+  https://www.legislation.gov.au/C2026A00050/latest
+- Treasury Laws Amendment (More Cost of Living Relief) Act 2025 — 14% rate from 2027–28:
+  https://www.legislation.gov.au/C2025A00028/latest
+- Treasury Laws Amendment (Delivering an Efficient and Trusted Tax System) Act 2026, Schedule 5 — Medicare levy low-income thresholds:
+  https://www.legislation.gov.au/C2026A00058/latest
+- Treasury Laws Amendment (Building a Stronger and Fairer Super System) Act 2026 — Division 296 threshold and indexation:
+  https://www.legislation.gov.au/C2026A00008/latest
+- Social Security Act 1991 — CPI indexation table and rounding (ss 1191–1194), single non-homeowner assets value limit (s1203):
+  https://www.legislation.gov.au/C2004A04121/latest
+
+The CGT method (cost-base indexation with the minimum rate, §7.9, §27) is a modelling method drawn from C2026A00049 and C2026A00050, not a rule value; only the minimum rate is held in a rule file.
 
 ### Product-default reference
 
@@ -4759,6 +4814,12 @@ This section defines each engine term once. Other sections use the term and link
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **25 November 2026 (M2a, defect 101).** §12.1: closing balances at or below the shared zero-debt tolerance are zero, so final-month residue charges no further fee.
+- **25 November 2026 (M2a B7, F5, W1, rule checks).** §10.1 (decided by the user): preservation and unrestricted-access ages come from the rule version in force when the person reaches them, and access once reached is not withdrawn. §14.11 (Q20, defect 104): `fireDate` must pass both the reserve-aware test and the reserve-free core simulation. §19: from the `fireNumberTodayReal` simulation only the four Age Pension-triggered warnings are collected, and the UI shows each code once. §16.10 and §27 (defect 45): Age Pension indexation increments follow the Social Security Act 1991 s1191 rounding bases, deeming thresholds $200 (was $100) and assets thresholds $250 (was $500); the single non-homeowner assets threshold is indexed directly instead of derived under s1203. §27 now lists the Medicare thresholds, the 2027–28 base amounts, the super tax rates, Division 296 and the continuation increments. §28 (defects 44, 88) adds the Acts the rule files cite (C2025A00028, C2026A00058, C2026A00008, the Social Security Act) and the complying-fund tax page, cites C2026A00050 at `/latest`, and says the CGT method is not a rule value.
+
+- **25 November 2026 (M2a F1b, decided by the user).** §18: when a person's super access month is before `projectionStartDate`, `projectedBalanceAtAccessReal` is the balance at the close of the first projection month; `accessDate` can be before `fireDate` or `projectionStartDate` when the unrestricted-access age was reached earlier. §14.4 (defect 102): the normalised first-access state carries the debt split converted by treating zero non-super as a disposal of the debt-recycled investments; the deductible-interest tax benefit is counted in the authoritative simulation, not the analytical breakdown.
+- **25 November 2026 (M2a F1, decided by the user).** When the analytical decomposition fails for a reason other than first access after `projectionEndDate` and the authoritative solve succeeds, `capitalRequirementAtFire` keeps the authoritative total, with zero analytical components and the whole total in `simulationAdjustmentReal`, and a `SOLVER_FAILED_TO_BRACKET` warning (§14.7, §19).
+- **25 November 2026 (M2a B3–B4, decision D18).** Rule continuation is per value: each value is explicit until its own `effectiveTo`, then indexed, held or flagged unsupported by its own policy, stepping from its latest explicit value at `max(0, proxy)`. The conventions are in §4.7, and the registry in §20. The maximum contribution base is derived from the cap and SG rate (§9.5). `ruleSetSummary` gives per-value provenance (§18). `RULES_PROJECTED_BEYOND_KNOWN_HORIZON` follows each value's horizon (§19). Added `pension/2026-09.ts`: the 20 September 2026 maximum rates and 1.75% / 3.75% deeming (§20, §27). The 2026-07 version now ends on 19 September 2026, and its maximum rate is dated from 20 March 2026. §16.10 projects each Age Pension value from its own horizon, with the non-decrease floor. The MODEL §20 note on the wage and CPI proxies, and the B1 rule fields, are also from M2a.
 - **24 November 2026 (M1 D13 review).** Q19: excess offset invested at model start is owned by the future-additions owner (§5.3, §12.2, §13.1). Golden case 57 and its §23.1 test require the exact extra-work `fireDate` only when that candidate is feasible. Invariant 66 and §23 use "ending investable assets" (Q3).
 - **24 November 2026 (M1 G7: whole file).** Added the requirement-words convention to the header and replaced the remaining permissive or soft wording in §2.6–2.8, §3, §4.3, §4.6–4.8, §5.5, §6, §6.2.5, §18, §21 and invariant 88, without changing a rule. §6 says the Emergency fund is reported separately. §16 lists its tests, user-facing wording and sources. §23.2 cites the section for each threshold boundary. The §30 Glossary is complete: it adds `projectionStartDate`, core FI, extra work, the ending-balance target, homeownership, the retirement multiplier, mortgage offset, Prioritise offset, the retirement mortgage strategy, SOR and the reference market index, the future-additions owner, the opening embedded gain, income share and franking, LITO and WATO, Medicare and MLS, the YTD settlement, SG, Divisions 293 and 296, NDD and DD, candidate months, the standalone strategies, monthly excess cash, the fixed and Stepped approaches, the baseline payoff and calculation phases. Its assessable-assets row now matches §16.4. §6 cites the current heading of the v6 return migration in `UI_DESIGN.md` §23.
 - **24 November 2026 (M1 G6: §20–25, §29).** The optimistic pre-super estimate never rejects a candidate: §2.6, §2.8, §3, §7.9, §21, §22 (invariants 29, 32–33), §23.1, §23.3 (cases 37–38), §24 and §29 (items 12–13) now agree with §14.2 and §14.9. §20 lists the rule files that exist, says which other government values belong there, makes `effectiveTiming` and `roundingMethod` optional as in the code, and points to §4.7 for the proxies. §21 describes the shipped module layout, the stages `calculateFirePlan` runs and the purity rule for every engine directory. Every §22 invariant, §23.1–23.3 test and golden case now names its defining section. Invariants 37 and golden case 40 name `AUTHORITATIVE_SIMULATION_INCONSISTENCY` for a failed rerun or `expected` SOR scenario, and `SOLVER_FAILED_TO_BRACKET` for a solver failure. Invariants 42 and 74, §23.1 and golden cases 71–72 use the current split and the future-additions owner (§5.3). Invariant 34 reports at `fireDate`; invariant 75 and §29 item 32 note the investment-tax sale exception. Golden cases 10 and 19–22 follow the working strategy, not the retirement choice; case 55 uses the full-simulation reference search. §23.1 requires a test for each §19 validation error and warning. §23.2 and the golden hardening list no longer restate government values. §23.4–23.5 require a recorded derivation and a named reason for each rebaselined value. §24 sets no wall-clock budget and lists what `pnpm test:performance` records. §25 is the testable privacy list, adds no console logging and the browser network test, and says export and import do not exist in v1. History and permissive wording removed from §20–25 and §29. Added glossary rows for the rule, test, persistence and example terms (§30). Invariant 76D now cites `DEBT_RECYCLING.md` §15.3A.

@@ -1,4 +1,5 @@
-import { australianRuleRepository, type MedicareRuleSet, type ResidentIncomeTaxRuleSet, type RuleResolution } from '../rules/repository'
+import { australianRuleRepository, type MedicareRuleSet, type ResidentIncomeTaxRuleSet, type ResolvedRuleValue, type RuleResolution } from '../rules/repository'
+import { ProjectionRuleGapError } from '../rules/ruleGapError'
 import type { FireInputs, ISODate } from '../types/inputs'
 import { lastDayOfMonth } from './dates'
 import { calculateFutureCgtTaxRate, calculateHouseholdNonSuperReturnDetail, calculateMarginalInvestmentTaxRate, calculatePersonNonSuperEffectiveReturn, decomposeInvestmentReturn } from './investmentTax'
@@ -15,6 +16,8 @@ export interface NonSuperMonthlyReturnDetail {
   monthlyIncomeTaxDragRate: number
   monthlyEstimatedCgtDragRate: number
   monthlyEffectiveReturnByPerson: Readonly<Record<string, number>>
+  monthlyIncomeTaxDragRateByPerson: Readonly<Record<string, number>>
+  monthlyEstimatedCgtDragRateByPerson: Readonly<Record<string, number>>
   /** Gross normal return less only the existing continuous future-CGT drag. */
   monthlyProgressiveMarketReturnByPerson: Readonly<Record<string, number>>
   monthlyProgressiveCgtDragRateByPerson: Readonly<Record<string, number>>
@@ -32,14 +35,6 @@ export function calculateNonSuperMonthlyReturn(
     calculateMarginalInvestmentTaxRate(taxableNonInvestmentIncomeByPerson[person.id] ?? 0, householdTaxableNonInvestmentIncome, inputs.household.relationshipStatus, taxRules, medicareRules),
   ]))
   const decomposition = decomposeInvestmentReturn(inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax, inputs.assumptions.incomeReturnShare, inputs.assumptions.frankingCreditRate)
-  const progressiveOrdinaryIncomeRate = Math.max(
-    0,
-    inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax *
-      inputs.assumptions.incomeReturnShare,
-  )
-  const progressiveCapitalReturnRate =
-    inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax -
-    progressiveOrdinaryIncomeRate
   const annual = calculateHouseholdNonSuperReturnDetail(
     decomposition,
     taxByPerson,
@@ -47,10 +42,28 @@ export function calculateNonSuperMonthlyReturn(
     inputs.assumptions.inflation,
   )
   const monthlyEffectiveReturn = annualEffectiveRateToMonthly(annual.effectiveReturn)
+  const monthlyByPerson = inputs.people.map(({ id }) => {
+    const annualPerson = calculatePersonNonSuperEffectiveReturn(
+      decomposition,
+      taxByPerson[id]!,
+      inputs.assumptions.inflation,
+    )
+    const effectiveReturn = annualEffectiveRateToMonthly(annualPerson.effectiveReturn)
+    return {
+      id,
+      effectiveReturn,
+      incomeTaxDragRate: annualRateComponentToMonthly(
+        annualPerson.incomeTaxDragRate, annualPerson.effectiveReturn, effectiveReturn,
+      ),
+      estimatedCgtDragRate: annualRateComponentToMonthly(
+        annualPerson.estimatedCgtDragRate, annualPerson.effectiveReturn, effectiveReturn,
+      ),
+    }
+  })
   const progressiveAnnualByPerson = Object.fromEntries(inputs.people.map((person) => {
     const estimatedCgtDragRate = Math.max(
       0,
-      progressiveCapitalReturnRate - inputs.assumptions.inflation,
+      decomposition.capitalGrowthRate - inputs.assumptions.inflation,
     ) * calculateFutureCgtTaxRate(taxByPerson[person.id]!)
     return [person.id, {
       effectiveReturn:
@@ -64,14 +77,9 @@ export function calculateNonSuperMonthlyReturn(
     monthlyEffectiveReturn,
     monthlyIncomeTaxDragRate: annualRateComponentToMonthly(annual.incomeTaxDragRate, annual.effectiveReturn, monthlyEffectiveReturn),
     monthlyEstimatedCgtDragRate: annualRateComponentToMonthly(annual.estimatedCgtDragRate, annual.effectiveReturn, monthlyEffectiveReturn),
-    monthlyEffectiveReturnByPerson: Object.fromEntries(inputs.people.map((person) => [
-      person.id,
-      annualEffectiveRateToMonthly(calculatePersonNonSuperEffectiveReturn(
-        decomposition,
-        taxByPerson[person.id]!,
-        inputs.assumptions.inflation,
-      ).effectiveReturn),
-    ])),
+    monthlyEffectiveReturnByPerson: Object.fromEntries(monthlyByPerson.map(({ id, effectiveReturn }) => [id, effectiveReturn])),
+    monthlyIncomeTaxDragRateByPerson: Object.fromEntries(monthlyByPerson.map(({ id, incomeTaxDragRate }) => [id, incomeTaxDragRate])),
+    monthlyEstimatedCgtDragRateByPerson: Object.fromEntries(monthlyByPerson.map(({ id, estimatedCgtDragRate }) => [id, estimatedCgtDragRate])),
     monthlyProgressiveMarketReturnByPerson: Object.fromEntries(
       inputs.people.map((person) => [
         person.id,
@@ -108,25 +116,24 @@ export function resolveRetiredNonSuperMonthlyReturn(
   month: ISODate,
   rules: NonSuperReturnRuleResolver = australianRuleRepository,
 ): NonSuperMonthlyReturnDetail {
-  const { taxRules, medicareRules } = resolveRetiredInvestmentTaxRules(
+  const { taxResolution, medicareResolution } = resolveRetiredInvestmentTaxRules(
     month,
     rules,
   )
-  return calculateNonSuperMonthlyReturn(inputs, month, taxRules, medicareRules, {}, 0)
+  return calculateNonSuperMonthlyReturn(inputs, month, taxResolution.value, medicareResolution.value, {}, 0)
 }
 
 export function resolveRetiredInvestmentTaxRules(
   month: ISODate,
   rules: NonSuperReturnRuleResolver = australianRuleRepository,
-): { taxRules: ResidentIncomeTaxRuleSet; medicareRules: MedicareRuleSet } {
+): {
+  taxResolution: ResolvedRuleValue<ResidentIncomeTaxRuleSet>
+  medicareResolution: ResolvedRuleValue<MedicareRuleSet>
+} {
   const date = lastDayOfMonth(month)
   const taxResolution = (rules.resolveTax ?? australianRuleRepository.resolveTax)(date)
   const medicareResolution = (rules.resolveMedicare ?? australianRuleRepository.resolveMedicare)(date)
-  if (taxResolution.status === 'missing' || medicareResolution.status === 'missing') {
-    throw new RangeError(`Missing investment-tax rules for ${date}`)
-  }
-  return {
-    taxRules: taxResolution.value,
-    medicareRules: medicareResolution.value,
-  }
+  if (taxResolution.status === 'missing') throw new ProjectionRuleGapError('tax', date)
+  if (medicareResolution.status === 'missing') throw new ProjectionRuleGapError('medicare', date)
+  return { taxResolution, medicareResolution }
 }

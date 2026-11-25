@@ -23,6 +23,7 @@ function inputs(): FireInputs {
       frankingCreditRate: 0,
       targetAge: 100,
       targetEndingBalanceReal: 0,
+      retirementCashReserveMonths: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people: [
@@ -37,7 +38,11 @@ function inputs(): FireInputs {
         bonusQualifiesForSuper: false,
       },
     ],
-    nonSuper: { balance: 0, ownershipShareByPerson: { "person-a": 1 } },
+    nonSuper: {
+      balance: 0,
+      ownershipShareByPerson: { "person-a": 1 },
+      futureAdditionsOwnershipShareByPerson: { "person-a": 1 },
+    },
     expenses: [{ id: 'living', name: 'Living', annualAmount: 1_200 }],
     debts: [],
   }
@@ -64,6 +69,7 @@ function accumulationMonth(nonSuper: number): WorkingAccumulationMonth {
         monthlyMedicareLevyNominal: 0,
         monthlyNetEmploymentCashNominal: 0,
         monthlyGrossConcessionalContributionsNominal: 0,
+        annualConcessionalContributionHeadroomNominal: 0,
         monthlyStandardContributionsTaxNominal: 0,
         monthlyNetConcessionalContributionsNominal: 0,
         monthlyDivision293TaxNominal: 0,
@@ -134,7 +140,7 @@ describe('validateFireDate', () => {
     expect(result.forwardSimulationFeasible).toBe(true)
     expect(result.validation.authoritativeRetirementSimulationValidated).toBe(false)
     expect(result.warnings).toEqual([
-      expect.objectContaining({ code: 'PV_SIMULATION_MISMATCH' }),
+      expect.objectContaining({ code: 'AUTHORITATIVE_SIMULATION_INCONSISTENCY' }),
     ])
   })
 
@@ -155,7 +161,7 @@ describe('validateFireDate', () => {
       firstUnfundedMonth: '2026-08-01',
     })
     expect(result.warnings[0]).toMatchObject({
-      code: 'PV_SIMULATION_MISMATCH',
+      code: 'AUTHORITATIVE_SIMULATION_INCONSISTENCY',
     })
   })
 
@@ -180,7 +186,7 @@ describe('validateFireDate', () => {
       authoritativeRetirementSimulationValidated: false,
     })
     expect(result.warnings[0]).toMatchObject({
-      code: 'PV_SIMULATION_MISMATCH',
+      code: 'AUTHORITATIVE_SIMULATION_INCONSISTENCY',
     })
   })
 })

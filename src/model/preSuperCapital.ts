@@ -5,7 +5,7 @@ import {
   type PersonSuperAccessDate,
 } from './accessibilityPeriods'
 import { addCalendarMonths, calendarMonthsBetween, isFirstDayOfMonth } from './dates'
-import { calculateMortgageMonth } from './debt'
+import { calculateMortgageMonth, releaseExcessMortgageOffset } from './debt'
 import { calculateHouseholdExpensesForMonth } from './expenses'
 import {
   presentValueOfEndOfMonthCashFlowsThroughSchedule,
@@ -19,6 +19,7 @@ export interface PreSuperDebtState {
 
 export interface PreSuperCapitalInput {
   candidateRetirementMonth: ISODate
+  projectionEndDate: ISODate
   asOfDate: ISODate
   personSuperAccessDates: readonly PersonSuperAccessDate[]
   expenses: readonly ExpenseItem[]
@@ -72,14 +73,17 @@ export function calculatePreSuperCapital(
             : total,
         0,
       )
-  const preAccessEndOfMonthCount = accessAtRetirementOpening
-    ? 0
-    : calendarMonthsBetween(
-        input.candidateRetirementMonth,
-        firstAccess.month,
-      )
+  const preAccessEndOfMonthCount = firstAccess.month > input.projectionEndDate
+    ? calendarMonthsBetween(input.candidateRetirementMonth, input.projectionEndDate) + 1
+    : calendarMonthsBetween(input.candidateRetirementMonth, firstAccess.month)
   const preSuperLivingCashFlowsNominal: number[] = []
   const preSuperContinuedMortgageCashFlowsNominal: number[] = []
+  const excessOffsetByDebtId = new Map(
+    input.debtStates.map(({ debtId, mortgageExcessOffsetNominal }) => [
+      debtId,
+      mortgageExcessOffsetNominal ?? 0,
+    ]),
+  )
 
   for (
     let monthOffset = 0;
@@ -104,12 +108,20 @@ export function calculatePreSuperCapital(
       if (debt.mortgageAtRetirement !== 'continue_repayments') continue
 
       const openingPrincipalBalance = debtStateById.get(debt.id)!
+      const openingExcessOffset = excessOffsetByDebtId.get(debt.id)!
       const mortgageMonth = calculateMortgageMonth(
         debt,
         openingPrincipalBalance,
+        openingExcessOffset,
+      )
+      const { retainedExcessOffset, releasedExcessOffset } = releaseExcessMortgageOffset(
+        openingExcessOffset,
+        debt.minimumRingfencedOffsetBalance,
+        mortgageMonth.closingPrincipalBalance,
       )
       debtStateById.set(debt.id, mortgageMonth.closingPrincipalBalance)
-      continuedMortgageCashFlow += mortgageMonth.totalCashOutflow
+      excessOffsetByDebtId.set(debt.id, retainedExcessOffset)
+      continuedMortgageCashFlow += mortgageMonth.totalCashOutflow - releasedExcessOffset
     }
     preSuperContinuedMortgageCashFlowsNominal.push(
       continuedMortgageCashFlow,

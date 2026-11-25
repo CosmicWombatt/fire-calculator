@@ -1,3 +1,4 @@
+import { australianRuleRepository } from '../rules/repository'
 import { getEarliestModelledSuperAccess } from '../super/preservation'
 import type { FireInputs, ISODate } from '../types/inputs'
 import {
@@ -20,7 +21,7 @@ import {
 import { createNonSuperLedger } from './nonSuperLedger'
 import {
   cloneFireMortgageDebtCharacterState,
-  cloneFireNonSuperState,
+  createZeroFireNonSuperState,
   reconcileFireNonSuperStateToLedger,
 } from './fireInfrastructureState'
 
@@ -52,6 +53,7 @@ export interface PostSuperFundingGapResult {
 interface PreparedFirstAccessState {
   point: AccessibleSuperPoint
   state: RetirementStartingState
+  accessDateByPerson: ReadonlyMap<string, ISODate>
 }
 
 export function calculatePostSuperFundingGap(
@@ -91,11 +93,14 @@ export function evaluatePostSuperFundingGapCandidate(
 function prepareNormalisedFirstAccessState(
   input: PostSuperFundingGapInput,
 ): PreparedFirstAccessState {
+  const rules = input.rules ?? australianRuleRepository
   const accessDates = input.inputs.people.map((person) => ({
     personId: person.id,
     exactAccessDate: getEarliestModelledSuperAccess(
       person.dateOfBirth,
       input.candidateRetirementMonth,
+      rules,
+      input.inputs.asOfDate,
     ).exactAccessDate,
   }))
   const point = buildAccessibilityPeriods(
@@ -107,10 +112,14 @@ function prepareNormalisedFirstAccessState(
     throw new RangeError('at least one person is required for super access')
   }
 
+  const accessDateByPerson = new Map(
+    accessDates.map(({ personId, exactAccessDate }) => [personId, exactAccessDate]),
+  )
   if (point.instant === 'start_of_month') {
     return {
       point,
       state: cloneWithZeroNonSuper(input.retirementStartingState),
+      accessDateByPerson,
     }
   }
 
@@ -135,9 +144,7 @@ function prepareNormalisedFirstAccessState(
         }),
   })
   const accessMonth = bridge.months.at(-1)!
-  const accessDateByPerson = new Map(
-    accessDates.map(({ personId, exactAccessDate }) => [personId, exactAccessDate]),
-  )
+  const personIds = accessMonth.people.map(({ personId }) => personId)
   const accessTransactionDate = lastDayOfMonth(point.month)
   const withdrawalByPersonAndAccount = new Map<string, number>()
   for (const withdrawal of accessMonth.withdrawals) {
@@ -151,11 +158,13 @@ function prepareNormalisedFirstAccessState(
 
   return {
     point,
+    accessDateByPerson,
     state: {
       nonSuperInvestmentsBalanceNominal: 0,
       nonSuperBalanceByPersonNominal: Object.fromEntries(
-        input.inputs.people.map(({ id }) => [id, 0]),
+        personIds.map((id) => [id, 0]),
       ),
+      fireNonSuperState: createZeroFireNonSuperState(personIds),
       people: accessMonth.people.map((person) => ({
         personId: person.personId,
         accumulationSuperBalanceNominal:
@@ -182,13 +191,23 @@ function prepareNormalisedFirstAccessState(
           )!,
         ),
       })),
-      debts: accessMonth.debts.map((debt) => ({
-        debtId: debt.debtId,
-        principalBalanceNominal:
-          debt.strategy === 'continue_repayments'
+      debts: accessMonth.debts.map((debt) => {
+        const continuesRepayments = debt.strategy === 'continue_repayments'
+        return {
+          debtId: debt.debtId,
+          principalBalanceNominal: continuesRepayments
             ? debt.openingPrincipalBalanceNominal
             : 0,
-      })),
+          mortgageExcessOffsetNominal: continuesRepayments
+            ? debt.openingMortgageExcessOffsetNominal
+            : 0,
+          debtCharacterState: cloneFireMortgageDebtCharacterState(
+            continuesRepayments
+              ? debt.openingDebtCharacterState
+              : debt.closingDebtCharacterState,
+          ),
+        }
+      }),
     },
   }
 }
@@ -207,11 +226,11 @@ function evaluatePreparedCandidate(
     adjustedState.nonSuperInvestmentsBalanceNominal = x
     adjustedState.nonSuperBalanceByPersonNominal = createNonSuperLedger(
       x,
-      input.inputs.nonSuper.ownershipShareByPerson,
+      input.inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       input.inputs.people.map(({ id }) => id),
     )
   } else {
-    const withdrawalState = toWithdrawalState(adjustedState, input, prepared.point)
+    const withdrawalState = toWithdrawalState(adjustedState, input, prepared)
     const removal = removeFromAccessibleAssets(withdrawalState, -x)
     if (!removal.success) {
       return {
@@ -259,19 +278,10 @@ function evaluatePreparedCandidate(
 function toWithdrawalState(
   state: RetirementStartingState,
   input: PostSuperFundingGapInput,
-  point: AccessibleSuperPoint,
+  { point, accessDateByPerson }: PreparedFirstAccessState,
 ): RetirementWithdrawalState {
   const atDate =
     point.instant === 'start_of_month' ? point.month : lastDayOfMonth(point.month)
-  const accessByPerson = new Map(
-    input.inputs.people.map((person) => [
-      person.id,
-      getEarliestModelledSuperAccess(
-        person.dateOfBirth,
-        input.candidateRetirementMonth,
-      ).exactAccessDate,
-    ]),
-  )
 
   return {
     nonSuperInvestmentsBalance: state.nonSuperInvestmentsBalanceNominal,
@@ -289,7 +299,7 @@ function toWithdrawalState(
       accumulationSuperBalance: person.accumulationSuperBalanceNominal,
       retirementPhaseSuperBalance: person.retirementPhaseSuperBalanceNominal,
       isSuperAccessible:
-        compareISODates(accessByPerson.get(person.personId)!, atDate) <= 0,
+        compareISODates(accessDateByPerson.get(person.personId)!, atDate) <= 0,
     })),
   }
 }
@@ -339,18 +349,13 @@ function fromWithdrawalState(
 function cloneWithZeroNonSuper(
   state: RetirementStartingState,
 ): RetirementStartingState & { nonSuperInvestmentsBalanceNominal: number } {
-  const zeroLedger = Object.fromEntries(
-    state.people.map(({ personId }) => [personId, 0]),
-  )
+  const personIds = state.people.map(({ personId }) => personId)
   return {
     nonSuperInvestmentsBalanceNominal: 0,
-    nonSuperBalanceByPersonNominal: zeroLedger,
-    ...(state.fireNonSuperState === undefined ? {} : {
-      fireNonSuperState: reconcileFireNonSuperStateToLedger(
-        cloneFireNonSuperState(state.fireNonSuperState),
-        zeroLedger,
-      ),
-    }),
+    nonSuperBalanceByPersonNominal: Object.fromEntries(
+      personIds.map((id) => [id, 0]),
+    ),
+    fireNonSuperState: createZeroFireNonSuperState(personIds),
     people: state.people.map((person) => ({ ...person })),
     debts: state.debts.map((debt) => ({
       ...debt,

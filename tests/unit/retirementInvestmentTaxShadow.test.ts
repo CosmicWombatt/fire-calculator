@@ -108,6 +108,7 @@ describe('retirement progressive investment-tax shadow', () => {
     expect(result.cashOrdinaryInvestmentIncomeNominal).toBe(0)
     expect(result.frankingCreditsNominal).toBe(0)
     expect(result.grossedUpInvestmentIncomeNominal).toBe(0)
+    expect(result.monthlyProgressiveTaxSettlementNominal).toBe(0)
   })
 
   it('settles cumulatively and changes monthly tax when YTD income crosses thresholds', () => {
@@ -237,9 +238,13 @@ function simulationOptions(
   const inputs: FireInputs = {
     asOfDate: '2026-08-01',
     household: { relationshipStatus: people.length === 1 ? 'single' : 'couple', homeownership: 'homeowner', assumeAgePensionResidenceEligible: false },
-    assumptions: { inflation: 0.025, nonSuperNominalReturnAfterFeesBeforeTax: 0.08, superNominalReturnAfterFeesBeforeTax: 0.06, incomeReturnShare: 0.5, frankingCreditRate: 0.3, targetAge: 70, targetEndingBalanceReal: 0, additionalWorkAfterFireMonths: 0 },
+    assumptions: { inflation: 0.025, nonSuperNominalReturnAfterFeesBeforeTax: 0.08, superNominalReturnAfterFeesBeforeTax: 0.06, incomeReturnShare: 0.5, frankingCreditRate: 0.3, targetAge: 70, targetEndingBalanceReal: 0, retirementCashReserveMonths: 0, additionalWorkAfterFireMonths: 0 },
     people,
-    nonSuper: { balance: total, ownershipShareByPerson: Object.fromEntries(people.map(({ id }) => [id, 1 / people.length])) },
+    nonSuper: {
+      balance: total,
+      ownershipShareByPerson: Object.fromEntries(people.map(({ id }) => [id, 1 / people.length])),
+      futureAdditionsOwnershipShareByPerson: Object.fromEntries(people.map(({ id }) => [id, 1 / people.length])),
+    },
     expenses: [],
     debts: [],
   }
@@ -258,6 +263,25 @@ function simulationOptions(
 }
 
 describe('retirement simulation shadow integration', () => {
+  it.each(['legacy_effective_return', 'person_progressive_ytd'] as const)(
+    'applies a negative return without investment tax in %s mode',
+    (nonSuperTaxation) => {
+      const options = simulationOptions()
+      options.inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = -0.10
+      options.nonSuperTaxation = nonSuperTaxation
+      const month = simulateRetirement(options).months[0]!
+      const settlement = month.progressiveInvestmentTax ?? month.progressiveInvestmentTaxShadow
+
+      expect(settlement).not.toBeNull()
+      expect(settlement?.monthlyCapitalReturnRate).toBe(0.9 ** (1 / 12) - 1)
+      expect(settlement?.cashOrdinaryInvestmentIncomeNominal).toBe(0)
+      expect(settlement?.frankingCreditsNominal).toBe(0)
+      expect(settlement?.monthlyProgressiveTaxSettlementNominal).toBe(0)
+      expect(month.nonSuperInvestmentTaxDragNominal).toBe(0)
+      expect(month.nonSuperInvestmentReturnNominal).toBeCloseTo(100_000 * (0.9 ** (1 / 12) - 1), 10)
+    },
+  )
+
   it('exposes diagnostics without applying the settlement to production balances', () => {
     const options = simulationOptions({ high: 900_000, low: 100_000 })
     const first = simulateRetirement(options)

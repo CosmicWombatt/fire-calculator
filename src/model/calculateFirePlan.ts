@@ -1,5 +1,7 @@
 import { createProjectedAustralianRuleRepository } from '../rules/continuation'
+import { NATIONAL_REAL_WAGE_GROWTH } from '../rules/indexation'
 import type { PensionRuleSet, ResidentIncomeTaxRuleSet, RuleRepository, RuleResolution, SuperRuleSet } from '../rules/repository'
+import { ProjectionRuleGapError } from '../rules/ruleGapError'
 import { calculateContributions } from '../super/calculateContributions'
 import { getEarliestModelledSuperAccess } from '../super/preservation'
 import type { FireInputs, ISODate } from '../types/inputs'
@@ -40,7 +42,7 @@ export class FireInputValidationError extends Error {
 }
 
 export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlanOptions = {}): FireResult {
-  const inputValidation = validateInputs(inputs)
+  const inputValidation = validateInputs(inputs, options.rules)
   if (!inputValidation.valid) throw new FireInputValidationError(inputValidation.errors)
 
   const rules = options.rules ?? createProjectedAustralianRuleRepository(inputs.assumptions.inflation)
@@ -54,6 +56,9 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     ...(options.calculateMedicareLevy === undefined ? {} : { calculateMedicareLevy: options.calculateMedicareLevy }),
     rules,
   })
+  const asOfSuperResolution = rules.resolveSuper(inputs.asOfDate)
+  if (asOfSuperResolution.status === 'missing') throw new ProjectionRuleGapError('super', inputs.asOfDate)
+
   const search = searchEarliestFireDate({
     inputs,
     accumulationPath,
@@ -71,18 +76,18 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
       message: 'HELP/HECS repayments are outside the v1 model.',
     },
   ]
-  const baseWarnings = mergeWarnings(mergeWarnings(
+  const baseWarnings = mergeWarnings(
     collectWorkingWarnings(accumulationPath),
-    currentConcessionalCapWarnings(inputs, rules),
-  ), modelLimitationWarnings)
+    modelLimitationWarnings,
+  )
   const common = {
-    concessionalCapHeadroomRealByPerson: calculateHeadroom(inputs, rules),
+    concessionalCapHeadroomRealByPerson: calculateHeadroom(inputs, asOfSuperResolution.value),
     ruleSetSummary: buildRuleSetSummary(rules, inputs.asOfDate, projectionEndDate, inputs.assumptions.inflation),
   }
   const calculateImmediateRequirement = (): {
     totalRequiredAccessibleCapitalReal: number | null
     authoritative?: AuthoritativeCapitalRequirementResult
-    warning?: ModelWarning
+    warnings: ModelWarning[]
   } => {
     const retirementStartingState = toRetirementOpeningState(
       findOpeningMonth(accumulationPath, projectionStartDate),
@@ -104,21 +109,23 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
       return {
         totalRequiredAccessibleCapitalReal: authoritativeReal,
         authoritative,
+        warnings: collectImmediatePensionWarnings(authoritative),
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       return {
         totalRequiredAccessibleCapitalReal: null,
-        warning: {
+        warnings: [{
           code: 'SOLVER_FAILED_TO_BRACKET',
           message: `Immediate-retirement capital requirement could not be calculated: ${message}`,
-        },
+        }],
       }
     }
   }
 
   if (search.fireDate === null) {
     const immediate = calculateImmediateRequirement()
+    const projection = buildWorkingProjection(inputs, accumulationPath.months, rules)
     return {
       asOfDate: inputs.asOfDate,
       projectionStartDate,
@@ -145,6 +152,8 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
       assumptionsSummary: {
         ...inputs.assumptions,
         nonSuperOwnershipShareByPerson: inputs.nonSuper.ownershipShareByPerson,
+        nonSuperFutureAdditionsOwnershipShareByPerson:
+          inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
         investmentReturnTaxMethod: 'working analytical marginal tax; normal retirement person-progressive FY tax',
         searchDiagnostics: search.diagnostics,
         performanceDiagnostics: {
@@ -173,14 +182,11 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
             (immediate.authoritative?.simulationsExecuted ?? 0),
         },
       },
-      superAccessByPerson: buildSuperAccessSummary(inputs, null, undefined),
+      superAccessByPerson: buildSuperAccessSummary(inputs, rules, null, projection),
       sequenceOfReturns: null,
       validation: { authoritativeRetirementSimulationValidated: null },
-      warnings: mergeWarnings(
-        baseWarnings,
-        immediate.warning === undefined ? [] : [immediate.warning],
-      ),
-      projection: buildWorkingProjection(inputs, accumulationPath),
+      warnings: mergeWarnings(baseWarnings, immediate.warnings),
+      projection,
     }
   }
 
@@ -192,9 +198,8 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     projectionEndDate,
     rules,
     calculateCapitalRequirement: false,
-    knownCandidateSimulation: search.winningCandidate ?? undefined,
   })
-  const reserveMonths = inputs.assumptions.retirementCashReserveMonths ?? 0
+  const reserveMonths = inputs.assumptions.retirementCashReserveMonths
   const strategySearch = reserveMonths === 0
     ? null
     : searchReserveAwareRetirementDate({
@@ -211,6 +216,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     const immediate = calculateImmediateRequirement()
     return buildNoStrategyReadyResult({
       inputs,
+      rules,
       accumulationPath,
       projectionStartDate,
       projectionEndDate,
@@ -224,10 +230,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
         strategySearch!.candidateMonthsExamined,
       strategySimulationsExecuted: strategySearch!.simulationsExecuted,
       common,
-      warnings: mergeWarnings(
-        baseWarnings,
-        immediate.warning === undefined ? [] : [immediate.warning],
-      ),
+      warnings: mergeWarnings(baseWarnings, immediate.warnings),
     })
   }
   const minimumRetirementDateFromExtraWork = addCalendarMonths(
@@ -247,6 +250,8 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     startDate: initialFinalCandidate,
     rules,
     requireFullRetirementCashReserve: reserveMonths > 0,
+    requireCoreFeasibility: reserveMonths > 0,
+    knownCoreCandidateSimulation: search.winningCandidate ?? undefined,
     knownCandidateSimulation:
       strategySearch?.winningCandidate?.knownSimulation ??
       search.winningCandidate ?? undefined,
@@ -256,6 +261,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     const immediate = calculateImmediateRequirement()
     return buildNoStrategyReadyResult({
       inputs,
+      rules,
       accumulationPath,
       projectionStartDate,
       projectionEndDate,
@@ -274,10 +280,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
         (strategySearch?.simulationsExecuted ?? 0) +
         finalStrategySearch.simulationsExecuted,
       common,
-      warnings: mergeWarnings(
-        baseWarnings,
-        immediate.warning === undefined ? [] : [immediate.warning],
-      ),
+      warnings: mergeWarnings(baseWarnings, immediate.warnings),
     })
   }
   const validation = validateFireDate({
@@ -287,8 +290,6 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     projectionEndDate,
     rules,
     reserveAware: reserveMonths > 0,
-    knownCandidateSimulation:
-      finalStrategySearch.winningCandidate?.knownSimulation,
   })
   const immediate = fireDate === projectionStartDate
     ? {
@@ -296,6 +297,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
           validation.capitalRequirement
             ?.totalRequiredAccessibleCapitalAtFireReal ?? null,
         authoritative: validation.authoritativeCapitalRequirement,
+        warnings: collectImmediatePensionWarnings(validation.authoritativeCapitalRequirement),
       }
     : calculateImmediateRequirement()
   const fireNumberTodayReal =
@@ -332,22 +334,33 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     endingYears,
     inputs.assumptions.inflation,
   )
+  const sequenceOfReturns = runSequenceOfReturns({
+    inputs,
+    fireDate,
+    projectionEndDate,
+    startingState: toRetirementOpeningState(fireCandidate),
+    rules,
+  })
+  const expectedScenarioFailed = sequenceOfReturns.scenarios.some(
+    ({ id, passed }) => id === 'expected' && !passed,
+  )
   const warnings = mergeWarnings(mergeWarnings(
-    mergeWarnings(
-      collectWorkingWarnings(accumulationPath, fireDate),
-      currentConcessionalCapWarnings(inputs, rules),
-    ),
+    collectWorkingWarnings(accumulationPath, fireDate),
     modelLimitationWarnings,
   ), [
     ...thresholdValidation.warnings,
     ...validation.warnings,
     ...validation.retirementSimulation!.warnings,
-    ...(immediate.warning === undefined ? [] : [immediate.warning]),
+    ...immediate.warnings,
+    ...(expectedScenarioFailed ? [{
+      code: 'AUTHORITATIVE_SIMULATION_INCONSISTENCY' as const,
+      message: 'The expected sequence-of-returns scenario failed.',
+    }] : []),
   ])
   const immediateSolveWasReused = fireDate === projectionStartDate
-  const signedGapSolverCalls = validation.capitalRequirement === undefined ? 0 : 1
-  const signedGapSolverIterations =
-    validation.capitalRequirement?.postSuperFundingGapCalculation.solver.iterations ?? 0
+  const signedGapSolver = validation.capitalRequirement?.postSuperFundingGapCalculation?.solver
+  const signedGapSolverCalls = signedGapSolver === undefined ? 0 : 1
+  const signedGapSolverIterations = signedGapSolver?.iterations ?? 0
   const authoritativeCapitalSolverCalls = immediateSolveWasReused ? 1 : 2
   const authoritativeCapitalSolverIterations =
     (immediateSolveWasReused ? 0 : immediate.authoritative?.iterations ?? 0) +
@@ -362,13 +375,6 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
   const fireNumberTodaySimulations = immediateSolveWasReused
     ? 0
     : immediate.authoritative?.simulationsExecuted ?? 0
-  const sequenceOfReturns = runSequenceOfReturns({
-    inputs,
-    fireDate,
-    projectionEndDate,
-    startingState: toRetirementOpeningState(fireCandidate),
-    rules,
-  })
   const reserveAwareCandidateMonthsExamined = [
     ...(strategySearch?.candidateMonthsExamined ?? []),
     ...(finalStrategySearch?.candidateMonthsExamined ?? []),
@@ -379,6 +385,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
   const totalProgressiveCandidatesExamined =
     search.diagnostics.candidateMonthsExamined.length +
     reserveAwareCandidateMonthsExamined.length
+  const projection = buildCombinedProjection(inputs, accumulationPath, rules, fireDate, validation.retirementSimulation!)
   return {
     asOfDate: inputs.asOfDate,
     projectionStartDate,
@@ -407,6 +414,8 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     assumptionsSummary: {
       ...inputs.assumptions,
       nonSuperOwnershipShareByPerson: inputs.nonSuper.ownershipShareByPerson,
+      nonSuperFutureAdditionsOwnershipShareByPerson:
+        inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       investmentReturnTaxMethod: 'working analytical marginal tax; normal retirement person-progressive FY tax',
       searchDiagnostics: search.diagnostics,
       performanceDiagnostics: {
@@ -433,22 +442,30 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
           search.diagnostics.fullProgressiveCandidateSimulationsExecuted +
           reserveAwareSimulationsExecuted +
           authoritativeCapitalSolverSimulations +
-          4,
+          sequenceOfReturns.scenarios.length +
+          2, // One forward simulation for each of the core FI and final FIRE validations.
         reserveAwareCandidateMonthsExamined,
       },
     },
-    superAccessByPerson: buildSuperAccessSummary(inputs, fireDate, validation.retirementSimulation!),
+    superAccessByPerson: buildSuperAccessSummary(inputs, rules, fireDate, projection),
     balancesAtFire: buildBalancesAtFire(inputs, fireCandidate, fireYears),
     mortgagesAtFire: buildMortgagesAtFire(inputs, fireCandidate, fireYears),
     sequenceOfReturns,
-    validation: validation.validation,
+    // A failed core-FI rerun (§14.9) reports its own validation; the solve only runs at fireDate.
+    validation: thresholdValidation.validation.authoritativeRetirementSimulationValidated === false
+      ? {
+          ...thresholdValidation.validation,
+          ...(validation.validation.solverError === undefined ? {} : { solverError: validation.validation.solverError }),
+        }
+      : validation.validation,
     warnings,
-    projection: buildCombinedProjection(inputs, accumulationPath, fireDate, validation.retirementSimulation!),
+    projection,
   }
 }
 
 function buildNoStrategyReadyResult(input: {
   inputs: FireInputs
+  rules: FirePlanRuleRepository
   accumulationPath: WorkingAccumulationPath
   projectionStartDate: ISODate
   projectionEndDate: ISODate
@@ -467,6 +484,7 @@ function buildNoStrategyReadyResult(input: {
     ...input.thresholdValidation.warnings,
     ...(input.thresholdValidation.retirementSimulation?.warnings ?? []),
   ])
+  const projection = buildWorkingProjection(input.inputs, input.accumulationPath.months, input.rules)
   return {
     asOfDate: input.inputs.asOfDate,
     projectionStartDate: input.projectionStartDate,
@@ -500,6 +518,8 @@ function buildNoStrategyReadyResult(input: {
       ...input.inputs.assumptions,
       nonSuperOwnershipShareByPerson:
         input.inputs.nonSuper.ownershipShareByPerson,
+      nonSuperFutureAdditionsOwnershipShareByPerson:
+        input.inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       investmentReturnTaxMethod:
         'working analytical marginal tax; normal retirement person-progressive FY tax',
       searchDiagnostics: input.searchDiagnostics,
@@ -535,21 +555,20 @@ function buildNoStrategyReadyResult(input: {
           totalRetirementSimulations:
             input.searchDiagnostics.fullProgressiveCandidateSimulationsExecuted +
             input.strategySimulationsExecuted +
-            (input.immediateAuthoritativeRequirement?.simulationsExecuted ?? 0),
+            (input.immediateAuthoritativeRequirement?.simulationsExecuted ?? 0) +
+            1, // Core FI validation still runs when there is no final FIRE date.
       },
     },
-    superAccessByPerson: buildSuperAccessSummary(input.inputs, null, undefined),
+    superAccessByPerson: buildSuperAccessSummary(input.inputs, input.rules, null, projection),
     sequenceOfReturns: null,
-    validation: { authoritativeRetirementSimulationValidated: null },
+    validation: input.thresholdValidation.validation,
     warnings,
-    projection: buildWorkingProjection(input.inputs, input.accumulationPath),
+    projection,
   }
 }
 
-function calculateHeadroom(inputs: FireInputs, rules: FirePlanRuleRepository): Record<string, number> {
-  const resolution = rules.resolveSuper(inputs.asOfDate)
-  if (resolution.status === 'missing') throw new RangeError('No super rule coverage at asOfDate')
-  return Object.fromEntries(inputs.people.map((person) => [person.id, calculateContributions(person, resolution.value).additionalConcessionalContributionHeadroom]))
+function calculateHeadroom(inputs: FireInputs, superRules: SuperRuleSet): Record<string, number> {
+  return Object.fromEntries(inputs.people.map((person) => [person.id, calculateContributions(person, superRules).additionalConcessionalContributionHeadroom]))
 }
 
 function buildRuleSetSummary(rules: FirePlanRuleRepository, date: ISODate, projectionEndDate: ISODate, inflation: number) {
@@ -568,8 +587,8 @@ function buildRuleSetSummary(rules: FirePlanRuleRepository, date: ISODate, proje
     },
     methodology: {
       cpiProxy: inflation,
-      nationalRealWageGrowthProxy: 0.012,
-      nationalNominalWageGrowthProxy: inflation + 0.012,
+      nationalRealWageGrowthProxy: NATIONAL_REAL_WAGE_GROWTH,
+      nationalNominalWageGrowthProxy: inflation + NATIONAL_REAL_WAGE_GROWTH,
       deductions: 'single expected-total input with statutory standard-deduction floor',
       agePensionRate: 'combined maximum rate projected at March and September using Inflation',
     },
@@ -584,17 +603,28 @@ function summariseResolution<T>(resolution: RuleResolution<T>) {
     metadata: resolution.metadata,
     configuredFuturePolicy: resolution.configuredFuturePolicy,
     appliedFuturePolicy: resolution.appliedFuturePolicy,
+    explicitKnownHorizonEnd: resolution.explicitKnownHorizonEnd,
     projectedBeyondKnownHorizon: resolution.projectedBeyondKnownHorizon,
+    unsupportedStatutoryIndexation: resolution.unsupportedStatutoryIndexation,
+    values: resolution.values,
   }
 }
 
-function buildSuperAccessSummary(inputs: FireInputs, retirementDate: ISODate | null, simulation: RetirementSimulationResult | undefined) {
+function buildSuperAccessSummary(inputs: FireInputs, rules: FirePlanRuleRepository, retirementDate: ISODate | null, projection: ProjectionMonth[]): FireResult['superAccessByPerson'] {
+  const projectionStart = getProjectionStartMonth(inputs.asOfDate)
   return Object.fromEntries(inputs.people.map((person) => {
-    const accessDate = getEarliestModelledSuperAccess(person.dateOfBirth, retirementDate ?? getProjectionStartMonth(inputs.asOfDate)).exactAccessDate
-    const accessMonth = simulation?.months.find(({ month }) => firstDayOfMonth(accessDate) === month)
-    const state = accessMonth?.people.find(({ personId }) => personId === person.id)
-    const nominal = state === undefined ? person.superBalance : state.closingAccumulationSuperBalanceNominal + state.closingRetirementPhaseSuperBalanceNominal
-    return [person.id, { accessDate, projectedBalanceAtAccessReal: toAsOfReal(nominal, yearsFromAsOf(inputs.asOfDate, firstDayOfMonth(accessDate)), inputs.assumptions.inflation) }]
+    const accessDate = getEarliestModelledSuperAccess(
+      person.dateOfBirth, retirementDate ?? projectionStart, rules, inputs.asOfDate,
+    ).exactAccessDate
+    const accessMonth = firstDayOfMonth(accessDate)
+    const row = compareISODates(accessMonth, projectionStart) < 0
+      ? projection[0]
+      : projection.find(({ date }) => date === accessMonth)
+    const state = row?.people.find(({ id }) => id === person.id)
+    const projectedBalanceAtAccessReal = state === undefined
+      ? null
+      : state.superAccumulationBalanceReal + state.superRetirementBalanceReal
+    return [person.id, { accessDate, projectedBalanceAtAccessReal }]
   }))
 }
 
@@ -602,6 +632,10 @@ function buildBalancesAtFire(inputs: FireInputs, candidate: WorkingAccumulationM
   const real = (amount: number) => toAsOfReal(amount, years, inputs.assumptions.inflation)
   return {
     nonSuperReal: real(candidate.openingNonSuperBalanceNominal),
+    nonSuperRealByPerson: Object.fromEntries(
+      Object.entries(candidate.openingNonSuperBalanceByPersonNominal)
+        .map(([id, balance]) => [id, real(balance)]),
+    ),
     ringfencedOffsetEmergencyCashReal: real(candidate.ringfencedOffsetEmergencyCashNominal),
     mortgageExcessOffsetReal: real(candidate.openingMortgageExcessOffsetNominal),
     mortgageOffsetBalanceReal: real(candidate.ringfencedOffsetEmergencyCashNominal + candidate.openingMortgageExcessOffsetNominal),
@@ -610,20 +644,36 @@ function buildBalancesAtFire(inputs: FireInputs, candidate: WorkingAccumulationM
   }
 }
 
-function buildWorkingProjection(inputs: FireInputs, path: WorkingAccumulationPath): ProjectionMonth[] {
-  return path.months.map((month) => workingProjectionMonth(inputs, month))
+function buildWorkingProjection(inputs: FireInputs, months: readonly WorkingAccumulationMonth[], rules: FirePlanRuleRepository): ProjectionMonth[] {
+  if (months.length === 0) return []
+
+  const unrestrictedAccessDates = new Map(inputs.people.map((person) => [
+    person.id,
+    getEarliestModelledSuperAccess(person.dateOfBirth, months[0]!.month, rules, inputs.asOfDate).age65Date,
+  ]))
+  return months.map((month) => workingProjectionMonth(inputs, month, unrestrictedAccessDates))
 }
 
-function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPath, retirementDate: ISODate, simulation: RetirementSimulationResult): ProjectionMonth[] {
-  const working = path.months.filter(({ month }) => compareISODates(month, retirementDate) < 0).map((month) => workingProjectionMonth(inputs, month))
+function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPath, rules: FirePlanRuleRepository, retirementDate: ISODate, simulation: RetirementSimulationResult): ProjectionMonth[] {
+  const working = buildWorkingProjection(
+    inputs, path.months.filter(({ month }) => compareISODates(month, retirementDate) < 0), rules,
+  )
   const retirement: ProjectionMonth[] = simulation.months.map((month) => {
     const real = realAtMonth(inputs, month.month)
+    const nonSuperBalanceRealByPerson = Object.fromEntries(
+      Object.entries(month.closingNonSuperBalanceByPersonNominal)
+        .map(([id, balance]) => [id, real(balance)]),
+    )
     const accessibleSuper = month.people.reduce((sum, person) => sum + (person.superAccessibleForEndOfMonth ? person.closingAccumulationSuperBalanceNominal + person.closingRetirementPhaseSuperBalanceNominal : 0), 0)
     return {
       date: month.month,
       people: month.people.map((person) => ({
         id: person.personId,
         exactAge: person.exactAgeAtMonthEnd,
+        nonSuperBalanceReal: nonSuperBalanceRealByPerson[person.personId]!,
+        retirementOrdinaryInvestmentTaxReal: real(
+          month.progressiveInvestmentTax?.byPerson[person.personId]?.monthlyProgressiveTaxSettlementNominal ?? 0,
+        ),
         superAccumulationBalanceReal: real(person.closingAccumulationSuperBalanceNominal),
         superRetirementBalanceReal: real(person.closingRetirementPhaseSuperBalanceNominal),
         canAccessSuper: person.superAccessibleForEndOfMonth,
@@ -633,10 +683,14 @@ function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPa
         division293TaxReal: 0,
       })),
       nonSuperBalanceReal: real(sumNonSuperLedger(month.closingNonSuperBalanceByPersonNominal)),
+      nonSuperBalanceRealByPerson,
       ringfencedOffsetEmergencyCashReal: real(month.ringfencedOffsetEmergencyCashNominal),
       debtBalanceReal: real(month.debts.reduce((sum, debt) => sum + debt.closingPrincipalBalanceNominal, 0)),
       householdEmploymentIncomeReal: 0,
       householdTaxReal: 0,
+      nonSuperOrdinaryInvestmentTaxReal: real(
+        month.progressiveInvestmentTax?.monthlyProgressiveTaxSettlementNominal ?? 0,
+      ),
       nonSuperInvestmentTaxDragReal: real(month.nonSuperInvestmentTaxDragNominal),
       superInvestmentTaxDragReal: real(month.superInvestmentTaxDragNominal),
       estimatedFutureCgtDragReal: real(month.estimatedFutureCgtDragNominal),
@@ -669,23 +723,33 @@ function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPa
   return [...working, ...retirement]
 }
 
-function workingProjectionMonth(inputs: FireInputs, month: WorkingAccumulationMonth): ProjectionMonth {
+function workingProjectionMonth(inputs: FireInputs, month: WorkingAccumulationMonth, unrestrictedAccessDates: ReadonlyMap<string, ISODate>): ProjectionMonth {
   const real = realAtMonth(inputs, month.month)
+  const nonSuperBalanceRealByPerson = Object.fromEntries(
+    Object.entries(month.closingNonSuperBalanceByPersonNominal)
+      .map(([id, balance]) => [id, real(balance)]),
+  )
   const totalSuper = month.people.reduce((sum, person) => sum + person.closingSuperBalanceNominal, 0)
   return {
     date: month.month,
-    people: month.people.map((person) => ({
-      id: person.id,
-      exactAge: calculateExactAge(inputs.people.find(({ id }) => id === person.id)!.dateOfBirth, month.transactionDate),
-      superAccumulationBalanceReal: real(person.closingSuperBalanceNominal),
-      superRetirementBalanceReal: 0,
-      canAccessSuper: false,
-      grossConcessionalContributionsReal: real(person.monthlyGrossConcessionalContributionsNominal),
-      additionalConcessionalContributionHeadroomReal: 0,
-      contributionsTaxReal: real(person.monthlyStandardContributionsTaxNominal),
-      division293TaxReal: real(person.monthlyDivision293TaxNominal),
-    })),
+    people: month.people.map((person) => {
+      const { dateOfBirth } = inputs.people.find(({ id }) => id === person.id)!
+      const exactAge = calculateExactAge(dateOfBirth, month.transactionDate)
+      return {
+        id: person.id,
+        exactAge,
+        nonSuperBalanceReal: nonSuperBalanceRealByPerson[person.id]!,
+        superAccumulationBalanceReal: real(person.closingSuperBalanceNominal),
+        superRetirementBalanceReal: 0,
+        canAccessSuper: compareISODates(month.transactionDate, unrestrictedAccessDates.get(person.id)!) >= 0,
+        grossConcessionalContributionsReal: real(person.monthlyGrossConcessionalContributionsNominal),
+        additionalConcessionalContributionHeadroomReal: real(person.annualConcessionalContributionHeadroomNominal),
+        contributionsTaxReal: real(person.monthlyStandardContributionsTaxNominal),
+        division293TaxReal: real(person.monthlyDivision293TaxNominal),
+      }
+    }),
     nonSuperBalanceReal: real(sumNonSuperLedger(month.closingNonSuperBalanceByPersonNominal)),
+    nonSuperBalanceRealByPerson,
     ringfencedOffsetEmergencyCashReal: real(month.ringfencedOffsetEmergencyCashNominal),
     debtBalanceReal: real(month.debts.reduce((sum, debt) => sum + debt.closingPrincipalBalanceNominal, 0)),
     householdEmploymentIncomeReal: real(
@@ -694,13 +758,11 @@ function workingProjectionMonth(inputs: FireInputs, month: WorkingAccumulationMo
     ),
     householdTaxReal: real(
       month.people.reduce(
-        (sum, person) =>
-          sum +
-          person.monthlyEmploymentTaxNominal +
-          person.monthlyMedicareLevyNominal,
+        (sum, person) => sum + person.monthlyEmploymentTaxNominal,
         0,
       ) - (month.deductibleInterestTaxBenefitNominal ?? 0),
     ),
+    nonSuperOrdinaryInvestmentTaxReal: 0,
     nonSuperInvestmentTaxDragReal: real(month.nonSuperInvestmentTaxDragNominal),
     superInvestmentTaxDragReal: real(month.people.reduce((sum, person) => sum + person.superInvestmentTaxDragNominal, 0)),
     estimatedFutureCgtDragReal: real(month.estimatedFutureCgtDragNominal),
@@ -768,51 +830,23 @@ function collectWorkingWarnings(path: WorkingAccumulationPath, retirementDate?: 
   const warnings = path.months
     .filter(({ month }) => retirementDate === undefined || compareISODates(month, retirementDate) < 0)
     .flatMap(({ warnings }) => warnings)
-  const otherWarnings: ModelWarning[] = []
-  for (const warning of warnings) {
-    if (warning.code !== 'CONCESSIONAL_CAP_EXCEEDED') {
-      otherWarnings.push(warning)
-    }
-  }
-  return mergeWarnings([], otherWarnings)
+  return mergeWarnings([], warnings)
 }
 
-function currentConcessionalCapWarnings(
-  inputs: FireInputs,
-  rules: FirePlanRuleRepository,
-): ModelWarning[] {
-  const resolution = rules.resolveSuper(inputs.asOfDate)
-  if (resolution.status === 'missing') return []
-
-  return inputs.people.flatMap((person) => {
-    const contributions = calculateContributions(person, resolution.value)
-    if (contributions.capExcess === 0) return []
-
-    const [year, month] = inputs.asOfDate.split('-').map(Number)
-    const financialYearStart = month! >= 7 ? year! : year! - 1
-    return [{
-      code: 'CONCESSIONAL_CAP_EXCEEDED' as const,
-      message: `Current-year concessional contributions exceed the cap for ${person.id}.`,
-      concessionalCapBreach: {
-        personId: person.id,
-        firstBreachTransactionDate: inputs.asOfDate,
-        financialYear: `${financialYearStart}-${String((financialYearStart + 1) % 100).padStart(2, '0')}`,
-        generalConcessionalCap: resolution.value.generalConcessionalCap.value,
-        employerContribution: contributions.employerContribution,
-        voluntaryConcessionalContribution: person.annualSalarySacrifice,
-        totalConcessionalContributions: contributions.grossConcessional,
-        capExcess: contributions.capExcess,
-      },
-    }]
-  })
+function collectImmediatePensionWarnings(authoritative?: AuthoritativeCapitalRequirementResult): ModelWarning[] {
+  return authoritative?.simulationAtRequiredCapital.warnings.filter(({ code }) =>
+    code === 'AGE_PENSION_TAX_APPROXIMATED' ||
+    code === 'AGE_PENSION_RATE_INDEXATION_APPROXIMATED' ||
+    code === 'AGE_PENSION_RESIDENCE_ASSUMED' ||
+    code === 'CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED'
+  ) ?? []
 }
 
 function mergeWarnings(initial: readonly ModelWarning[], additions: readonly ModelWarning[]): ModelWarning[] {
   const result = [...initial]
   for (const warning of additions) if (!result.some((existing) =>
     existing.code === warning.code &&
-    existing.message === warning.message &&
-    existing.concessionalCapBreach?.personId === warning.concessionalCapBreach?.personId
+    existing.message === warning.message
   )) result.push(warning)
   return result
 }

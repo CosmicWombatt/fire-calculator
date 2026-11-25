@@ -419,6 +419,9 @@ export function prepareFireInputs(
               : 1 - primaryOwnershipShare,
         ]),
       ),
+      futureAdditionsOwnershipShareByPerson: Object.fromEntries(
+        people.map(({ id }) => [id, people.length === 1 ? 1 : 0.5]),
+      ),
     },
     expenses,
     debts: mortgage === null ? [] : [mortgage],

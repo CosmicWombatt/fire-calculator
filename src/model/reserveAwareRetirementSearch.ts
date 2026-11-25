@@ -40,6 +40,9 @@ export interface ReserveAwareRetirementSearchInput {
   /** Defaults true for strategy-readiness callers; false supports final zero-reserve retesting. */
   requireFullRetirementCashReserve?: boolean
   knownCandidateSimulation?: KnownCandidateSimulation
+  /** Final FIRE with a reserve also requires the core plan to pass. */
+  requireCoreFeasibility?: boolean
+  knownCoreCandidateSimulation?: KnownCandidateSimulation
 }
 
 type ReserveAwareCandidateEvaluationInput =
@@ -47,7 +50,7 @@ type ReserveAwareCandidateEvaluationInput =
     reuseRuleIdentity?: RetirementRuleResolver
   }
 
-/** Sequentially searches the unchanged working path for full reserve readiness. */
+/** Sequentially searches the working path for strategy readiness or final FIRE. */
 export function searchReserveAwareRetirementDate(
   input: ReserveAwareRetirementSearchInput,
 ): ReserveAwareRetirementSearchResult {
@@ -60,22 +63,30 @@ export function searchReserveAwareRetirementDate(
     if (compareISODates(candidate.month, input.startDate) < 0) continue
     if (compareISODates(candidate.month, input.projectionEndDate) > 0) break
     candidateMonthsExamined.push(candidate.month)
-    const result = evaluateReserveAwareCandidate(
-      {
-        ...input,
-        ...(candidateRules === undefined ? {} : { rules: candidateRules }),
-        reuseRuleIdentity: input.rules,
-      },
-      candidate,
-    )
+    const evaluationInput = {
+      ...input,
+      ...(candidateRules === undefined ? {} : { rules: candidateRules }),
+      reuseRuleIdentity: input.rules,
+    }
+    const result = evaluateReserveAwareCandidate(evaluationInput, candidate)
     if (!result.simulationReused) simulationsExecuted += 1
-    if (result.feasible) {
-      return {
-        retirementDate: candidate.month,
-        winningCandidate: result,
-        candidateMonthsExamined,
-        simulationsExecuted,
-      }
+    if (!result.feasible) continue
+
+    if (input.requireCoreFeasibility) {
+      const coreResult = evaluateReserveAwareCandidate({
+        ...evaluationInput,
+        requireFullRetirementCashReserve: false,
+        knownCandidateSimulation: input.knownCoreCandidateSimulation,
+      }, candidate)
+      if (!coreResult.simulationReused) simulationsExecuted += 1
+      if (!coreResult.feasible) continue
+    }
+
+    return {
+      retirementDate: candidate.month,
+      winningCandidate: result,
+      candidateMonthsExamined,
+      simulationsExecuted,
     }
   }
   return {

@@ -1,4 +1,5 @@
 import type { FireInputs, MortgageInput } from '../types/inputs'
+import { hasMeaningfulDebt, recycleDebt } from './debtRecycling'
 import type { NonSuperBalanceByPersonNominal } from './nonSuperLedger'
 
 export interface FireMortgageDebtCharacterState {
@@ -109,6 +110,20 @@ export function cloneFireMortgageDebtCharacterState(
   }
 }
 
+export function createZeroFireNonSuperState(
+  personIds: readonly string[],
+): FireNonSuperState {
+  return {
+    ordinary: emptyPool(personIds),
+    debtRecycled: emptyPool(personIds),
+    linkedDebtRecycledMarketValueNominal: 0,
+    linkedDeductiblePrincipalNominal: 0,
+    linkedDeductiblePrincipalByPersonNominal: Object.fromEntries(
+      personIds.map((id) => [id, 0]),
+    ),
+  }
+}
+
 export function createFireNonSuperState(
   inputs: FireInputs,
   authoritativeOpeningTotalNominal = inputs.nonSuper.balance,
@@ -159,7 +174,7 @@ export function createFireNonSuperState(
     allocate(debtRecycled.openingEmbeddedGainRemainingByPersonNominal, poolGain, config!.ownershipShareByPerson, personIds)
   }
 
-  // Existing legacy opening-offset allocation is new/unlinked ordinary money.
+  // This allocates a fallback starting balance. Accumulation invests opening offset separately.
   const extraOrdinary = authoritativeOpeningTotalNominal - inputs.nonSuper.balance
   allocate(ordinary.balanceByPersonNominal, extraOrdinary, inputs.nonSuper.ownershipShareByPerson, personIds)
   return finalizeState({
@@ -215,6 +230,31 @@ export interface FireRecyclingTransition {
   directRemainderNominal: number
 }
 
+export function calculateWorkingDebtRecycling(
+  debtState: Pick<FireMortgageDebtCharacterState, 'privateDebtNominal' | 'deductibleDebtNominal'>,
+  eligibleAdditionNominal: number,
+) {
+  if (!hasMeaningfulDebt(debtState.privateDebtNominal)) {
+    return {
+      recycledAmountNominal: 0,
+      privateDebtNominal: debtState.privateDebtNominal,
+      deductibleDebtNominal: debtState.deductibleDebtNominal,
+    }
+  }
+
+  const recycledAmountNominal = Math.min(eligibleAdditionNominal, debtState.privateDebtNominal)
+  const transition = recycleDebt({
+    privateDebt: debtState.privateDebtNominal,
+    deductibleDebt: debtState.deductibleDebtNominal,
+    offset: 0,
+  }, recycledAmountNominal)
+  return {
+    recycledAmountNominal,
+    privateDebtNominal: transition.debtState.privateDebt,
+    deductibleDebtNominal: transition.debtState.deductibleDebt,
+  }
+}
+
 /** Converts debt character and invests one eligible cash amount exactly once. */
 export function recycleEligibleWorkingCash(
   debtState: FireMortgageDebtCharacterState,
@@ -226,17 +266,13 @@ export function recycleEligibleWorkingCash(
   if (!Number.isFinite(eligibleAdditionNominal) || eligibleAdditionNominal < 0) {
     throw new RangeError('eligible working addition must be finite and non-negative')
   }
-  const recycledAmountNominal = Math.min(
-    eligibleAdditionNominal,
-    debtState.privateDebtNominal,
-  )
+  const { recycledAmountNominal, privateDebtNominal, deductibleDebtNominal } =
+    calculateWorkingDebtRecycling(debtState, eligibleAdditionNominal)
   const directRemainderNominal =
     eligibleAdditionNominal - recycledAmountNominal
   const nextDebtState = {
-    privateDebtNominal:
-      debtState.privateDebtNominal - recycledAmountNominal,
-    deductibleDebtNominal:
-      debtState.deductibleDebtNominal + recycledAmountNominal,
+    privateDebtNominal,
+    deductibleDebtNominal,
     linkedDeductiblePrincipalNominal:
       debtState.linkedDeductiblePrincipalNominal + recycledAmountNominal,
     linkedDeductiblePrincipalByPersonNominal: {

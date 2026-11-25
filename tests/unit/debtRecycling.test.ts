@@ -9,6 +9,7 @@ import {
   hasMeaningfulDebt,
   recycleDebt,
   recycleDebtFromPool,
+  reverseDebtRecycling,
 } from '../../src/model/debtRecycling'
 import type { MortgageInput } from '../../src/types/inputs'
 
@@ -24,6 +25,7 @@ function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
     repaymentType: 'principalAndInterest',
     currentOffsetBalance: 0,
     minimumRingfencedOffsetBalance: 0,
+    prioritiseOffsetDuringAccumulation: overrides.mortgageAtRetirement === 'pay_off',
     mortgageAtRetirement: 'continue_repayments',
     ...overrides,
   }
@@ -167,6 +169,29 @@ describe('debt-component mortgage amortisation', () => {
 })
 
 describe('debt recycling transitions', () => {
+  const recycledDebtState = { privateDebt: 10_000, deductibleDebt: 40_000, offset: 0 }
+
+  it('converts deductible debt back to private debt without changing gross debt', () => {
+    expect(reverseDebtRecycling(recycledDebtState, 25_000)).toEqual({
+      privateDebt: 35_000,
+      deductibleDebt: 15_000,
+      offset: 0,
+    })
+  })
+
+  it.each([40_000.01, -1, NaN, Infinity])(
+    'rejects an invalid reverse amount of %s',
+    (amount) => {
+      expect(() => reverseDebtRecycling(recycledDebtState, amount)).toThrow(RangeError)
+    },
+  )
+
+  it('normalizes deductible debt residue after reversing a recycle', () => {
+    expect(reverseDebtRecycling({
+      ...recycledDebtState, deductibleDebt: 25_000 + 5e-8,
+    }, 25_000).deductibleDebt).toBe(0)
+  })
+
   it('normalizes a floating-point final residual without changing meaningful gross debt', () => {
     const privateDebtBefore = 116_780.53056677306
     const recyclingAmount = 116_780.53056677288

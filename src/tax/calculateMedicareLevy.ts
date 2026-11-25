@@ -11,7 +11,7 @@ export function calculateIndividualMedicareLevy(taxableIncome: number, rules: Me
   if (income <= threshold) return 0
   const fullLevy = income * rules.levyRate.value
   return income < rules.individualPhaseInLimit.value
-    ? Math.min(fullLevy, (income - threshold) * 0.1)
+    ? Math.min(fullLevy, (income - threshold) * rules.phaseInRate.value)
     : fullLevy
 }
 
@@ -20,7 +20,7 @@ export function calculateMedicareLevy(taxableIncome: number, context: MedicareHo
   if (context.relationshipStatus === 'single') return individual
   const householdIncome = Math.max(0, context.householdTaxableIncome)
   if (householdIncome <= rules.familyThreshold.value) return 0
-  const familyShadeIn = (householdIncome - rules.familyThreshold.value) * 0.1
+  const familyShadeIn = (householdIncome - rules.familyThreshold.value) * rules.phaseInRate.value
   const share = householdIncome === 0 ? 0 : Math.max(0, taxableIncome) / householdIncome
   return Math.min(individual, familyShadeIn * share)
 }

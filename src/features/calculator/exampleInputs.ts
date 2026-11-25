@@ -40,7 +40,11 @@ export const exampleInputs: FireInputs = {
       bonusQualifiesForSuper: false,
     },
   ],
-  nonSuper: { balance: 420_000, ownershipShareByPerson: { you: 0.5, partner: 0.5 } },
+  nonSuper: {
+    balance: 420_000,
+    ownershipShareByPerson: { you: 0.5, partner: 0.5 },
+    futureAdditionsOwnershipShareByPerson: { you: 0.5, partner: 0.5 },
+  },
   expenses: [
     {
       id: 'household-living',
@@ -60,6 +64,7 @@ export const exampleInputs: FireInputs = {
       repaymentType: 'principalAndInterest',
       currentOffsetBalance: 30_000,
       minimumRingfencedOffsetBalance: 30_000,
+      prioritiseOffsetDuringAccumulation: false,
       mortgageAtRetirement: 'continue_repayments',
     },
   ],

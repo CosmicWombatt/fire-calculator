@@ -4,6 +4,7 @@ import type {
   SuperRuleSet,
 } from '../rules/repository'
 import { australianRuleRepository } from '../rules/repository'
+import { ProjectionRuleGapError } from '../rules/ruleGapError'
 import { calculateContributions } from '../super/calculateContributions'
 import { calculateDivision293 } from '../super/calculateDivision293'
 import { calculateEmploymentCashflow } from '../tax/calculateEmploymentCashflow'
@@ -19,7 +20,8 @@ import {
   isFirstDayOfMonth,
   lastDayOfMonth,
 } from './dates'
-import { calculateDebtMortgageMonth } from './debt'
+import { allocateOpeningMortgageOffset, calculateDebtMortgageMonth, releaseExcessMortgageOffset } from './debt'
+import { hasMeaningfulDebt } from './debtRecycling'
 import { calculateHouseholdExpensesForMonth } from './expenses'
 import { toNominalAtDate } from './money'
 import { annualEffectiveRateToMonthly } from './returns'
@@ -31,7 +33,7 @@ import { calculateProgressiveInvestmentTaxYtd } from './progressiveInvestmentTax
 import { annualRateComponentToMonthly, calculateNonSuperMonthlyReturn } from './nonSuperReturnSchedule'
 import {
   addToNonSuperLedger,
-  applyHouseholdReturnToNonSuperLedger,
+  applyPersonReturnsToNonSuperLedger,
   cloneNonSuperLedger,
   reconcileNonSuperLedger,
   type NonSuperBalanceByPersonNominal,
@@ -75,6 +77,7 @@ export interface WorkingPersonMonthState {
   superInvestmentReturnNominal: number
   superInvestmentTaxDragNominal: number
   monthlyGrossEmploymentCashNominal: number
+  /** Income tax after offsets, including Medicare levy. */
   monthlyEmploymentTaxNominal: number
   monthlyMedicareLevyNominal: number
   monthlyNetEmploymentCashNominal: number
@@ -83,6 +86,7 @@ export interface WorkingPersonMonthState {
   annualTaxWithModelledDrDeductionNominal?: number
   monthlyDeductibleInterestTaxBenefitNominal?: number
   monthlyGrossConcessionalContributionsNominal: number
+  annualConcessionalContributionHeadroomNominal: number
   monthlyStandardContributionsTaxNominal: number
   monthlyNetConcessionalContributionsNominal: number
   monthlyDivision293TaxNominal: number
@@ -173,17 +177,7 @@ export interface BuildWorkingAccumulationPathOptions {
   rules?: AccumulationRuleResolver
 }
 
-export class ProjectionRuleGapError extends Error {
-  readonly ruleKind: 'tax' | 'super'
-  readonly transactionDate: ISODate
-
-  constructor(ruleKind: 'tax' | 'super', transactionDate: ISODate) {
-    super(`No ${ruleKind} rule coverage for ${transactionDate}`)
-    this.name = 'ProjectionRuleGapError'
-    this.ruleKind = ruleKind
-    this.transactionDate = transactionDate
-  }
-}
+export { ProjectionRuleGapError }
 
 function requireProjectionMonth(date: ISODate, name: string): void {
   if (!isFirstDayOfMonth(date)) {
@@ -208,7 +202,7 @@ function addWarning(
   code: ModelWarningCode,
   message: string,
 ): void {
-  if (!warnings.some((warning) => warning.code === code)) {
+  if (!warnings.some((warning) => warning.code === code && warning.message === message)) {
     warnings.push({ code, message })
   }
 }
@@ -223,7 +217,7 @@ function addRuleResolutionWarnings<T>(
     addWarning(
       warnings,
       'RULES_PROJECTED_BEYOND_KNOWN_HORIZON',
-      `${resolution.ruleKind} rules use ${resolution.appliedFuturePolicy === 'statutory_indexation' ? 'projected statutory indexation' : 'nominal holding'} beyond ${resolution.explicitKnownHorizonEnd ?? 'their known horizon'}.`,
+      `${resolution.ruleKind} rules use ${resolution.appliedFuturePolicy === 'statutory_indexation' ? 'projected statutory indexation' : 'nominal holding'} after explicit coverage ends.`,
     )
   }
 
@@ -248,12 +242,8 @@ function nominalEmploymentInputs(
   const yearsFromAsOfDate = monthsFromAsOfDate / 12
   const salaryNominalGrowth =
     inputs.assumptions.inflation + (person.realSalaryGrowth ?? 0)
-  // Bonus growth is deliberately unchanged by the salary-only semantic
-  // correction in MODEL.md §4.6.
-  const bonusNominalGrowth =
-    (1 + inputs.assumptions.inflation) *
-      (1 + (person.realSalaryGrowth ?? 0)) -
-    1
+  // MODEL §4.6: bonus uses the same additive growth as salary.
+  const bonusNominalGrowth = salaryNominalGrowth
 
   return {
     ...person,
@@ -368,13 +358,11 @@ export function buildWorkingAccumulationPath(
     throw new RangeError('projectionEndDate must not precede projectionStartDate')
   }
 
-  const superEffectiveReturns = calculateSuperEffectiveReturns(decomposeInvestmentReturn(
+  const superDecomposition = decomposeInvestmentReturn(
     inputs.assumptions.superNominalReturnAfterFeesBeforeTax,
     inputs.assumptions.incomeReturnShare,
     inputs.assumptions.frankingCreditRate,
-  ))
-  const monthlySuperReturn = annualEffectiveRateToMonthly(superEffectiveReturns.accumulation)
-  const monthlySuperTaxDragRate = annualRateComponentToMonthly(superEffectiveReturns.incomeTaxDragRate + superEffectiveReturns.cgtDragRate, superEffectiveReturns.accumulation, monthlySuperReturn)
+  )
   const ringfencedOffsetEmergencyCashNominal = inputs.debts.reduce(
     (total, debt) => total + debt.minimumRingfencedOffsetBalance,
     0,
@@ -388,49 +376,31 @@ export function buildWorkingAccumulationPath(
   let openingRecycledNominal = 0
   let openingDirectRemainderNominal = 0
   for (const debt of inputs.debts) {
-    const emergencyFund = debt.minimumRingfencedOffsetBalance
-    const currentOffset = debt.currentOffsetBalance ?? emergencyFund
-    const currentExcessOffset = currentOffset - emergencyFund
+    const { retainedExcessOffset, cashForInvestment } = allocateOpeningMortgageOffset(debt)
+    excessOffsets.set(debt.id, retainedExcessOffset)
     const debtRecycling = debt.debtRecycling
     if (debtRecycling?.enabled === true) {
       const transition = recycleEligibleWorkingCash(
         debtCharacterStates.get(debt.id)!,
         fireNonSuperState,
-        currentExcessOffset,
+        cashForInvestment,
         debtRecycling.ownershipShareByPerson,
-        inputs.nonSuper.ownershipShareByPerson,
+        inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       )
       debtCharacterStates.set(debt.id, transition.debtState)
       fireNonSuperState = transition.nonSuperState
-      excessOffsets.set(debt.id, 0)
       openingRecycledNominal += transition.recycledAmountNominal
       openingDirectRemainderNominal += transition.directRemainderNominal
       continue
     }
 
-    const retainsUsefulOffset =
-      debt.prioritiseOffsetDuringAccumulation === true ||
-      (debt.prioritiseOffsetDuringAccumulation === undefined &&
-        debt.mortgageAtRetirement === 'pay_off')
-    const targetOffsetBalance = Math.max(
-      emergencyFund,
-      debt.currentPrincipalBalance,
-    )
-    const openingOffsetBalance = retainsUsefulOffset
-      ? Math.min(currentOffset, targetOffsetBalance)
-      : emergencyFund
-    const directOpeningAddition = currentOffset - openingOffsetBalance
     fireNonSuperState = addUnlinkedToFireNonSuperPool(
       fireNonSuperState,
       'ordinary',
-      directOpeningAddition,
-      inputs.nonSuper.ownershipShareByPerson,
+      cashForInvestment,
+      inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
     )
-    excessOffsets.set(
-      debt.id,
-      Math.max(0, openingOffsetBalance - emergencyFund),
-    )
-    openingDirectRemainderNominal += directOpeningAddition
+    openingDirectRemainderNominal += cashForInvestment
   }
   fireNonSuperState = setFireLinkedDeductiblePrincipalFromDebts(
     fireNonSuperState,
@@ -464,6 +434,9 @@ export function buildWorkingAccumulationPath(
     const medicareResolution = rules.resolveMedicare?.(transactionDate)
     const taxRules = resolveRules(taxResolution, 'tax', transactionDate)
     const superRules = resolveRules(superResolution, 'super', transactionDate)
+    const superEffectiveReturns = calculateSuperEffectiveReturns(superDecomposition, superRules)
+    const monthlySuperReturn = annualEffectiveRateToMonthly(superEffectiveReturns.accumulation)
+    const monthlySuperTaxDragRate = annualRateComponentToMonthly(superEffectiveReturns.incomeTaxDragRate + superEffectiveReturns.cgtDragRate, superEffectiveReturns.accumulation, monthlySuperReturn)
     addRuleResolutionWarnings(warnings, taxResolution)
     addRuleResolutionWarnings(warnings, superResolution)
     if (medicareResolution !== undefined) addRuleResolutionWarnings(warnings, medicareResolution)
@@ -477,7 +450,7 @@ export function buildWorkingAccumulationPath(
     }, 0)
 
     const effectiveMedicareResolution = medicareResolution ?? australianRuleRepository.resolveMedicare(transactionDate)
-    if (effectiveMedicareResolution.status === 'missing') throw new ProjectionRuleGapError('tax', transactionDate)
+    if (effectiveMedicareResolution.status === 'missing') throw new ProjectionRuleGapError('medicare', transactionDate)
     const taxableIncomeByPerson = Object.fromEntries([...peopleForMonth.values()].map((person) => {
       const gross = person.annualSalaryExcludingSuper + person.annualBonus - person.annualSalarySacrifice
       const standard = taxRules.standardWorkExpenseDeduction.value
@@ -485,26 +458,27 @@ export function buildWorkingAccumulationPath(
       return [person.id, Math.max(0, gross - deductions)]
     }))
     const nonSuperReturn = calculateNonSuperMonthlyReturn(inputs, month, taxRules, effectiveMedicareResolution.value, taxableIncomeByPerson, householdTaxableIncome)
-    const monthlyNonSuperReturn = nonSuperReturn.monthlyEffectiveReturn
-    const monthlyNonSuperTaxDragRate = nonSuperReturn.monthlyIncomeTaxDragRate
-    const monthlyEstimatedCgtDragRate = nonSuperReturn.monthlyEstimatedCgtDragRate
 
     const openingNonSuperBalanceNominal = nonSuperBalanceNominal
     const openingNonSuperBalanceByPersonNominal = cloneNonSuperLedger(
       nonSuperBalanceByPersonNominal,
     )
     const openingFireNonSuperState = cloneFireNonSuperState(fireNonSuperState)
-    const nonSuperInvestmentReturnNominal = requireFiniteState(
-      openingNonSuperBalanceNominal * monthlyNonSuperReturn,
-      'nonSuperInvestmentReturnNominal',
-    )
-    const nonSuperInvestmentTaxDragNominal = openingNonSuperBalanceNominal * monthlyNonSuperTaxDragRate
-    const estimatedFutureCgtDragNominal = openingNonSuperBalanceNominal * monthlyEstimatedCgtDragRate
-    nonSuperBalanceByPersonNominal = applyHouseholdReturnToNonSuperLedger(
-      nonSuperBalanceByPersonNominal,
-      nonSuperInvestmentReturnNominal,
+    const appliedNonSuperReturn = applyPersonReturnsToNonSuperLedger(
+      openingNonSuperBalanceByPersonNominal,
       nonSuperReturn.monthlyEffectiveReturnByPerson,
     )
+    const nonSuperInvestmentReturnNominal = requireFiniteState(
+      appliedNonSuperReturn.totalReturnNominal,
+      'nonSuperInvestmentReturnNominal',
+    )
+    let nonSuperInvestmentTaxDragNominal = 0
+    let estimatedFutureCgtDragNominal = 0
+    for (const [personId, openingBalance] of Object.entries(openingNonSuperBalanceByPersonNominal)) {
+      nonSuperInvestmentTaxDragNominal += openingBalance * nonSuperReturn.monthlyIncomeTaxDragRateByPerson[personId]!
+      estimatedFutureCgtDragNominal += openingBalance * nonSuperReturn.monthlyEstimatedCgtDragRateByPerson[personId]!
+    }
+    nonSuperBalanceByPersonNominal = appliedNonSuperReturn.balances
     fireNonSuperState = applyAuthoritativeReturnToFireNonSuperState(
       fireNonSuperState,
       openingNonSuperBalanceByPersonNominal,
@@ -525,7 +499,7 @@ export function buildWorkingAccumulationPath(
         taxRules,
         (taxableIncome) => {
           if (calculateMedicareLevy !== undefined) return calculateMedicareLevy(taxableIncome, transactionDate, person.id)
-          if (medicareResolution === undefined || medicareResolution.status === 'missing') throw new ProjectionRuleGapError('tax', transactionDate)
+          if (medicareResolution === undefined || medicareResolution.status === 'missing') throw new ProjectionRuleGapError('medicare', transactionDate)
           return calculateProductionMedicareLevy(taxableIncome, {
             relationshipStatus: inputs.household.relationshipStatus,
             householdTaxableIncome,
@@ -568,24 +542,6 @@ export function buildWorkingAccumulationPath(
       }
       superBalances.set(person.id, closingSuperBalanceNominal)
 
-      if (contributions.capExcess > 0) {
-        const [year, monthNumber] = transactionDate.split('-').map(Number)
-        const financialYearStart = monthNumber! >= 7 ? year! : year! - 1
-        warnings.push({
-          code: 'CONCESSIONAL_CAP_EXCEEDED',
-          message: `Projected full-year concessional contributions exceed the cap for ${person.id}.`,
-          concessionalCapBreach: {
-            personId: person.id,
-            firstBreachTransactionDate: transactionDate,
-            financialYear: `${financialYearStart}-${String((financialYearStart + 1) % 100).padStart(2, '0')}`,
-            generalConcessionalCap: superRules.generalConcessionalCap.value,
-            employerContribution: contributions.employerContribution,
-            voluntaryConcessionalContribution: personForMonth.annualSalarySacrifice,
-            totalConcessionalContributions: contributions.grossConcessional,
-            capExcess: contributions.capExcess,
-          },
-        })
-      }
       if (division293.division293Tax > 0) {
         addWarning(
           warnings,
@@ -609,7 +565,8 @@ export function buildWorkingAccumulationPath(
         monthlyGrossEmploymentCashNominal:
           employmentCashflow.monthly.grossCashIncome,
         monthlyEmploymentTaxNominal:
-          employmentCashflow.monthly.grossResidentIncomeTax,
+          employmentCashflow.monthly.incomeTaxAfterOffsets +
+          employmentCashflow.monthly.medicareLevy,
         monthlyMedicareLevyNominal: employmentCashflow.monthly.medicareLevy,
         monthlyNetEmploymentCashNominal:
           employmentCashflow.monthly.netEmploymentCash,
@@ -623,6 +580,8 @@ export function buildWorkingAccumulationPath(
         monthlyDeductibleInterestTaxBenefitNominal: 0,
         monthlyGrossConcessionalContributionsNominal:
           contributions.grossConcessional / 12,
+        annualConcessionalContributionHeadroomNominal:
+          contributions.additionalConcessionalContributionHeadroom,
         monthlyStandardContributionsTaxNominal:
           contributions.standardContributionsTax / 12,
         monthlyNetConcessionalContributionsNominal,
@@ -665,15 +624,13 @@ export function buildWorkingAccumulationPath(
         mortgageMonth.closingDebtState.deductibleDebt,
       )
       debtCharacterStates.set(debt.id, closingDebtCharacterState)
-      const emergencyApplied = Math.min(debt.minimumRingfencedOffsetBalance, mortgageMonth.closingPrincipalBalance)
-      const retainsUsefulOffset =
-        debt.prioritiseOffsetDuringAccumulation === true ||
-        (debt.prioritiseOffsetDuringAccumulation === undefined &&
-          debt.mortgageAtRetirement === 'pay_off')
-      const maximumUsefulReserve = retainsUsefulOffset
-        ? Math.max(0, mortgageMonth.closingPrincipalBalance - emergencyApplied)
+      const closingMortgageExcessOffsetNominal = debt.prioritiseOffsetDuringAccumulation
+        ? releaseExcessMortgageOffset(
+            openingMortgageExcessOffsetNominal,
+            debt.minimumRingfencedOffsetBalance,
+            mortgageMonth.closingPrincipalBalance,
+          ).retainedExcessOffset
         : 0
-      const closingMortgageExcessOffsetNominal = Math.min(openingMortgageExcessOffsetNominal, maximumUsefulReserve)
       excessOffsets.set(debt.id, closingMortgageExcessOffsetNominal)
 
       return {
@@ -815,11 +772,7 @@ export function buildWorkingAccumulationPath(
     let workingOffsetAllocationNominal = 0
     for (const debt of debts) {
       const inputDebt = inputs.debts.find(({ id }) => id === debt.id)!
-      const retainsUsefulOffset =
-        inputDebt.prioritiseOffsetDuringAccumulation === true ||
-        (inputDebt.prioritiseOffsetDuringAccumulation === undefined &&
-          inputDebt.mortgageAtRetirement === 'pay_off')
-      if (!retainsUsefulOffset) continue
+      if (!inputDebt.prioritiseOffsetDuringAccumulation) continue
       const emergencyApplied = Math.min(inputDebt.minimumRingfencedOffsetBalance, debt.closingPrincipalBalanceNominal)
       const capacity = Math.max(0, debt.closingPrincipalBalanceNominal - emergencyApplied - debt.closingMortgageExcessOffsetNominal)
       const allocation = Math.min(surplusRemainingNominal, capacity)
@@ -932,7 +885,7 @@ export function buildWorkingAccumulationPath(
         nonSuperBalanceByPersonNominal = addToNonSuperLedger(
           nonSuperBalanceByPersonNominal,
           surplusRemainingNominal + releasedReserveNominal,
-          inputs.nonSuper.ownershipShareByPerson,
+          inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
         )
         nonSuperBalanceByPersonNominal = reconcileNonSuperLedger(
           nonSuperBalanceByPersonNominal,
@@ -953,7 +906,7 @@ export function buildWorkingAccumulationPath(
           fireNonSuperState,
           'ordinary',
           releasedReserveNominal,
-          inputs.nonSuper.ownershipShareByPerson,
+          inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
         )
         closingNonSuperBalanceNominal = sumFireNonSuperState(fireNonSuperState)
         nonSuperBalanceByPersonNominal = fireNonSuperBalanceByPerson(
@@ -965,7 +918,7 @@ export function buildWorkingAccumulationPath(
         fireNonSuperState,
         'ordinary',
         releasedReserveNominal,
-        inputs.nonSuper.ownershipShareByPerson,
+        inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       )
       let eligibleWorkingAdditionNominal = surplusRemainingNominal
       for (const debt of debts) {
@@ -975,6 +928,9 @@ export function buildWorkingAccumulationPath(
           continue
         }
         const currentDebtState = debtCharacterStates.get(debt.id)!
+        // Private debt within the shared tolerance is treated as repaid, so
+        // none of this cash is recycled against it (DEBT_RECYCLING §23.1).
+        if (!hasMeaningfulDebt(currentDebtState.privateDebtNominal)) continue
         const amountForThisDebt = Math.min(
           eligibleWorkingAdditionNominal,
           currentDebtState.privateDebtNominal,
@@ -984,7 +940,7 @@ export function buildWorkingAccumulationPath(
           fireNonSuperState,
           amountForThisDebt,
           config.ownershipShareByPerson,
-          inputs.nonSuper.ownershipShareByPerson,
+          inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
         )
         debtCharacterStates.set(debt.id, transition.debtState)
         debt.closingDebtCharacterState = cloneFireMortgageDebtCharacterState(
@@ -999,7 +955,7 @@ export function buildWorkingAccumulationPath(
         fireNonSuperState,
         'ordinary',
         workingDirectAdditionNominal,
-        inputs.nonSuper.ownershipShareByPerson,
+        inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       )
       fireNonSuperState = setFireLinkedDeductiblePrincipalFromDebts(
         fireNonSuperState,

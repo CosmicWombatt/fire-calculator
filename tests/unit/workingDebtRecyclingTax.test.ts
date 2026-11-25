@@ -65,6 +65,7 @@ const inputs = (
     frankingCreditRate: 0,
     targetAge: 100,
     targetEndingBalanceReal: 0,
+    retirementCashReserveMonths: 0,
     additionalWorkAfterFireMonths: 0,
   },
   people,
@@ -72,6 +73,9 @@ const inputs = (
     balance: debt.debtRecycling?.currentDebtRecycledInvestmentsBalance ?? 0,
     currentUnrealisedCapitalGain: 40_000,
     ownershipShareByPerson: Object.fromEntries(
+      people.map(({ id }) => [id, 1 / people.length]),
+    ),
+    futureAdditionsOwnershipShareByPerson: Object.fromEntries(
       people.map(({ id }) => [id, 1 / people.length]),
     ),
   },

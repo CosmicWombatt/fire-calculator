@@ -4,6 +4,7 @@ import { superRules2026_27 } from './super/2026-27'
 import { residentIncomeTaxRules2026_27 } from './tax/2026-27'
 import { residentIncomeTaxRules2027_28 } from './tax/2027-28'
 import { pensionRules2026_07 } from './pension/2026-07'
+import { pensionRules2026_09, pensionRules2026_09Metadata } from './pension/2026-09'
 import { medicareRules2026_27 } from './medicare/2026-27'
 
 export interface RuleMetadata {
@@ -19,6 +20,7 @@ export interface RuleIndexation {
   statutoryMethod: string
   effectiveTiming?: string
   roundingMethod?: string
+  unroundedIndexedValue?: number
 }
 
 export interface VersionedRuleValue<T> {
@@ -36,6 +38,7 @@ export interface ResidentIncomeTaxBracket {
 
 export interface ResidentIncomeTaxRuleSet {
   residentRates: VersionedRuleValue<readonly ResidentIncomeTaxBracket[]>
+  minimumCapitalGainsTaxRate: VersionedRuleValue<number>
   lowIncomeTaxOffset: VersionedRuleValue<{
     maximum: number
     fullOffsetThreshold: number
@@ -56,6 +59,7 @@ export interface ResidentIncomeTaxRuleSet {
 
 export interface MedicareRuleSet {
   levyRate: VersionedRuleValue<number>
+  phaseInRate: VersionedRuleValue<number>
   individualThreshold: VersionedRuleValue<number>
   individualPhaseInLimit: VersionedRuleValue<number>
   familyThreshold: VersionedRuleValue<number>
@@ -70,6 +74,13 @@ export interface SuperRuleSet {
   division293TaxRate: VersionedRuleValue<number>
   generalTransferBalanceCap: VersionedRuleValue<number>
   division296LargeBalanceThreshold: VersionedRuleValue<number>
+  accumulationEarningsTaxRate: VersionedRuleValue<number>
+  accumulationCapitalGainsDragRate: VersionedRuleValue<number>
+  preservationAgeCohorts: VersionedRuleValue<readonly {
+    bornFrom: ISODate
+    preservationAge: number
+  }[]>
+  unrestrictedAccessAge: VersionedRuleValue<number>
 }
 
 export interface PensionDeemingThresholds {
@@ -109,6 +120,18 @@ export type MissingRuleCoverageReason =
   | 'before_known_horizon'
   | 'gap_in_coverage'
 
+export interface RuleValueProvenance {
+  status: 'explicit' | 'indexed' | 'held' | 'approximated'
+  unsupported: boolean
+  metadata: RuleMetadata
+  configuredFuturePolicy: FutureRulePolicy
+  appliedFuturePolicy: FutureRulePolicy | null
+  explicitHorizonEnd: ISODate | undefined
+  adjustmentsApplied: number
+  proxy: 'cpi' | 'national_wage' | null
+  roundingMethod: string | undefined
+}
+
 export interface ResolvedRuleValue<T> {
   status: 'resolved'
   ruleKind: RuleKind
@@ -120,6 +143,7 @@ export interface ResolvedRuleValue<T> {
   explicitKnownHorizonEnd?: ISODate
   projectedBeyondKnownHorizon: boolean
   unsupportedStatutoryIndexation: boolean
+  values: Record<string, RuleValueProvenance>
 }
 
 export interface MissingRuleCoverage {
@@ -187,6 +211,7 @@ export function resolveVersionedValue<T>(
       explicitKnownHorizonEnd: explicitVersion.metadata.effectiveTo,
       projectedBeyondKnownHorizon: false,
       unsupportedStatutoryIndexation: false,
+      values: {},
     }
   }
 
@@ -221,6 +246,7 @@ export function resolveVersionedValue<T>(
       projectedBeyondKnownHorizon: true,
       unsupportedStatutoryIndexation:
         lastVersion.futurePolicy === 'statutory_indexation',
+      values: {},
     }
   }
 
@@ -294,6 +320,11 @@ export const australianRuleRepository: RuleRepository<
     {
       value: pensionRules2026_07,
       metadata: pensionRules2026_07.deemingThresholds.metadata,
+      futurePolicy: 'hold_nominal',
+    },
+    {
+      value: pensionRules2026_09,
+      metadata: pensionRules2026_09Metadata,
       futurePolicy: 'hold_nominal',
     },
   ],

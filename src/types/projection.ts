@@ -7,10 +7,12 @@ export interface ProjectionMonth {
 
   // Returned projection values are in as-of-date real dollars.
   nonSuperBalanceReal: number
+  nonSuperBalanceRealByPerson: Record<string, number>
   ringfencedOffsetEmergencyCashReal: number
   debtBalanceReal: number
   householdEmploymentIncomeReal: number
   householdTaxReal: number
+  nonSuperOrdinaryInvestmentTaxReal: number
   nonSuperInvestmentTaxDragReal: number
   superInvestmentTaxDragReal: number
   estimatedFutureCgtDragReal: number
@@ -33,6 +35,8 @@ export interface ProjectionMonth {
 export interface PersonProjection {
   id: string
   exactAge: number
+  nonSuperBalanceReal?: number
+  retirementOrdinaryInvestmentTaxReal?: number
   superAccumulationBalanceReal: number
   superRetirementBalanceReal: number
   canAccessSuper: boolean

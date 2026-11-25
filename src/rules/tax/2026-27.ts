@@ -19,6 +19,17 @@ export const residentIncomeTaxRules2026_27 = {
     },
     futurePolicy: 'legislated_schedule',
   },
+  // MODEL §27 applies this rate to all projected growth from the model start.
+  minimumCapitalGainsTaxRate: {
+    value: 0.3,
+    metadata: {
+      sourceName: 'Treasury Laws Amendment (Tax Reform No. 1) Act 2026 — Schedule 1 Part 2 (minimum tax on capital gains)',
+      sourceUrl: 'https://www.legislation.gov.au/C2026A00049/latest',
+      effectiveFrom: '2027-07-01',
+      retrievedAt: '2026-11-24',
+    },
+    futurePolicy: 'hold_nominal',
+  },
   lowIncomeTaxOffset: {
     value: {
       maximum: 700,

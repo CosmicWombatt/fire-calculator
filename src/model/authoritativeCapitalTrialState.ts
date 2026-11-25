@@ -64,7 +64,7 @@ export function buildAuthoritativeCapitalTrialState(args: {
         actualFireState,
         trialNonSuperNominal - actualTotal,
         actualTotal,
-        inputs.nonSuper.ownershipShareByPerson,
+        inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       )
   const trialLedger = debtRecyclingEnabled
     ? reconcileNonSuperLedger(
@@ -75,7 +75,7 @@ export function buildAuthoritativeCapitalTrialState(args: {
     : allocateByOwnership(
         trialNonSuperNominal,
         actualTotal === 0
-          ? inputs.nonSuper.ownershipShareByPerson
+          ? inputs.nonSuper.futureAdditionsOwnershipShareByPerson
           : Object.fromEntries(inputs.people.map(({ id }) => [
               id,
               (candidateLedger[id] ?? 0) / actualTotal,

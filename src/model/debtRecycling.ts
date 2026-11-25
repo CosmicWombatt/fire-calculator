@@ -60,6 +60,26 @@ export function recycleDebt(
   }
 }
 
+export function reverseDebtRecycling(
+  debtState: MortgageDebtState,
+  amount: number,
+): MortgageDebtState {
+  validateState(debtState)
+
+  if (!Number.isFinite(amount) || amount < 0) {
+    throw new RangeError('reversal amount must be finite and not negative')
+  }
+  if (amount > debtState.deductibleDebt) {
+    throw new RangeError('reversal amount must not exceed deductible debt')
+  }
+
+  return normalizeMortgageDebtState({
+    ...debtState,
+    privateDebt: debtState.privateDebt + amount,
+    deductibleDebt: debtState.deductibleDebt - amount,
+  })
+}
+
 export function recycleDebtFromPool(
   debtState: MortgageDebtState,
   recyclingPool: number,

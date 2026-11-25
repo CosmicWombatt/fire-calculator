@@ -294,6 +294,8 @@ else:
 
 The shared model helpers in `src/model/debt.ts` own the term and repayment calculations; React must not duplicate the mortgage formula. The repayment helper raises the calculated repayment by one floating-point step (a factor of `1 + Number.EPSILON`) so that month-by-month amortisation of an exact payment cannot leave a microscopic balance and move the payoff into the next month. An interest-rate round trip restores the original repayment up to floating-point precision and keeps the same scheduled payoff month. The scenario calculation uses full precision; display rounding must not move the derived payoff month.
 
+If a manual edit leaves loan facts from which no term can be derived (for example, while the user is typing a repayment), there is no anchor. On a later interest-rate-only change with no anchor, derive the anchor from the balance, the previous interest rate and the repayment as they were just before that change. If a term can be derived from them, recalculate the repayment from it; otherwise leave the repayment unchanged.
+
 The term anchor is an interaction convenience, not an engine input. The calculation engine is deterministic from the balance, rate and repayment it receives. Changing the interest rate does not automatically change `monthly excess cash`; that remains the user's independent after-repayment strategy-cash assumption.
 
 ### 5.2 Excess cash
@@ -557,7 +559,7 @@ gross mortgage debt
 + deductible debt
 ```
 
-Debt Recycle treats a private, deductible or gross debt balance at or below $0.0000001 as zero, so floating-point residue cannot keep a repaid component alive. Offset, Invest directly and the baseline payoff count (§6.2) use exact zero.
+Debt Recycle, and every FIRE mortgage month (`MODEL.md` §12.1), treat a private, deductible or gross debt balance at or below $0.0000001 as zero, so floating-point residue cannot keep a repaid component alive. Offset, Invest directly and the baseline payoff count (§6.2) use exact zero.
 
 The standalone calculator starts with:
 
@@ -1323,7 +1325,9 @@ Embedded CGT is a **memo liability only**. Calculating it must not:
 - create or remove strategy cash; or
 - realise a gain.
 
-For Joint 50/50 ownership, split the unrealised gain 50/50 and calculate each person's embedded liability independently under the same zero-employment-income disposal context.
+For Joint 50/50 ownership, split the unrealised gain 50/50 and calculate each person's income tax on their share under the same zero-employment-income disposal context; Medicare uses household income.
+
+Both contexts tax the household in one calculation, so in a couple one person's gain can raise the other's Medicare levy. Embedded CGT includes that increase. For a Stepped carry, the tax of a person with no gain in the carry is paid from the carry's proceeds, shared across the sold holdings in proportion to their gain (§16, Q21). Each person's own tax is shared across their sold holdings in proportion to their gain.
 
 Do not add a user input for retirement income or future sale income in V1.
 
@@ -1374,6 +1378,12 @@ Eligible strategy cash in Debt Recycle is the after-tax distributions from recyc
 This allows deductible-interest tax benefits and investment cashflows to accelerate future recycling without adding external household cash.
 
 A Stepped consolidation sale is not an external cash contribution. Its after-tax proceeds remain within the strategy and are governed by the Stepped consolidation rule.
+
+### Tax on a person with no holding, and negative strategy cash
+
+In a couple, one owner's investment income can change the other person's tax, for example through the family Medicare levy threshold (`MODEL.md` §7.6). Each person's monthly tax change (§15.3A) is paid from, or added to, that person's own holdings in the strategy. When the person has no holding there, it is paid from the household strategy cash of the same month: in Offset and Invest directly, from the direct holdings, in proportion to each owner's market value; in Debt recycle, from the eligible strategy cash above.
+
+When a month's eligible strategy cash in Debt recycle is negative, it is taken from recycling-pool cash first. Any remainder reduces the strategy's holdings as a capital withdrawal: market value and aggregate cost base fall by the same amount, no gain is realised and debt character does not change. The withdrawal comes from direct holdings first, then from debt-recycled holdings (aggregate and Stepped) in proportion to their market value. Within each, owners share it in proportion to their market value. Offset and Invest directly already treat tax above a holding's distributions the same way.
 
 ## 17. Primary comparison metric
 
@@ -1479,11 +1489,13 @@ For V1:
 - keep Direct ownership, DR ownership and DR approach fixed throughout the search; and
 - solve only when a valid bracket/sign change and supported monotonicity check exist.
 
-Solver contract (`src/model/debtRecyclingBreakeven.ts`): the default bracket is −20% to +20% nominal annual return; the wealth tolerance is $0.01 real and the return tolerance 0.000001; bisection runs at most 100 iterations. Before bisecting, the solver evaluates the wealth difference at five evenly spaced returns across the bracket. The result is one of:
+Solver contract (`src/model/debtRecyclingBreakeven.ts`): the default bracket is −20% to +20% nominal annual return; the wealth tolerance is $0.01 real; bisection runs until the residual is within the wealth tolerance, for at most 100 iterations (enough to exhaust floating-point precision on the bracket). Before bisecting, the solver evaluates the wealth difference at five evenly spaced returns across the bracket. The result is one of:
 
 - `found` — a return, with its iteration count and real wealth residual, where the residual is within the wealth tolerance;
 - `no_crossing` — the wealth differences at both ends of the bracket have the same sign;
 - `non_monotonic` — the sampled differences reverse direction by more than the wealth tolerance.
+
+The checks run in this order: all five samples (any non-finite sample is an error), then monotonicity, then an endpoint within the wealth tolerance (`found` at that endpoint), then the sign check, then bisection. If bisection reaches the iteration limit, or can no longer narrow the interval, without the residual within the wealth tolerance, the result is `non_monotonic`: the crossing is a step change, not a root. A smooth crossing always reaches the wealth tolerance first.
 
 Invalid bounds or a non-finite wealth difference are errors.
 
@@ -2046,7 +2058,7 @@ FIRE debt recycling with `mortgageAtRetirement = 'pay_off'` must be accepted (`M
 
 Defined in §20.
 
-The breakeven solver must return a root only when the specified strategy has a valid bracket/sign change, report no breakeven in range when no crossing exists, and fail safely if materially non-monotonic behaviour is detected over the supported search interval.
+The breakeven solver must return a root only when the specified strategy has a valid bracket/sign change (or, per §20, an endpoint already within the wealth tolerance), report no breakeven in range when no crossing exists, and fail safely if materially non-monotonic behaviour is detected over the supported search interval.
 
 ### 26.22 Local-only processing
 
@@ -2079,7 +2091,7 @@ and:
 - for a couple, Direct-investment ownership and debt-recycled investment ownership are each one of 100% Person A, 100% Person B or 50% / 50%; for a single person both are 100% that person;
 - a fixed loan-split size is one of $25k, $50k, $100k or $200k.
 
-If the model cannot calculate a finite baseline payoff month count from the loan inputs, calculation is blocked with an error that the entered repayment does not repay the loan at the entered rate.
+If the model cannot calculate a finite baseline payoff month count from the loan inputs, calculation is blocked with an error that the entered repayment does not repay the loan at the entered rate. This includes a month in which the stored principal does not fall, and a count above 1,200 months (100 years). A closing principal at or below the shared zero-debt tolerance (§23.1) counts as repaid.
 
 The engine throws an error on the first rule an input breaks. The draft adapter (`src/features/debt-recycling/debtRecyclingDraft.ts`) checks the same rules first and returns `{ field, message }` errors, which the page shows at the matching input. The draft rejects return and inflation inputs below −99.999%.
 
@@ -2126,6 +2138,9 @@ Tax-return reconstruction, audit tracing and lender-specific implementation deta
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **25 November 2026 (M2a, defect 101).** §8: the zero-debt tolerance also applies to the FIRE mortgage month (`MODEL.md` §12.1).
+- **25 November 2026 (M2a G4).** §15.4 says both CGT contexts tax the household in one calculation, embedded CGT includes a partner's Medicare increase, and a carry pays the tax of a person with no gain from its proceeds pro rata to gain (applies Q21).
+- **25 November 2026 (M2a G3).** §16 says who pays a tax change that falls on a person with no holding in the strategy (household strategy cash) and how negative Debt recycle strategy cash is paid (pool, then a capital withdrawal from direct then debt-recycled holdings). Decisions Q21 and Q22.
 - **24 November 2026 (M1 D13 review).** §26.2 counts strategy-generated cash (§16) among the cash a no-excess-cash scenario can invest or recycle.
 - **24 November 2026 (M1 G7: whole file).** Added the requirement-words convention and a pointer to the glossary for debt-recycling terms. §14 now lists its tests, the matching invariants and where the user-facing wording is. The final residual split is described as present only when needed rather than optional (§13.3, §14.5). The glossary rows for the standalone strategies, monthly excess cash, the fixed and Stepped approaches, the baseline payoff, NDD and DD are in `MODEL.md` §30.
 - **24 November 2026 (M1 G6: §1–5, §24–26, §29–31).** §1 asks how results change with ownership rather than who should own. §2.3 states the aggregate and Stepped holding state as current design and that internal `ladder` names mean Stepped and never appear in the UI. §24 lists the actual core types. §25 says which exclusions are standalone only (offset against deductible debt, ownership percentages). §26 tests name their defining section; §26.2 allows the opening cash and freed repayment; §26.13 is standalone only; §26.18–26.19 use the future-additions owner. §29 states the scenario count and sets no time budget. §30's completed implementation plan was removed; its rule on the historical spreadsheet stays. §5.1 says offset cash can be 0 but not blank, and is the only home of the interest-rate anchor rule. History and permissive wording removed from §1–5, §24–26 and §29–31. §1 points to `MODEL.md` §25 for privacy, and `UI_DESIGN.md` §3A now points to this file for the anchor.

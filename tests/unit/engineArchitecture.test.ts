@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+import { preProcessFile } from 'typescript'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -12,10 +13,10 @@ import {
 } from '../../src/engine'
 
 const ROOT = resolve(import.meta.dirname, '../..')
-const ENGINE_DIRECTORIES = ['model', 'tax', 'super', 'pension', 'rules']
+const CALCULATION_DIRECTORIES = ['model', 'tax', 'super', 'pension']
 
-function engineSourceFiles(): string[] {
-  return ENGINE_DIRECTORIES.flatMap((directory) =>
+function engineSourceFiles(directories = [...CALCULATION_DIRECTORIES, 'rules']): string[] {
+  return directories.flatMap((directory) =>
     filesRecursively(resolve(ROOT, 'src', directory)),
   ).filter((path) => path.endsWith('.ts'))
 }
@@ -43,6 +44,7 @@ function validInputs(): FireInputs {
       frankingCreditRate: 0,
       targetAge: 68,
       targetEndingBalanceReal: 0,
+      retirementCashReserveMonths: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people: [
@@ -57,7 +59,11 @@ function validInputs(): FireInputs {
         bonusQualifiesForSuper: false,
       },
     ],
-    nonSuper: { balance: 100, ownershipShareByPerson: { "person-a": 1 } },
+    nonSuper: {
+      balance: 100,
+      ownershipShareByPerson: { "person-a": 1 },
+      futureAdditionsOwnershipShareByPerson: { "person-a": 1 },
+    },
     expenses: [],
     debts: [],
   }
@@ -78,6 +84,16 @@ describe('public calculation-engine architecture', () => {
 
     for (const path of engineSourceFiles()) {
       expect(readFileSync(path, 'utf8'), path).not.toMatch(reactImport)
+    }
+  })
+
+  it('requires model, tax, super and pension code to use resolved rules', () => {
+    const datedRuleFile = /(?:^|\/)rules\/(?:[^/]+\/)*\d{4}(?:-\d{2}){1,2}(?:[./]|$)/
+    for (const path of engineSourceFiles(CALCULATION_DIRECTORIES)) {
+      const { importedFiles } = preProcessFile(readFileSync(path, 'utf8'), true, true)
+      for (const { fileName } of importedFiles) {
+        expect(fileName, path).not.toMatch(datedRuleFile)
+      }
     }
   })
 

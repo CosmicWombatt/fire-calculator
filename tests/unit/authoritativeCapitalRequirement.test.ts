@@ -56,6 +56,8 @@ function inputs(args: {
       ownershipShareByPerson:
         args.ownership ??
         Object.fromEntries(people.map(({ id }) => [id, 1 / people.length])),
+      futureAdditionsOwnershipShareByPerson:
+        Object.fromEntries(people.map(({ id }) => [id, 1 / people.length])),
     },
     expenses: args.expensesAnnual === undefined
       ? []
@@ -190,7 +192,7 @@ describe('authoritative candidate-start capital requirement', () => {
     )).toBeLessThanOrEqual(result.toleranceNominal)
   })
 
-  it('preserves evolved couple ownership and uses configured shares for a zero candidate', () => {
+  it('preserves evolved couple ownership and uses the future owner for a zero candidate', () => {
     const couple = [person('you'), person('partner')]
     const evolvedInputs = inputs({
       people: couple,
@@ -229,9 +231,9 @@ describe('authoritative candidate-start capital requirement', () => {
       retirementStartingState: state({ you: 0, partner: 0 }),
     })
     expect(fallback.requiredOwnerBalancesNominal.you /
-      fallback.requiredAccessibleCapitalAtRetirementNominal).toBeCloseTo(0.25, 12)
+      fallback.requiredAccessibleCapitalAtRetirementNominal).toBeCloseTo(0.5, 12)
     expect(fallback.requiredOwnerBalancesNominal.partner /
-      fallback.requiredAccessibleCapitalAtRetirementNominal).toBeCloseTo(0.75, 12)
+      fallback.requiredAccessibleCapitalAtRetirementNominal).toBeCloseTo(0.5, 12)
   })
 
   it('agrees with an independent fine scan around a simple boundary', () => {
@@ -371,6 +373,7 @@ describe('authoritative candidate-start capital requirement', () => {
       repaymentType: 'principalAndInterest',
       currentOffsetBalance: 0,
       minimumRingfencedOffsetBalance: 0,
+      prioritiseOffsetDuringAccumulation: false,
       mortgageAtRetirement: 'continue_repayments',
     }]
     const continueState = state({ owner: 2_000 })
@@ -391,6 +394,7 @@ describe('authoritative candidate-start capital requirement', () => {
 
     const payoffInputs = structuredClone(continueInputs)
     payoffInputs.debts[0]!.mortgageAtRetirement = 'pay_off'
+    payoffInputs.debts[0]!.prioritiseOffsetDuringAccumulation = true
     payoffInputs.debts[0]!.currentOffsetBalance = 300
     const payoffState = structuredClone(continueState)
     payoffState.debts[0]!.mortgageExcessOffsetNominal = 300
@@ -504,6 +508,7 @@ describe('authoritative candidate-start capital requirement', () => {
       repaymentType: 'principalAndInterest',
       currentOffsetBalance: 20_000,
       minimumRingfencedOffsetBalance: 10_000,
+      prioritiseOffsetDuringAccumulation: false,
       mortgageAtRetirement: 'continue_repayments',
     }]
     const mortgageState = state({ owner: 3_000_000 })
@@ -511,6 +516,7 @@ describe('authoritative candidate-start capital requirement', () => {
     scenarios.push({ name: 'mortgage continue', inputs: continuedMortgage, state: mortgageState, end: '2027-06-01' })
     const payoffMortgage = structuredClone(continuedMortgage)
     payoffMortgage.debts[0]!.mortgageAtRetirement = 'pay_off'
+    payoffMortgage.debts[0]!.prioritiseOffsetDuringAccumulation = true
     scenarios.push({ name: 'mortgage payoff', inputs: payoffMortgage, state: mortgageState, end: '2027-06-01' })
 
     for (const scenario of scenarios) {

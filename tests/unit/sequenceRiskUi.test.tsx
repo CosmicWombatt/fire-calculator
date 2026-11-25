@@ -252,6 +252,28 @@ describe('Retirement cash reserve input', () => {
   })
 })
 
+describe('Super access presentation', () => {
+  it('shows the date and After plan end when the access balance is null', () => {
+    const html = renderFireOutcome(fireResultFixture({
+      projectionEndDate: '2080-01-01',
+      superAccessByPerson: {
+        you: { accessDate: '2085-03-01', projectedBalanceAtAccessReal: null },
+      },
+    }))
+    const section = html.match(/<h3>Super access<\/h3>.*?<\/section>/)?.[0]
+
+    expect(section).toContain('<dt>Expected super access</dt><dd>Mar 2085</dd>')
+    expect(section).toContain('<dt>Estimated balance at access</dt><dd>After plan end</dd>')
+  })
+
+  it('shows the formatted money value when an access balance is available', () => {
+    const html = renderFireOutcome(fireResultFixture())
+    const section = html.match(/<h3>Super access<\/h3>.*?<\/section>/)?.[0]
+
+    expect(section).toContain('<dt>Estimated balance at access</dt><dd>$500,000</dd>')
+  })
+})
+
 describe('reserve-aware retirement date presentation', () => {
   it('shows the cumulative deductible-interest tax benefit only when the engine supplies it', () => {
     const withMetric = renderFireOutcome(fireResultFixture({
@@ -278,11 +300,25 @@ describe('reserve-aware retirement date presentation', () => {
     expect(html).not.toMatch(/used (first )?(only )?in negative-return/i)
   })
 
+  it('shows one row per warning code and counts distinct attention codes', () => {
+    const html = renderFireOutcome(fireResultFixture({
+      warnings: [
+        { code: 'UNSUPPORTED_RULE_INDEXATION', message: 'tax statutory indexation is unsupported.' },
+        { code: 'UNSUPPORTED_RULE_INDEXATION', message: 'medicare statutory indexation is unsupported.' },
+        { code: 'DIV296_NOT_MODELLED', message: 'Division 296 is not separately calculated for you.' },
+        { code: 'DIV296_NOT_MODELLED', message: 'Division 296 is not separately calculated for partner.' },
+      ],
+    }))
+    expect(html.match(/<strong>A future government value could not be estimated<\/strong>/g)).toHaveLength(1)
+    expect(html.match(/<strong>Tax on large super balances is not included<\/strong>/g)).toHaveLength(1)
+    expect(html).toContain('<summary><span>Needs attention</span><strong>1</strong></summary>')
+  })
+
   it('orders planning context immediately before final disclosures and omits the standalone ending target', () => {
     const html = renderFireOutcome(fireResultFixture({
       fireAgeByPerson: { you: 58, partner: 56 },
       sequenceOfReturns: sequenceResult(),
-      warnings: [{ code: 'MORTGAGE_NEGATIVE_AMORTISATION', message: 'Diagnostic warning text.' }],
+      warnings: [{ code: 'UNSUPPORTED_RULE_INDEXATION', message: 'Diagnostic warning text.' }],
     }))
     const labels = [
       'Estimated retirement date',

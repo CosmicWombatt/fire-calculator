@@ -68,10 +68,15 @@ function inputs(
       frankingCreditRate: 0,
       targetAge,
       targetEndingBalanceReal: 0,
+      retirementCashReserveMonths: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people,
-    nonSuper: { balance: 0, ownershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])) },
+    nonSuper: {
+      balance: 0,
+      ownershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])),
+      futureAdditionsOwnershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])),
+    },
     expenses: [],
     debts: [],
   }
@@ -89,6 +94,7 @@ function mortgage(): MortgageInput {
     repaymentType: 'principalAndInterest',
     currentOffsetBalance: 10_000,
     minimumRingfencedOffsetBalance: 10_000,
+    prioritiseOffsetDuringAccumulation: false,
     mortgageAtRetirement: 'continue_repayments',
   }
 }
@@ -152,6 +158,7 @@ function scenarios(): PerformanceScenario[] {
   ]
   const payoffDebt = mortgage()
   payoffDebt.mortgageAtRetirement = 'pay_off'
+  payoffDebt.prioritiseOffsetDuringAccumulation = true
   payoffDebt.currentOffsetBalance = 40_000
   payoffDebt.minimumRingfencedOffsetBalance = 15_000
   payoffMortgage.debts = [payoffDebt]
@@ -298,15 +305,24 @@ describe('section 24 calculation-engine performance structure', () => {
       } else if (scenario.expectedFireOutcome === 'no-fire') {
         expect(result.fireDate).toBeNull()
       }
+      const reserveAwareCandidates =
+        performanceDiagnostics.reserveAwareCandidateMonthsExamined?.length ?? 0
       expect(performanceDiagnostics.totalCandidateMonthsExamined).toBe(
-        searchDiagnostics.candidateMonthsExamined.length +
-          (performanceDiagnostics.reserveAwareCandidateMonthsExamined?.length ?? 0),
+        searchDiagnostics.candidateMonthsExamined.length + reserveAwareCandidates,
       )
+      // Final FIRE candidates with a reserve can run a second, core simulation.
+      const maxCoreRetests = scenario.inputs.assumptions.retirementCashReserveMonths > 0
+        ? reserveAwareCandidates
+        : 0
       expect(
         performanceDiagnostics.fullProgressiveCandidateSimulationsExecuted,
       ).toBeLessThanOrEqual(
-        performanceDiagnostics.totalCandidateMonthsExamined,
+        performanceDiagnostics.totalCandidateMonthsExamined + maxCoreRetests,
       )
+      if (scenario.name === 'retirement reserve') {
+        expect(performanceDiagnostics.postAccessFeasibilitySimulationsExecuted).toBe(7)
+        expect(performanceDiagnostics.fullProgressiveCandidateSimulationsExecuted).toBe(7)
+      }
       expect(performanceDiagnostics.candidatesRejectedByPreSuperTest).toBe(0)
       expect(performanceDiagnostics.safeStructuralRejections).toBe(0)
       expect(performanceDiagnostics.signedGapSolverCalls).toBeLessThanOrEqual(1)
@@ -387,7 +403,7 @@ describe('section 24 calculation-engine performance structure', () => {
       candidateRetirementSimulations: 89,
       capitalRequirementAtFireSimulations: 22,
       fireNumberTodaySimulations: 24,
-      totalRetirementSimulations: 139,
+      totalRetirementSimulations: 141,
     })
   }, 30_000)
 })

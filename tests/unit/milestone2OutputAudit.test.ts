@@ -16,19 +16,19 @@ it('audits the Milestone 5 authoritative-capital production output', () => {
     strategyReadyDate: '2033-12-01',
     fireDate: '2033-12-01',
     fireNumberTodayReal: 1_547_892.837524414,
-    accessibleNonSuperAtFireReal: 999_597.2469767919,
+    accessibleNonSuperAtFireReal: 999_614.507547466,
     capitalRequirementAtFire: {
       preSuperLivingCapitalAtFireReal: 727_905.3086261187,
       preSuperMortgageCapitalAtFireReal: 264_215.2659661856,
-      postSuperFundingGapAtFirstAccessReal: -473_695.3927986099,
+      postSuperFundingGapAtFirstAccessReal: -479_028.2876950577,
       positivePostSuperGapCapitalAtFireReal: 0,
       analyticalTotalRequiredAccessibleCapitalAtFireReal: 992_120.5745923042,
-      simulationAdjustmentReal: -369.3827810343355,
-      totalRequiredAccessibleCapitalAtFireReal: 991_751.1918112698,
+      simulationAdjustmentReal: -369.41721259464975,
+      totalRequiredAccessibleCapitalAtFireReal: 991_751.1573797095,
     },
   })
   expect(result.projectedEndingBalanceAtFireReal).toBeCloseTo(
-    581_252.3417116408,
+    594_613.6196164557,
     8,
   )
   expect(
@@ -43,7 +43,7 @@ it('audits the Milestone 5 authoritative-capital production output', () => {
     retirementPortfolioWithdrawalsReal:
       firstRetiredMonth.retirementPortfolioWithdrawalsReal,
   }).toEqual({
-    nonSuperBalanceReal: 994_906.9875858084,
+    nonSuperBalanceReal: 994_924.3255102017,
     debtBalanceReal: 280_038.7740327787,
     retirementCashReserveReal: 0,
     retirementPortfolioWithdrawalsReal: 9_169.981786383356,
@@ -59,10 +59,10 @@ it('audits the Milestone 5 authoritative-capital production output', () => {
     { id: 'extended_downturn', passed: false, failureDate: '2040-06-01' },
   ])
   const expectedScenarioEndings = [
-    581_252.3417116408,
-    572_807.2045643798,
-    572_807.2045643942,
-    572_807.2045643954,
+    594_613.6196164557,
+    586_427.384998621,
+    586_427.3849986339,
+    586_427.3849986353,
   ]
   result.sequenceOfReturns!.scenarios.forEach((scenario, index) => {
     expect(scenario.projectedEndingAssetsReal).toBeCloseTo(

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   applyAuthoritativeReturnToFireNonSuperState,
+  calculateWorkingDebtRecycling,
   cloneFireNonSuperState,
   createFireMortgageDebtCharacterState,
   createFireNonSuperState,
@@ -51,6 +52,7 @@ function fixture(): FireInputs {
       frankingCreditRate: 0.3,
       targetAge: 90,
       targetEndingBalanceReal: 0,
+      retirementCashReserveMonths: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people: [
@@ -61,6 +63,7 @@ function fixture(): FireInputs {
       balance: 1_000_000,
       currentUnrealisedCapitalGain: 400_000,
       ownershipShareByPerson: { you: 0, partner: 1 },
+      futureAdditionsOwnershipShareByPerson: { you: 0, partner: 1 },
     },
     expenses: [],
     debts: [mortgage],
@@ -68,6 +71,25 @@ function fixture(): FireInputs {
 }
 
 describe('FIRE debt-recycling and opening-gain infrastructure state', () => {
+  it('leaves floating-point private debt residue unchanged when recycling working cash', () => {
+    const debtState = { privateDebtNominal: 5e-8, deductibleDebtNominal: 100 }
+    expect(calculateWorkingDebtRecycling(debtState, 1_000)).toEqual({
+      ...debtState,
+      recycledAmountNominal: 0,
+    })
+  })
+
+  it('recycles working cash up to the private debt balance', () => {
+    expect(calculateWorkingDebtRecycling({
+      privateDebtNominal: 300,
+      deductibleDebtNominal: 100,
+    }, 1_000)).toEqual({
+      recycledAmountNominal: 300,
+      privateDebtNominal: 0,
+      deductibleDebtNominal: 400,
+    })
+  })
+
   it('creates the controlled $1m / $300k DR / $400k gain opening split', () => {
     const inputs = fixture()
     expect(validateInputs(inputs).valid).toBe(true)
@@ -92,6 +114,7 @@ describe('FIRE debt-recycling and opening-gain infrastructure state', () => {
   it('allocates joint ordinary and DR pools independently and exactly', () => {
     const inputs = fixture()
     inputs.nonSuper.ownershipShareByPerson = { you: 0.5, partner: 0.5 }
+    inputs.nonSuper.futureAdditionsOwnershipShareByPerson = { you: 0.5, partner: 0.5 }
     inputs.debts[0]!.debtRecycling!.ownershipShareByPerson = { you: 0.5, partner: 0.5 }
     const state = createFireNonSuperState(inputs)
 

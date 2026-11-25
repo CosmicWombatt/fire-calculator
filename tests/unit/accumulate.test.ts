@@ -1,8 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
 import { toRetirementOpeningState } from '../../src/model/candidateFireSearch'
-import type { FireInputs, PersonInputs } from '../../src/types/inputs'
+import * as debt from '../../src/model/debt'
+import { calculateNonSuperMonthlyReturn } from '../../src/model/nonSuperReturnSchedule'
+import { createProjectedAustralianRuleRepository, createProjectedRuleRepository } from '../../src/rules/continuation'
+import { medicareRules2026_27 } from '../../src/rules/medicare/2026-27'
+import type { SuperRuleSet } from '../../src/rules/repository'
+import { superRules2026_27 } from '../../src/rules/super/2026-27'
+import { residentIncomeTaxRules2026_27 } from '../../src/rules/tax/2026-27'
+import type { FireInputs, MortgageInput, PersonInputs } from '../../src/types/inputs'
+import { ruleRepositoryForTest } from '../helpers/ruleRepositoryForTest'
 
 function person(overrides: Partial<PersonInputs> = {}): PersonInputs {
   return {
@@ -34,10 +42,15 @@ function inputs(overrides: Partial<FireInputs> = {}): FireInputs {
       frankingCreditRate: 0,
       targetAge: 100,
       targetEndingBalanceReal: 0,
+      retirementCashReserveMonths: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people: [person()],
-    nonSuper: { balance: 12_000, ownershipShareByPerson: { "person-1": 1 } },
+    nonSuper: {
+      balance: 12_000,
+      ownershipShareByPerson: { "person-1": 1 },
+      futureAdditionsOwnershipShareByPerson: { "person-1": 1 },
+    },
     expenses: [],
     debts: [],
     ...overrides,
@@ -53,7 +66,263 @@ function build(modelInputs: FireInputs, end = '2026-08-01') {
   })
 }
 
+function debtRecyclingReturnInputs(): FireInputs {
+  const modelInputs = inputs()
+  modelInputs.household.relationshipStatus = 'couple'
+  modelInputs.people = [
+    person({ id: 'A', annualSalaryExcludingSuper: 200_000 }),
+    person({ id: 'B', annualSalaryExcludingSuper: 0 }),
+  ]
+  modelInputs.assumptions.inflation = 0.025
+  modelInputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.07
+  modelInputs.assumptions.incomeReturnShare = 0.3
+  modelInputs.nonSuper = {
+    balance: 100_000,
+    ownershipShareByPerson: { A: 1, B: 0 },
+    futureAdditionsOwnershipShareByPerson: { A: 1, B: 0 },
+  }
+  modelInputs.debts = [{
+    id: 'mortgage', name: 'Mortgage', type: 'mortgage',
+    currentPrincipalBalance: 300_000, scheduledMonthlyRepaymentExcludingFees: 2_000,
+    annualInterestRate: 0.06, annualFees: 0, repaymentType: 'principalAndInterest',
+    currentOffsetBalance: 0, minimumRingfencedOffsetBalance: 0,
+    prioritiseOffsetDuringAccumulation: false, mortgageAtRetirement: 'continue_repayments',
+    debtRecycling: {
+      enabled: true,
+      currentDeductibleDebt: 40_000,
+      currentDebtRecycledInvestmentsBalance: 40_000,
+      ownershipShareByPerson: { A: 0, B: 1 },
+    },
+  }]
+  return modelInputs
+}
+
+// A: 45% income tax and 2% Medicare. B: 0% of both, with the 30% future-CGT floor.
+const monthlyWorkingReturnByPerson = { A: 0.003982436062860195, B: 0.005088480474269685 }
+
 describe('buildWorkingAccumulationPath', () => {
+  describe('future ordinary non-super ownership', () => {
+    function couple() {
+      const modelInputs = inputs()
+      modelInputs.household.relationshipStatus = 'couple'
+      modelInputs.people = [
+        person({ id: 'a', annualSalaryExcludingSuper: 12_000 }),
+        person({ id: 'b', annualSalaryExcludingSuper: 0 }),
+      ]
+      modelInputs.nonSuper = {
+        balance: 100_000,
+        ownershipShareByPerson: { a: 1, b: 0 },
+        futureAdditionsOwnershipShareByPerson: { a: 0, b: 1 },
+      }
+      return modelInputs
+    }
+
+    function mortgageWithExcessOffset(): MortgageInput {
+      return {
+        id: 'mortgage', name: 'Mortgage', type: 'mortgage',
+        currentPrincipalBalance: 100_000, scheduledMonthlyRepaymentExcludingFees: 1_000,
+        annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
+        currentOffsetBalance: 45_000, minimumRingfencedOffsetBalance: 5_000,
+        prioritiseOffsetDuringAccumulation: false,
+        mortgageAtRetirement: 'continue_repayments',
+      }
+    }
+
+    it('keeps the opening balance with a and assigns each working surplus to b', () => {
+      const { months } = build(couple(), '2027-07-01')
+
+      expect(months).toHaveLength(12)
+      expect(months[0]!.openingNonSuperBalanceByPersonNominal).toEqual({ a: 100_000, b: 0 })
+      let cumulativeSurplus = 0
+      for (const month of months) {
+        expect(month.workingCashSurplusNominal).toBeGreaterThan(0)
+        cumulativeSurplus += month.workingCashSurplusNominal
+        expect(month.closingNonSuperBalanceByPersonNominal).toEqual({ a: 100_000, b: cumulativeSurplus })
+      }
+    })
+
+    it('invests opening excess offset with the future owner when recycling is off', () => {
+      const modelInputs = couple()
+      modelInputs.debts = [mortgageWithExcessOffset()]
+
+      const month = build(modelInputs).months[0]!
+
+      expect(month.openingNonSuperBalanceByPersonNominal).toEqual({ a: 100_000, b: 40_000 })
+    })
+
+    it('routes opening recycled cash and its direct remainder to their separate owners', () => {
+      const modelInputs = couple()
+      modelInputs.debts = [{
+        ...mortgageWithExcessOffset(),
+        currentPrincipalBalance: 10_000,
+        debtRecycling: {
+          enabled: true,
+          currentDeductibleDebt: 0,
+          currentDebtRecycledInvestmentsBalance: 0,
+          ownershipShareByPerson: { a: 1, b: 0 },
+        },
+      }]
+
+      const month = build(modelInputs).months[0]!
+
+      expect(month.openingRecycledNominal).toBe(10_000)
+      expect(month.openingDirectRemainderNominal).toBe(30_000)
+      expect(month.openingFireNonSuperState!.debtRecycled.balanceByPersonNominal).toEqual({ a: 10_000, b: 0 })
+      expect(month.openingFireNonSuperState!.ordinary.balanceByPersonNominal).toEqual({ a: 100_000, b: 30_000 })
+    })
+
+    it('routes the working direct remainder and later surplus to the future owner', () => {
+      const modelInputs = couple()
+      modelInputs.people[0]!.annualSalaryExcludingSuper = 120_000
+      modelInputs.people[1]!.annualSalaryExcludingSuper = 120_000
+      modelInputs.debts = [{
+        ...mortgageWithExcessOffset(),
+        // The scheduled $1,000 payment leaves $10,000 available to recycle.
+        currentPrincipalBalance: 11_000,
+        currentOffsetBalance: 0,
+        minimumRingfencedOffsetBalance: 0,
+        debtRecycling: {
+          enabled: true,
+          currentDeductibleDebt: 0,
+          currentDebtRecycledInvestmentsBalance: 0,
+          ownershipShareByPerson: { a: 1, b: 0 },
+        },
+      }]
+
+      const { months } = build(modelInputs, '2026-10-01')
+
+      const monthlySurplus = 14_630
+      expect(months[0]!.openingRecycledNominal).toBe(0)
+      expect(months[0]!.openingDirectRemainderNominal).toBe(0)
+      expect(months[0]!.openingFireNonSuperState!.debtRecycled.balanceByPersonNominal).toEqual({ a: 0, b: 0 })
+      expect(months.map(({ workingCashSurplusNominal }) => workingCashSurplusNominal))
+        .toEqual([monthlySurplus, monthlySurplus, monthlySurplus])
+      expect(months.map(({ workingRecycledNominal }) => workingRecycledNominal))
+        .toEqual([10_000, 0, 0])
+      expect(months.map(({ closingFireNonSuperState }) => closingFireNonSuperState!.debtRecycled.balanceByPersonNominal))
+        .toEqual([{ a: 10_000, b: 0 }, { a: 10_000, b: 0 }, { a: 10_000, b: 0 }])
+      expect(months.map(({ closingFireNonSuperState }) => closingFireNonSuperState!.ordinary.balanceByPersonNominal))
+        .toEqual([
+          { a: 100_000, b: monthlySurplus - 10_000 },
+          { a: 100_000, b: 2 * monthlySurplus - 10_000 },
+          { a: 100_000, b: 3 * monthlySurplus - 10_000 },
+        ])
+    })
+
+    it('invests released prioritised offset with the future owner', () => {
+      const modelInputs = couple()
+      modelInputs.debts = [{
+        ...mortgageWithExcessOffset(),
+        currentPrincipalBalance: 5_000,
+        currentOffsetBalance: 5_000,
+        minimumRingfencedOffsetBalance: 1_000,
+        prioritiseOffsetDuringAccumulation: true,
+      }]
+
+      const month = build(modelInputs).months[0]!
+
+      expect(month.workingCashSurplusNominal).toBe(0)
+      expect(month.releasedExcessOffsetNominal).toBe(1_000)
+      expect(month.openingFireNonSuperState!.ordinary.balanceByPersonNominal).toEqual({ a: 100_000, b: 0 })
+      expect(month.closingFireNonSuperState!.ordinary.balanceByPersonNominal).toEqual({ a: 100_000, b: 1_000 })
+    })
+
+    it('invests released legacy offset with the future owner after funding a working shortfall', () => {
+      const modelInputs = couple()
+      modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 6_000 }]
+      modelInputs.debts = [{
+        ...mortgageWithExcessOffset(),
+        currentPrincipalBalance: 5_000,
+        currentOffsetBalance: 1_000,
+        minimumRingfencedOffsetBalance: 0,
+      }]
+      // Opening allocation normally invests all legacy excess immediately. Seed retained offset to exercise the fallback.
+      const openingOffset = vi.spyOn(debt, 'allocateOpeningMortgageOffset').mockReturnValueOnce({
+        retainedExcessOffset: 1_000,
+        openingOffset: 1_000,
+        cashForInvestment: 0,
+      })
+
+      try {
+        const month = build(modelInputs).months[0]!
+
+        expect(month.workingCashSurplusNominal).toBe(-500)
+        expect(month.workingNonSuperGrossSaleNominal).toBe(500)
+        expect(month.releasedExcessOffsetNominal).toBe(1_000)
+        expect(month.openingFireNonSuperState!.ordinary.balanceByPersonNominal).toEqual({ a: 100_000, b: 0 })
+        expect(month.closingFireNonSuperState!.ordinary.balanceByPersonNominal).toEqual({ a: 99_500, b: 1_000 })
+      } finally {
+        openingOffset.mockRestore()
+      }
+    })
+  })
+
+  it('applies a new super earnings tax rate from its first working month', () => {
+    const earningsTax = superRules2026_27.accumulationEarningsTaxRate
+    const metadata = { ...earningsTax.metadata, effectiveFrom: '2027-07-01', effectiveTo: '2028-06-30' }
+    const nextSuperRules = {
+      ...superRules2026_27,
+      accumulationEarningsTaxRate: { ...earningsTax, value: 0.10, metadata },
+    }
+    const rules = ruleRepositoryForTest({
+      super: [
+        { value: superRules2026_27, metadata: superRules2026_27.sgRate.metadata, futurePolicy: 'hold_nominal' },
+        { value: nextSuperRules, metadata, futurePolicy: 'hold_nominal' },
+      ],
+    })
+    const modelInputs = inputs()
+    modelInputs.assumptions.superNominalReturnAfterFeesBeforeTax = 0.08
+    modelInputs.assumptions.incomeReturnShare = 1
+    const { months } = buildWorkingAccumulationPath({
+      inputs: modelInputs, projectionStartDate: '2027-06-01', projectionEndDate: '2027-07-01', rules,
+    })
+    const [june, july] = months.map(({ people: [person] }) =>
+      person!.superInvestmentReturnNominal / person!.openingSuperBalanceNominal,
+    )
+
+    expect(june).toBeCloseTo((1 + 0.08 * (1 - 0.15)) ** (1 / 12) - 1, 15)
+    expect(july).toBeCloseTo((1 + 0.08 * (1 - 0.10)) ** (1 / 12) - 1, 15)
+  })
+
+  it('warns when July first uses projected rules and when a statutory method is unsupported', () => {
+    const superRules: SuperRuleSet = {
+      ...superRules2026_27,
+      division293Threshold: { ...superRules2026_27.division293Threshold, futurePolicy: 'statutory_indexation' },
+    }
+    const custom = createProjectedRuleRepository(ruleRepositoryForTest({
+      super: [{ value: superRules, metadata: superRules.sgRate.metadata, futurePolicy: 'hold_nominal' }],
+    }), 0.03)
+
+    for (const [rules, hasUnsupportedMethod] of [
+      [createProjectedAustralianRuleRepository(0.03), false],
+      [custom, true],
+    ] as const) {
+      const path = buildWorkingAccumulationPath({
+        inputs: inputs(), projectionStartDate: '2027-06-01', projectionEndDate: '2027-07-01', rules,
+      })
+      const [june, july] = path.months.map(({ warnings }) => warnings.map(({ code }) => code))
+      expect(june).not.toContain('RULES_PROJECTED_BEYOND_KNOWN_HORIZON')
+      expect(june).not.toContain('UNSUPPORTED_RULE_INDEXATION')
+      expect(july).toContain('RULES_PROJECTED_BEYOND_KNOWN_HORIZON')
+      expect(july?.includes('UNSUPPORTED_RULE_INDEXATION')).toBe(hasUnsupportedMethod)
+    }
+  })
+
+  it('reports a Medicare rule gap at the working month transaction date', () => {
+    const rules = ruleRepositoryForTest({ medicare: [] })
+
+    expect(() => buildWorkingAccumulationPath({
+      inputs: inputs(),
+      projectionStartDate: '2026-08-01',
+      projectionEndDate: '2026-08-01',
+      rules,
+    })).toThrow(expect.objectContaining({
+      ruleKind: 'medicare',
+      transactionDate: '2026-08-31',
+      message: 'No medicare rule coverage for 2026-08-31',
+    }))
+  })
+
   it('builds a single-person working month with no debt', () => {
     const month = build(inputs()).months[0]!
 
@@ -74,6 +343,8 @@ describe('buildWorkingAccumulationPath', () => {
         superBalance: 5_000,
       }),
     )
+    modelInputs.nonSuper.ownershipShareByPerson = { 'person-1': 1, 'person-2': 0 }
+    modelInputs.nonSuper.futureAdditionsOwnershipShareByPerson = { 'person-1': 1, 'person-2': 0 }
 
     const month = build(modelInputs).months[0]!
 
@@ -146,7 +417,7 @@ describe('buildWorkingAccumulationPath', () => {
     expect(higherInflationMonth.people[0]!.monthlyGrossConcessionalContributionsNominal).toBeCloseTo(1_260, 10)
   })
 
-  it('leaves the existing bonus-growth behaviour unchanged', () => {
+  it('grows bonus additively, like salary (MODEL §4.6)', () => {
     const modelInputs = inputs()
     modelInputs.assumptions.inflation = 0.025
     modelInputs.people[0] = person({
@@ -156,9 +427,9 @@ describe('buildWorkingAccumulationPath', () => {
     })
 
     const monthAfterOneYear = build(modelInputs, '2027-08-01').months[12]!
-    // Salary uses additive 3.5% growth ($124,200). Bonus retains its prior
-    // compounded 3.525% growth ($12,423). Combined SG is $1,366.23/month.
-    expect(monthAfterOneYear.people[0]!.monthlyGrossConcessionalContributionsNominal).toBeCloseTo(1_366.23, 10)
+    // Salary and bonus both use additive 3.5% growth: $124,200 and $12,420.
+    // Combined SG is 12% x $136,620 / 12 = $1,366.20/month.
+    expect(monthAfterOneYear.people[0]!.monthlyGrossConcessionalContributionsNominal).toBeCloseTo(1_366.2, 10)
   })
 
   it('amortises a mortgage while working', () => {
@@ -175,6 +446,7 @@ describe('buildWorkingAccumulationPath', () => {
         repaymentType: 'principalAndInterest',
         currentOffsetBalance: 0,
         minimumRingfencedOffsetBalance: 0,
+        prioritiseOffsetDuringAccumulation: false,
         mortgageAtRetirement: 'continue_repayments',
       },
     ]
@@ -205,6 +477,7 @@ describe('buildWorkingAccumulationPath', () => {
         repaymentType: 'principalAndInterest',
         currentOffsetBalance: 400,
         minimumRingfencedOffsetBalance: 400,
+        prioritiseOffsetDuringAccumulation: false,
         mortgageAtRetirement: 'continue_repayments',
       },
     ]
@@ -224,7 +497,7 @@ describe('buildWorkingAccumulationPath', () => {
       currentPrincipalBalance: 1_000, scheduledMonthlyRepaymentExcludingFees: 110,
       annualInterestRate: 0.12, annualFees: 0, repaymentType: 'principalAndInterest',
       currentOffsetBalance: 100,
-      minimumRingfencedOffsetBalance: 100, mortgageAtRetirement: 'pay_off',
+      minimumRingfencedOffsetBalance: 100, prioritiseOffsetDuringAccumulation: true, mortgageAtRetirement: 'pay_off',
     }]
     const path = build(modelInputs, '2026-09-01')
     expect(path.months[0]!.closingMortgageExcessOffsetNominal).toBe(799)
@@ -239,7 +512,7 @@ describe('buildWorkingAccumulationPath', () => {
       currentPrincipalBalance: 1_000, scheduledMonthlyRepaymentExcludingFees: 110,
       annualInterestRate: 0.12, annualFees: 0, repaymentType: 'principalAndInterest',
       currentOffsetBalance: 100,
-      minimumRingfencedOffsetBalance: 100, mortgageAtRetirement: 'continue_repayments',
+      minimumRingfencedOffsetBalance: 100, prioritiseOffsetDuringAccumulation: false, mortgageAtRetirement: 'continue_repayments',
     }]
     expect(build(modelInputs).months[0]!.closingMortgageExcessOffsetNominal).toBe(0)
   })
@@ -253,6 +526,7 @@ describe('buildWorkingAccumulationPath', () => {
       currentPrincipalBalance: 10_000, scheduledMonthlyRepaymentExcludingFees: 100,
       annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
       currentOffsetBalance: 4_000, minimumRingfencedOffsetBalance: 1_000,
+      prioritiseOffsetDuringAccumulation: false,
       mortgageAtRetirement: 'continue_repayments',
     }]
     const month = build(modelInputs).months[0]!
@@ -271,6 +545,7 @@ describe('buildWorkingAccumulationPath', () => {
       currentPrincipalBalance: 5_000, scheduledMonthlyRepaymentExcludingFees: 100,
       annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
       currentOffsetBalance: 7_000, minimumRingfencedOffsetBalance: 1_000,
+      prioritiseOffsetDuringAccumulation: true,
       mortgageAtRetirement: 'pay_off',
     }]
     const month = build(modelInputs).months[0]!
@@ -299,12 +574,31 @@ describe('buildWorkingAccumulationPath', () => {
     expect(month.openingMortgageExcessOffsetNominal).toBe(0)
   })
 
+  it('invests the $30,000 opening excess when offset prioritisation is off and retirement payoff is selected', () => {
+    const modelInputs = inputs()
+    modelInputs.nonSuper.balance = 0
+    modelInputs.debts = [{
+      id: 'mortgage', name: 'Mortgage', type: 'mortgage',
+      currentPrincipalBalance: 100_000, scheduledMonthlyRepaymentExcludingFees: 100,
+      annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
+      currentOffsetBalance: 50_000, minimumRingfencedOffsetBalance: 20_000,
+      prioritiseOffsetDuringAccumulation: false,
+      mortgageAtRetirement: 'pay_off',
+    }]
+
+    const month = build(modelInputs).months[0]!
+    expect(month.debts[0]!.openingOffsetBalanceNominal).toBe(20_000)
+    expect(month.openingNonSuperBalanceNominal).toBe(30_000)
+    expect(month.openingMortgageExcessOffsetNominal).toBe(0)
+  })
+
   it('activates opening DR allocation before the first return and reconciles interest', () => {
     const modelInputs = inputs()
     modelInputs.nonSuper = {
       balance: 300_000,
       currentUnrealisedCapitalGain: 120_000,
       ownershipShareByPerson: { 'person-1': 1 },
+      futureAdditionsOwnershipShareByPerson: { 'person-1': 1 },
     }
     modelInputs.debts = [{
       id: 'mortgage', name: 'Mortgage', type: 'mortgage',
@@ -455,6 +749,7 @@ describe('buildWorkingAccumulationPath', () => {
       annualInterestRate: 0.12, annualFees: 0,
       repaymentType: 'principalAndInterest' as const,
       currentOffsetBalance: 1_000, minimumRingfencedOffsetBalance: 100,
+      prioritiseOffsetDuringAccumulation: false,
       mortgageAtRetirement: 'continue_repayments' as const,
     }
     const direct = structuredClone(base)
@@ -691,11 +986,72 @@ describe('buildWorkingAccumulationPath', () => {
     )
   })
 
-  it('carries an asymmetric owner ledger without changing the household scalar path', () => {
+  it('applies each owner’s return and tax drags to their opening non-super holdings', () => {
+    const modelInputs = debtRecyclingReturnInputs()
+    const rates = calculateNonSuperMonthlyReturn(
+      modelInputs, '2026-08-01', residentIncomeTaxRules2026_27, medicareRules2026_27,
+      { A: 199_000, B: 0 }, 199_000,
+    )
+    expect(rates.monthlyEffectiveReturnByPerson.A).toBeCloseTo(monthlyWorkingReturnByPerson.A, 15)
+    expect(rates.monthlyEffectiveReturnByPerson.B).toBeCloseTo(monthlyWorkingReturnByPerson.B, 15)
+
+    const month = buildWorkingAccumulationPath({
+      inputs: modelInputs, projectionStartDate: '2026-08-01', projectionEndDate: '2026-08-01',
+    }).months[0]!
+    expect(month.openingNonSuperBalanceByPersonNominal).toEqual({ A: 60_000, B: 40_000 })
+    expect(month.nonSuperInvestmentReturnNominal).toBeCloseTo(442.4853827424, 6)
+    expect(month.nonSuperInvestmentTaxDragNominal).toBeCloseTo(48.2783753618, 6)
+    expect(month.estimatedFutureCgtDragNominal).toBeCloseTo(78.5109927614, 6)
+
+    // Remove the month's contributions to recover the ledger just after the return.
+    expect(month.closingNonSuperBalanceByPersonNominal.A! - month.workingDirectAdditionNominal!)
+      .toBeCloseTo(60_000 * (1 + monthlyWorkingReturnByPerson.A), 6)
+    expect(month.closingNonSuperBalanceByPersonNominal.B! - month.workingRecycledNominal!)
+      .toBeCloseTo(40_000 * (1 + monthlyWorkingReturnByPerson.B), 6)
+  })
+
+  it('sums owner returns on the evolving opening ledger throughout working accumulation', () => {
+    const { months } = buildWorkingAccumulationPath({
+      inputs: debtRecyclingReturnInputs(), projectionStartDate: '2026-08-01', projectionEndDate: '2026-11-01',
+    })
+    expect(months).toHaveLength(4)
+    for (const month of months) {
+      expect(month.workingCashSurplusNominal).toBeGreaterThan(0)
+      expect(month.workingRecycledNominal).toBeGreaterThan(0)
+      const opening = month.openingNonSuperBalanceByPersonNominal
+      const expectedReturn = opening.A! * monthlyWorkingReturnByPerson.A +
+        opening.B! * monthlyWorkingReturnByPerson.B
+      expect(Math.abs(month.nonSuperInvestmentReturnNominal - expectedReturn) / expectedReturn)
+        .toBeLessThanOrEqual(1e-9)
+    }
+  })
+
+  it('keeps the working return and tax drags for a single owner', () => {
+    const couple = debtRecyclingReturnInputs()
+    const modelInputs = inputs({
+      assumptions: couple.assumptions,
+      people: [couple.people[0]!],
+      nonSuper: {
+        balance: 100_000,
+        ownershipShareByPerson: { A: 1 },
+        futureAdditionsOwnershipShareByPerson: { A: 1 },
+      },
+    })
+    const month = buildWorkingAccumulationPath({
+      inputs: modelInputs, projectionStartDate: '2026-08-01', projectionEndDate: '2026-08-01',
+    }).months[0]!
+
+    expect(month.nonSuperInvestmentReturnNominal).toBeCloseTo(398.2436062860, 6)
+    expect(month.nonSuperInvestmentTaxDragNominal).toBeCloseTo(80.4639589364, 6)
+    expect(month.estimatedFutureCgtDragNominal).toBeCloseTo(91.9588102130, 6)
+  })
+
+  it('carries each owner’s closing non-super balance into the next month', () => {
     const modelInputs = inputs()
     modelInputs.household.relationshipStatus = 'couple'
     modelInputs.people.push(person({ id: 'person-2', annualSalaryExcludingSuper: 0, superBalance: 0 }))
     modelInputs.nonSuper.ownershipShareByPerson = { 'person-1': 0.5, 'person-2': 0.5 }
+    modelInputs.nonSuper.futureAdditionsOwnershipShareByPerson = { 'person-1': 0.5, 'person-2': 0.5 }
     modelInputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.12
     modelInputs.assumptions.incomeReturnShare = 1
 

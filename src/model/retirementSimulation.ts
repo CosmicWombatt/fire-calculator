@@ -3,6 +3,7 @@ import type {
   MedicareRuleSet,
   PensionRuleSet,
   ResidentIncomeTaxRuleSet,
+  RuleKind,
   RuleResolution,
   SuperRuleSet,
 } from '../rules/repository'
@@ -24,12 +25,12 @@ import {
   isFirstDayOfMonth,
   lastDayOfMonth,
 } from './dates'
-import { calculateDebtMortgageMonth } from './debt'
+import { calculateDebtMortgageInterest, calculateDebtMortgageMonth, releaseExcessMortgageOffset } from './debt'
 import { calculateHouseholdExpensesForMonth } from './expenses'
 import { toNominalAtDate } from './money'
 import { annualEffectiveRateToMonthly } from './returns'
 import { calculateSuperEffectiveReturns, decomposeInvestmentReturn } from './investmentTax'
-import { annualRateComponentToMonthly, resolveRetiredInvestmentTaxRules, resolveRetiredNonSuperMonthlyReturn } from './nonSuperReturnSchedule'
+import { annualRateComponentToMonthly, calculateNonSuperMonthlyReturn, resolveRetiredInvestmentTaxRules, resolveRetiredNonSuperMonthlyReturn } from './nonSuperReturnSchedule'
 import {
   addToNonSuperLedger,
   applyHouseholdReturnToNonSuperLedger,
@@ -68,6 +69,7 @@ import {
   reconcileFireMortgageDebtCharacterState,
   reconcileFireNonSuperStateToLedger,
   setFireLinkedDeductiblePrincipalFromDebtMonths,
+  setFireLinkedDeductiblePrincipalFromDebts,
   sumFireNonSuperState,
   type FireMortgageDebtCharacterState,
   type FireNonSuperState,
@@ -196,6 +198,7 @@ export interface RetirementDebtMonthState {
   debtId: string
   strategy: 'continue_repayments' | 'pay_off'
   openingPrincipalBalanceNominal: number
+  openingMortgageExcessOffsetNominal: number
   openingPayoffNominal: number
   interestNominal: number
   repaymentExcludingFeesNominal: number
@@ -231,6 +234,7 @@ export interface RetirementSimulationMonth {
   debts: readonly RetirementDebtMonthState[]
   ringfencedOffsetEmergencyCashNominal: number
   mortgageExcessOffsetNominal: number
+  releasedExcessOffsetNominal: number
   openingMortgagePayoffRequiredNominal: number
   openingMortgagePayoffFundedNominal: number
   openingMortgagePayoffUnfundedNominal: number
@@ -278,10 +282,10 @@ interface MutablePersonState extends RetirementStartingPersonState {
 }
 
 export class RetirementProjectionRuleGapError extends Error {
-  readonly ruleKind: 'super' | 'pension'
+  readonly ruleKind: RuleKind
   readonly transactionDate: ISODate
 
-  constructor(ruleKind: 'super' | 'pension', transactionDate: ISODate) {
+  constructor(ruleKind: RuleKind, transactionDate: ISODate) {
     super(`No ${ruleKind} rule coverage for ${transactionDate}`)
     this.name = 'RetirementProjectionRuleGapError'
     this.ruleKind = ruleKind
@@ -306,10 +310,16 @@ export function simulateRetirement(
         exactAccessDate: getEarliestModelledSuperAccess(
           modelPerson.dateOfBirth,
           retirementStartDate,
+          rules,
+          inputs.asOfDate,
         ).exactAccessDate,
       }
     },
   )
+  const mortgageCalculationOptions = {
+    offsetAllocation: 'private_then_deductible',
+    offsetPrincipalAcceleration: 'matched_character',
+  } as const
   const debtBalances = new Map(
     options.startingState.debts.map(({ debtId, principalBalanceNominal }) => [
       debtId,
@@ -371,9 +381,7 @@ export function simulateRetirement(
   let referenceMarketState = createReferenceMarketState()
   let minimumInvestedAssetsNominal = Number.POSITIVE_INFINITY
   const nonSuperDecomposition = decomposeInvestmentReturn(inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax, inputs.assumptions.incomeReturnShare, inputs.assumptions.frankingCreditRate)
-  const superEffectiveReturns = calculateSuperEffectiveReturns(decomposeInvestmentReturn(inputs.assumptions.superNominalReturnAfterFeesBeforeTax, inputs.assumptions.incomeReturnShare, inputs.assumptions.frankingCreditRate))
-  const monthlyAccumulationReturn = annualEffectiveRateToMonthly(superEffectiveReturns.accumulation)
-  const monthlyRetirementReturn = annualEffectiveRateToMonthly(superEffectiveReturns.retirement)
+  const superDecomposition = decomposeInvestmentReturn(inputs.assumptions.superNominalReturnAfterFeesBeforeTax, inputs.assumptions.incomeReturnShare, inputs.assumptions.frankingCreditRate)
   const sequenceScenarioId = options.sequenceOfReturnsScenario
   const nonSuperTaxation =
     options.nonSuperTaxation ?? 'legacy_effective_return'
@@ -384,11 +392,18 @@ export function simulateRetirement(
   ): number => options.resolveNormalMonthlyReturn?.(environment, month, derivedMonthlyReturn) ?? derivedMonthlyReturn
   const normalNonSuperFirstTenYears = sequenceScenarioId === undefined ? [] : Array.from({ length: 120 }, (_, index) =>
     resolveNormalMonthlyReturn('non_super', addCalendarMonths(retirementStartDate, index), resolveRetiredNonSuperMonthlyReturn(inputs, addCalendarMonths(retirementStartDate, index), rules).monthlyEffectiveReturn))
-  const normalAccumulationFirstTenYears = sequenceScenarioId === undefined ? [] : Array.from({ length: 120 }, (_, index) =>
-    resolveNormalMonthlyReturn('super_accumulation', addCalendarMonths(retirementStartDate, index), monthlyAccumulationReturn))
-  const normalRetirementFirstTenYears = sequenceScenarioId === undefined ? [] : Array.from({ length: 120 }, (_, index) =>
-    resolveNormalMonthlyReturn('super_retirement', addCalendarMonths(retirementStartDate, index), monthlyRetirementReturn))
-  const monthlyAccumulationTaxDragRate = annualRateComponentToMonthly(superEffectiveReturns.incomeTaxDragRate + superEffectiveReturns.cgtDragRate, superEffectiveReturns.accumulation, monthlyAccumulationReturn)
+  const normalSuperFirstTenYears = sequenceScenarioId === undefined ? [] : Array.from({ length: 120 }, (_, index) => {
+    const month = addCalendarMonths(retirementStartDate, index)
+    const transactionDate = lastDayOfMonth(month)
+    const superRules = resolveRules(rules.resolveSuper(transactionDate), 'super', transactionDate)
+    const { accumulation, retirement } = calculateSuperEffectiveReturns(superDecomposition, superRules)
+    return {
+      accumulation: resolveNormalMonthlyReturn('super_accumulation', month, annualEffectiveRateToMonthly(accumulation)),
+      retirement: resolveNormalMonthlyReturn('super_retirement', month, annualEffectiveRateToMonthly(retirement)),
+    }
+  })
+  const normalAccumulationFirstTenYears = normalSuperFirstTenYears.map(({ accumulation }) => accumulation)
+  const normalRetirementFirstTenYears = normalSuperFirstTenYears.map(({ retirement }) => retirement)
   const ringfencedOffsetEmergencyCashNominal = inputs.debts.reduce(
     (total, debt) => total + debt.minimumRingfencedOffsetBalance,
     0,
@@ -415,6 +430,10 @@ export function simulateRetirement(
     const superResolution = rules.resolveSuper(transactionDate)
     const pensionResolution = rules.resolvePension(transactionDate)
     const superRules = resolveRules(superResolution, 'super', transactionDate)
+    const superEffectiveReturns = calculateSuperEffectiveReturns(superDecomposition, superRules)
+    const monthlyAccumulationReturn = annualEffectiveRateToMonthly(superEffectiveReturns.accumulation)
+    const monthlyRetirementReturn = annualEffectiveRateToMonthly(superEffectiveReturns.retirement)
+    const monthlyAccumulationTaxDragRate = annualRateComponentToMonthly(superEffectiveReturns.incomeTaxDragRate + superEffectiveReturns.cgtDragRate, superEffectiveReturns.accumulation, monthlyAccumulationReturn)
     const openingSuperRules = resolveRules(
       openingSuperResolution,
       'super',
@@ -426,15 +445,21 @@ export function simulateRetirement(
       transactionDate,
     )
     addRuleWarnings(warnings, superResolution)
+    addRuleWarnings(warnings, openingSuperResolution)
     addRuleWarnings(warnings, pensionResolution)
+
+    const { taxResolution, medicareResolution } = resolveRetiredInvestmentTaxRules(month, rules)
+    addRuleWarnings(warnings, taxResolution)
+    addRuleWarnings(warnings, medicareResolution)
 
     const openingNonSuperBalanceNominal = nonSuperBalanceNominal
     const openingNonSuperBalanceByPersonNominal = cloneNonSuperLedger(
       nonSuperBalanceByPersonNominal,
     )
     const openingFireNonSuperState = cloneFireNonSuperState(fireNonSuperState)
+    const openingExcessOffsets = new Map(excessOffsets)
     let openingRetirementCashReserveNominal = retirementCashReserveNominal
-    const nonSuperReturn = resolveRetiredNonSuperMonthlyReturn(inputs, month, rules)
+    const nonSuperReturn = calculateNonSuperMonthlyReturn(inputs, month, taxResolution.value, medicareResolution.value, {}, 0)
     const normalNonSuperMonthlyReturn = resolveNormalMonthlyReturn('non_super', month, nonSuperReturn.monthlyEffectiveReturn)
     for (const personId of nonSuperPersonIds) {
       progressiveMarketMonthlyReturnByPerson[personId] =
@@ -454,20 +479,17 @@ export function simulateRetirement(
     let openingMortgagePayoffFundedNominal = 0
     let openingMortgagePayoffUnfundedNominal = 0
     let openingReserveUnfundedNominal = 0
+    let payoffOpeningDebtCharacters: Map<string, FireMortgageDebtCharacterState> | undefined
     const evaluateOpeningGainSaleTax =
       (realisedGainByPersonNominal: Readonly<Record<string, number>>) => {
-            const investmentTaxRules = resolveRetiredInvestmentTaxRules(
-              month,
-              rules,
-            )
             const evaluated = evaluateRetirementOpeningGainTax({
               month,
               personIds: nonSuperPersonIds,
               relationshipStatus: inputs.household.relationshipStatus,
               realisedGainByPersonNominal,
               previousState: progressiveInvestmentTaxState,
-              taxRules: investmentTaxRules.taxRules,
-              medicareRules: investmentTaxRules.medicareRules,
+              taxRules: taxResolution.value,
+              medicareRules: medicareResolution.value,
             })
             return {
               incrementalTaxNominal: evaluated.incrementalTaxNominal,
@@ -627,14 +649,33 @@ export function simulateRetirement(
     }
 
     if (month === retirementStartDate && !resumesBeforeEndOfMonthCashFlows) {
+      fireNonSuperState = setFireLinkedDeductiblePrincipalFromDebts(
+        fireNonSuperState,
+        [...debtCharacterStates.values()],
+      )
+
       openingMortgagePayoffRequiredNominal = inputs.debts.reduce((total, debt) => {
         if (debt.mortgageAtRetirement !== 'pay_off') return total
         const principal = debtBalances.get(debt.id) ?? 0
         const reserveUsed = Math.min(excessOffsets.get(debt.id) ?? 0, principal)
         excessOffsets.set(debt.id, 0)
-        debtBalances.set(debt.id, principal - reserveUsed)
+        debtBalances.set(debt.id, 0)
+        const openingDebtCharacter = debtCharacterStates.get(debt.id)!
+        payoffOpeningDebtCharacters ??= new Map()
+        payoffOpeningDebtCharacters.set(debt.id, openingDebtCharacter)
+        debtCharacterStates.set(
+          debt.id,
+          reconcileFireMortgageDebtCharacterState(openingDebtCharacter, 0),
+        )
         return total + principal - reserveUsed
       }, 0)
+
+      if (payoffOpeningDebtCharacters !== undefined) {
+        fireNonSuperState = setFireLinkedDeductiblePrincipalFromDebts(
+          fireNonSuperState,
+          [...debtCharacterStates.values()],
+        )
+      }
 
       if (openingMortgagePayoffRequiredNominal > 0) {
         const payoff = fundCashThroughRetirementSale(
@@ -650,12 +691,6 @@ export function simulateRetirement(
         )
         openingMortgagePayoffFundedNominal = payoff.amountSuccessfullyFunded
         openingMortgagePayoffUnfundedNominal = payoff.unfundedAmount
-
-        for (const debt of inputs.debts) {
-          if (debt.mortgageAtRetirement === 'pay_off') {
-            debtBalances.set(debt.id, 0)
-          }
-        }
       }
 
       if (
@@ -671,7 +706,7 @@ export function simulateRetirement(
         ).totalNominalMonthlyCashFlow
         targetRetirementCashReserveAtFireNominal =
           firstRetiredMonthLivingExpenses *
-          (inputs.assumptions.retirementCashReserveMonths ?? 0)
+          inputs.assumptions.retirementCashReserveMonths
         const reserveOpeningTotal = nonSuperBalanceNominal
         const reserveSaleState = {
           nonSuper: fireNonSuperState,
@@ -886,106 +921,36 @@ export function simulateRetirement(
     for (const personId of nonSuperPersonIds) {
       deductibleInterestByPersonNominal[personId] = 0
     }
-    const debtMonthStates = inputs.debts.map(
-      (debt): RetirementDebtMonthState => {
-        const openingPrincipalBalanceNominal = debtBalances.get(debt.id)!
-        const openingDebtCharacterState = cloneFireMortgageDebtCharacterState(
-          debtCharacterStates.get(debt.id)!,
+    const mortgageOpenings = inputs.debts.map((debt) => {
+      const debtCharacter = debtCharacterStates.get(debt.id)!
+      const openingDebtState = {
+        privateDebt: debtCharacter.privateDebtNominal,
+        deductibleDebt: debtCharacter.deductibleDebtNominal,
+        offset: debt.minimumRingfencedOffsetBalance + (excessOffsets.get(debt.id) ?? 0),
+      }
+      if (debt.mortgageAtRetirement === 'continue_repayments') {
+        const { deductibleInterest } = calculateDebtMortgageInterest(
+          openingDebtState,
+          debt.annualInterestRate,
+          mortgageCalculationOptions.offsetAllocation,
         )
-        if (debt.mortgageAtRetirement === 'pay_off') {
-          const closingDebtCharacterState =
-            reconcileFireMortgageDebtCharacterState(
-              openingDebtCharacterState,
-              0,
-            )
-          debtCharacterStates.set(debt.id, closingDebtCharacterState)
-          return {
-            debtId: debt.id,
-            strategy: 'pay_off',
-            openingPrincipalBalanceNominal:
-              month === retirementStartDate
-                ? (options.startingState.debts.find(
-                    ({ debtId }) => debtId === debt.id,
-                  )?.principalBalanceNominal ?? 0)
-                : 0,
-            openingPayoffNominal:
-              month === retirementStartDate
-                ? (options.startingState.debts.find(
-                    ({ debtId }) => debtId === debt.id,
-                  )?.principalBalanceNominal ?? 0)
-                : 0,
-            interestNominal: 0,
-            repaymentExcludingFeesNominal: 0,
-            feesNominal: 0,
-            endOfMonthCashOutflowNominal: 0,
-            closingPrincipalBalanceNominal: 0,
-            openingDebtCharacterState,
-            closingDebtCharacterState:
-              cloneFireMortgageDebtCharacterState(closingDebtCharacterState),
-          }
-        }
-
-        const mortgageMonth = calculateDebtMortgageMonth(
-          debtInputs.get(debt.id)!,
-          {
-            privateDebt: openingDebtCharacterState.privateDebtNominal,
-            deductibleDebt: openingDebtCharacterState.deductibleDebtNominal,
-            offset:
-              debt.minimumRingfencedOffsetBalance +
-              (excessOffsets.get(debt.id) ?? 0),
-          },
-          {
-            offsetAllocation: 'private_then_deductible',
-            offsetPrincipalAcceleration: 'matched_character',
-          },
-        )
-        const debtLinkedAtInterest =
-          openingDebtCharacterState.linkedDeductiblePrincipalNominal
+        const debtLinkedAtInterest = debtCharacter.linkedDeductiblePrincipalNominal
         let assignedDebtInterest = 0
         nonSuperPersonIds.forEach((personId, index) => {
           const amount = debtLinkedAtInterest === 0
             ? 0
             : index === nonSuperPersonIds.length - 1
-              ? mortgageMonth.deductibleInterest - assignedDebtInterest
-              : mortgageMonth.deductibleInterest *
-                (openingDebtCharacterState
+              ? deductibleInterest - assignedDebtInterest
+              : deductibleInterest *
+                (debtCharacter
                   .linkedDeductiblePrincipalByPersonNominal[personId] ?? 0) /
                 debtLinkedAtInterest
           assignedDebtInterest += amount
           deductibleInterestByPersonNominal[personId] += amount
         })
-        debtBalances.set(debt.id, mortgageMonth.closingPrincipalBalance)
-        const closingDebtCharacterState =
-          applyMortgageClosingDebtCharacter(
-            openingDebtCharacterState,
-            mortgageMonth.closingDebtState.privateDebt,
-            mortgageMonth.closingDebtState.deductibleDebt,
-          )
-        debtCharacterStates.set(debt.id, closingDebtCharacterState)
-        return {
-          debtId: debt.id,
-          strategy: 'continue_repayments',
-          openingPrincipalBalanceNominal,
-          openingPayoffNominal: 0,
-          interestNominal: mortgageMonth.interest,
-          repaymentExcludingFeesNominal:
-            mortgageMonth.cashRepaymentExcludingFees,
-          feesNominal: mortgageMonth.fees,
-          endOfMonthCashOutflowNominal: mortgageMonth.totalCashOutflow,
-          closingPrincipalBalanceNominal:
-            mortgageMonth.closingPrincipalBalance,
-          openingDebtCharacterState,
-          closingDebtCharacterState:
-            cloneFireMortgageDebtCharacterState(closingDebtCharacterState),
-          privateInterestNominal: mortgageMonth.privateInterest,
-          deductibleInterestNominal: mortgageMonth.deductibleInterest,
-        }
-      },
-    )
-    fireNonSuperState = setFireLinkedDeductiblePrincipalFromDebtMonths(
-      fireNonSuperState,
-      debtMonthStates,
-    )
+      }
+      return { debt, debtCharacter, openingDebtState }
+    })
 
     let progressiveInvestmentTaxShadow: RetirementInvestmentTaxMonth | null = null
     let progressiveInvestmentTax: RetirementInvestmentTaxMonth | null = null
@@ -1000,10 +965,14 @@ export function simulateRetirement(
       (nonSuperTaxation === 'person_progressive_ytd' ||
         options.enableProgressiveInvestmentTaxShadow !== false)
     ) {
-      const investmentTaxRules = resolveRetiredInvestmentTaxRules(
-        month,
-        rules,
-      )
+      if (month === simulationStartDate && nonSuperTaxation === 'person_progressive_ytd') {
+        // A starting portfolio derived from inputs can carry linkage from before
+        // the supplied retirement debt balances were reached.
+        fireNonSuperState = setFireLinkedDeductiblePrincipalFromDebts(
+          fireNonSuperState,
+          [...debtCharacterStates.values()],
+        )
+      }
       const settlement = settleRetirementInvestmentTaxMonth({
         month,
         personIds: nonSuperPersonIds,
@@ -1017,8 +986,8 @@ export function simulateRetirement(
         incomeReturnShare: inputs.assumptions.incomeReturnShare,
         frankingCreditRate: inputs.assumptions.frankingCreditRate,
         previousState: progressiveInvestmentTaxState,
-        taxRules: investmentTaxRules.taxRules,
-        medicareRules: investmentTaxRules.medicareRules,
+        taxRules: taxResolution.value,
+        medicareRules: medicareResolution.value,
       })
       progressiveInvestmentTaxState = settlement.state
       if (nonSuperTaxation === 'legacy_effective_return') {
@@ -1154,7 +1123,10 @@ export function simulateRetirement(
         'AGE_PENSION_TAX_APPROXIMATED',
         'Age Pension is treated as available cash without detailed retirement tax or SAPTO.',
       )
-      if (compareISODates(transactionDate, '2026-09-20') >= 0) {
+      if (
+        pensionResolution.status === 'resolved' &&
+        pensionResolution.values.maximumPensionPerFortnight?.status === 'approximated'
+      ) {
         addWarning(
           warnings,
           'AGE_PENSION_RATE_INDEXATION_APPROXIMATED',
@@ -1167,6 +1139,101 @@ export function simulateRetirement(
         'Age Pension residence requirements are assumed to be satisfied.',
       )
     }
+
+    let releasedExcessOffsetNominal = 0
+    const debtMonthStates = mortgageOpenings.map(
+      ({ debt, debtCharacter, openingDebtState }): RetirementDebtMonthState => {
+        const openingPrincipalBalanceNominal = debtBalances.get(debt.id)!
+        const openingPayoffDebtCharacter = payoffOpeningDebtCharacters?.get(debt.id)
+        const openingDebtCharacterState = cloneFireMortgageDebtCharacterState(
+          openingPayoffDebtCharacter ?? debtCharacter,
+        )
+        if (debt.mortgageAtRetirement === 'pay_off') {
+          const closingDebtCharacterState = openingPayoffDebtCharacter === undefined
+            ? reconcileFireMortgageDebtCharacterState(debtCharacter, 0)
+            : debtCharacter
+          debtCharacterStates.set(debt.id, closingDebtCharacterState)
+          return {
+            debtId: debt.id,
+            strategy: 'pay_off',
+            openingPrincipalBalanceNominal:
+              month === retirementStartDate
+                ? (options.startingState.debts.find(
+                    ({ debtId }) => debtId === debt.id,
+                  )?.principalBalanceNominal ?? 0)
+                : 0,
+            openingMortgageExcessOffsetNominal: openingExcessOffsets.get(debt.id) ?? 0,
+            openingPayoffNominal:
+              month === retirementStartDate
+                ? (options.startingState.debts.find(
+                    ({ debtId }) => debtId === debt.id,
+                  )?.principalBalanceNominal ?? 0)
+                : 0,
+            interestNominal: 0,
+            repaymentExcludingFeesNominal: 0,
+            feesNominal: 0,
+            endOfMonthCashOutflowNominal: 0,
+            closingPrincipalBalanceNominal: 0,
+            openingDebtCharacterState,
+            closingDebtCharacterState:
+              cloneFireMortgageDebtCharacterState(closingDebtCharacterState),
+          }
+        }
+
+        const debtAfterSettlement = debtCharacterStates.get(debt.id)!
+        const mortgageMonth = calculateDebtMortgageMonth(
+          debt,
+          openingDebtState,
+          debtAfterSettlement === debtCharacter
+            ? mortgageCalculationOptions
+            : {
+                ...mortgageCalculationOptions,
+                debtStateBeforeRepayment: {
+                  privateDebt: debtAfterSettlement.privateDebtNominal,
+                  deductibleDebt: debtAfterSettlement.deductibleDebtNominal,
+                },
+              },
+        )
+        debtBalances.set(debt.id, mortgageMonth.closingPrincipalBalance)
+        const closingDebtCharacterState =
+          applyMortgageClosingDebtCharacter(
+            debtAfterSettlement,
+            mortgageMonth.closingDebtState.privateDebt,
+            mortgageMonth.closingDebtState.deductibleDebt,
+          )
+        debtCharacterStates.set(debt.id, closingDebtCharacterState)
+        const { retainedExcessOffset, releasedExcessOffset } = releaseExcessMortgageOffset(
+          excessOffsets.get(debt.id) ?? 0,
+          debt.minimumRingfencedOffsetBalance,
+          mortgageMonth.closingPrincipalBalance,
+        )
+        excessOffsets.set(debt.id, retainedExcessOffset)
+        releasedExcessOffsetNominal += releasedExcessOffset
+        return {
+          debtId: debt.id,
+          strategy: 'continue_repayments',
+          openingPrincipalBalanceNominal,
+          openingMortgageExcessOffsetNominal: openingExcessOffsets.get(debt.id) ?? 0,
+          openingPayoffNominal: 0,
+          interestNominal: mortgageMonth.interest,
+          repaymentExcludingFeesNominal:
+            mortgageMonth.cashRepaymentExcludingFees,
+          feesNominal: mortgageMonth.fees,
+          endOfMonthCashOutflowNominal: mortgageMonth.totalCashOutflow,
+          closingPrincipalBalanceNominal:
+            mortgageMonth.closingPrincipalBalance,
+          openingDebtCharacterState,
+          closingDebtCharacterState:
+            cloneFireMortgageDebtCharacterState(closingDebtCharacterState),
+          privateInterestNominal: mortgageMonth.privateInterest,
+          deductibleInterestNominal: mortgageMonth.deductibleInterest,
+        }
+      },
+    )
+    fireNonSuperState = setFireLinkedDeductiblePrincipalFromDebtMonths(
+      fireNonSuperState,
+      debtMonthStates,
+    )
 
     const livingExpensesNominal = calculateHouseholdExpensesForMonth(
       inputs.expenses,
@@ -1192,24 +1259,31 @@ export function simulateRetirement(
       openingReserveUnfundedNominal +
       progressiveTaxUnfundedNominal
 
-    if (endOfMonthCashSurplusBeforeWithdrawalsNominal >= 0) {
+    const investOrdinaryNonSuperAddition = (amountNominal: number): void => {
       fireNonSuperState = addUnlinkedToFireNonSuperPool(
         fireNonSuperState,
         'ordinary',
-        endOfMonthCashSurplusBeforeWithdrawalsNominal,
-        inputs.nonSuper.ownershipShareByPerson,
+        amountNominal,
+        inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       )
-      nonSuperBalanceNominal += endOfMonthCashSurplusBeforeWithdrawalsNominal
+      nonSuperBalanceNominal += amountNominal
       nonSuperBalanceByPersonNominal = addToNonSuperLedger(
         nonSuperBalanceByPersonNominal,
-        endOfMonthCashSurplusBeforeWithdrawalsNominal,
-        inputs.nonSuper.ownershipShareByPerson,
+        amountNominal,
+        inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
       )
       nonSuperBalanceByPersonNominal = reconcileNonSuperLedger(
         nonSuperBalanceByPersonNominal,
         nonSuperBalanceNominal,
         nonSuperPersonIds,
       )
+    }
+
+    if (releasedExcessOffsetNominal > 0) {
+      investOrdinaryNonSuperAddition(releasedExcessOffsetNominal)
+    }
+    if (endOfMonthCashSurplusBeforeWithdrawalsNominal >= 0) {
+      investOrdinaryNonSuperAddition(endOfMonthCashSurplusBeforeWithdrawalsNominal)
     } else {
       let requiredCash = -endOfMonthCashSurplusBeforeWithdrawalsNominal
       if (
@@ -1288,6 +1362,7 @@ export function simulateRetirement(
       debts: debtMonthStates,
       ringfencedOffsetEmergencyCashNominal,
       mortgageExcessOffsetNominal: [...excessOffsets.values()].reduce((sum, value) => sum + value, 0),
+      releasedExcessOffsetNominal,
       openingMortgagePayoffRequiredNominal,
       openingMortgagePayoffFundedNominal,
       openingMortgagePayoffUnfundedNominal,
@@ -1457,7 +1532,7 @@ function addRuleWarnings<T>(
     addWarning(
       warnings,
       'RULES_PROJECTED_BEYOND_KNOWN_HORIZON',
-      `${resolution.ruleKind} rules use ${resolution.appliedFuturePolicy === 'statutory_indexation' ? 'projected statutory indexation' : 'nominal holding'} beyond ${resolution.explicitKnownHorizonEnd ?? 'their known horizon'}.`,
+      `${resolution.ruleKind} rules use ${resolution.appliedFuturePolicy === 'statutory_indexation' ? 'projected statutory indexation' : 'nominal holding'} after explicit coverage ends.`,
     )
   }
   if (resolution.unsupportedStatutoryIndexation) {
@@ -1474,7 +1549,7 @@ function addWarning(
   code: ModelWarningCode,
   message: string,
 ): void {
-  if (!warnings.some((warning) => warning.code === code)) {
+  if (!warnings.some((warning) => warning.code === code && warning.message === message)) {
     warnings.push({ code, message })
   }
 }

@@ -1,8 +1,31 @@
 import type { FireInputs, ISODate } from '../types/inputs'
-import { calculateExactAge, compareISODates } from './dates'
-import { calculateMonthlyMortgageInterest } from './debt'
+import { createProjectedAustralianRuleRepository } from '../rules/continuation'
+import type { RuleRepository, SuperRuleSet } from '../rules/repository'
+import { calculateMaximumModelledExtraContribution } from '../super/calculateContributions'
+import {
+  calculateExactAge,
+  compareISODates,
+  getMonthTargetAgeReached,
+  getProjectionStartMonth,
+} from './dates'
+import { allocateOpeningMortgageOffset, calculateDebtMortgageInterest } from './debt'
+import {
+  calculateWorkingDebtRecycling,
+  createFireMortgageDebtCharacterState,
+} from './fireInfrastructureState'
 
 export type InputValidationErrorCode =
+  | 'EXPENSE_START_AFTER_END'
+  | 'NEGATIVE_RETIREMENT_MULTIPLIER'
+  | 'NEGATIVE_TAX_DEDUCTIONS'
+  | 'NEGATIVE_SALARY_SACRIFICE'
+  | 'NEGATIVE_EMPLOYER_SUPER_RATE'
+  | 'DUPLICATE_PERSON_ID'
+  | 'DUPLICATE_MORTGAGE_ID'
+  | 'INVALID_TARGET_AGE'
+  | 'TARGET_AGE_BEFORE_PROJECTION_START'
+  | 'INVALID_ADDITIONAL_WORK_AFTER_FIRE_MONTHS'
+  | 'NEGATIVE_CURRENT_OFFSET'
   | 'NEGATIVE_ASSET_BALANCE'
   | 'DOB_AFTER_AS_OF_DATE'
   | 'TARGET_AGE_NOT_ABOVE_YOUNGEST'
@@ -100,7 +123,7 @@ function validateFiniteNumbers(
     'assumptions.additionalWorkAfterFireMonths':
       inputs.assumptions.additionalWorkAfterFireMonths,
     'assumptions.retirementCashReserveMonths':
-      inputs.assumptions.retirementCashReserveMonths ?? 0,
+      inputs.assumptions.retirementCashReserveMonths,
     'nonSuper.balance': inputs.nonSuper.balance,
     'nonSuper.currentUnrealisedCapitalGain':
       inputs.nonSuper.currentUnrealisedCapitalGain ?? 0,
@@ -152,7 +175,7 @@ function validateFiniteNumbers(
       ],
       ['annualInterestRate', debt.annualInterestRate],
       ['annualFees', debt.annualFees],
-      ['currentOffsetBalance', debt.currentOffsetBalance ?? debt.minimumRingfencedOffsetBalance],
+      ['currentOffsetBalance', debt.currentOffsetBalance],
       [
         'minimumRingfencedOffsetBalance',
         debt.minimumRingfencedOffsetBalance,
@@ -165,16 +188,32 @@ function validateFiniteNumbers(
   })
 }
 
-export function validateInputs(inputs: FireInputs): InputValidationResult {
+export function validateInputs(
+  inputs: FireInputs,
+  rules?: Pick<RuleRepository<unknown, SuperRuleSet, unknown>, 'resolveSuper'>,
+): InputValidationResult {
   const errors: InputValidationError[] = []
   validateFiniteNumbers(inputs, errors)
-  if ((inputs.assumptions.retirementCashReserveMonths ?? 0) < 0) {
+  if (inputs.assumptions.retirementCashReserveMonths < 0) {
     addError(
       errors,
       'INVALID_RETIREMENT_CASH_RESERVE_MONTHS',
       'assumptions.retirementCashReserveMonths',
       'Retirement cash reserve months must be non-negative.',
     )
+  }
+  if (
+    Number.isFinite(inputs.assumptions.targetAge) &&
+    !Number.isSafeInteger(inputs.assumptions.targetAge)
+  ) {
+    addError(errors, 'INVALID_TARGET_AGE', 'assumptions.targetAge', 'Target age must be a whole number.')
+  }
+  const additionalWorkMonths = inputs.assumptions.additionalWorkAfterFireMonths
+  if (
+    Number.isFinite(additionalWorkMonths) &&
+    (additionalWorkMonths < 0 || !Number.isSafeInteger(additionalWorkMonths))
+  ) {
+    addError(errors, 'INVALID_ADDITIONAL_WORK_AFTER_FIRE_MONTHS', 'assumptions.additionalWorkAfterFireMonths', 'Additional work after FIRE must be a non-negative whole number of months.')
   }
   const expectedPeople =
     inputs.household.relationshipStatus === 'single' ? 1 : 2
@@ -189,9 +228,25 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
 
   const asOfDateIsValid = isValidDate(errors, 'asOfDate', inputs.asOfDate)
   const currentAges: number[] = []
+  const seenPersonIds = new Set<string>()
 
   inputs.people.forEach((person, index) => {
     const prefix = `people[${index}]`
+    if (seenPersonIds.has(person.id)) {
+      addError(errors, 'DUPLICATE_PERSON_ID', `${prefix}.id`, 'Person IDs must be unique.')
+    }
+    seenPersonIds.add(person.id)
+
+    for (const [field, value, code, message] of [
+      ['annualTaxDeductions', person.annualTaxDeductions, 'NEGATIVE_TAX_DEDUCTIONS', 'Tax deductions must not be negative.'],
+      ['annualSalarySacrifice', person.annualSalarySacrifice, 'NEGATIVE_SALARY_SACRIFICE', 'Salary sacrifice must not be negative.'],
+      ['employerSuperRate', person.employerSuperRate, 'NEGATIVE_EMPLOYER_SUPER_RATE', 'Employer super rate must not be negative.'],
+    ] as const) {
+      if (value !== undefined && Number.isFinite(value) && value < 0) {
+        addError(errors, code, `${prefix}.${field}`, message)
+      }
+    }
+
     const dobIsValid = isValidDate(
       errors,
       `${prefix}.dateOfBirth`,
@@ -283,6 +338,7 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
   }
 
   for (const [path, rate] of [
+    ['assumptions.inflation', inputs.assumptions.inflation],
     ['assumptions.nonSuperNominalReturnAfterFeesBeforeTax', inputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax],
     ['assumptions.superNominalReturnAfterFeesBeforeTax', inputs.assumptions.superNominalReturnAfterFeesBeforeTax],
   ] as const) {
@@ -312,6 +368,28 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
     addError(errors, 'INVALID_NON_SUPER_OWNERSHIP', `nonSuper.ownershipShareByPerson.${inputs.people[0].id}`, 'A single person must own 100%.')
   }
 
+  const futureOwnership = inputs.nonSuper.futureAdditionsOwnershipShareByPerson
+  if (
+    futureOwnership == null ||
+    typeof futureOwnership !== 'object' ||
+    Array.isArray(futureOwnership) ||
+    Object.keys(futureOwnership).length !== personIds.size ||
+    [...personIds].some((id) => !Object.hasOwn(futureOwnership, id)) ||
+    !isAllowedInvestmentOwner(
+      inputs.people.map(({ id }) => futureOwnership[id]),
+      inputs.household.relationshipStatus,
+    )
+  ) {
+    addError(
+      errors,
+      'INVALID_NON_SUPER_OWNERSHIP',
+      'nonSuper.futureAdditionsOwnershipShareByPerson',
+      inputs.household.relationshipStatus === 'single'
+        ? 'Future non-super additions must be owned by the single household member.'
+        : 'Future non-super additions must be owned by one household member or Joint 50/50.',
+    )
+  }
+
   inputs.expenses.forEach((expense, index) => {
     if (Number.isFinite(expense.annualAmount) && expense.annualAmount < 0) {
       addError(
@@ -322,11 +400,22 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
       )
     }
 
-    if (expense.startDate !== undefined) {
-      isValidDate(errors, `expenses[${index}].startDate`, expense.startDate)
+    if (
+      expense.retirementMultiplier !== undefined &&
+      Number.isFinite(expense.retirementMultiplier) &&
+      expense.retirementMultiplier < 0
+    ) {
+      addError(errors, 'NEGATIVE_RETIREMENT_MULTIPLIER', `expenses[${index}].retirementMultiplier`, 'Retirement multiplier must not be negative.')
     }
-    if (expense.endDate !== undefined) {
+    const startDateValid = expense.startDate !== undefined &&
+      isValidDate(errors, `expenses[${index}].startDate`, expense.startDate)
+    const endDateValid = expense.endDate !== undefined &&
       isValidDate(errors, `expenses[${index}].endDate`, expense.endDate)
+    if (
+      startDateValid && endDateValid &&
+      compareISODates(expense.startDate!, expense.endDate!) > 0
+    ) {
+      addError(errors, 'EXPENSE_START_AFTER_END', `expenses[${index}].startDate`, 'Expense start date must not be after its end date.')
     }
   })
 
@@ -346,8 +435,38 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
     }
   }
 
+  if (
+    asOfDateIsValid &&
+    currentAges.length === inputs.people.length &&
+    currentAges.length > 0 &&
+    Number.isSafeInteger(inputs.assumptions.targetAge) &&
+    inputs.assumptions.targetAge >= 0
+  ) {
+    const youngestPerson = [...inputs.people].sort((a, b) =>
+      compareISODates(b.dateOfBirth, a.dateOfBirth))[0]!
+    const targetMonth = getMonthTargetAgeReached(
+      youngestPerson.dateOfBirth,
+      inputs.assumptions.targetAge,
+    )
+    if (compareISODates(targetMonth, getProjectionStartMonth(inputs.asOfDate)) < 0) {
+      addError(errors, 'TARGET_AGE_BEFORE_PROJECTION_START', 'assumptions.targetAge', 'Target age must be reached on or after the first projection month.')
+    }
+  }
+
+  const seenMortgageIds = new Set<string>()
+  const prioritiseOffset = inputs.debts.some(
+    (debt) => debt.prioritiseOffsetDuringAccumulation === true,
+  )
   inputs.debts.forEach((debt, index) => {
     const prefix = `debts[${index}]`
+    if (seenMortgageIds.has(debt.id)) {
+      addError(errors, 'DUPLICATE_MORTGAGE_ID', `${prefix}.id`, 'Mortgage IDs must be unique.')
+    }
+    seenMortgageIds.add(debt.id)
+    const currentOffsetValid = Number.isFinite(debt.currentOffsetBalance)
+    if (currentOffsetValid && debt.currentOffsetBalance < 0) {
+      addError(errors, 'NEGATIVE_CURRENT_OFFSET', `${prefix}.currentOffsetBalance`, 'Current offset balance must not be negative.')
+    }
     const principalValid = Number.isFinite(debt.currentPrincipalBalance)
     const repaymentValid = Number.isFinite(
       debt.scheduledMonthlyRepaymentExcludingFees,
@@ -388,8 +507,8 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
     }
     if (
       offsetValid &&
-      Number.isFinite(debt.currentOffsetBalance ?? debt.minimumRingfencedOffsetBalance) &&
-      (debt.currentOffsetBalance ?? debt.minimumRingfencedOffsetBalance) < debt.minimumRingfencedOffsetBalance
+      currentOffsetValid &&
+      debt.currentOffsetBalance < debt.minimumRingfencedOffsetBalance
     ) {
       addError(
         errors,
@@ -415,7 +534,7 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
       )
     }
 
-    if (debt.prioritiseOffsetDuringAccumulation === true && debtRecycling?.enabled === true) {
+    if (prioritiseOffset && debtRecycling?.enabled === true) {
       addError(
         errors,
         'INCOMPATIBLE_WORKING_MORTGAGE_STRATEGIES',
@@ -484,30 +603,32 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
       debt.scheduledMonthlyRepaymentExcludingFees > 0 &&
       offsetValid &&
       debt.minimumRingfencedOffsetBalance >= 0 &&
+      currentOffsetValid &&
+      debt.currentOffsetBalance >= debt.minimumRingfencedOffsetBalance &&
+      (debtRecycling?.enabled !== true ||
+        (Number.isFinite(debtRecycling.currentDeductibleDebt) &&
+          debtRecycling.currentDeductibleDebt >= 0 &&
+          debtRecycling.currentDeductibleDebt <= debt.currentPrincipalBalance)) &&
       rateValid &&
       debt.annualInterestRate > -1
     ) {
-      const { interest } = calculateMonthlyMortgageInterest({
-        openingPrincipalBalance: debt.currentPrincipalBalance,
-        annualInterestRate: debt.annualInterestRate,
-        minimumRingfencedOffsetBalance:
-          debt.prioritiseOffsetDuringAccumulation === true
-            ? Math.min(
-                debt.currentOffsetBalance,
-                Math.max(
-                  debt.minimumRingfencedOffsetBalance,
-                  debt.currentPrincipalBalance,
-                ),
-              )
-            : debt.minimumRingfencedOffsetBalance,
-      })
+      const { openingOffset, cashForInvestment } = allocateOpeningMortgageOffset(debt)
+      const debtState = createFireMortgageDebtCharacterState(debt)
+      const { privateDebtNominal, deductibleDebtNominal } = debtRecycling?.enabled === true
+        ? calculateWorkingDebtRecycling(debtState, cashForInvestment)
+        : debtState
+      const { interest } = calculateDebtMortgageInterest(
+        { privateDebt: privateDebtNominal, deductibleDebt: deductibleDebtNominal, offset: openingOffset },
+        debt.annualInterestRate,
+        'private_then_deductible',
+      )
 
-      if (debt.scheduledMonthlyRepaymentExcludingFees < interest) {
+      if (debt.scheduledMonthlyRepaymentExcludingFees <= interest) {
         addError(
           errors,
           'MORTGAGE_NEGATIVE_AMORTISATION',
           `${prefix}.scheduledMonthlyRepaymentExcludingFees`,
-          'Scheduled repayment must cover modelled monthly mortgage interest.',
+          'Scheduled repayment must exceed modelled monthly mortgage interest.',
         )
       }
     }
@@ -533,6 +654,27 @@ export function validateInputs(inputs: FireInputs): InputValidationResult {
     )
   }
 
+  // Check each person whose contribution inputs are usable, so this error is
+  // reported alongside any unrelated error (MODEL §9.3, §19).
+  const contributionInputsUsable = (person: FireInputs['people'][number]): boolean =>
+    [person.annualSalaryExcludingSuper, person.annualBonus, person.annualSalarySacrifice, person.employerSuperRate ?? 0]
+      .every((value) => Number.isFinite(value) && value >= 0)
+  const inflation = inputs.assumptions.inflation
+  if (asOfDateIsValid && Number.isFinite(inflation) && inflation > -1) {
+    const contributionRules = rules ??
+      createProjectedAustralianRuleRepository(inflation)
+    const resolution = contributionRules.resolveSuper(inputs.asOfDate)
+    if (resolution.status !== 'missing') {
+      inputs.people.forEach((person, index) => {
+        if (!contributionInputsUsable(person)) return
+        const maximum = calculateMaximumModelledExtraContribution(person, resolution.value)
+        if (person.annualSalarySacrifice > maximum) {
+          addError(errors, 'CONCESSIONAL_CONTRIBUTION_EXCEEDS_MODELLED_MAXIMUM', `people[${index}].annualSalarySacrifice`, 'Salary sacrifice must not exceed the current-year maximum extra contribution included.')
+        }
+      })
+    }
+  }
+
   return { valid: errors.length === 0, errors }
 }
 
@@ -549,13 +691,7 @@ function validateDebtRecyclingOwnership(
   const sharesFinite = entries.every(([id, share]) =>
     isFiniteInput(errors, `${path}.${id}`, share))
   const shares = personIds.map((id) => ownership[id])
-  const validChoice = inputs.household.relationshipStatus === 'single'
-    ? shares.length === 1 && shares[0] === 1
-    : shares.length === 2 && (
-        (shares[0] === 1 && shares[1] === 0) ||
-        (shares[0] === 0 && shares[1] === 1) ||
-        (shares[0] === 0.5 && shares[1] === 0.5)
-      )
+  const validChoice = isAllowedInvestmentOwner(shares, inputs.household.relationshipStatus)
   if (!exactIds || !sharesFinite || !validChoice) {
     addError(
       errors,
@@ -566,4 +702,19 @@ function validateDebtRecyclingOwnership(
         : 'Debt-recycled investments must be owned by one person or Joint 50/50.',
     )
   }
+}
+
+function isAllowedInvestmentOwner(
+  shares: readonly (number | undefined)[],
+  relationshipStatus: FireInputs['household']['relationshipStatus'],
+): boolean {
+  const [first, second] = shares
+
+  return relationshipStatus === 'single'
+    ? shares.length === 1 && first === 1
+    : shares.length === 2 && (
+        (first === 1 && second === 0) ||
+        (first === 0 && second === 1) ||
+        (first === 0.5 && second === 0.5)
+      )
 }

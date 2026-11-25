@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { calculateFirePlan } from '../../src/model/calculateFirePlan'
 import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
@@ -12,6 +12,7 @@ import {
 import { runSequenceOfReturns } from '../../src/model/runSequenceOfReturns'
 import { searchReserveAwareRetirementDate } from '../../src/model/reserveAwareRetirementSearch'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
+import * as retirementSimulation from '../../src/model/retirementSimulation'
 import {
   simulateRetirement,
   type RetirementSimulationOptions,
@@ -57,7 +58,11 @@ function inputs(overrides: Partial<FireInputs['assumptions']> = {}): FireInputs 
       annualTaxDeductions: 0,
       bonusQualifiesForSuper: false,
     }],
-    nonSuper: { balance: 0, ownershipShareByPerson: { person: 1 } },
+    nonSuper: {
+      balance: 0,
+      ownershipShareByPerson: { person: 1 },
+      futureAdditionsOwnershipShareByPerson: { person: 1 },
+    },
     expenses: [],
     debts: [],
   }
@@ -81,6 +86,78 @@ function simulation(modelInputs: FireInputs): RetirementSimulationOptions {
     sequenceOfReturnsScenario: 'early_downturn',
   }
 }
+
+describe('sequence-of-returns result diagnostics', () => {
+  const simulateNormally = simulateRetirement
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it.each(['unfunded_month', 'target_ending_balance'] as const)(
+    'raises a consistency warning when Expected fails with %s',
+    (failureReason) => {
+      const modelInputs = inputs({ targetAge: 68 })
+      modelInputs.people[0]!.dateOfBirth = '1960-01-01'
+      modelInputs.nonSuper.balance = 100
+      vi.spyOn(retirementSimulation, 'simulateRetirement').mockImplementation((options) => {
+        const result = simulateNormally(options)
+        // With a zero reserve, only Expected requests both progressive tax and full reserve funding.
+        if (options.nonSuperTaxation !== 'person_progressive_ytd' ||
+            options.requireFullRetirementCashReserve !== true) return result
+        return {
+          ...result,
+          feasible: false,
+          ...(failureReason === 'unfunded_month'
+            ? { firstUnfundedMonth: options.retirementStartDate, allRequiredCashFlowsFunded: false }
+            : { targetEndingBalanceMet: false }),
+        }
+      })
+
+      const result = calculateFirePlan(modelInputs)
+
+      expect(result.validation.authoritativeRetirementSimulationValidated).toBe(true)
+      expect(result.sequenceOfReturns?.scenarios.find(({ id }) => id === 'expected')).toMatchObject({
+        passed: false,
+        failureReason,
+      })
+      expect(result.warnings.filter(({ code }) => code === 'AUTHORITATIVE_SIMULATION_INCONSISTENCY')).toEqual([
+        { code: 'AUTHORITATIVE_SIMULATION_INCONSISTENCY', message: expect.stringMatching(/expected sequence-of-returns scenario failed/i) },
+      ])
+    },
+  )
+
+  it('keeps failures in the three stressed scenarios out of the warnings', () => {
+    const modelInputs = inputs({ targetAge: 68, targetEndingBalanceReal: 100 })
+    modelInputs.people[0]!.dateOfBirth = '1960-01-01'
+    modelInputs.nonSuper.balance = 100
+
+    const result = calculateFirePlan(modelInputs)
+
+    expect(result.sequenceOfReturns?.scenarios.map(({ id, failureReason }) => [id, failureReason])).toEqual([
+      ['expected', null],
+      ['early_downturn', 'target_ending_balance'],
+      ['market_crash', 'target_ending_balance'],
+      ['extended_downturn', 'target_ending_balance'],
+    ])
+    expect(result.warnings.map(({ code }) => code)).not.toContain('AUTHORITATIVE_SIMULATION_INCONSISTENCY')
+  })
+
+  it.each([
+    { opening: 10_000.000000001, expectedShortfallReal: 0 },
+    { opening: 9_000, expectedShortfallReal: 1_000 / 1.1 },
+  ])('reports the real reserve shortfall when the nominal opening reserve is $opening', ({ opening, expectedShortfallReal }) => {
+    const modelInputs = inputs({ inflation: 0.1, retirementCashReserveMonths: 12 })
+    const { startingState, projectionEndDate } = simulation(modelInputs)
+    vi.spyOn(retirementSimulation, 'simulateRetirement').mockImplementation((options) => ({
+      ...simulateNormally(options),
+      targetRetirementCashReserveAtFireNominal: 10_000,
+      openingRetirementCashReserveAtFireNominal: opening,
+    }))
+
+    const result = runSequenceOfReturns({ inputs: modelInputs, fireDate: '2027-08-01', projectionEndDate, startingState })
+
+    expect(result.retirementCashReserveShortfallAtFireReal).toBe(expectedShortfallReal)
+  })
+})
 
 describe('deterministic sequence return paths', () => {
   it('starts the household reference market index at exactly 1.0', () => {
@@ -201,6 +278,7 @@ describe('deterministic sequence return paths', () => {
       balance: 100_000,
       currentUnrealisedCapitalGain: 50_000,
       ownershipShareByPerson: { person: 1 },
+      futureAdditionsOwnershipShareByPerson: { person: 1 },
     }
     modelInputs.expenses = [{
       id: 'living',
@@ -365,6 +443,7 @@ describe('SOR retirement cash reserve', () => {
       currentPrincipalBalance: 500, scheduledMonthlyRepaymentExcludingFees: 10,
       annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest',
       currentOffsetBalance: 100, minimumRingfencedOffsetBalance: 100,
+      prioritiseOffsetDuringAccumulation: true,
       mortgageAtRetirement: 'pay_off',
     }
     modelInputs.debts = [debt]
@@ -389,7 +468,7 @@ describe('SOR retirement cash reserve', () => {
       id: 'mortgage', name: 'Mortgage', type: 'mortgage', currentPrincipalBalance: 1,
       scheduledMonthlyRepaymentExcludingFees: 1, annualInterestRate: 0, annualFees: 0,
       repaymentType: 'principalAndInterest', currentOffsetBalance: 500,
-      minimumRingfencedOffsetBalance: 500, mortgageAtRetirement: 'continue_repayments',
+      minimumRingfencedOffsetBalance: 500, prioritiseOffsetDuringAccumulation: false, mortgageAtRetirement: 'continue_repayments',
     }]
     const options = simulation(modelInputs)
     options.requireFullRetirementCashReserve = true
@@ -534,6 +613,7 @@ describe('SOR retirement cash reserve', () => {
       annualInterestRate: 0, annualFees: 0,
       repaymentType: 'principalAndInterest', currentOffsetBalance: 500,
       minimumRingfencedOffsetBalance: 500,
+      prioritiseOffsetDuringAccumulation: false,
       mortgageAtRetirement: 'continue_repayments',
     }]
     const options = simulation(modelInputs)
@@ -573,8 +653,9 @@ describe('SOR retirement cash reserve', () => {
       { ...modelInputs.people[0]!, id: 'younger', dateOfBirth: '1970-01-01' },
     ]
     modelInputs.nonSuper.ownershipShareByPerson = { older: 0.5, younger: 0.5 }
+    modelInputs.nonSuper.futureAdditionsOwnershipShareByPerson = { older: 0.5, younger: 0.5 }
     modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 12_000 }]
-    modelInputs.debts = [{ id: 'mortgage', name: 'Mortgage', type: 'mortgage', currentPrincipalBalance: 1, scheduledMonthlyRepaymentExcludingFees: 1, annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest', currentOffsetBalance: 2_000, minimumRingfencedOffsetBalance: 2_000, mortgageAtRetirement: 'continue_repayments' }]
+    modelInputs.debts = [{ id: 'mortgage', name: 'Mortgage', type: 'mortgage', currentPrincipalBalance: 1, scheduledMonthlyRepaymentExcludingFees: 1, annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest', currentOffsetBalance: 2_000, minimumRingfencedOffsetBalance: 2_000, prioritiseOffsetDuringAccumulation: false, mortgageAtRetirement: 'continue_repayments' }]
     const options = simulation(modelInputs)
     options.projectionEndDate = '2031-12-01'
     options.startingState.nonSuperInvestmentsBalanceNominal = 7_000
@@ -655,7 +736,7 @@ describe('SOR retirement cash reserve', () => {
   it('keeps continuing mortgage cash flows and reports an ending-target-only stress failure', () => {
     const modelInputs = inputs({ retirementCashReserveMonths: 12, nonSuperNominalReturnAfterFeesBeforeTax: 0.07, targetEndingBalanceReal: 50_000 })
     modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 1_200 }]
-    modelInputs.debts = [{ id: 'mortgage', name: 'Mortgage', type: 'mortgage', currentPrincipalBalance: 2_400, scheduledMonthlyRepaymentExcludingFees: 100, annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest', currentOffsetBalance: 500, minimumRingfencedOffsetBalance: 500, mortgageAtRetirement: 'continue_repayments' }]
+    modelInputs.debts = [{ id: 'mortgage', name: 'Mortgage', type: 'mortgage', currentPrincipalBalance: 2_400, scheduledMonthlyRepaymentExcludingFees: 100, annualInterestRate: 0, annualFees: 0, repaymentType: 'principalAndInterest', currentOffsetBalance: 500, minimumRingfencedOffsetBalance: 500, prioritiseOffsetDuringAccumulation: false, mortgageAtRetirement: 'continue_repayments' }]
     const startingState = {
       nonSuperInvestmentsBalanceNominal: 30_000,
       people: [{ personId: 'person', accumulationSuperBalanceNominal: 0, retirementPhaseSuperBalanceNominal: 0, retirementPhaseCommenced: false }],

@@ -52,10 +52,15 @@ function baseInputs(people: PersonInputs[]): FireInputs {
       frankingCreditRate: 0,
       targetAge: 100,
       targetEndingBalanceReal: 0,
+      retirementCashReserveMonths: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people,
-    nonSuper: { balance: 0, ownershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])) },
+    nonSuper: {
+      balance: 0,
+      ownershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])),
+      futureAdditionsOwnershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])),
+    },
     expenses: [{ id: 'living', name: 'Living', annualAmount: 1_200 }],
     debts: [],
   }
@@ -73,6 +78,7 @@ function mortgage(strategy: 'continue_repayments' | 'pay_off'): MortgageInput {
     repaymentType: 'principalAndInterest',
     currentOffsetBalance: 0,
     minimumRingfencedOffsetBalance: 0,
+    prioritiseOffsetDuringAccumulation: strategy === 'pay_off',
     mortgageAtRetirement: strategy,
   }
 }
@@ -131,6 +137,7 @@ function workingMonth(
       monthlyMedicareLevyNominal: 0,
       monthlyNetEmploymentCashNominal: 0,
       monthlyGrossConcessionalContributionsNominal: 0,
+      annualConcessionalContributionHeadroomNominal: 0,
       monthlyStandardContributionsTaxNominal: 0,
       monthlyNetConcessionalContributionsNominal: 0,
       monthlyDivision293TaxNominal: 0,

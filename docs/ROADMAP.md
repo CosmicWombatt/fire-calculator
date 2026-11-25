@@ -8,8 +8,10 @@ Each milestone is one branch and one pull request. Start each by checking the cu
 
 | Milestone | Status |
 | --- | --- |
-| M1. Spec pass | In review (branch `m1/spec-pass`) |
-| M2. Accuracy pass | Not started |
+| M1. Spec pass | Done (PR #2) |
+| M2a. Accuracy pass: engine and rule fixes | In progress (branch `m2a/engine-fixes`) |
+| M2b. Accuracy pass: verification | Not started |
+| M2c. Accuracy pass: UI and saved drafts | Not started |
 | M3. Privacy pass | Not started |
 | M4. Ethical analytics | Not started (needs spec additions first) |
 | M5. Verifiable output pass | Not started (needs spec additions first) |
@@ -38,6 +40,11 @@ Follow the default unless a different call is recorded here.
 | D11 | Where M1 records code that differs from the spec (M1 item 3). | Decided: in "Defects found in M1" under M2 in this file. |
 | D12 | Whether the D9 self-assessment is part of M1. | Decided: no. It runs on its own branch. Its wording reaches MODEL §2.7 and UI_DESIGN.md in a later pull request, so M1 doesn't wait for ASIC's reply. |
 | D13 | Review of M1's spec changes. | Decided: before the M1 pull request, the `model-reviewer` agent reviews the whole spec diff for rules whose meaning changed by accident. |
+| D14 | Where the privacy and persistence defects from M1 (items 81–86) are fixed. | Decided: in M3, under its items 1–7. M2 does not fix them. |
+| D15 | Whether M2 is one pull request. | Decided: no. M2 is split into three sub-milestones, each with its own branch, pull request and session: M2a (rule values, independent reference code and official-calculator cases, engine and Debt Recycling engine defects), M2b (traceability, test gaps, golden scenarios, direction and reference tests, confidence record, MODEL §29), M2c (UI and saved-draft defects). M2 is done when all three are. |
+| D16 | Where each rule file's check date and result are recorded (M2 item 1). | Decided: in a "Rule checks" table in `docs/CONFIDENCE.md` (the confidence record, M2 item 3), one row per rule file, and `retrievedAt` in the metadata is updated to the check date. The metadata type does not change. |
+| D17 | Defect 77 overlaps M5 item 1. | Decided: M2c fixes **Government values used** to the current UI_DESIGN §14A. Source links wait for M5. |
+| D18 | Rule-continuation questions raised while briefing defects 6, 32, 44, 60 and 87 (Q1–Q15). | Decided: the recommended defaults. No indexed value decreases under negative inflation (including the maximum-rate approximation); each value projects from after its own explicit `effectiveTo`; the maximum contribution base is derived as cap × 100 ÷ SG rate rounded down to $10; an optional unrounded statutory base is allowed, and the cap and transfer balance cap use the rounded figure until the index numbers are researched (a known limitation in `docs/CONFIDENCE.md`); current pension rounding increments stay until defect 45 is researched (researched in M2a: the Social Security Act s1191 bases now apply); a value held past its horizon still counts as projected; per-value provenance is added to `ruleSetSummary` alongside the family fields; moved goldens are listed with their cause. The spec text lands with the B3 and B4 commits. |
 
 ## M1. Spec pass
 
@@ -108,7 +115,16 @@ Decided in G6 (24 November 2026):
 Decided in the D13 review (24 November 2026):
 - Q19. Excess offset invested at model start is owned by the future-additions owner, with or without debt recycling (MODEL §5.3, §12.2, §13.1): part of M2 defect 26.
 
+Decided in the F2 review (25 November 2026):
+- Q20. `fireDate` must pass both the reserve-aware test and the reserve-free core simulation; a month that passes only the reserve-aware test is skipped, so `capitalSurplusAtFireReal` is never negative at `fireDate` (MODEL §14.11): M2 defect 104.
+
+Decided in the G3 briefing (25 November 2026), written into DEBT_RECYCLING §16:
+- Q21. In the standalone calculator, a person's tax change with no holding in that strategy (for example the partner's family Medicare levy) is paid from household strategy cash: the direct holdings in Offset and Invest directly, the eligible strategy cash in Debt recycle; in a Stepped carry, the carry's proceeds, which join the pool (DEBT_RECYCLING §15.4): M2 defects 41 and 46.
+- Q22. Negative Debt recycle strategy cash comes from the recycling pool first, then as a capital withdrawal (market value and cost base down equally, no CGT, debt character unchanged) from direct holdings, then debt-recycled holdings: M2 defect 41.
+
 ## M2. Accuracy pass
+
+M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1 and the engine and Debt Recycling engine defects below. M2b covers items 2–5, including the reference code and official-calculator cases for item 3 (A2, A3; moved from M2a by the user, 25 November 2026), and the test defects (38, 73, 92–97). M2c covers the UI and saved-draft defects. Items 81–86 move to M3 (D14). Item 6 applies to all three.
 
 **Goal.** Every number the engine produces matches the spec, every government value matches its official source as at the audit date, and the project says plainly how far each part has been independently checked.
 
@@ -126,6 +142,17 @@ Decided in the D13 review (24 November 2026):
 4. **Reference search.** The production FIRE search matches the exhaustive reference search on every golden and property scenario (MODEL §29 item 34).
 5. **MODEL §29.** Each item is marked met, with the test that proves it, or recorded as a gap with a follow-up.
 6. **Discrepancies.** Every discrepancy found, including code defects recorded in M1, is resolved one of two ways: the code is fixed (test first), or the spec is changed with your approval. The pull request lists every rebaselined golden value and why it changed.
+
+**M2a progress (handoff, 25 November 2026).** Branch `m2a/engine-fixes`. Commits are one per task; their messages name the defects, the Codex tier and every rebaselined value.
+
+- Done: item 1 (rule checks in `docs/CONFIDENCE.md`, September 2026 Age Pension version added); defects 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 16, 26 (engine side), 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 39, 40, 41, 42, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 87, 88, 89, 90, 98, 100, 101, 104; task B7 (MODEL §10.1 access ages).
+- B7 and F5 were committed before their `model-reviewer` pass (usage limit) and reviewed afterwards; both passed, and B7's low finding is fixed in its own commit.
+- Defect 102 decided by the user (25 November 2026): spec-only, MODEL §14.4 keeps the converted split.
+- Moved to M2c: the engine side of 25 (with the **Your home** UI); 99 (new, Government values used per-value horizon); 103 (new, breakdown-only solver warning wording).
+- G2, G3 and G4 done (25 November 2026); G3 and G4 decisions Q21 and Q22.
+- Defects 100 and 101 (pre-existing, found in the E2 review) fixed in M2a at the user's request.
+- M2a is complete; A2 and A3 moved to M2b.
+- Conventions used so far: briefs follow `docs/codex-brief.md` and give hand-worked expected values; every engine task gets a `model-reviewer` pass before commit; spec gaps found while briefing are decided by the user and written into the spec in the same commit. Rule-value rebaselines from official sources need no separate approval; other rebaselines are named in the commit and the pull request.
 
 **Defects found in M1.** Places where the shipped code differs from the spec and the spec stays as written (D11). M2 fixes each one, test first. Each entry names the spec section and the code location found in M1.
 
@@ -165,7 +192,7 @@ FIRE UI
 
 *From G1 decisions (spec changed in M1; the code must follow):*
 
-25. **Your home** (Renting / Own with a mortgage / Own outright) replaces Homeownership, and Mortgage and its Your plan strategies appear only for Own with a mortgage. Today a household cannot model having no mortgage (Q1; UI_DESIGN §5, §9, §10A). The engine rejects a mortgage for a `nonHomeowner` household (MODEL §5.1).
+25. **Your home** (Renting / Own with a mortgage / Own outright) replaces Homeownership, and Mortgage and its Your plan strategies appear only for Own with a mortgage. Today a household cannot model having no mortgage (Q1; UI_DESIGN §5, §9, §10A). The engine rejects a mortgage for a `nonHomeowner` household (MODEL §5.1). This engine check lands in M2c with the UI change, because the current UI sends a mortgage for a non-homeowner and would otherwise be blocked.
 26. Couples: the current split stays an editable percentage; a new `nonSuper.futureAdditionsOwnershipShareByPerson` (Person A / Person B / Joint 50/50) owns all later ordinary/direct additions, including excess offset invested at model start (Q19). Today one map does both (Q5; MODEL §5.3, UI_DESIGN §7).
 27. A repayment equal to the first month's interest must be rejected; FIRE accepts it today (Q6; MODEL §5.5, `src/model/validateInputs.ts`).
 28. Prioritise offset on any mortgage excludes debt recycling on every mortgage; today the check is per mortgage (Q7; MODEL §5.5).
@@ -285,6 +312,17 @@ Tests (MODEL §22–24, DEBT_RECYCLING §26; M2 item 2)
 95. DEBT_RECYCLING §26 gaps: no fixture for §26.2 (zero excess cash), §26.3 (zero return, positive rate), §26.4 (both zero savings and zero benefit), §26.5 (owner symmetry), §26.9 (paired tranche timing), §26.10 per split, or §26.19 (one B-direct/A-DR fixture checking tax, accessible balance and Age Pension together); §26.21 lacks a same-sign near-zero endpoint and a reversal between sample points. Extends items 70 and 73.
 96. The engine-purity test scans five directories but not `src/engine.ts` or `src/types`, and does not check URL, clock, randomness or logging APIs (MODEL §21; `tests/unit/engineArchitecture.test.ts`).
 97. The performance test records no separate SOR run count (MODEL §24; `tests/performance/calculationEngine.performance.test.ts`).
+
+*From M2a:*
+
+98. The super investment-tax rates, preservation cohorts and unrestricted access age (`src/model/investmentTax.ts`, `src/super/preservation.ts`), and the continuous-drag minimum CGT rate (`calculateFutureCgtTaxRate`), are read from the 2026-27 rule files directly rather than the version in force at the date. A later explicit super or tax version would be ignored by those paths while the repository returns it elsewhere (MODEL §20). Pass the resolved rules through.
+99. Government values used reads only the family-level rule fields, so it shows the Age Pension family as projected only after 2027-06-30, although the maximum rate is approximated from 2027-03-20. Read the per-value `explicitHorizonEnd` and status from `ruleSetSummary.values` (MODEL §18; `src/App.tsx`). M2c, with defect 77.
+100. In the first retired month with `requireFullRetirementCashReserve` and no `pay_off` mortgage, the reserve carve runs before linked deductible principal is synced to the debt states, so a starting state whose non-super linkage disagrees with the supplied debts reclassifies against the unsynced linkage (MODEL §13.5; `src/model/retirementSimulation.ts`, reserve carve before the settlement sync). Found in the E2 review; pre-existing.
+101. In the final repayment month, floating-point differences between opening gross debt and the split components can leave a residual principal of about 1e-13, which charges one more month's fee (MODEL §12.1, §22 invariant 4; `src/model/debt.ts`). Seen in a JavaScript copy of the split in the E2 review, not yet confirmed in the engine; pre-existing.
+102. The analytical bridge to a later first access starts with zero non-super, so at the end of its first month the linked deductible debt is reclassified to private (8,000/2,000 opens September at 9,000/0 in the E4 fixture) although nothing was sold. Only the private/deductible split of interest is affected, which the analytical tax does not use, so no gap changes. Decided by the user (25 November 2026): MODEL §14.4 now states the converted split and where the deductible-interest benefit is counted; no code change (`src/model/postSuperFundingGap.ts`, `src/model/retirementSimulation.ts`). Found in the E4 review; pre-existing.
+103. When only the analytical breakdown fails, `SOLVER_FAILED_TO_BRACKET` still shows "A reliable retirement funding requirement could not be found for these inputs." beside a valid authoritative total. Pick the wording from the result (`capitalRequirementAtFire` not null) with no new code (MODEL §14.7; `src/App.tsx`). Found in the F1a review. M2c.
+104. With a retirement cash reserve, `fireDate` can be a month where the reserve-aware plan is feasible but the reserve-free core plan is not (with negative returns, cash held in the reserve loses less than invested assets). §14.8 then gives a requirement above the actual balance, and `capitalSurplusAtFireReal` is negative on a valid `fireDate`. §14.11 says the base plan must remain feasible without using the reserve. Decided by the user (25 November 2026, Q20): `fireDate` requires both to pass; MODEL §14.11 updated (`src/model/reserveAwareRetirementSearch.ts`, MODEL §14.8, §14.11). Found in the F2 review; the F2 fixture in `tests/unit/calculateFirePlan.test.ts` shows it.
+105. When an owner has linked deductible principal but a zero debt-recycled pool, `reconcileFireNonSuperStateToLedger` sets the linked fraction remaining to 0, so any sale by that owner releases all their linkage, and `planGrossFireRetirementNonSuperSale` spreads it across their debts. MODEL §13.5 gives a fraction of 0 when V = 0, so nothing should be released (`src/model/fireInfrastructureState.ts`, `src/model/fireRetirementSale.ts`). Found in the D100 review; not yet confirmed with a fixture. M2b.
 
 **How to check.** Read the confidence record. Pick one tax or Age Pension case, enter it into the official calculator and into this app, and compare the two.
 

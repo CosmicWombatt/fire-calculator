@@ -39,10 +39,15 @@ function inputs(
       frankingCreditRate: 0,
       targetAge,
       targetEndingBalanceReal: 0,
+      retirementCashReserveMonths: 0,
       additionalWorkAfterFireMonths: 0,
     },
     people,
-    nonSuper: { balance: nonSuperBalance, ownershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])) },
+    nonSuper: {
+      balance: nonSuperBalance,
+      ownershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])),
+      futureAdditionsOwnershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])),
+    },
     expenses: [],
     debts: [],
   }
@@ -150,6 +155,7 @@ describe('calculation engine acceptance scenarios', () => {
       repaymentType: 'principalAndInterest',
       currentOffsetBalance: 0,
       minimumRingfencedOffsetBalance: 0,
+      prioritiseOffsetDuringAccumulation: false,
       mortgageAtRetirement: 'continue_repayments',
     }]
 

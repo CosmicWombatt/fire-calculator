@@ -75,6 +75,7 @@ function inputs(): FireInputs {
       balance: 100_000,
       currentUnrealisedCapitalGain: OPENING_GAIN,
       ownershipShareByPerson: { owner: 1 },
+      futureAdditionsOwnershipShareByPerson: { owner: 1 },
     },
     expenses: [{ id: 'living', name: 'Living', annualAmount: 12_000 }],
     debts: [mortgage()],

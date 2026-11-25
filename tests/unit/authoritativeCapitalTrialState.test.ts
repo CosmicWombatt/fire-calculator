@@ -57,6 +57,68 @@ function candidate(): RetirementStartingState {
 }
 
 describe('authoritative capital trial-state scaling', () => {
+  it('allocates trial capital on a zero candidate to the future owner with DR off', () => {
+    const modelInputs = inputs()
+    modelInputs.debts = []
+    modelInputs.nonSuper = {
+      balance: 0,
+      ownershipShareByPerson: { you: 1, partner: 0 },
+      futureAdditionsOwnershipShareByPerson: { you: 0.5, partner: 0.5 },
+    }
+    const actual: RetirementStartingState = {
+      nonSuperInvestmentsBalanceNominal: 0,
+      nonSuperBalanceByPersonNominal: { you: 0, partner: 0 },
+      people: candidate().people,
+      debts: [],
+    }
+
+    const trial = buildAuthoritativeCapitalTrialState({
+      inputs: modelInputs, candidateState: actual, trialNonSuperNominal: 100_000,
+    })
+
+    expect(trial.nonSuperBalanceByPersonNominal).toEqual({ you: 50_000, partner: 50_000 })
+    expect(trial.fireNonSuperState!.ordinary.balanceByPersonNominal).toEqual({ you: 50_000, partner: 50_000 })
+  })
+
+  it('assigns only the extra trial capital to the future owner with DR on', () => {
+    const modelInputs = controlledSolverInputs('continue_repayments')
+    modelInputs.nonSuper.ownershipShareByPerson = { you: 1, partner: 0 }
+    modelInputs.nonSuper.futureAdditionsOwnershipShareByPerson = { you: 0, partner: 1 }
+    const actual = candidate()
+    actual.nonSuperInvestmentsBalanceNominal = 200_000
+    actual.nonSuperBalanceByPersonNominal = { you: 120_000, partner: 80_000 }
+    const fireState = actual.fireNonSuperState!
+    fireState.ordinary = {
+      balanceByPersonNominal: { you: 120_000, partner: 0 },
+      openingGainLinkedMarketValueByPersonNominal: { you: 120_000, partner: 0 },
+      openingEmbeddedGainRemainingByPersonNominal: { you: 0, partner: 0 },
+    }
+    fireState.debtRecycled = {
+      balanceByPersonNominal: { you: 0, partner: 80_000 },
+      openingGainLinkedMarketValueByPersonNominal: { you: 0, partner: 80_000 },
+      openingEmbeddedGainRemainingByPersonNominal: { you: 0, partner: 0 },
+    }
+    fireState.linkedDebtRecycledMarketValueNominal = 80_000
+    fireState.linkedDeductiblePrincipalNominal = 80_000
+    fireState.linkedDeductiblePrincipalByPersonNominal = { you: 0, partner: 80_000 }
+    actual.debts[0]!.debtCharacterState = {
+      privateDebtNominal: 520_000,
+      deductibleDebtNominal: 80_000,
+      linkedDeductiblePrincipalNominal: 80_000,
+      linkedDeductiblePrincipalByPersonNominal: { you: 0, partner: 80_000 },
+    }
+
+    const trial = buildAuthoritativeCapitalTrialState({
+      inputs: modelInputs, candidateState: actual, trialNonSuperNominal: 250_000,
+    })
+
+    expect(trial.nonSuperBalanceByPersonNominal).toEqual({ you: 120_000, partner: 130_000 })
+    expect(trial.fireNonSuperState!.ordinary.balanceByPersonNominal).toEqual({ you: 120_000, partner: 50_000 })
+    expect(trial.fireNonSuperState!.debtRecycled).toEqual(fireState.debtRecycled)
+    expect(trial.fireNonSuperState!.linkedDeductiblePrincipalByPersonNominal).toEqual({ you: 0, partner: 80_000 })
+    expect(trial.debts).toEqual(actual.debts)
+  })
+
   it('scales a reduced DR trial and reclassifies linked DD without changing gross debt', () => {
     const [you, partner] = inputs().people.map(({ id }) => id)
     const actual = candidate()
@@ -255,6 +317,7 @@ function controlledSolverInputs(
     repaymentType: 'principalAndInterest',
     currentOffsetBalance: 0,
     minimumRingfencedOffsetBalance: 0,
+    prioritiseOffsetDuringAccumulation: strategy === 'pay_off',
     mortgageAtRetirement: strategy,
     debtRecycling: {
       enabled: true,

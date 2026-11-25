@@ -23,6 +23,7 @@ function input(
       repaymentType: 'principalAndInterest',
       currentOffsetBalance: 0,
       minimumRingfencedOffsetBalance: 0,
+      prioritiseOffsetDuringAccumulation: false,
       mortgageAtRetirement: 'continue_repayments',
     },
     monthlyExcessCash: 10_000,
@@ -99,17 +100,91 @@ describe('standalone debt-recycle scenario', () => {
     const result = calculateDebtRecyclingBaselineComparison(input()).debtRecycle
 
     // July closes with a $10k pool, August with $20k, and September's $10k
-    // deposit triggers a $25k recycle before interest and repayment.
+    // deposit funds the first split's remaining $20k before repayment.
     expect(result.firstRecyclingDate).toBe('2026-09-01')
     expect(result.recyclingEvents[0]).toMatchObject({
-      targetTrancheNominal: 25_000,
-      recycledAmountNominal: 25_000,
+      targetTrancheNominal: 20_000,
+      recycledAmountNominal: 20_000,
       privateDebtBeforeNominal: 80_000,
-      privateDebtAfterNominal: 55_000,
+      privateDebtAfterNominal: 60_000,
       deductibleDebtBeforeNominal: 0,
-      deductibleDebtAfterNominal: 25_000,
+      deductibleDebtAfterNominal: 20_000,
       recyclingPoolBeforeNominal: 30_000,
-      recyclingPoolAfterNominal: 5_000,
+      recyclingPoolAfterNominal: 10_000,
+    })
+    expect(result.recyclingEvents.map((event) => [
+      event.date, event.plannedSplitId, event.recycledAmountNominal,
+    ])).toEqual([
+      ['2026-09-01', 'fixed-25000-1', 20_000],
+      ['2026-10-01', 'fixed-25000-2', 17_500],
+      ['2026-12-01', 'fixed-25000-3', 12_500],
+      ['2027-01-01', 'fixed-25000-4', 10_000],
+    ])
+    for (const event of result.recyclingEvents) {
+      expect(event.targetTrancheNominal).toBe(event.recycledAmountNominal)
+    }
+    expect(result.recyclingEvents.at(-1)?.privateDebtAfterNominal).toBe(0)
+  })
+
+  it('funds the fixed residual only after both earlier planned splits', () => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: { ...input().mortgage, currentPrincipalBalance: 60_000 },
+    })).debtRecycle
+    const events = result.recyclingEvents
+    expect(events.map((event) => [event.date, event.plannedSplitId])).toEqual([
+      ['2026-09-01', 'fixed-25000-1'],
+      ['2026-10-01', 'fixed-25000-2'],
+      ['2026-10-01', 'fixed-25000-residual'],
+    ])
+    expect(events[0]!.recycledAmountNominal).toBeCloseTo(50_000 / 3, 6)
+    expect(events[1]!.recycledAmountNominal).toBeCloseTo(12_500, 6)
+    expect(events[2]!.recycledAmountNominal).toBeCloseTo(5_000, 6)
+    expect(events[2]!.privateDebtAfterNominal).toBe(0)
+    expect(events[2]!.recyclingPoolAfterNominal).toBeCloseTo(17_500 / 3, 6)
+    expect(result.remainingRecyclingPoolNominal).toBe(0)
+  })
+
+  it('earns October growth on the pool cash left after recycling the final fixed split', () => {
+    const monthlyGrowthFactor = 1.01
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: { ...input().mortgage, currentPrincipalBalance: 60_000 },
+      assumptions: {
+        ...input().assumptions,
+        nonSuperNominalReturnAfterFeesBeforeTax: monthlyGrowthFactor ** 12 - 1,
+      },
+    })).debtRecycle
+
+    const septemberContribution = 50_000 / 3
+    const octoberRecycled = 12_500 + 5_000
+    const octoberDirect = 17_500 / 3
+    const terminalValue =
+      septemberContribution * monthlyGrowthFactor ** 10 +
+      (octoberRecycled + octoberDirect) * monthlyGrowthFactor ** 9 +
+      10_000 * (monthlyGrowthFactor ** 8 + monthlyGrowthFactor ** 7) +
+      [6, 5, 4, 3, 2, 1].reduce(
+        (value, months) => value + 20_000 * monthlyGrowthFactor ** months,
+        0,
+      )
+    expect(result.investmentMarketValueNominal).toBeCloseTo(terminalValue, 6)
+  })
+
+  it.each([
+    { type: 'fixed', trancheNominal: 25_000 },
+    { type: 'ladder' },
+  ] as const)('invests excess opening pool before the first snapshot ($type)', (strategy) => {
+    const result = calculateDebtRecyclingBaselineComparison(input({
+      mortgage: { ...input().mortgage, currentOffsetBalance: 110_000 },
+      recyclingTrancheStrategy: strategy,
+    })).debtRecycle
+
+    expect(result.afterTaxStrategyWealthNominal).toBe(250_000)
+    expect(result.wealthSnapshots[0]).toMatchObject({
+      date: '2026-07-01',
+      recyclingPoolNominal: 0,
+      privateDebtNominal: 0,
+      deductibleDebtNominal: 100_000,
+      investmentMarketValueNominal: 110_000,
+      afterTaxWealthNominal: 10_000,
     })
   })
 
@@ -439,7 +514,8 @@ describe('standalone debt-recycle scenario', () => {
       amount: event.recycledAmountNominal,
     }))).toEqual([
       { date: '2026-07-01', amount: 25_000 },
-      { date: '2026-08-01', amount: 25_000 },
+      { date: '2026-08-01', amount: 12_500 },
+      { date: '2026-08-01', amount: 12_500 },
     ])
     expect(result.totalRecycledNominal).toBe(50_000)
 

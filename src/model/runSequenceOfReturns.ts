@@ -23,7 +23,7 @@ export interface RunSequenceOfReturnsOptions {
 export function runSequenceOfReturns(
   options: RunSequenceOfReturnsOptions,
 ): SequenceOfReturnsResult {
-  const reserveMonths = options.inputs.assumptions.retirementCashReserveMonths ?? 0
+  const reserveMonths = options.inputs.assumptions.retirementCashReserveMonths
   const simulations = SEQUENCE_OF_RETURNS_SCENARIOS.map((scenario) => ({
     scenario,
     simulation: simulateRetirement({
@@ -40,6 +40,11 @@ export function runSequenceOfReturns(
   }))
   const first = simulations[0]!.simulation
   const fireYears = yearsFromAsOf(options.inputs.asOfDate, options.fireDate)
+  const reserveShortfallNominal = Math.max(
+    0,
+    first.targetRetirementCashReserveAtFireNominal -
+      first.openingRetirementCashReserveAtFireNominal,
+  )
 
   return {
     retirementCashReserveMonths: reserveMonths,
@@ -54,8 +59,7 @@ export function runSequenceOfReturns(
       options.inputs.assumptions.inflation,
     ),
     retirementCashReserveShortfallAtFireReal: toAsOfReal(
-      first.targetRetirementCashReserveAtFireNominal -
-        first.openingRetirementCashReserveAtFireNominal,
+      reserveShortfallNominal,
       fireYears,
       options.inputs.assumptions.inflation,
     ),

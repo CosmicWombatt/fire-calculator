@@ -83,12 +83,13 @@ export interface FireResult {
     string,
     {
       accessDate: ISODate
-      projectedBalanceAtAccessReal: number
+      projectedBalanceAtAccessReal: number | null
     }
   >
 
   balancesAtFire?: {
     nonSuperReal: number
+    nonSuperRealByPerson: Record<string, number>
     ringfencedOffsetEmergencyCashReal: number
     mortgageExcessOffsetReal: number
     mortgageOffsetBalanceReal: number
