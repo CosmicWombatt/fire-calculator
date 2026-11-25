@@ -2,7 +2,11 @@ import type {
   WorkingAccumulationMonth,
   WorkingAccumulationPath,
 } from '../../src/model/accumulate'
-import type { RetirementRuleResolver } from '../../src/model/retirementSimulation'
+import {
+  cloneFireMortgageDebtCharacterState,
+  cloneFireNonSuperState,
+} from '../../src/model/fireInfrastructureState'
+import type { RetirementRuleResolver, RetirementStartingState } from '../../src/model/retirementSimulation'
 import { simulateRetirement } from '../../src/model/retirementSimulation'
 import type { FireInputs, ISODate } from '../../src/types/inputs'
 
@@ -38,7 +42,7 @@ export function exhaustiveCandidateFireSearch(
       inputs: input.inputs,
       retirementStartDate: candidate.month,
       projectionEndDate: input.projectionEndDate,
-      startingState: toRetirementOpeningState(candidate),
+      startingState: referenceRetirementOpeningState(candidate),
       nonSuperTaxation: 'person_progressive_ytd',
       ...(input.rules === undefined ? {} : { rules: input.rules }),
       ...(input.assessableIncomePerFortnightExcludingDeemingNominal === undefined
@@ -68,13 +72,18 @@ export function exhaustiveCandidateFireSearch(
   }
 }
 
-function toRetirementOpeningState(candidate: WorkingAccumulationMonth) {
+export function referenceRetirementOpeningState(
+  candidate: WorkingAccumulationMonth,
+): RetirementStartingState {
   return {
     nonSuperInvestmentsBalanceNominal:
       candidate.openingNonSuperBalanceNominal,
     nonSuperBalanceByPersonNominal: {
       ...candidate.openingNonSuperBalanceByPersonNominal,
     },
+    ...(candidate.openingFireNonSuperState === undefined ? {} : {
+      fireNonSuperState: cloneFireNonSuperState(candidate.openingFireNonSuperState),
+    }),
     people: candidate.people.map((person) => ({
       personId: person.id,
       accumulationSuperBalanceNominal: person.openingSuperBalanceNominal,
@@ -85,6 +94,9 @@ function toRetirementOpeningState(candidate: WorkingAccumulationMonth) {
       debtId: debt.id,
       principalBalanceNominal: debt.openingPrincipalBalanceNominal,
       mortgageExcessOffsetNominal: debt.openingMortgageExcessOffsetNominal,
+      ...(debt.openingDebtCharacterState === undefined ? {} : {
+        debtCharacterState: cloneFireMortgageDebtCharacterState(debt.openingDebtCharacterState),
+      }),
     })),
   }
 }

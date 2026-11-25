@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
+import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
 import { calculateFirePlan } from '../../src/model/calculateFirePlan'
+import { createProjectedAustralianRuleRepository } from '../../src/rules/continuation'
+import { exhaustiveCandidateFireSearch } from '../helpers/exhaustiveCandidateFireSearch'
 import { buildGoldenFireScenario } from '../helpers/fireScenarioRegistry'
 
 describe('privacy-safe complete-engine golden scenarios', () => {
@@ -86,5 +89,43 @@ describe('privacy-safe complete-engine golden scenarios', () => {
     expect(result.fireDate).toBe('2026-08-01')
     expect(result.capitalRequirementAtFire!.totalRequiredAccessibleCapitalAtFireReal).toBe(500)
     expect(result.projectedEndingBalanceAtFireReal).toBe(500)
+  })
+
+  it('hardening H5: pay_off with retained excess offset matches the reference search', () => {
+    const inputs = buildGoldenFireScenario('golden-h5')
+    const result = calculateFirePlan(inputs)
+
+    // August payoff is short $500 ($1,000 principal less $500 excess offset),
+    // with no non-super or super. August interest is $1, leaving $891 principal
+    // after the $110 repayment. Untaxed salary of $1,000 less repayment and $10
+    // fees leaves $880. The offset target drops to $891, releasing $9 and leaving
+    // no offset capacity, so non-super reaches $889. Super receives $120 less
+    // $18 contributions tax. September payoff uses $491 excess offset and $400
+    // non-super, preserving the $400 Emergency fund with no ongoing expenses.
+    expect(result.financialIndependenceDate).toBe('2026-09-01')
+    expect(result.fireDate).toBe('2026-09-01')
+    expect(result.mortgageExcessOffsetAtFireReal).toBeCloseTo(491, 6)
+    expect(result.ringfencedOffsetEmergencyCashAtFireReal).toBeCloseTo(400, 6)
+    expect(result.mortgageOffsetBalanceAtFireReal).toBeCloseTo(891, 6)
+    expect(result.accessibleNonSuperAtFireReal).toBeCloseTo(889, 6)
+    expect(result.balancesAtFire!.superRealByPerson.single).toBeCloseTo(102, 6)
+    const firstRetired = result.projection.find(({ hasRetired }) => hasRetired)!
+    expect(firstRetired.debtBalanceReal).toBe(0)
+    expect(firstRetired.ringfencedOffsetEmergencyCashReal).toBe(400)
+    // Super ($102) is accessible, so the date alone would not catch a payoff
+    // that ignored the offset; pin the split and the post-payoff non-super.
+    expect(result.mortgagesAtFire![0]!.offsetAvailableForPayoffReal).toBeCloseTo(491, 6)
+    expect(result.mortgagesAtFire![0]!.remainingPayoffFromAccessibleAssetsReal).toBeCloseTo(400, 6)
+    expect(firstRetired.nonSuperBalanceReal).toBeCloseTo(489, 6)
+
+    const { projectionStartDate, projectionEndDate } = result
+    const rules = createProjectedAustralianRuleRepository(inputs.assumptions.inflation)
+    const accumulationPath = buildWorkingAccumulationPath({
+      inputs, projectionStartDate, projectionEndDate, rules,
+    })
+    const reference = exhaustiveCandidateFireSearch({
+      inputs, accumulationPath, projectionEndDate, rules,
+    })
+    expect(reference.fireDate).toBe('2026-09-01')
   })
 })

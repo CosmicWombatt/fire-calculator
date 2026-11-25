@@ -160,6 +160,22 @@ export const goldenFireScenarios = [
       return modelInputs
     },
   },
+  {
+    id: 'golden-h5',
+    source: 'golden',
+    title: 'hardening H5: pay_off with retained excess offset matches the reference search',
+    build: () => {
+      const modelInputs = goldenInputs([person('single', '1960-01-15')], 68)
+      modelInputs.people[0]!.annualSalaryExcludingSuper = 12_000
+      modelInputs.nonSuper.balance = 0
+      modelInputs.debts = [mortgage({
+        mortgageAtRetirement: 'pay_off',
+        currentOffsetBalance: 900,
+        minimumRingfencedOffsetBalance: 400,
+      })]
+      return modelInputs
+    },
+  },
 ] as const satisfies readonly FireScenario[]
 
 export function buildGoldenFireScenario(id: (typeof goldenFireScenarios)[number]['id']): FireInputs {

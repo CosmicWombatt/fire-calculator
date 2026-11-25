@@ -19,7 +19,7 @@ describe('complete-household FIRE scenario registry', () => {
     const ids = allFireScenarios.map(({ id }) => id)
 
     expect(new Set(ids).size).toBe(ids.length)
-    expect(goldenFireScenarios).toHaveLength(7)
+    expect(goldenFireScenarios).toHaveLength(8)
     expect(propertyFireScenarios).toHaveLength(22)
   })
 
