@@ -305,15 +305,24 @@ describe('section 24 calculation-engine performance structure', () => {
       } else if (scenario.expectedFireOutcome === 'no-fire') {
         expect(result.fireDate).toBeNull()
       }
+      const reserveAwareCandidates =
+        performanceDiagnostics.reserveAwareCandidateMonthsExamined?.length ?? 0
       expect(performanceDiagnostics.totalCandidateMonthsExamined).toBe(
-        searchDiagnostics.candidateMonthsExamined.length +
-          (performanceDiagnostics.reserveAwareCandidateMonthsExamined?.length ?? 0),
+        searchDiagnostics.candidateMonthsExamined.length + reserveAwareCandidates,
       )
+      // Final FIRE candidates with a reserve can run a second, core simulation.
+      const maxCoreRetests = scenario.inputs.assumptions.retirementCashReserveMonths > 0
+        ? reserveAwareCandidates
+        : 0
       expect(
         performanceDiagnostics.fullProgressiveCandidateSimulationsExecuted,
       ).toBeLessThanOrEqual(
-        performanceDiagnostics.totalCandidateMonthsExamined,
+        performanceDiagnostics.totalCandidateMonthsExamined + maxCoreRetests,
       )
+      if (scenario.name === 'retirement reserve') {
+        expect(performanceDiagnostics.postAccessFeasibilitySimulationsExecuted).toBe(7)
+        expect(performanceDiagnostics.fullProgressiveCandidateSimulationsExecuted).toBe(7)
+      }
       expect(performanceDiagnostics.candidatesRejectedByPreSuperTest).toBe(0)
       expect(performanceDiagnostics.safeStructuralRejections).toBe(0)
       expect(performanceDiagnostics.signedGapSolverCalls).toBeLessThanOrEqual(1)

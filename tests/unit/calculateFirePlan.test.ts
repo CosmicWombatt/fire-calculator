@@ -7,14 +7,14 @@ import {
   FireInputValidationError,
 } from '../../src/model/calculateFirePlan'
 import { toRetirementOpeningState } from '../../src/model/candidateFireSearch'
-import { calendarMonthsBetween, firstDayOfMonth } from '../../src/model/dates'
+import { addCalendarMonths, calendarMonthsBetween, firstDayOfMonth } from '../../src/model/dates'
 import { toAsOfReal, toNominalAtDate } from '../../src/model/money'
 import { simulateRetirement } from '../../src/model/retirementSimulation'
 import { validateFireDate } from '../../src/model/validateFireDate'
 import * as continuation from '../../src/rules/continuation'
 import { superRules2026_27 } from '../../src/rules/super/2026-27'
 import { getMaximumModelledExtraContribution } from '../../src/super/maximumModelledExtraContribution'
-import type { FireInputs } from '../../src/types/inputs'
+import type { FireInputs, ISODate } from '../../src/types/inputs'
 import type { FireResult } from '../../src/types/result'
 import { firePlanInputs as inputs } from '../helpers/firePlanInputs'
 import { ruleRepositoryForTest } from '../helpers/ruleRepositoryForTest'
@@ -29,25 +29,27 @@ function buildWorkingPath(
   return { rules, accumulationPath }
 }
 
-describe('calculateFirePlan', () => {
-  it('solves the core capital at FIRE without using the feasible reserve-aware result at the actual balance', () => {
-    const modelInputs = inputs()
-    modelInputs.nonSuper.balance = 1_473
-    modelInputs.assumptions.targetAge = 67
-    modelInputs.assumptions.targetEndingBalanceReal = 800
-    modelInputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = -0.05
-    modelInputs.assumptions.retirementCashReserveMonths = 2
-    modelInputs.assumptions.additionalWorkAfterFireMonths = 1
-    modelInputs.expenses = [
-      { id: 'living', name: 'Living', annualAmount: 1_200 },
-      { id: 'work', name: 'Work', annualAmount: 540, retirementMultiplier: 0 },
-    ]
+function negativeReturnReserveInputs(): FireInputs {
+  const modelInputs = inputs()
+  modelInputs.nonSuper.balance = 1_473
+  modelInputs.assumptions.targetAge = 67
+  modelInputs.assumptions.targetEndingBalanceReal = 800
+  modelInputs.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = -0.05
+  modelInputs.assumptions.retirementCashReserveMonths = 2
+  modelInputs.assumptions.additionalWorkAfterFireMonths = 1
+  modelInputs.expenses = [
+    { id: 'living', name: 'Living', annualAmount: 1_200 },
+    { id: 'work', name: 'Work', annualAmount: 540, retirementMultiplier: 0 },
+  ]
+  return modelInputs
+}
 
+describe('calculateFirePlan', () => {
+  it('has no FIRE date when every final candidate fails the core plan, and solves core capital without a reserve', () => {
+    const modelInputs = negativeReturnReserveInputs()
     const result = calculateFirePlan(modelInputs)
-    expect(result.financialIndependenceDate).toBe('2026-08-01')
-    expect(result.fireDate).toBe('2026-09-01')
     const { accumulationPath, rules } = buildWorkingPath(modelInputs, result)
-    const candidate = accumulationPath.months.find(({ month }) => month === result.fireDate)!
+    const candidate = accumulationPath.months.find(({ month }) => month === '2026-09-01')!
     const startingState = toRetirementOpeningState(candidate)
     const request = {
       inputs: modelInputs,
@@ -59,15 +61,89 @@ describe('calculateFirePlan', () => {
     const reserveAware = simulateRetirement({ ...simulationRequest, requireFullRetirementCashReserve: true })
     expect(reserveAware.openingRetirementCashReserveAtFireNominal).toBe(200)
     expect(reserveAware.feasible).toBe(true)
-    expect(simulateRetirement(simulationRequest).feasible).toBe(false)
+    expect(simulateRetirement({ ...simulationRequest, requireFullRetirementCashReserve: false }).feasible).toBe(false)
 
     const standalone = solveAuthoritativeCapitalRequirement({ ...request, retirementStartingState: startingState })
-    const requiredCapital = result.capitalRequirementAtFire?.totalRequiredAccessibleCapitalAtFireReal
-    expect(requiredCapital).toBe(standalone.requiredAccessibleCapitalAtRetirementNominal)
-    expect(requiredCapital).toBeGreaterThan(candidate.openingNonSuperBalanceNominal)
-    expect(result.assumptionsSummary.performanceDiagnostics).toMatchObject({
-      capitalRequirementAtFireSimulations: standalone.simulationsExecuted,
+    expect(standalone.requiredAccessibleCapitalAtRetirementNominal).toBeGreaterThan(candidate.openingNonSuperBalanceNominal)
+    expect(standalone.simulationAtRequiredCapital).toMatchObject({
+      feasible: true,
+      openingRetirementCashReserveAtFireNominal: 0,
     })
+    expect(result).toMatchObject({
+      financialIndependenceDate: '2026-08-01',
+      strategyReadyDate: '2026-08-01',
+      fireDate: null,
+      capitalRequirementAtFire: null,
+      capitalSurplusAtFireReal: null,
+    })
+    expect(result.assumptionsSummary.performanceDiagnostics).toMatchObject({
+      capitalRequirementAtFireSimulations: 0,
+    })
+  })
+
+  it('skips a reserve-only final candidate and selects the first later month that passes both simulations', () => {
+    const modelInputs = negativeReturnReserveInputs()
+    modelInputs.people[0]!.annualSalaryExcludingSuper = 120
+    modelInputs.expenses[1]!.annualAmount = 660
+    modelInputs.expenses[1]!.endDate = '2026-08-31'
+
+    const result = calculateFirePlan(modelInputs)
+    const { accumulationPath, rules } = buildWorkingPath(modelInputs, result)
+    const extraWorkMinimum = addCalendarMonths(
+      result.financialIndependenceDate!,
+      modelInputs.assumptions.additionalWorkAfterFireMonths,
+    )
+    const initialCandidate = result.strategyReadyDate! > extraWorkMinimum
+      ? result.strategyReadyDate!
+      : extraWorkMinimum
+    const firstPassingMonth = '2026-10-01'
+    const simulateCandidate = (date: ISODate, requireFullRetirementCashReserve: boolean) =>
+      simulateRetirement({
+        inputs: modelInputs,
+        retirementStartDate: date,
+        projectionEndDate: result.projectionEndDate,
+        startingState: toRetirementOpeningState(accumulationPath.months.find(({ month }) => month === date)!),
+        rules,
+        nonSuperTaxation: 'person_progressive_ytd',
+        requireFullRetirementCashReserve,
+      })
+
+    expect(initialCandidate).toBe('2026-09-01')
+    for (let date = initialCandidate; date < firstPassingMonth; date = addCalendarMonths(date, 1)) {
+      const reserveFeasible = simulateCandidate(date, true).feasible
+      const coreFeasible = simulateCandidate(date, false).feasible
+      if (date === initialCandidate) {
+        expect(reserveFeasible).toBe(true)
+        expect(coreFeasible).toBe(false)
+      }
+      expect(reserveFeasible && coreFeasible, date).toBe(false)
+    }
+    expect(simulateCandidate(firstPassingMonth, true).feasible).toBe(true)
+    expect(simulateCandidate(firstPassingMonth, false).feasible).toBe(true)
+    expect(result.fireDate).toBe(firstPassingMonth)
+    expect(result.capitalSurplusAtFireReal).toBeGreaterThanOrEqual(0)
+    expect(result.assumptionsSummary.performanceDiagnostics).toMatchObject({
+      totalCandidateMonthsExamined: 4,
+      postAccessFeasibilitySimulationsExecuted: 6,
+      fullProgressiveCandidateSimulationsExecuted: 6,
+    })
+  })
+
+  it('reports a non-negative core capital surplus at FIRE across reserve scenarios', () => {
+    let fireDatesFound = 0
+    for (const startingBalance of [1_473, 1_600, 2_000]) {
+      for (const reserveMonths of [1, 2, 4]) {
+        const modelInputs = negativeReturnReserveInputs()
+        modelInputs.nonSuper.balance = startingBalance
+        modelInputs.assumptions.retirementCashReserveMonths = reserveMonths
+        const result = calculateFirePlan(modelInputs)
+        if (result.fireDate === null) continue
+        fireDatesFound += 1
+        expect(result.capitalSurplusAtFireReal, `balance ${startingBalance}, reserve ${reserveMonths}`)
+          .toBeGreaterThanOrEqual(-1e-9)
+      }
+    }
+    expect(fireDatesFound).toBeGreaterThan(0)
   })
 
   it('reuses the feasible reserve-free FIRE simulation in the capital solve', () => {

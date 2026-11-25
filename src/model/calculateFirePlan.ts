@@ -255,6 +255,8 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     startDate: initialFinalCandidate,
     rules,
     requireFullRetirementCashReserve: reserveMonths > 0,
+    requireCoreFeasibility: reserveMonths > 0,
+    knownCoreCandidateSimulation: search.winningCandidate ?? undefined,
     knownCandidateSimulation:
       strategySearch?.winningCandidate?.knownSimulation ??
       search.winningCandidate ?? undefined,
