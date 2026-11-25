@@ -61,7 +61,7 @@ codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium -s workspace-write \
 
 Read only the report file and `git diff`, not Codex's event stream. Send review findings to the same session with `codex exec resume --last -o <report> "<numbered findings>"`.
 
-**Effort tiers.** Pass the model and effort explicitly every time; don't rely on the global Codex config.
+**Effort tiers.** Pass the model and effort explicitly every time; don't rely on the global Codex config. Choose the tier after the brief is written, from what the brief pins down. A tier in the roadmap or a handoff is an estimate made before the brief: check it against the table, and if the brief gives the change and its expected values, drop to Medium.
 
 | Tier | Use for |
 | --- | --- |
