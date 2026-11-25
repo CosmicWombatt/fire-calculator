@@ -138,7 +138,7 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1, the reference code
 
 **M2a progress (handoff, 25 November 2026).** Branch `m2a/engine-fixes`. Commits are one per task; their messages name the defects, the Codex tier and every rebaselined value.
 
-- Done: item 1 (rule checks in `docs/CONFIDENCE.md`, September 2026 Age Pension version added); defects 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 16, 26 (engine side), 27, 28, 30, 31, 32, 33, 34, 35, 37, 42, 44 (pension dates), 47, 48, 49, 50, 52, 54, 55, 58, 56, 57, 60, 61, 63, 64, 65 (`CONCESSIONAL_CAP_EXCEEDED` part), 66, 67, 68, 69, 70, 71, 72, 87, 89, 90, 98.
+- Done: item 1 (rule checks in `docs/CONFIDENCE.md`, September 2026 Age Pension version added); defects 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 16, 26 (engine side), 27, 28, 30, 31, 32, 33, 34, 35, 37, 42, 44 (pension dates), 47, 48, 49, 50, 52, 54, 55, 56, 57, 58, 60, 61, 63, 64, 65 (`CONCESSIONAL_CAP_EXCEEDED` part), 66, 67, 68, 69, 70, 71, 72, 87, 89, 90, 98.
 - Open spec question from F2 review: defect 104.
 - Defect 102 decided by the user (25 November 2026): spec-only, MODEL §14.4 keeps the converted split.
 - Moved to M2c: the engine side of 25 (with the **Your home** UI); 99 (new, Government values used per-value horizon); 103 (new, breakdown-only solver warning wording).
