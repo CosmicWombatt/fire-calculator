@@ -649,6 +649,11 @@ export function simulateRetirement(
     }
 
     if (month === retirementStartDate && !resumesBeforeEndOfMonthCashFlows) {
+      fireNonSuperState = setFireLinkedDeductiblePrincipalFromDebts(
+        fireNonSuperState,
+        [...debtCharacterStates.values()],
+      )
+
       openingMortgagePayoffRequiredNominal = inputs.debts.reduce((total, debt) => {
         if (debt.mortgageAtRetirement !== 'pay_off') return total
         const principal = debtBalances.get(debt.id) ?? 0

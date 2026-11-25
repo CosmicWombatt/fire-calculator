@@ -124,7 +124,7 @@ Decided in the G3 briefing (25 November 2026), written into DEBT_RECYCLING §16:
 
 ## M2. Accuracy pass
 
-M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1, the reference code and official-calculator cases for item 3, and the engine and Debt Recycling engine defects below. M2b covers items 2–5 and the test defects (38, 73, 92–97). M2c covers the UI and saved-draft defects. Items 81–86 move to M3 (D14). Item 6 applies to all three.
+M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1 and the engine and Debt Recycling engine defects below. M2b covers items 2–5, including the reference code and official-calculator cases for item 3 (A2, A3; moved from M2a by the user, 25 November 2026), and the test defects (38, 73, 92–97). M2c covers the UI and saved-draft defects. Items 81–86 move to M3 (D14). Item 6 applies to all three.
 
 **Goal.** Every number the engine produces matches the spec, every government value matches its official source as at the audit date, and the project says plainly how far each part has been independently checked.
 
@@ -145,14 +145,13 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1, the reference code
 
 **M2a progress (handoff, 25 November 2026).** Branch `m2a/engine-fixes`. Commits are one per task; their messages name the defects, the Codex tier and every rebaselined value.
 
-- Done: item 1 (rule checks in `docs/CONFIDENCE.md`, September 2026 Age Pension version added); defects 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 16, 26 (engine side), 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 39, 40, 41, 42, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 87, 88, 89, 90, 98, 104; task B7 (MODEL §10.1 access ages).
+- Done: item 1 (rule checks in `docs/CONFIDENCE.md`, September 2026 Age Pension version added); defects 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 16, 26 (engine side), 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 39, 40, 41, 42, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 87, 88, 89, 90, 98, 100, 101, 104; task B7 (MODEL §10.1 access ages).
 - B7 and F5 were committed before their `model-reviewer` pass (usage limit) and reviewed afterwards; both passed, and B7's low finding is fixed in its own commit.
 - Defect 102 decided by the user (25 November 2026): spec-only, MODEL §14.4 keeps the converted split.
 - Moved to M2c: the engine side of 25 (with the **Your home** UI); 99 (new, Government values used per-value horizon); 103 (new, breakdown-only solver warning wording).
 - G2, G3 and G4 done (25 November 2026); G3 and G4 decisions Q21 and Q22.
-- Still open and pre-existing, not yet assigned: defects 100 (month-1 reserve carve before the linkage sync) and 101 (final-month 1e-13 residual).
-- Remaining M2a tasks, with estimated tier (set the real tier from the finished brief, CLAUDE.md "Effort tiers"):
-  - A2 and A3 (Claude: spec-only reference code in `tests/helpers`, official-calculator cases); these may move to M2b.
+- Defects 100 and 101 (pre-existing, found in the E2 review) fixed in M2a at the user's request.
+- M2a is complete; A2 and A3 moved to M2b.
 - Conventions used so far: briefs follow `docs/codex-brief.md` and give hand-worked expected values; every engine task gets a `model-reviewer` pass before commit; spec gaps found while briefing are decided by the user and written into the spec in the same commit. Rule-value rebaselines from official sources need no separate approval; other rebaselines are named in the commit and the pull request.
 
 **Defects found in M1.** Places where the shipped code differs from the spec and the spec stays as written (D11). M2 fixes each one, test first. Each entry names the spec section and the code location found in M1.
@@ -323,6 +322,7 @@ Tests (MODEL §22–24, DEBT_RECYCLING §26; M2 item 2)
 102. The analytical bridge to a later first access starts with zero non-super, so at the end of its first month the linked deductible debt is reclassified to private (8,000/2,000 opens September at 9,000/0 in the E4 fixture) although nothing was sold. Only the private/deductible split of interest is affected, which the analytical tax does not use, so no gap changes. Decided by the user (25 November 2026): MODEL §14.4 now states the converted split and where the deductible-interest benefit is counted; no code change (`src/model/postSuperFundingGap.ts`, `src/model/retirementSimulation.ts`). Found in the E4 review; pre-existing.
 103. When only the analytical breakdown fails, `SOLVER_FAILED_TO_BRACKET` still shows "A reliable retirement funding requirement could not be found for these inputs." beside a valid authoritative total. Pick the wording from the result (`capitalRequirementAtFire` not null) with no new code (MODEL §14.7; `src/App.tsx`). Found in the F1a review. M2c.
 104. With a retirement cash reserve, `fireDate` can be a month where the reserve-aware plan is feasible but the reserve-free core plan is not (with negative returns, cash held in the reserve loses less than invested assets). §14.8 then gives a requirement above the actual balance, and `capitalSurplusAtFireReal` is negative on a valid `fireDate`. §14.11 says the base plan must remain feasible without using the reserve. Decided by the user (25 November 2026, Q20): `fireDate` requires both to pass; MODEL §14.11 updated (`src/model/reserveAwareRetirementSearch.ts`, MODEL §14.8, §14.11). Found in the F2 review; the F2 fixture in `tests/unit/calculateFirePlan.test.ts` shows it.
+105. When an owner has linked deductible principal but a zero debt-recycled pool, `reconcileFireNonSuperStateToLedger` sets the linked fraction remaining to 0, so any sale by that owner releases all their linkage, and `planGrossFireRetirementNonSuperSale` spreads it across their debts. MODEL §13.5 gives a fraction of 0 when V = 0, so nothing should be released (`src/model/fireInfrastructureState.ts`, `src/model/fireRetirementSale.ts`). Found in the D100 review; not yet confirmed with a fixture. M2b.
 
 **How to check.** Read the confidence record. Pick one tax or Age Pension case, enter it into the official calculator and into this app, and compare the two.
 

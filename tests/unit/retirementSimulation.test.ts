@@ -299,6 +299,49 @@ describe('simulateRetirement cash flow and access', () => {
     expect(closing.linkedDeductiblePrincipalByPersonNominal[owner]).toBeCloseTo(closing.deductibleDebtNominal, 9)
   })
 
+  it.each([4_000, 10_000])('uses continuing mortgage linkage for the opening reserve carve (portfolio linkage: %s)', (portfolioLinkedPrincipal) => {
+    const modelOptions = options({
+      nonSuperTaxation: 'person_progressive_ytd',
+      requireFullRetirementCashReserve: true,
+    })
+    const owner = 'person-a'
+    const debt = mortgage({
+      currentPrincipalBalance: 20_000,
+      scheduledMonthlyRepaymentExcludingFees: 100,
+      annualInterestRate: 0,
+      annualFees: 0,
+      debtRecycling: {
+        enabled: true,
+        currentDeductibleDebt: 10_000,
+        currentDebtRecycledInvestmentsBalance: 40_000,
+        ownershipShareByPerson: { [owner]: 1 },
+      },
+    })
+    modelOptions.inputs.debts = [debt]
+    modelOptions.inputs.nonSuper.balance = 40_000
+    modelOptions.inputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 60_000 }]
+    modelOptions.inputs.assumptions.retirementCashReserveMonths = 2
+    const fireState = createFireNonSuperState(modelOptions.inputs)
+    fireState.linkedDeductiblePrincipalNominal = portfolioLinkedPrincipal
+    fireState.linkedDeductiblePrincipalByPersonNominal[owner] = portfolioLinkedPrincipal
+    modelOptions.startingState.nonSuperInvestmentsBalanceNominal = 40_000
+    modelOptions.startingState.fireNonSuperState = fireState
+    modelOptions.startingState.debts = [{
+      debtId: debt.id,
+      principalBalanceNominal: debt.currentPrincipalBalance,
+      debtCharacterState: createFireMortgageDebtCharacterState(debt),
+    }]
+
+    const month = simulateRetirement(modelOptions).months[0]!
+    const opening = month.debts[0]!.openingDebtCharacterState
+    expect(month.openingRetirementCashReserveNominal).toBe(10_000)
+    expect(month.returnBearingOpeningNonSuperBalanceByPersonNominal[owner]).toBe(30_000)
+    // The reserve sells $10,000 of the $40,000 recycled pool, moving
+    // $10,000 × ($10,000 / $40,000) = $2,500 of deductible principal to private.
+    expect(opening.privateDebtNominal - 10_000).toBe(2_500)
+    expect(10_000 - opening.deductibleDebtNominal).toBe(2_500)
+  })
+
   it.each([false, true])('clears the paid-off mortgage before payoff and reserve sales (continuing mortgage: %s)', (hasContinuingMortgage) => {
     const modelOptions = options({
       nonSuperTaxation: 'person_progressive_ytd',
