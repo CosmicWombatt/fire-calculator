@@ -362,9 +362,9 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     }] : []),
   ])
   const immediateSolveWasReused = fireDate === projectionStartDate
-  const signedGapSolverCalls = validation.capitalRequirement === undefined ? 0 : 1
-  const signedGapSolverIterations =
-    validation.capitalRequirement?.postSuperFundingGapCalculation.solver.iterations ?? 0
+  const signedGapSolver = validation.capitalRequirement?.postSuperFundingGapCalculation?.solver
+  const signedGapSolverCalls = signedGapSolver === undefined ? 0 : 1
+  const signedGapSolverIterations = signedGapSolver?.iterations ?? 0
   const authoritativeCapitalSolverCalls = immediateSolveWasReused ? 1 : 2
   const authoritativeCapitalSolverIterations =
     (immediateSolveWasReused ? 0 : immediate.authoritative?.iterations ?? 0) +

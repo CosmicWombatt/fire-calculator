@@ -1,7 +1,7 @@
 import { getEarliestModelledSuperAccess, resolveSuperAccessRules } from '../super/preservation'
 import type { FireInputs, ISODate } from '../types/inputs'
 import type { FireCapitalRequirement } from '../types/result'
-import { buildAccessibilityPeriods, type AccessibleSuperPoint } from './accessibilityPeriods'
+import { firstAccessibleSuperPointAtCandidate, type AccessibleSuperPoint } from './accessibilityPeriods'
 import { addCalendarMonths, calendarMonthsBetween, firstDayOfMonth } from './dates'
 import { toAsOfReal } from './money'
 import {
@@ -41,14 +41,14 @@ export interface FireCapitalRequirementCalculation
   analyticalTotalRequiredAccessibleCapitalAtFireNominal: number
   simulationAdjustmentNominal: number
   totalRequiredAccessibleCapitalAtFireNominal: number
-  postSuperFundingGapCalculation: PostSuperFundingGapResult
+  postSuperFundingGapCalculation?: PostSuperFundingGapResult
 }
 
-export function calculateFireCapitalRequirement(
-  input: FireCapitalRequirementInput,
-): FireCapitalRequirementCalculation {
+function resolvePersonSuperAccessDates(
+  input: Pick<FireCapitalRequirementInput, 'inputs' | 'candidateRetirementMonth' | 'rules'>,
+) {
   const superAccessRules = resolveSuperAccessRules(input.inputs.asOfDate, input.rules)
-  const personSuperAccessDates = input.inputs.people.map((person) => ({
+  return input.inputs.people.map((person) => ({
     personId: person.id,
     exactAccessDate: getEarliestModelledSuperAccess(
       person.dateOfBirth,
@@ -56,16 +56,20 @@ export function calculateFireCapitalRequirement(
       superAccessRules,
     ).exactAccessDate,
   }))
-  const firstAccessPreview = buildAccessibilityPeriods(input.candidateRetirementMonth, personSuperAccessDates).firstAccessibleSuperPointAtCandidate!
-  const returnScheduleEnd = firstAccessPreview.month > input.projectionEndDate ? firstAccessPreview.month : input.projectionEndDate
+}
+
+export function calculateFireCapitalRequirement(
+  input: FireCapitalRequirementInput,
+): FireCapitalRequirementCalculation {
   const nominalMonthlyNonSuperReturns: number[] = []
-  for (let month = input.candidateRetirementMonth; month <= returnScheduleEnd; month = addCalendarMonths(month, 1)) {
+  for (let month = input.candidateRetirementMonth; month <= input.projectionEndDate; month = addCalendarMonths(month, 1)) {
     nominalMonthlyNonSuperReturns.push(resolveRetiredNonSuperMonthlyReturn(input.inputs, month, input.rules).monthlyEffectiveReturn)
   }
   const preSuper = calculatePreSuperCapital({
     candidateRetirementMonth: input.candidateRetirementMonth,
+    projectionEndDate: input.projectionEndDate,
     asOfDate: input.inputs.asOfDate,
-    personSuperAccessDates,
+    personSuperAccessDates: resolvePersonSuperAccessDates(input),
     expenses: input.inputs.expenses,
     debts: input.inputs.debts,
     debtStates: input.retirementStartingState.debts.map(
@@ -78,41 +82,41 @@ export function calculateFireCapitalRequirement(
     annualInflationRate: input.inputs.assumptions.inflation,
     nominalMonthlyNonSuperReturns,
   })
-  const postSuper = calculatePostSuperFundingGap({
-    inputs: input.inputs,
-    candidateRetirementMonth: input.candidateRetirementMonth,
-    projectionEndDate: input.projectionEndDate,
-    retirementStartingState: input.retirementStartingState,
-    ...(input.rules === undefined ? {} : { rules: input.rules }),
-    ...(input.assessableIncomePerFortnightExcludingDeemingNominal === undefined
-      ? {}
-      : {
-          assessableIncomePerFortnightExcludingDeemingNominal:
-            input.assessableIncomePerFortnightExcludingDeemingNominal,
-        }),
-  })
-  const firstAccess = postSuper.firstAccessibleSuperPointAtCandidate
+  const firstAccess = preSuper.firstAccessibleSuperPointAtCandidate
+  const postSuper = firstAccess.month > input.projectionEndDate
+    ? undefined
+    : calculatePostSuperFundingGap({
+        inputs: input.inputs,
+        candidateRetirementMonth: input.candidateRetirementMonth,
+        projectionEndDate: input.projectionEndDate,
+        retirementStartingState: input.retirementStartingState,
+        ...(input.rules === undefined ? {} : { rules: input.rules }),
+        ...(input.assessableIncomePerFortnightExcludingDeemingNominal === undefined
+          ? {}
+          : {
+              assessableIncomePerFortnightExcludingDeemingNominal:
+                input.assessableIncomePerFortnightExcludingDeemingNominal,
+            }),
+      })
+  const postSuperAccess = postSuper?.firstAccessibleSuperPointAtCandidate
 
   if (
-    firstAccess.month !==
-      preSuper.firstAccessibleSuperPointAtCandidate.month ||
-    firstAccess.instant !==
-      preSuper.firstAccessibleSuperPointAtCandidate.instant ||
-    firstAccess.returnPeriodsFromCandidateStart !==
-      preSuper.firstAccessibleSuperPointAtCandidate
-        .returnPeriodsFromCandidateStart
+    postSuperAccess !== undefined &&
+    (postSuperAccess.month !== firstAccess.month ||
+      postSuperAccess.instant !== firstAccess.instant ||
+      postSuperAccess.returnPeriodsFromCandidateStart !== firstAccess.returnPeriodsFromCandidateStart)
   ) {
     throw new Error('pre-super and post-super first-access points disagree')
   }
 
   const postSuperFundingGapAtFirstAccessNominal =
-    postSuper.postSuperFundingGapAtFirstAccess
+    postSuper?.postSuperFundingGapAtFirstAccess ?? 0
   const positivePostSuperGapAtFirstAccessNominal = Math.max(
     0,
     postSuperFundingGapAtFirstAccessNominal,
   )
   const positivePostSuperGapCapitalAtFireNominal =
-    (firstAccess.returnPeriodsFromCandidateStart === 0
+    (postSuper === undefined || firstAccess.returnPeriodsFromCandidateStart === 0
       ? positivePostSuperGapAtFirstAccessNominal
       : presentValueOfEndOfMonthCashFlowsThroughSchedule(
           [...Array(firstAccess.returnPeriodsFromCandidateStart - 1).fill(0), positivePostSuperGapAtFirstAccessNominal],
@@ -157,11 +161,9 @@ export function calculateFireCapitalRequirement(
       candidateYearsFromAsOf,
       inflation,
     ),
-    postSuperFundingGapAtFirstAccessReal: toAsOfReal(
-      postSuperFundingGapAtFirstAccessNominal,
-      firstAccessYearsFromAsOf,
-      inflation,
-    ),
+    postSuperFundingGapAtFirstAccessReal: postSuper === undefined
+      ? 0
+      : toAsOfReal(postSuperFundingGapAtFirstAccessNominal, firstAccessYearsFromAsOf, inflation),
     positivePostSuperGapCapitalAtFireReal: toAsOfReal(
       positivePostSuperGapCapitalAtFireNominal,
       candidateYearsFromAsOf,
@@ -178,7 +180,35 @@ export function calculateFireCapitalRequirement(
       candidateYearsFromAsOf,
       inflation,
     ),
-    postSuperFundingGapCalculation: postSuper,
+    ...(postSuper === undefined ? {} : { postSuperFundingGapCalculation: postSuper }),
+  }
+}
+
+export function emptyFireCapitalBreakdown(
+  input: Pick<FireCapitalRequirementInput, 'inputs' | 'candidateRetirementMonth' | 'rules'>,
+): FireCapitalRequirementCalculation {
+  const firstAccess = firstAccessibleSuperPointAtCandidate(
+    input.candidateRetirementMonth,
+    resolvePersonSuperAccessDates(input),
+  )!
+
+  return {
+    firstAccessibleSuperPointAtCandidate: firstAccess,
+    preSuperLivingCapitalAtFireNominal: 0,
+    preSuperMortgageCapitalAtFireNominal: 0,
+    postSuperFundingGapAtFirstAccessNominal: 0,
+    positivePostSuperGapAtFirstAccessNominal: 0,
+    positivePostSuperGapCapitalAtFireNominal: 0,
+    analyticalTotalRequiredAccessibleCapitalAtFireNominal: 0,
+    simulationAdjustmentNominal: 0,
+    totalRequiredAccessibleCapitalAtFireNominal: 0,
+    preSuperLivingCapitalAtFireReal: 0,
+    preSuperMortgageCapitalAtFireReal: 0,
+    postSuperFundingGapAtFirstAccessReal: 0,
+    positivePostSuperGapCapitalAtFireReal: 0,
+    analyticalTotalRequiredAccessibleCapitalAtFireReal: 0,
+    simulationAdjustmentReal: 0,
+    totalRequiredAccessibleCapitalAtFireReal: 0,
   }
 }
 

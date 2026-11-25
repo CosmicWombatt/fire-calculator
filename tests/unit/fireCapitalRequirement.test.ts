@@ -87,6 +87,36 @@ function mortgage(): MortgageInput {
 }
 
 describe('calculateFireCapitalRequirement', () => {
+  it.each([
+    { strategy: 'no mortgage', principal: 0, mortgageCapital: 0, total: 800 },
+    { strategy: 'continue_repayments', principal: 1_000, mortgageCapital: 960, total: 1_760 },
+    { strategy: 'pay_off', principal: 500, mortgageCapital: 500, total: 1_300 },
+  ] as const)('treats the whole horizon as pre-super with $strategy', ({
+    strategy, principal, mortgageCapital, total,
+  }) => {
+    const model = input('1990-03-15')
+    model.projectionEndDate = '2027-03-01'
+    model.inputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 1_200 }]
+    if (strategy !== 'no mortgage') {
+      const debt = { ...mortgage(), mortgageAtRetirement: strategy }
+      model.inputs.debts = [debt]
+      model.retirementStartingState.debts = [
+        { debtId: debt.id, principalBalanceNominal: principal },
+      ]
+    }
+
+    const result = calculateFireCapitalRequirement(model)
+
+    expect(result.preSuperLivingCapitalAtFireNominal).toBe(800)
+    expect(result.preSuperMortgageCapitalAtFireNominal).toBe(mortgageCapital)
+    expect(result.postSuperFundingGapAtFirstAccessNominal).toBe(0)
+    expect(result.positivePostSuperGapAtFirstAccessNominal).toBe(0)
+    expect(result.positivePostSuperGapCapitalAtFireNominal).toBe(0)
+    expect(result.analyticalTotalRequiredAccessibleCapitalAtFireNominal).toBe(total)
+    expect(result.firstAccessibleSuperPointAtCandidate.month).toBe('2050-03-01')
+    expect(result.postSuperFundingGapCalculation).toBeUndefined()
+  })
+
   it('includes a positive post-super funding gap', () => {
     const model = input()
     model.inputs.expenses = [

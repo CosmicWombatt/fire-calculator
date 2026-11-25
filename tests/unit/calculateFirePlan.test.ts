@@ -13,48 +13,8 @@ import { superRules2026_27 } from '../../src/rules/super/2026-27'
 import { getMaximumModelledExtraContribution } from '../../src/super/maximumModelledExtraContribution'
 import type { FireInputs } from '../../src/types/inputs'
 import type { FireResult } from '../../src/types/result'
+import { firePlanInputs as inputs } from '../helpers/firePlanInputs'
 import { ruleRepositoryForTest } from '../helpers/ruleRepositoryForTest'
-
-function inputs(): FireInputs {
-  return {
-    asOfDate: '2026-08-01',
-    household: {
-      relationshipStatus: 'single',
-      homeownership: 'homeowner',
-      assumeAgePensionResidenceEligible: false,
-    },
-    assumptions: {
-      inflation: 0,
-      nonSuperNominalReturnAfterFeesBeforeTax: 0,
-      superNominalReturnAfterFeesBeforeTax: 0,
-      incomeReturnShare: 0,
-      frankingCreditRate: 0,
-      targetAge: 68,
-      targetEndingBalanceReal: 0,
-      retirementCashReserveMonths: 0,
-      additionalWorkAfterFireMonths: 0,
-    },
-    people: [
-      {
-        id: 'person-a',
-        dateOfBirth: '1960-01-15',
-        superBalance: 0,
-        annualSalaryExcludingSuper: 0,
-        annualBonus: 0,
-        annualSalarySacrifice: 0,
-        annualTaxDeductions: 0,
-        bonusQualifiesForSuper: false,
-      },
-    ],
-    nonSuper: {
-      balance: 100,
-      ownershipShareByPerson: { "person-a": 1 },
-      futureAdditionsOwnershipShareByPerson: { "person-a": 1 },
-    },
-    expenses: [],
-    debts: [],
-  }
-}
 
 function buildWorkingPath(
   inputs: FireInputs,
@@ -445,6 +405,39 @@ describe('calculateFirePlan', () => {
     expect(result.additionalWorkAfterFireMonths).toBe(0)
     expect(result.financialIndependenceDate).toBe(result.fireDate)
     expect(result.additionalProjectedLegacyFromAdditionalWorkReal).toBe(0)
+  })
+
+  it('reports immediate FIRE when the projection ends before first super access', () => {
+    const modelInputs = inputs()
+    modelInputs.people[0]!.dateOfBirth = '1990-03-15'
+    modelInputs.assumptions.targetAge = 37
+    modelInputs.assumptions.targetEndingBalanceReal = 5_000
+    modelInputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 12_000 }]
+    modelInputs.nonSuper.balance = 100_000
+
+    const result = calculateFirePlan(modelInputs)
+
+    expect(result.projectionEndDate).toBe('2027-03-01')
+    expect(result.projectionStartDate).toBe('2026-08-01')
+    expect(result.fireDate).toBe(result.projectionStartDate)
+    expect(result.capitalRequirementAtFire).toMatchObject({
+      preSuperLivingCapitalAtFireReal: 8_000,
+      preSuperMortgageCapitalAtFireReal: 0,
+      postSuperFundingGapAtFirstAccessReal: 0,
+      positivePostSuperGapCapitalAtFireReal: 0,
+      analyticalTotalRequiredAccessibleCapitalAtFireReal: 8_000,
+    })
+    const requirement = result.capitalRequirementAtFire!
+    const total = requirement.totalRequiredAccessibleCapitalAtFireReal
+    expect(total).toBeGreaterThanOrEqual(13_000)
+    expect(total).toBeLessThanOrEqual(13_001)
+    expect(requirement.simulationAdjustmentReal).toBe(total - 8_000)
+    expect(result.fireNumberTodayReal).toBe(total)
+    expect(result.warnings.map(({ code }) => code)).not.toContain('SOLVER_FAILED_TO_BRACKET')
+    expect(result.assumptionsSummary.performanceDiagnostics).toMatchObject({
+      signedGapSolverCalls: 0,
+      signedGapSolverIterations: 0,
+    })
   })
 
   it('reports FIRE number today as a total requirement rather than a current-asset gap', () => {

@@ -19,6 +19,7 @@ export interface PreSuperDebtState {
 
 export interface PreSuperCapitalInput {
   candidateRetirementMonth: ISODate
+  projectionEndDate: ISODate
   asOfDate: ISODate
   personSuperAccessDates: readonly PersonSuperAccessDate[]
   expenses: readonly ExpenseItem[]
@@ -72,12 +73,9 @@ export function calculatePreSuperCapital(
             : total,
         0,
       )
-  const preAccessEndOfMonthCount = accessAtRetirementOpening
-    ? 0
-    : calendarMonthsBetween(
-        input.candidateRetirementMonth,
-        firstAccess.month,
-      )
+  const preAccessEndOfMonthCount = firstAccess.month > input.projectionEndDate
+    ? calendarMonthsBetween(input.candidateRetirementMonth, input.projectionEndDate) + 1
+    : calendarMonthsBetween(input.candidateRetirementMonth, firstAccess.month)
   const preSuperLivingCashFlowsNominal: number[] = []
   const preSuperContinuedMortgageCashFlowsNominal: number[] = []
   const excessOffsetByDebtId = new Map(

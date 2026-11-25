@@ -6,6 +6,7 @@ import type {
 } from './accumulate'
 import {
   calculateFireCapitalRequirement,
+  emptyFireCapitalBreakdown,
   reconcileFireCapitalRequirement,
   type FireCapitalRequirementCalculation,
 } from './fireCapitalRequirement'
@@ -128,10 +129,9 @@ export function validateFireDate(
     | undefined
   let solverError: string | undefined
 
-  if (input.calculateCapitalRequirement !== false) try {
-    const analyticalCapitalRequirement = calculateFireCapitalRequirement({
+  if (input.calculateCapitalRequirement !== false) {
+    const requirementInput = {
       inputs: input.inputs,
-      candidateRetirementMonth: input.fireDate,
       projectionEndDate: input.projectionEndDate,
       retirementStartingState: startingState,
       ...(input.rules === undefined ? {} : { rules: input.rules }),
@@ -141,52 +141,66 @@ export function validateFireDate(
             assessableIncomePerFortnightExcludingDeemingNominal:
               input.assessableIncomePerFortnightExcludingDeemingNominal,
           }),
-    })
-    authoritativeCapitalRequirement = solveAuthoritativeCapitalRequirement({
-      inputs: input.inputs,
-      retirementStartDate: input.fireDate,
-      projectionEndDate: input.projectionEndDate,
-      retirementStartingState: startingState,
-      knownFeasibleActualCandidate: forwardSimulationFeasible
-        ? {
-            inputs: input.inputs,
-            retirementStartDate: input.fireDate,
-            projectionEndDate: input.projectionEndDate,
-            retirementStartingState: startingState,
-            rules: input.rules,
-            assessableIncomePerFortnightExcludingDeemingNominal:
-              input.assessableIncomePerFortnightExcludingDeemingNominal,
-            simulation: retirementSimulation,
-          }
-        : undefined,
-      ...(input.rules === undefined ? {} : { rules: input.rules }),
-      ...(input.assessableIncomePerFortnightExcludingDeemingNominal === undefined
-        ? {}
-        : {
-            assessableIncomePerFortnightExcludingDeemingNominal:
-              input.assessableIncomePerFortnightExcludingDeemingNominal,
-          }),
-    })
-    const yearsFromAsOf = calendarMonthsBetween(
-      firstDayOfMonth(input.inputs.asOfDate),
-      input.fireDate,
-    ) / 12
-    const authoritativeTotalReal = toAsOfReal(
-      authoritativeCapitalRequirement.requiredAccessibleCapitalAtRetirementNominal,
-      yearsFromAsOf,
-      input.inputs.assumptions.inflation,
-    )
-    capitalRequirement = reconcileFireCapitalRequirement(
-      analyticalCapitalRequirement,
-      authoritativeCapitalRequirement.requiredAccessibleCapitalAtRetirementNominal,
-      authoritativeTotalReal,
-    )
-  } catch (error) {
-    solverError = error instanceof Error ? error.message : String(error)
-    warnings.push({
-      code: 'SOLVER_FAILED_TO_BRACKET',
-      message: `FIRE capital requirement could not be calculated: ${solverError}`,
-    })
+    }
+    const analyticalInput = { ...requirementInput, candidateRetirementMonth: input.fireDate }
+    let analyticalCapitalRequirement: FireCapitalRequirementCalculation | undefined
+    let analyticalError: string | undefined
+
+    try {
+      analyticalCapitalRequirement = calculateFireCapitalRequirement(analyticalInput)
+    } catch (error) {
+      analyticalError = error instanceof Error ? error.message : String(error)
+    }
+
+    let authoritativeTotalReal: number | undefined
+    try {
+      authoritativeCapitalRequirement = solveAuthoritativeCapitalRequirement({
+        ...requirementInput,
+        retirementStartDate: input.fireDate,
+        knownFeasibleActualCandidate: forwardSimulationFeasible
+          ? {
+              inputs: input.inputs,
+              retirementStartDate: input.fireDate,
+              projectionEndDate: input.projectionEndDate,
+              retirementStartingState: startingState,
+              rules: input.rules,
+              assessableIncomePerFortnightExcludingDeemingNominal:
+                input.assessableIncomePerFortnightExcludingDeemingNominal,
+              simulation: retirementSimulation,
+            }
+          : undefined,
+      })
+      const yearsFromAsOf = calendarMonthsBetween(
+        firstDayOfMonth(input.inputs.asOfDate),
+        input.fireDate,
+      ) / 12
+      authoritativeTotalReal = toAsOfReal(
+        authoritativeCapitalRequirement.requiredAccessibleCapitalAtRetirementNominal,
+        yearsFromAsOf,
+        input.inputs.assumptions.inflation,
+      )
+    } catch (error) {
+      solverError = error instanceof Error ? error.message : String(error)
+      warnings.push({
+        code: 'SOLVER_FAILED_TO_BRACKET',
+        message: `FIRE capital requirement could not be calculated: ${solverError}`,
+      })
+    }
+
+    if (authoritativeCapitalRequirement !== undefined && authoritativeTotalReal !== undefined) {
+      capitalRequirement = reconcileFireCapitalRequirement(
+        analyticalCapitalRequirement ?? emptyFireCapitalBreakdown(analyticalInput),
+        authoritativeCapitalRequirement.requiredAccessibleCapitalAtRetirementNominal,
+        authoritativeTotalReal,
+      )
+
+      if (analyticalError !== undefined) {
+        warnings.push({
+          code: 'SOLVER_FAILED_TO_BRACKET',
+          message: `FIRE capital breakdown could not be calculated: ${analyticalError}`,
+        })
+      }
+    }
   }
 
   const capitalSurplusAtFireNominal = capitalRequirement === undefined

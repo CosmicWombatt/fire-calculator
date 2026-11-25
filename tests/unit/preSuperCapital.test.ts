@@ -27,6 +27,7 @@ function mortgage(overrides: Partial<MortgageInput> = {}): MortgageInput {
 function input(overrides: Partial<PreSuperCapitalInput> = {}): PreSuperCapitalInput {
   return {
     candidateRetirementMonth: '2050-09-01',
+    projectionEndDate: '2051-09-01',
     asOfDate: '2050-09-01',
     personSuperAccessDates: [
       { personId: 'person-a', exactAccessDate: '2050-11-17' },
@@ -116,6 +117,22 @@ describe('calculatePreSuperCapital living bridge', () => {
 })
 
 describe('calculatePreSuperCapital mortgage requirements', () => {
+  it('includes living costs and continued repayments through plan end before access', () => {
+    const loan = mortgage()
+    const result = calculatePreSuperCapital(input({
+      candidateRetirementMonth: '2026-08-01',
+      projectionEndDate: '2027-03-01',
+      asOfDate: '2026-08-01',
+      personSuperAccessDates: [{ personId: 'person-a', exactAccessDate: '2050-03-15' }],
+      debts: [loan],
+      debtStates: [{ debtId: loan.id, openingPrincipalBalanceNominal: 1_000 }],
+      nominalMonthlyNonSuperReturns: Array<number>(8).fill(0),
+    }))
+
+    expect(result.preSuperLivingCashFlowsNominal).toEqual(Array<number>(8).fill(100))
+    expect(result.preSuperContinuedMortgageCashFlowsNominal).toEqual(Array<number>(8).fill(120))
+  })
+
   it('includes only continued repayments before access', () => {
     const loan = mortgage()
     const result = calculatePreSuperCapital(
