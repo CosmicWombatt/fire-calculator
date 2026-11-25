@@ -363,7 +363,7 @@ export function reconcileFireNonSuperStateToLedger(
       }
       const closingDr = result.debtRecycled.balanceByPersonNominal[personId] ?? 0
       const linkedUnitRemainingFraction = openingDr === 0
-        ? 0
+        ? 1
         : Math.max(0, Math.min(1, closingDr / openingDr))
       result.linkedDeductiblePrincipalByPersonNominal[personId] =
         (result.linkedDeductiblePrincipalByPersonNominal[personId] ?? 0) *

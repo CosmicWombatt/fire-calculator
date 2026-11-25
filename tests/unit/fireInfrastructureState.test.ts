@@ -6,6 +6,7 @@ import {
   cloneFireNonSuperState,
   createFireMortgageDebtCharacterState,
   createFireNonSuperState,
+  createZeroFireNonSuperState,
   fireNonSuperBalanceByPerson,
   reconcileFireMortgageDebtCharacterState,
   reconcileFireNonSuperStateToLedger,
@@ -162,6 +163,52 @@ describe('FIRE debt-recycling and opening-gain infrastructure state', () => {
     const cloned = cloneFireNonSuperState(afterAddition)
     cloned.ordinary.balanceByPersonNominal.partner = 1
     expect(afterAddition.ordinary.balanceByPersonNominal.partner).toBe(870_000)
+  })
+
+  it('preserves linked principal when reducing a ledger with a zero debt-recycled pool', () => {
+    const opening = createZeroFireNonSuperState(['A'])
+    opening.ordinary.balanceByPersonNominal.A = 100_000
+    opening.debtRecycled.balanceByPersonNominal.A = 0
+    opening.linkedDeductiblePrincipalByPersonNominal.A = 50_000
+    opening.linkedDeductiblePrincipalNominal = 50_000
+
+    const closing = reconcileFireNonSuperStateToLedger(opening, { A: 90_000 })
+
+    expect(closing.ordinary.balanceByPersonNominal.A).toBe(90_000)
+    expect(closing.debtRecycled.balanceByPersonNominal.A).toBe(0)
+    expect(closing.linkedDeductiblePrincipalByPersonNominal.A).toBe(50_000)
+    expect(closing.linkedDeductiblePrincipalNominal).toBe(50_000)
+  })
+
+  it('releases linked principal pro rata only for the owner with a positive debt-recycled pool', () => {
+    const opening = createZeroFireNonSuperState(['A', 'B'])
+    opening.ordinary.balanceByPersonNominal = { A: 60_000, B: 30_000 }
+    opening.debtRecycled.balanceByPersonNominal = { A: 0, B: 20_000 }
+    opening.linkedDebtRecycledMarketValueNominal = 20_000
+    opening.linkedDeductiblePrincipalByPersonNominal = { A: 40_000, B: 30_000 }
+    opening.linkedDeductiblePrincipalNominal = 70_000
+
+    const closing = reconcileFireNonSuperStateToLedger(opening, { A: 30_000, B: 25_000 })
+
+    expect(closing.ordinary.balanceByPersonNominal).toEqual({ A: 30_000, B: 15_000 })
+    expect(closing.debtRecycled.balanceByPersonNominal).toEqual({ A: 0, B: 10_000 })
+    expect(closing.linkedDeductiblePrincipalByPersonNominal).toEqual({ A: 40_000, B: 15_000 })
+    expect(closing.linkedDeductiblePrincipalNominal).toBe(55_000)
+    expect(closing.linkedDebtRecycledMarketValueNominal).toBe(10_000)
+  })
+
+  it('releases all linked principal when a positive debt-recycled pool is fully withdrawn', () => {
+    const opening = createZeroFireNonSuperState(['A'])
+    opening.ordinary.balanceByPersonNominal.A = 80_000
+    opening.debtRecycled.balanceByPersonNominal.A = 20_000
+    opening.linkedDebtRecycledMarketValueNominal = 20_000
+    opening.linkedDeductiblePrincipalByPersonNominal.A = 50_000
+    opening.linkedDeductiblePrincipalNominal = 50_000
+
+    const closing = reconcileFireNonSuperStateToLedger(opening, { A: 0 })
+
+    expect(closing.linkedDeductiblePrincipalByPersonNominal.A).toBe(0)
+    expect(closing.linkedDeductiblePrincipalNominal).toBe(0)
   })
 
   it('reconciles debt character mechanically as gross principal amortises', () => {
