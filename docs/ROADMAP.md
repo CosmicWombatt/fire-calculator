@@ -145,14 +145,13 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1, the reference code
 
 **M2a progress (handoff, 25 November 2026).** Branch `m2a/engine-fixes`. Commits are one per task; their messages name the defects, the Codex tier and every rebaselined value.
 
-- Done: item 1 (rule checks in `docs/CONFIDENCE.md`, September 2026 Age Pension version added); defects 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 16, 26 (engine side), 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 42, 44, 45, 47, 48, 49, 50, 52, 54, 55, 56, 57, 58, 59, 60, 61, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 87, 88, 89, 90, 98, 104; task B7 (MODEL §10.1 access ages).
+- Done: item 1 (rule checks in `docs/CONFIDENCE.md`, September 2026 Age Pension version added); defects 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 16, 26 (engine side), 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 39, 40, 41, 42, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 87, 88, 89, 90, 98, 104; task B7 (MODEL §10.1 access ages).
 - B7 and F5 were committed before their `model-reviewer` pass (usage limit) and reviewed afterwards; both passed, and B7's low finding is fixed in its own commit.
 - Defect 102 decided by the user (25 November 2026): spec-only, MODEL §14.4 keeps the converted split.
 - Moved to M2c: the engine side of 25 (with the **Your home** UI); 99 (new, Government values used per-value horizon); 103 (new, breakdown-only solver warning wording).
+- G2, G3 and G4 done (25 November 2026); G3 and G4 decisions Q21 and Q22.
+- Still open and pre-existing, not yet assigned: defects 100 (month-1 reserve carve before the linkage sync) and 101 (final-month 1e-13 residual).
 - Remaining M2a tasks, with estimated tier (set the real tier from the finished brief, CLAUDE.md "Effort tiers"):
-  - G2 opening snapshot, split targeting, one shared conversion, remove `recyclingTrancheStrategy.ts` (39, 40, 51, 53), Sol High
-  - G3 couple tax and negative strategy cash in the standalone engine (41), Sol High
-  - G4 standalone progressive CGT (46; rebaseline approved in M1 Q9), Sol High
   - A2 and A3 (Claude: spec-only reference code in `tests/helpers`, official-calculator cases); these may move to M2b.
 - Conventions used so far: briefs follow `docs/codex-brief.md` and give hand-worked expected values; every engine task gets a `model-reviewer` pass before commit; spec gaps found while briefing are decided by the user and written into the spec in the same commit. Rule-value rebaselines from official sources need no separate approval; other rebaselines are named in the commit and the pull request.
 
