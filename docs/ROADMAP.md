@@ -116,6 +116,12 @@ Decided in G6 (24 November 2026):
 Decided in the D13 review (24 November 2026):
 - Q19. Excess offset invested at model start is owned by the future-additions owner, with or without debt recycling (MODEL §5.3, §12.2, §13.1): part of M2 defect 26.
 
+Decided in the T13 briefing (25 November 2026), written into MODEL §23.4:
+- Q23. A §23.3 golden may take its expected values from a spec-only reference helper (`reference`) or from a spec-fixed equality or strict direction between two production runs (`relational`), as well as hand calculation, formula case or published example.
+- Q24. A whole-household golden may observe internal calls inside a `calculateFirePlan` run to read state the results don't expose, without changing them.
+- Q25. Rows whose state exists only inside capital-solver trials (23.3.78, 23.3.84) stay Partial for that reason.
+- Q26. 23.3.27 "FIRE one month after preservation age" means FIRE in the calendar month after the month super access begins.
+
 Decided in the F2 review (25 November 2026):
 - Q20. `fireDate` must pass both the reserve-aware test and the reserve-free core simulation; a month that passes only the reserve-aware test is skipped, so `capitalSurplusAtFireReal` is never negative at `fireDate` (MODEL §14.11): M2 defect 104.
 
@@ -170,7 +176,7 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a covers item 1 and the engine and 
   - A2 (references by spec-only subagents under D19(a), tool calls audited; comparisons by Codex Sol Medium): `mortgageOffsetReference.ts` (H1), `preSuperBridgeReference.ts` (H2) and `retirementCashFlowReference.ts` (H3), each with its own hand-case test and a `*ReferenceComparison.test.ts` against the engine on hand and generated inputs. All agree to 1e-6; no engine change. 23.1.96 is Covered. User decisions written into MODEL: §10.1 exact-date access read at that month's end; §4.3 29 February reaches an age on 28 February; §12.1/§12.3 no fee in a start-of-month `pay_off` month; §12.1 DR split caps the baseline at principal paid and applies the private saving first; §7.9.4 retirement CGT drag at zero-income marginal rates; §7.9.10 drag subtracted before monthly conversion.
   - T9a (`warningCodes.test.ts`), T9b (`validationErrors.test.ts`; a non-finite future-additions share now reports `NON_FINITE_NUMBER` at its own path), T9c-1 (`contractInvariants.test.ts`, includes 29.39), T9c-2 (`strategyReserveInvariants.test.ts`) and T9c-3 (`taxOrderSolverInvariants.test.ts`). Left open: 23.1.121, the non-homeowner mortgage check, an `it.fails` test until defect 25 lands in M2c; and 22.76, where the deductions helper copy has no test (M2c).
 - Next, in order:
-  - T13: goldens for the 64 Partial §23.3 rows, with derivations for the 71 "not recorded".
+  - T13: goldens for the Partial §23.3 rows (61 at the start of T13), with derivations for the "not recorded" ones (68). B0 done: 20 rows given derivations or re-cited (10, 17, 21, 22, 34, 55, 64, 71 and 75 now Covered). Remaining batches: B1 (41, 74, 80, 72, 35, 81), B2 (12, 13, 15, 16, 54, 31, 36, 27), B3 (4, 5, 32, 43, 56, 58, 53), B4 (9, 19, 20, 76, 73, 70; mortgage reference), B5 (23, 46, 49, 51, 33), B6 (11, 77, 83, 79; observe internal calls), B7 (59–63, 67; stress runs), B8 (38, 39, 37), B9 (47, H1, 65, 66, 82; heavy hand numbers, may stay Partial). New households go in a separate registry list so `goldenFireScenarios` keeps length 8; keep projections short for the sweep. 78 and 84 stay Partial.
   - T15: formula cases.
   - T16: direction tests (22.29, 29.19, 23.1.105, 22.47, 23.1.39); any counterexample goes to the user (D19).
   - T17 and T18: the CONFIDENCE.md layer table and the §29 checklist.

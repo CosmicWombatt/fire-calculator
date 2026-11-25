@@ -134,7 +134,7 @@ it('maps every MODEL §22, §29, §23.1–23.3 and DEBT_RECYCLING §26 item with
   ].sort())
   const debtHeadings = section(debtRecycling, '## 26.').matchAll(/^### (26\.\d+[A-Z]*) /gm)
   expect(debtTests.map(({ id }) => id).sort()).toEqual(Array.from(debtHeadings, ([, id]) => id).sort())
-  const derivations = ['hand calculation', 'formula case', 'published example', 'not recorded']
+  const derivations = ['hand calculation', 'formula case', 'published example', 'reference', 'relational', 'not recorded']
   for (const { id, status, derivation } of goldens) {
     if (status === 'Gap' && derivation === '') continue
     expect(derivations, `${id}: invalid derivation`).toContain(derivation)
