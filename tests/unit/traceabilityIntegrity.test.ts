@@ -5,7 +5,9 @@ import {
   isCallExpression,
   isIdentifier,
   isNoSubstitutionTemplateLiteral,
+  isPropertyAccessExpression,
   isStringLiteral,
+  isTemplateExpression,
   ScriptTarget,
   type Node,
 } from 'typescript'
@@ -17,11 +19,11 @@ function readRepoFile(path: string): string {
   return readFileSync(new URL(path, repoRoot), 'utf8')
 }
 
-function section(markdown: string, heading: string): string {
+function section(markdown: string, heading: string, nextHeading = '## '): string {
   const lines = markdown.split(/\r?\n/)
   const start = lines.findIndex((line) => line.startsWith(heading))
   if (start === -1) throw new Error(`Missing section ${heading}`)
-  const end = lines.findIndex((line, index) => index > start && line.startsWith('## '))
+  const end = lines.findIndex((line, index) => index > start && line.startsWith(nextHeading))
   return lines.slice(start + 1, end === -1 ? undefined : end).join('\n')
 }
 
@@ -42,11 +44,17 @@ function testTitles(path: string, source: string): Set<string> {
   const titles = new Set<string>()
   const file = createSourceFile(path, source, ScriptTarget.Latest)
   function visit(node: Node) {
-    if (isCallExpression(node) && isIdentifier(node.expression)
-      && ['it', 'test'].includes(node.expression.text)) {
+    if (isCallExpression(node)) {
+      const callee = node.expression
+      const factory = isCallExpression(callee) ? callee.expression : undefined
+      const test = factory && isPropertyAccessExpression(factory) && factory.name.text === 'each'
+        ? factory.expression
+        : callee
       const title = node.arguments[0]
-      if (title && (isStringLiteral(title) || isNoSubstitutionTemplateLiteral(title))) {
-        titles.add(title.text)
+      if (isIdentifier(test) && ['it', 'test'].includes(test.text) && title) {
+        if (isStringLiteral(title) || isNoSubstitutionTemplateLiteral(title)) titles.add(title.text)
+        // Match generated titles to the exact declaration without evaluating test fixtures.
+        else if (isTemplateExpression(title)) titles.add(title.getText(file).slice(1, -1))
       }
     }
     forEachChild(node, visit)
@@ -87,11 +95,18 @@ function specIds(specSection: string, prefix: string): string[] {
   return Array.from(specSection.matchAll(/^(\d+[A-Z]?)\. /gm), ([, id]) => `${prefix}.${id}`)
 }
 
-it('maps every MODEL §22 and §29 item with valid statuses and existing test references', () => {
+function bulletIds(specSection: string, prefix: string): string[] {
+  return Array.from(specSection.matchAll(/^- /gm), (_, index) => `${prefix}${index + 1}`)
+}
+
+it('maps every MODEL §22, §29, §23.1 and §23.2 item with valid statuses and existing test references', () => {
   const model = readRepoFile('docs/MODEL.md')
   const traceability = readRepoFile('tests/golden/TRACEABILITY.md')
   const invariants = rows(section(traceability, '## MODEL §22 core invariants'))
   const workingV1 = rows(section(traceability, '## MODEL §29 definition of a working v1 engine'))
+  const unitTests = rows(section(traceability, '## MODEL §23.1 unit tests'))
+  const boundaryTests = rows(section(traceability, '## MODEL §23.2 boundary tests'))
+  const sequenceHeading = '#### Sequence of returns'
   const [definition, hardening] = section(model, '## 29.').split('Additional v1 hardening conditions:')
   expect(hardening?.match(/^- /gm)).toHaveLength(9)
   expect(invariants.map(({ id }) => id).sort()).toEqual(specIds(section(model, '## 22.'), '22').sort())
@@ -99,7 +114,16 @@ it('maps every MODEL §22 and §29 item with valid statuses and existing test re
     ...specIds(definition, '29'),
     ...Array.from({ length: 9 }, (_, index) => `29.H${index + 1}`),
   ].sort())
-  expect(referenceErrors([...invariants, ...workingV1], (path) => {
+  expect(unitTests.map(({ id }) => id).sort()).toEqual([
+    ...bulletIds(section(model, '### 23.1', sequenceHeading), '23.1.'),
+    ...bulletIds(section(model, sequenceHeading, '### 23.2'), '23.1.S'),
+  ].sort())
+  expect(boundaryTests.map(({ id }) => id).sort()).toEqual([
+    ...bulletIds(section(model, '### 23.2', 'Each government threshold'), '23.2.'),
+    ...Array.from({ length: 6 }, (_, index) => `23.2.T${index + 1}`),
+    '23.2.F',
+  ].sort())
+  expect(referenceErrors([...invariants, ...workingV1, ...unitTests, ...boundaryTests], (path) => {
     const file = new URL(path, repoRoot)
     return existsSync(file) ? readFileSync(file, 'utf8') : undefined
   })).toEqual([])
