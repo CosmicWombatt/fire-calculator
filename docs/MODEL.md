@@ -3590,7 +3590,7 @@ When `fireDate` is null, `ringfencedOffsetEmergencyCashAtFireReal` and `mortgage
 
 `projectedEndingBalanceAtFireReal` is the ending investable assets of the final `fireDate` simulation at `projectionEndDate`, including any unused retirement cash reserve, in as-of-date dollars. `additionalProjectedLegacyFromAdditionalWorkReal` is that amount less the ending investable assets of the `financialIndependenceDate` simulation. It therefore includes the effect of waiting for strategy readiness as well as the selected extra work. Both are `null` when `fireDate` is null.
 
-`ruleSetSummary` gives, for each rule family (tax, Medicare, super, Age Pension), the resolved rule version and continuation policy at `asOfDate` and at `projectionEndDate`, with source metadata, plus the CPI and wage-growth proxies (§4.7). For each value it also gives its provenance: status (explicit, indexed, held or approximated), whether its indexation is unsupported, the source metadata of the explicit value, the configured and applied policy, its explicit horizon, the number of adjustments applied, the proxy used and the rounding method. `assumptionsSummary` echoes the model assumptions and ownership inputs and names the investment-tax method. It also holds `searchDiagnostics` and `performanceDiagnostics` (candidate months examined and simulation and solver counts, §24), which are diagnostic and never user copy.
+`ruleSetSummary` gives, for each rule family (tax, Medicare, super, Age Pension), the resolved rule version and continuation policy at `asOfDate` and at `projectionEndDate`, with source metadata, plus the CPI and wage-growth proxies (§4.7). For each value it also gives its provenance: status (explicit, indexed, held or approximated), whether its indexation is unsupported, the source metadata of the explicit value, the configured and applied policy, its explicit horizon (`explicitHorizonEnd`), the number of adjustments applied, the proxy used and the rounding method. `assumptionsSummary` echoes the model assumptions and ownership inputs and names the investment-tax method. It also holds `searchDiagnostics` and `performanceDiagnostics` (candidate months examined and simulation and solver counts, §24), which are diagnostic and never user copy.
 
 If no candidate passes the authoritative normal retirement simulation before `projectionEndDate`, `financialIndependenceDate`, `strategyReadyDate` and `fireDate` are all `null`.
 
@@ -3660,7 +3660,7 @@ The validation errors are:
 
 - any numeric input that is not finite (`NON_FINITE_NUMBER`), or a date that is not a valid ISO calendar date (`INVALID_DATE`);
 - `relationshipStatus` and the number of people disagree (§5.1), or two people or two mortgages share an ID;
-- a mortgage in a `nonHomeowner` household (§5.1);
+- a mortgage in a `nonHomeowner` household (`NON_HOMEOWNER_MORTGAGE` at `debts[i]` for each mortgage, message "A household that is not a homeowner can't have a mortgage."; §5.1);
 - a date of birth after `asOfDate`;
 - `targetAge` not a whole number, not above the current age of the youngest person, or reached before the first projection month (§6);
 - a negative super or non-super balance;
@@ -4443,6 +4443,7 @@ Where relevant, the results must make these available:
 - the partial first-retirement-financial-year convention, which models only investment income/franking generated after the retirement date and does not reconstruct earlier salary/YTD tax,
 - Age Pension inclusion and residence assumption,
 - Division 296 warning-only treatment,
+- statutory minimum account-based pension drawdowns not modelled, which can require withdrawals above modelled spending (§15.4),
 - future Age Pension rate approximation,
 - government-rule projection proxies,
 - current offset, Emergency cash kept aside, mortgage strategy, current deductible debt where applicable, the assumption that debt recycling uses separate investment-purpose splits, and that the offset reduces interest on private debt first and on deductible debt only once private debt is fully offset (§5.5, §12.1),
@@ -4824,6 +4825,7 @@ This section defines each engine term once. Other sections use the term and link
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **26 November 2026 (M2c T0, user decisions).** §19: a mortgage in a `nonHomeowner` household is `NON_HOMEOWNER_MORTGAGE` at `debts[i]`. §26: the results list now includes the §15.4 minimum-drawdown limitation.
 - **25 November 2026 (M2b A2, user decisions).** §10.1: the access month is the first month whose month-end finds the person at or above the age in the rule version in force then; the access date is the exact date in that month the age is reached (the first of the month if a later version lowered the age, the date reached if before the projection), and a first-of-month date gives access from the start of the month (§14.1) (matches §15.2, §23.2 and the engine). §4.3: a 29 February birthday reaches every model age (preservation, unrestricted access, Age Pension, `targetAge`) on 28 February in a non-leap year. §12.1 and §12.3: no mortgage fee in the month a start-of-month `pay_off` clears the principal. §7.9.4: the retirement future-CGT drag uses the marginal rates at the zero non-investment income context (30% floor, 0% Medicare under current rules), as the engine does. §7.9.10: annual drag rates are subtracted before the monthly conversion (clarification, matches the engine). §12.1 DR split: the baseline is capped at the principal paid every month, and when the offset savings exceed the principal paid (baseline zero), the private saving is applied before the deductible saving, as the engine does; the capped reductions sum to the principal paid. No engine or expected value changed.
 - **25 November 2026 (M2b, Medicare shade-out).** §7.6: the individual shade-in applies to every income above the threshold, so income exactly at the published upper threshold ($35,013 for 2025–26 figures) takes the shade-in amount ($700.20), matching the ATO and the Act; `individualPhaseInLimit` no longer enters the formula. User decision.
 - **25 November 2026 (M2a, defect 101).** §12.1: closing balances at or below the shared zero-debt tolerance are zero, so final-month residue charges no further fee.
