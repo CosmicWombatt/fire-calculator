@@ -122,6 +122,70 @@ test('marks a retained No FIRE result pending on edit and clears it on reset', a
   await expect(status.getByText('Results up to date', { exact: true })).toBeVisible()
 })
 
+test('keeps mortgage assumptions tied to the retained result during a housing edit', async ({ page }) => {
+  await mockFireWorkerClient(page)
+  await openFirePlanner(page)
+  await resolveNoFireResult(page)
+  const status = page.locator('.calculation-status')
+  await expect(status).toHaveAttribute('data-phase', 'current')
+  const summary = page.locator('summary').filter({ hasText: 'Important assumptions' })
+  await summary.click()
+  const emergencyCash = page.locator('.assumption-list').getByText(
+    'Emergency cash is kept aside and is never used for retirement spending or the retirement cash reserve.',
+    { exact: true },
+  )
+  await expect(emergencyCash).toBeVisible()
+
+  await page.getByRole('radio', { name: 'Renting', exact: true }).check()
+  await expect(status).toHaveAttribute('data-phase', 'calculating')
+  await expect(emergencyCash).toBeVisible()
+
+  await resolveNoFireResult(page)
+  await expect(status).toHaveAttribute('data-phase', 'current')
+  await expect(emergencyCash).toHaveCount(0)
+})
+
+for (const width of [1440, 768]) {
+  test(`shows applicable mortgage and debt recycling assumptions at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await openFirePlanner(page)
+    const status = page.locator('.calculation-status')
+    await expect(status).toHaveAttribute('data-phase', 'current')
+    const summary = page.locator('summary').filter({ hasText: 'Important assumptions' })
+    const assumptions = page.locator('.assumption-list')
+    const emergencyCash = assumptions.getByText(
+      'Emergency cash is kept aside and is never used for retirement spending or the retirement cash reserve.',
+      { exact: true },
+    )
+    const debtRecycling = assumptions.getByText(
+      'Debt recycling assumes the recycled borrowing is kept in separate loan splits used only for the modelled investments. The offset reduces interest on private debt first, and on deductible debt only once private debt is fully offset.',
+      { exact: true },
+    )
+
+    await expect(assumptions).toBeHidden()
+    await summary.focus()
+    await expect(summary).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(emergencyCash).toBeVisible()
+    await expect(debtRecycling).toHaveCount(0)
+
+    await page.getByRole('button', { name: /Your plan/ }).click()
+    await page.getByRole('radiogroup', { name: 'Debt recycling', exact: true }).getByRole('radio', { name: 'On' }).check()
+    await waitForRecalculation(page)
+    await expect(emergencyCash).toBeVisible()
+    await expect(debtRecycling).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+
+    await page.getByRole('button', { name: /Household/ }).click()
+    await page.getByRole('radio', { name: 'Renting', exact: true }).check()
+    await waitForRecalculation(page)
+    await expect(assumptions).toBeVisible()
+    await expect(emergencyCash).toHaveCount(0)
+    await expect(debtRecycling).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  })
+}
+
 for (const width of [1440, 390]) {
   test(`shows current ages and the plan end in Household at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -162,7 +226,7 @@ test('provides a restrained product Home and preserves the FIRE draft across nav
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Available calculators' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'How the FIRE calculation works' })).toBeVisible()
-  await expect(page.getByText('While you are working, any savings left after expenses, tax, super contributions and mortgage commitments are assumed to be invested in liquid, income-producing assets outside super.')).toBeVisible()
+  await expect(page.getByText('The calculator projects your household month by month using the income, spending, investments, super, mortgage and assumptions you enter. It tracks the period before each person can access super, then continues through retirement to the plan-through age and ending balance you choose.', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Debt Recycling', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
   await expect(page.getByRole('heading', { name: 'How the FIRE calculation works' })).toHaveCount(0)

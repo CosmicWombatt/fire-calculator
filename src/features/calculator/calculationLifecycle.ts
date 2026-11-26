@@ -5,11 +5,12 @@ export type CalculationPhase =
   | 'invalid'
   | 'error'
 
-export interface CalculationSnapshot<Result, ValidationError> {
+export interface CalculationSnapshot<Result, ValidationError, Input> {
   phase: CalculationPhase
   isStale: boolean
   result: Result | null
   resultKey: string | null
+  resultInputs: Input | null
   validationErrors: readonly ValidationError[]
   calculationError: string | null
   lastCalculationDurationMs: number | null
@@ -22,14 +23,14 @@ export type CalculationSubmission<Input, ValidationError> =
 
 export interface CalculationControllerOptions<Input, Result, ValidationError> {
   calculate: (inputs: Input) => Result | Promise<Result>
-  onChange: (snapshot: CalculationSnapshot<Result, ValidationError>) => void
+  onChange: (snapshot: CalculationSnapshot<Result, ValidationError, Input>) => void
   resultAnnouncement: (result: Result) => string
   debounceMs?: number
   now?: () => number
 }
 
 export function effectivePhase(
-  snapshot: Pick<CalculationSnapshot<unknown, unknown>, 'phase' | 'result' | 'resultKey'>,
+  snapshot: Pick<CalculationSnapshot<unknown, unknown, unknown>, 'phase' | 'result' | 'resultKey'>,
   currentKey: string,
 ): CalculationPhase {
   if (snapshot.phase !== 'current' || snapshot.resultKey === currentKey) {
@@ -57,15 +58,16 @@ export function pendingAnnouncement(
   }
 }
 
-export function emptyCalculationSnapshot<Result, ValidationError>(
+export function emptyCalculationSnapshot<Result, ValidationError, Input = unknown>(
   validationErrors?: readonly ValidationError[],
-): CalculationSnapshot<Result, ValidationError> {
+): CalculationSnapshot<Result, ValidationError, Input> {
   const phase = validationErrors === undefined ? 'calculating' : 'invalid'
   return {
     phase,
     isStale: false,
     result: null,
     resultKey: null,
+    resultInputs: null,
     validationErrors: validationErrors ?? [],
     calculationError: null,
     lastCalculationDurationMs: null,
@@ -75,7 +77,7 @@ export function emptyCalculationSnapshot<Result, ValidationError>(
 
 export class CalculationController<Input, Result, ValidationError> {
   private readonly options: CalculationControllerOptions<Input, Result, ValidationError>
-  private snapshot = emptyCalculationSnapshot<Result, ValidationError>()
+  private snapshot = emptyCalculationSnapshot<Result, ValidationError, Input>()
   private requestId = 0
   private debounceTimer: ReturnType<typeof setTimeout> | undefined
   private readonly debounceMs: number
@@ -87,7 +89,7 @@ export class CalculationController<Input, Result, ValidationError> {
     this.now = options.now ?? (() => performance.now())
   }
 
-  getSnapshot(): CalculationSnapshot<Result, ValidationError> {
+  getSnapshot(): CalculationSnapshot<Result, ValidationError, Input> {
     return this.snapshot
   }
 
@@ -125,6 +127,7 @@ export class CalculationController<Input, Result, ValidationError> {
     this.publishPending('calculating', {
       result: null,
       resultKey: null,
+      resultInputs: null,
       validationErrors: [],
       calculationError: null,
     })
@@ -147,6 +150,7 @@ export class CalculationController<Input, Result, ValidationError> {
         isStale: false,
         result,
         resultKey: key,
+        resultInputs: inputs,
         validationErrors: [],
         calculationError: null,
         lastCalculationDurationMs: this.now() - startedAt,
@@ -163,7 +167,7 @@ export class CalculationController<Input, Result, ValidationError> {
 
   private publishPending(
     phase: Exclude<CalculationPhase, 'current'>,
-    update: Partial<CalculationSnapshot<Result, ValidationError>>,
+    update: Partial<CalculationSnapshot<Result, ValidationError, Input>>,
   ): void {
     const next = { ...this.snapshot, ...update }
     const hasResult = next.result !== null

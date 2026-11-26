@@ -273,13 +273,13 @@ Use:
 
 > **How the FIRE calculation works**
 >
-> FIRE Planner projects your household finances through the years before and after super becomes available. It includes income, spending, investments, super, mortgage, Australian income tax and Age Pension where relevant.
+> The calculator projects your household month by month using the income, spending, investments, super, mortgage and assumptions you enter. It tracks the period before each person can access super, then continues through retirement to the plan-through age and ending balance you choose.
 >
-> While you are working, any savings left after expenses, tax, super contributions and mortgage commitments are assumed to be invested in liquid, income-producing assets outside super.
+> For each possible retirement month, it runs the retirement plan forward and checks whether accessible investments can cover every required month through the planning horizon, including Australian tax and Age Pension rules where relevant. The result comes from that projection, with no fixed safe-withdrawal-rate or 25× expenses shortcut.
 >
-> The calculator tests each possible retirement month by projecting the retirement plan forward through to your chosen planning age and ending balance. It uses a cash-flow projection rather than a fixed safe-withdrawal-rate or 25× expenses calculation.
->
-> Results are estimates based on the figures and assumptions you enter.
+> Results are estimates and will change with the assumptions you use.
+
+The body is the `MODEL.md` §26 product explanation; the heading names the FIRE Planner because Home lists more than one calculator.
 
 Provide a calculator-specific **Methodology and assumptions** link for users who want deeper detail.
 
@@ -3305,6 +3305,7 @@ When implementing the UI:
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **26 November 2026 (M2c T11).** §3: the FIRE explanation on Home now uses the `MODEL.md` §26 product explanation, which wins over the earlier text that said working savings are always invested outside super and omitted the month-by-month check (roadmap defect 78).
 - **26 November 2026 (M2c, user decision).** §7, §8 and §10A: the Investments helper, the Spending intro and the reserve detail drop their offset, Emergency cash and Mortgage wording unless **Your home** is **Own with a mortgage**.
 - **26 November 2026 (M2c T0, user decisions).** §5: choosing **Own with a mortgage** with no saved mortgage creates a blank one. §13: Results with no retained result, and previous-result messages only when one exists. §14: which amounts are headlines and how rows that add to a total are rounded; §15 applies it to the capital breakdown. §14A: `SOLVER_FAILED_TO_BRACKET` detail chosen from the result; exact Important assumptions and reliance wording; Government values used layout. §23: schema v10 adds **Your home** and the future-investments owner; v6–v9 map to **Your home** (non-homeowner becomes Renting, mortgage kept but not modelled); a pre-v6 fallback is labelled **Example figures** and keeps the saved value until the first edit.
 - **25 November 2026 (M2a F1b, decided by the user).** §15: a person whose super was accessible before the plan starts shows **Already accessible** with the engine's first-projection-month balance.

@@ -10,6 +10,7 @@ async function retainPreviousResult(controller: CalculationController<number, st
   controller.submit({ valid: true, inputs: 0 }, 'previous', { immediate: true })
   await Promise.resolve()
   expect(controller.getSnapshot().result).toBe('previous')
+  expect(controller.getSnapshot().resultInputs).toBe(0)
 }
 
 describe('CalculationController', () => {
@@ -70,6 +71,7 @@ describe('CalculationController', () => {
       isStale: true,
       result: 'previous',
       resultKey: 'previous',
+      resultInputs: 0,
       announcement: 'Update pending. Previous results are shown.',
     })
 
@@ -78,6 +80,7 @@ describe('CalculationController', () => {
       phase: 'calculating',
       isStale: true,
       result: 'previous',
+      resultInputs: 0,
       announcement: 'Calculating. Previous results are shown.',
     })
 
@@ -86,6 +89,7 @@ describe('CalculationController', () => {
       phase: 'current',
       isStale: false,
       result: 'result-7',
+      resultInputs: 7,
       lastCalculationDurationMs: 3.5,
       announcement: 'Updated result-7',
     })
@@ -152,6 +156,7 @@ describe('CalculationController', () => {
       phase: 'current',
       isStale: false,
       result: 'latest result',
+      resultInputs: 2,
     })
   })
 
@@ -194,6 +199,7 @@ describe('CalculationController', () => {
       phase: 'calculating',
       result: null,
       resultKey: null,
+      resultInputs: null,
       announcement: 'Calculating results.',
     })
 
@@ -241,6 +247,7 @@ describe('CalculationController', () => {
       phase: 'calculating',
       result: null,
       resultKey: null,
+      resultInputs: null,
       announcement: 'Calculating results.',
     })
   })

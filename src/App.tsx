@@ -11,6 +11,7 @@ import {
   withYourHome,
   type HouseholdDraft,
 } from './features/calculator/householdDraft'
+import { importantAssumptionLines } from './features/calculator/resultAssumptions'
 import { useFireCalculation } from './features/calculator/useFireCalculation'
 import { PeopleSection } from './features/calculator/PeopleSection'
 import { InvestmentsSection } from './features/calculator/InvestmentsSection'
@@ -198,7 +199,14 @@ function ResultMeta({ asOfDate, phase, statusLabel, announcement }: { asOfDate?:
   </div>
 }
 
-export function FireOutcome({ result, phase, exampleScenario, statusLabel, announcement }: { result: FireResult; phase: CalculationPhase; exampleScenario: boolean; statusLabel: string; announcement: string }) {
+export function FireOutcome({ result, assumptionLines, phase, exampleScenario, statusLabel, announcement }: {
+  result: FireResult
+  assumptionLines: readonly string[]
+  phase: CalculationPhase
+  exampleScenario: boolean
+  statusLabel: string
+  announcement: string
+}) {
   const previousResultMessage = {
     current: null,
     debouncing: 'Update pending — showing the previous result.',
@@ -222,7 +230,7 @@ export function FireOutcome({ result, phase, exampleScenario, statusLabel, annou
           <p className="results-panel__context">Your retirement strategy is ready from {formatDate(result.strategyReadyDate)}, but no final planned retirement date is found within the current plan horizon.</p>
         )}
         <PlanningContext result={result} />
-        <ImportantAssumptions result={result} />
+        <ImportantAssumptions result={result} lines={assumptionLines} />
       </section>
     )
   }
@@ -269,7 +277,7 @@ export function FireOutcome({ result, phase, exampleScenario, statusLabel, annou
 
       <SecondaryFireResults result={result} />
       <PlanningContext result={result} />
-      <ImportantAssumptions result={result} />
+      <ImportantAssumptions result={result} lines={assumptionLines} />
     </section>
   )
 }
@@ -292,17 +300,22 @@ function PlanningContext({ result }: { result: FireResult }) {
   )
 }
 
-function ImportantAssumptions({ result }: { result: FireResult }) {
+function ImportantAssumptions({ result, lines }: { result: FireResult; lines: readonly string[] }) {
   const summary = result.ruleSetSummary as {
     projectionEnd?: Record<string, { metadata?: { sourceName?: string; effectiveFrom?: string; effectiveTo?: string }; appliedFuturePolicy?: string | null; projectedBeyondKnownHorizon?: boolean }>
     methodology?: { cpiProxy?: number; nationalNominalWageGrowthProxy?: number }
   }
-  const attentionCodes = new Set(['AUTHORITATIVE_SIMULATION_INCONSISTENCY', 'SOLVER_FAILED_TO_BRACKET', 'UNSUPPORTED_RULE_INDEXATION'])
+  const attentionCodes = new Set([
+    'AUTHORITATIVE_SIMULATION_INCONSISTENCY',
+    'SOLVER_FAILED_TO_BRACKET',
+    'UNSUPPORTED_RULE_INDEXATION',
+    'NEGATIVE_INVESTABLE_SURPLUS',
+  ])
   const displayWarnings = result.warnings.filter(({ code }, index, warnings) =>
     warnings.findIndex((warning) => warning.code === code) === index,
   )
   const attention = displayWarnings.filter(({ code }) => attentionCodes.has(code))
-  const notes = displayWarnings.filter(({ code }) => !attentionCodes.has(code) && !['NEGATIVE_INVESTABLE_SURPLUS', 'RULES_PROJECTED_BEYOND_KNOWN_HORIZON'].includes(code))
+  const notes = displayWarnings.filter(({ code }) => !attentionCodes.has(code) && code !== 'RULES_PROJECTED_BEYOND_KNOWN_HORIZON')
   return <div className="important-assumptions">
     {attention.length > 0 && <details className="attention-disclosure">
       <summary><span>Needs attention</span><strong>{attention.length}</strong></summary>
@@ -319,13 +332,9 @@ function ImportantAssumptions({ result }: { result: FireResult }) {
       <div className="important-assumptions__body">
       {notes.length > 0 && <ul className="model-warning-list">{notes.map((warning) => <li key={`${warning.code}-${warning.message}`}><strong>{warningTitle(warning.code)}</strong><span>{warningDetail(warning)}</span></li>)}</ul>}
       <ul className="assumption-list">
-        <li>The main retirement estimate uses your return assumptions. Sequence risk uses fixed stress scenarios and is not a probability estimate.</li>
-        <li>Core financial independence is calculated separately from the selected retirement cash reserve. A reserve may delay the estimated retirement date, while Sequence risk outcomes do not move it.</li>
-        <li>Legislated values are used where known. CPI-linked values use Inflation; AWOTE-linked caps use a separate national wage-growth proxy.</li>
-        <li>Super access assumes retirement and the applicable condition of release. Age Pension residence requirements are assumed.</li>
-        <li>The deductible-expenses input uses the applicable minimum deduction where eligible.</li>
+        {lines.map((line) => <li key={line}>{line}</li>)}
       </ul>
-      <p className="reliance-note">This calculator does not recommend a financial product. Do not rely on it alone for a financial-product or tax decision; consider appropriately licensed professional advice.</p>
+      <p className="reliance-note">These results are estimates based on your inputs and assumptions. They can change if your circumstances, the assumptions or future government rules change. This calculator does not recommend any financial product. For personal tax or financial-product decisions, consider advice from an appropriately licensed professional.</p>
       </div>
     </details>
     <details className="rule-provenance"><summary>Government values used</summary>
@@ -421,10 +430,9 @@ function HomeView({ onOpenFire, onOpenDebtRecycling }: { onOpenFire: () => void;
     </section>
     <section className="fire-methodology" id="fire-methodology" aria-labelledby="fire-methodology-heading" tabIndex={-1}>
       <h2 id="fire-methodology-heading">How the FIRE calculation works</h2>
-      <p>FIRE Planner projects your household finances through the years before and after super becomes available. It includes income, spending, investments, super, mortgage, Australian income tax and Age Pension where relevant.</p>
-      <p>While you are working, any savings left after expenses, tax, super contributions and mortgage commitments are assumed to be invested in liquid, income-producing assets outside super.</p>
-      <p>The calculator tests when your projected assets can support retirement through to your chosen planning age and ending balance. It uses a cash-flow projection rather than a fixed safe-withdrawal-rate or 25× expenses calculation.</p>
-      <p>Results are estimates based on the figures and assumptions you enter.</p>
+      <p>The calculator projects your household month by month using the income, spending, investments, super, mortgage and assumptions you enter. It tracks the period before each person can access super, then continues through retirement to the plan-through age and ending balance you choose.</p>
+      <p>For each possible retirement month, it runs the retirement plan forward and checks whether accessible investments can cover every required month through the planning horizon, including Australian tax and Age Pension rules where relevant. The result comes from that projection, with no fixed safe-withdrawal-rate or 25× expenses shortcut.</p>
+      <p>Results are estimates and will change with the assumptions you use.</p>
     </section>
     <p className="local-data-note">Your calculator figures are processed and saved in this browser. No account is required.</p>
   </main>
@@ -545,7 +553,14 @@ function App() {
           <InputNavigation active={activeSection} modelsMortgage={modelsMortgage} onChange={setActiveSection} />
           {inputSection}
           {calculation.result !== null
-            ? <FireOutcome result={calculation.result} phase={calculation.phase} exampleScenario={exampleScenario} statusLabel={statusLabel} announcement={calculation.announcement} />
+            ? <FireOutcome
+              result={calculation.result}
+              assumptionLines={importantAssumptionLines(calculation.resultInputs)}
+              phase={calculation.phase}
+              exampleScenario={exampleScenario}
+              statusLabel={statusLabel}
+              announcement={calculation.announcement}
+            />
             : (
               <section className="results-panel results-panel--unavailable" aria-labelledby="result-heading">
                 <ResultMeta phase={calculation.phase} statusLabel={statusLabel} announcement={calculation.announcement} />

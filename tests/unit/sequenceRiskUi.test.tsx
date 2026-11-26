@@ -81,11 +81,46 @@ function noFireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
   })
 }
 
-function renderFireOutcome(result: FireResult): string {
+function renderFireOutcome(result: FireResult, assumptionLines: readonly string[] = []): string {
   return renderToStaticMarkup(
-    <FireOutcome result={result} phase="current" exampleScenario={false} statusLabel="Results up to date" announcement="Results updated." />,
+    <FireOutcome result={result} assumptionLines={assumptionLines} phase="current" exampleScenario={false} statusLabel="Results up to date" announcement="Results updated." />,
   )
 }
+
+describe('result assumptions and warnings', () => {
+  it.each([
+    ['FIRE', fireResultFixture],
+    ['no-FIRE', noFireResultFixture],
+  ] as const)('shows the supplied assumptions and reliance note on a %s result', (_, fixture) => {
+    const lines = ['First supplied assumption.', 'Second supplied assumption.']
+    const html = renderFireOutcome(fixture({
+      warnings: [{ code: 'MLS_NOT_MODELLED', message: 'Surcharge diagnostic.' }],
+    }), lines)
+
+    expect(html).toContain(
+      '<strong>Medicare Levy Surcharge is not included</strong><span>Your actual tax may be higher if the surcharge applies.</span></li></ul>' +
+      '<ul class="assumption-list"><li>First supplied assumption.</li><li>Second supplied assumption.</li></ul>' +
+      '<p class="reliance-note">These results are estimates based on your inputs and assumptions. They can change if your circumstances, the assumptions or future government rules change. This calculator does not recommend any financial product. For personal tax or financial-product decisions, consider advice from an appropriately licensed professional.</p>',
+    )
+    expect(html).not.toContain('Do not rely on it alone for a financial-product or tax decision')
+  })
+
+  it('counts negative working cash flow under Needs attention and omits the rule horizon warning', () => {
+    const html = renderFireOutcome(fireResultFixture({
+      warnings: [
+        solverWarning,
+        { code: 'NEGATIVE_INVESTABLE_SURPLUS', message: 'Cash flow diagnostic.' },
+        { code: 'RULES_PROJECTED_BEYOND_KNOWN_HORIZON', message: 'Rule horizon diagnostic.' },
+      ],
+    }))
+
+    const attention = html.match(/<details class="attention-disclosure">.*?<\/details>/)?.[0]
+    expect(attention).toContain('<summary><span>Needs attention</span><strong>2</strong></summary>')
+    expect(attention).toContain('<strong>Working cash flow is negative</strong><span>Income after tax is below current spending and commitments, so accessible investments reduce while you are working.</span>')
+    expect(html.match(/Working cash flow is negative/g)).toHaveLength(1)
+    expect(html).not.toContain('Future government values are estimated')
+  })
+})
 
 function expectNoFirePlanningDetails(html: string): void {
   expect(html).toContain('<h3 id="planning-context-heading">Planning context</h3>')

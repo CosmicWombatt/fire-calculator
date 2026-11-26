@@ -20,11 +20,11 @@ function announceResult(result: FireResult): string {
 export function useFireCalculation(
   baseInputs: FireInputs,
   draft: HouseholdDraft,
-): CalculationSnapshot<FireResult, InputValidationError> & { discardResult: () => void } {
+): CalculationSnapshot<FireResult, InputValidationError, FireInputs> & { discardResult: () => void } {
   const draftKey = JSON.stringify(draft)
   const preparation = useMemo(() => prepareFireInputs(baseInputs, draft), [baseInputs, draft])
   const [snapshot, setSnapshot] = useState(() =>
-    emptyCalculationSnapshot<FireResult, InputValidationError>(
+    emptyCalculationSnapshot<FireResult, InputValidationError, FireInputs>(
       preparation.valid ? undefined : preparation.errors,
     ),
   )
