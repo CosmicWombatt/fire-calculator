@@ -94,6 +94,7 @@ export function SequenceRisk({
             <div><dt>Market crash</dt><dd>-40%</dd></div>
             <div><dt>Extended downturn</dt><dd>-13%, -17%, -20%</dd></div>
           </dl>
+          <p>These are stylised global-equity stress scenarios, not forecasts or probabilities.</p>
         </div>
       </details>
     </section>

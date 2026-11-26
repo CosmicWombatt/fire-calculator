@@ -28,6 +28,10 @@ async function resolveNoFireResult(page: Page): Promise<void> {
     projectionEndDate: '2082-04-01',
     fireDate: null,
     financialIndependenceDate: null,
+    fireNumberTodayReal: null,
+    targetAge: 95,
+    superAccessByPerson: {},
+    ruleSetSummary: {},
     warnings: [],
   }))
 }
@@ -193,9 +197,10 @@ test('renders the approved result order and inspectable chart decompositions', a
   const immediateRetirementContext = page.locator('.planning-context .result-basis > span').filter({ hasText: 'Investments needed to retire today' })
   await expect(immediateRetirementContext).toHaveCount(1)
   await expect(immediateRetirementContext).toBeVisible()
-  await expect(page.getByText('Accessible investments required if retirement began today.')).toBeVisible()
+  await expect(page.getByText('Core accessible investments required if retirement began today, before any selected retirement cash reserve.', { exact: true })).toBeVisible()
   await expect(page.getByText('This is not your current shortfall.')).toHaveCount(0)
-  await expect(page.getByText('Projected funding exceeds the estimated later-retirement requirement.')).toBeVisible()
+  await expect(page.getByText('Projected funding exceeds the estimated later-retirement requirement.', { exact: true })).toBeVisible()
+  await expect(page.getByText('It does not reduce the investments needed before super becomes available.', { exact: true })).toBeVisible()
   await expect(page.locator('.results-panel')).not.toContainText('Amount to leave at the end')
 
   const hierarchy = await page.locator('.results-panel').evaluate((panel) => {

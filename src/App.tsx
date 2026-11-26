@@ -19,6 +19,7 @@ import { MortgageSection } from './features/calculator/MortgageSection'
 import { ExpensesSection } from './features/calculator/ExpensesSection'
 import { localTodayISODate } from './features/calculator/sessionDate'
 import { SecondaryFireResults } from './features/calculator/SecondaryFireResults'
+import { solverFailureLines } from './features/calculator/fireResultView'
 import { YourPlanSection } from './features/calculator/YourPlanSection'
 import { clearCalculatorDraft, hasSavedCalculatorDraft, loadCalculatorDraftState, saveCalculatorDraft } from './features/calculator/calculatorPersistence'
 import { DebtRecyclingPage } from './features/debt-recycling/DebtRecyclingPage'
@@ -218,8 +219,10 @@ export function FireOutcome({ result, phase, exampleScenario, statusLabel, annou
         ) : result.strategyReadyDate === null ? (
           <p className="results-panel__context">Core financial independence is reached in {formatDate(result.financialIndependenceDate!)}, but the selected retirement cash reserve is not fully funded within the current plan horizon.</p>
         ) : (
-          <p className="results-panel__context">Your retirement strategy is ready from {formatDate(result.strategyReadyDate)}, but the planned retirement date is outside the current plan horizon.</p>
+          <p className="results-panel__context">Your retirement strategy is ready from {formatDate(result.strategyReadyDate)}, but no final planned retirement date is found within the current plan horizon.</p>
         )}
+        <PlanningContext result={result} />
+        <ImportantAssumptions result={result} />
       </section>
     )
   }
@@ -265,14 +268,26 @@ export function FireOutcome({ result, phase, exampleScenario, statusLabel, annou
       </div>
 
       <SecondaryFireResults result={result} />
-      <section className="secondary-detail secondary-detail--tertiary planning-context" aria-labelledby="planning-context-heading">
-        <h3 id="planning-context-heading">Planning context</h3>
-        <div className="result-basis">
-          <span>Investments needed to retire today<small>Accessible investments required if retirement began today.</small></span><strong>{result.fireNumberTodayReal === null ? 'Not available' : formatHeadlineMoney(result.fireNumberTodayReal)}</strong>
-          <span>{fireAgeByPerson.partner === undefined ? 'Plan runs until age' : 'Plan runs until the younger person reaches'}</span><strong>Age {result.targetAge}</strong>
-        </div>
-      </section>
+      <PlanningContext result={result} />
       <ImportantAssumptions result={result} />
+    </section>
+  )
+}
+
+function PlanningContext({ result }: { result: FireResult }) {
+  const personCount = result.superAccessByPerson
+    ? Object.keys(result.superAccessByPerson).length
+    : result.projection[0]?.people.length ?? 0
+
+  return (
+    <section className="secondary-detail secondary-detail--tertiary planning-context" aria-labelledby="planning-context-heading">
+      <h3 id="planning-context-heading">Planning context</h3>
+      <div className="result-basis">
+        <span>Investments needed to retire today<small>Core accessible investments required if retirement began today, before any selected retirement cash reserve.</small></span>
+        <strong>{result.fireNumberTodayReal === null ? 'Not available' : formatHeadlineMoney(result.fireNumberTodayReal)}</strong>
+        <span>{personCount > 1 ? 'Plan runs until the younger person reaches' : 'Plan runs until age'}</span>
+        <strong>Age {result.targetAge}</strong>
+      </div>
     </section>
   )
 }
@@ -291,7 +306,13 @@ function ImportantAssumptions({ result }: { result: FireResult }) {
   return <div className="important-assumptions">
     {attention.length > 0 && <details className="attention-disclosure">
       <summary><span>Needs attention</span><strong>{attention.length}</strong></summary>
-      <ul className="model-warning-list">{attention.map((warning) => <li key={`${warning.code}-${warning.message}`}><strong>{warningTitle(warning.code)}</strong><span>{warningDetail(warning)}</span></li>)}</ul>
+      <ul className="model-warning-list">{attention.map((warning) => {
+        const lines = warning.code === 'SOLVER_FAILED_TO_BRACKET' ? solverFailureLines(result) : []
+        return <li key={warning.code}>
+          <strong>{warningTitle(warning.code)}</strong>
+          {lines.length > 0 ? lines.map((line) => <span key={line}>{line}</span>) : <span>{warningDetail(warning)}</span>}
+        </li>
+      })}</ul>
     </details>}
     <details>
       <summary><span>Important assumptions</span></summary>

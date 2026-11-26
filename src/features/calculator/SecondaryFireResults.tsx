@@ -1,7 +1,7 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import type { FireResult } from '../../engine'
 import { formatDetailMoney, formatMoney } from '../displayMoney'
-import { buildSecondaryFireResultView, type ResultEvent } from './fireResultView'
+import { buildSecondaryFireResultView, type CapitalRequirementRow, type ResultEvent } from './fireResultView'
 import { SequenceRisk } from './SequenceRisk'
 
 function formatDate(value: string, includeDay = false): string {
@@ -42,12 +42,47 @@ function ResultsChart({ title, context, points, events, firstLabel, secondLabel,
 }
 const DetailList = ({ children }: { children: ReactNode }) => <dl className="secondary-detail-list">{children}</dl>
 
+const capitalRowHelp: Record<CapitalRequirementRow['label'], string> = {
+  'Living costs before super is available': 'Estimated accessible investments needed before the first super balance becomes available, after allowing for the full retirement projection.',
+  'Mortgage costs before super is available': 'Accessible investments needed for mortgage costs before the first super balance becomes available.',
+  'Extra capital needed after super access': 'Extra capital needed at retirement for the later years as super becomes available for withdrawals.',
+}
+
 export function SecondaryFireResults({ result }: { result: FireResult }) {
   const view = buildSecondaryFireResultView(result)
   if (view === null) return null
+  const postSuperTopUp = view.rows.find(({ label }) => label === 'Extra capital needed after super access')
+
   return <div className="secondary-results">
-    <section className="capital-summary" aria-labelledby="capital-summary-heading"><h3 id="capital-summary-heading">Investments needed when you retire</h3><dl className="capital-breakdown">{view.rows.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{formatMoney(value)}</dd></div>)}<div className="capital-breakdown__total"><dt>Total investments needed at retirement</dt><dd>{formatMoney(view.totalRequiredAtFire)}</dd></div></dl><p className="result-note">Based on the full retirement projection, including progressive tax on investment income.</p>{view.rows.some(({ label }) => label === 'Extra capital needed after super access') && <p className="result-note">Extra capital is included to cover the later part of the retirement plan.</p>}{!view.capitalRowsReconcile && <p className="result-mapping-warning">The displayed capital components do not match the calculated total.</p>}{view.emergencyFund !== null && <div className="emergency-fund-result"><span>Emergency cash kept aside</span><strong>{formatDetailMoney(view.emergencyFund)}</strong><p>This cash remains set aside throughout the calculation.</p></div>}{view.estimatedDebtRecyclingTaxBenefit !== null && <div className="dr-tax-benefit-result"><span>Estimated tax benefit from deductible interest</span><strong>{formatDetailMoney(view.estimatedDebtRecyclingTaxBenefit)}</strong><p>Estimated reduction in household tax from modelled deductible mortgage interest between now and your retirement date.</p></div>}</section>
-    {(view.superFundingSurplus !== null || view.rows.some(({ label }) => label === 'Extra capital needed after super access')) && <section className="secondary-detail super-position"><h3>Retirement funding after super becomes available</h3>{view.superFundingSurplus !== null ? <><DetailList><div><dt>Estimated surplus</dt><dd>{formatDetailMoney(view.superFundingSurplus)}</dd></div></DetailList><p>Projected funding exceeds the estimated later-retirement requirement.</p></> : <><DetailList><div><dt>Extra capital needed</dt><dd>{formatMoney(view.rows.find(({ label }) => label === 'Extra capital needed after super access')!.value)}</dd></div></DetailList><p>Included in Investments needed when you retire.</p></>}</section>}
+    {view.totalRequiredAtFire !== null && <section className="capital-summary" aria-labelledby="capital-summary-heading">
+      <h3 id="capital-summary-heading">Investments needed when you retire</h3>
+      <dl className="capital-breakdown">
+        {view.rows.map(({ label, value }) => (
+          <div key={label}>
+            <dt>{label}<small className="detail-value-help">{capitalRowHelp[label]}</small></dt>
+            <dd>{formatMoney(value)}</dd>
+          </div>
+        ))}
+        <div className="capital-breakdown__total"><dt>Total investments needed at retirement</dt><dd>{formatMoney(view.totalRequiredAtFire)}</dd></div>
+      </dl>
+      <p className="result-note">Based on the full retirement projection, including progressive tax on investment income.</p>
+      {postSuperTopUp !== undefined && <p className="result-note">Extra capital is included to cover the later part of the retirement plan.</p>}
+      {view.capitalRowsReconcile === false && <p className="result-mapping-warning">The displayed capital components do not match the calculated total.</p>}
+    </section>}
+    {view.emergencyFund !== null && <div className="emergency-fund-result"><span>Emergency cash kept aside</span><strong>{formatDetailMoney(view.emergencyFund)}</strong><p>This cash remains set aside throughout the calculation.</p></div>}
+    {view.estimatedDebtRecyclingTaxBenefit !== null && <div className="dr-tax-benefit-result"><span>Estimated tax benefit from deductible interest</span><strong>{formatDetailMoney(view.estimatedDebtRecyclingTaxBenefit)}</strong><p>Estimated reduction in household tax from modelled deductible mortgage interest between now and your retirement date.</p></div>}
+    {(view.superFundingSurplus !== null || postSuperTopUp !== undefined) && <section className="secondary-detail super-position">
+      <h3>Retirement funding after super becomes available</h3>
+      <p>Covers the later retirement years as each person's super becomes available and can be withdrawn.</p>
+      {view.superFundingSurplus !== null ? <>
+        <DetailList><div><dt>Estimated surplus</dt><dd>{formatDetailMoney(view.superFundingSurplus)}</dd></div></DetailList>
+        <p>Projected funding exceeds the estimated later-retirement requirement.</p>
+        <p>It does not reduce the investments needed before super becomes available.</p>
+      </> : postSuperTopUp !== undefined && <>
+        <DetailList><div><dt>Extra capital needed</dt><dd>{formatMoney(postSuperTopUp.value)}</dd></div></DetailList>
+        <p>Included in Investments needed when you retire.</p>
+      </>}
+    </section>}
     <ResultsChart title="Retirement assets" points={view.assets.map((point) => ({ date: point.date, first: point.accessible, second: point.nonSuper, third: point.cashReserves, thirdDetails: [{ label: 'Retirement cash reserve', value: point.retirementReserve }, { label: 'Emergency cash kept aside', value: point.emergencyFund }, { label: 'Excess offset', value: point.excessOffset }] }))} events={view.events} firstLabel="Assets available to spend" secondLabel="Investments outside super" thirdLabel="Cash reserves" />
     <ResultsChart title="Retirement funding" context="Annual amounts in today's dollars" points={view.funding.map((point) => ({ date: point.date, first: point.householdSpending, second: point.portfolioFunding, firstDetails: [{ label: 'Living expenses', value: point.livingExpenses }, { label: 'Mortgage', value: point.mortgage }] }))} events={view.events} firstLabel="Total household spending" secondLabel="Withdrawn from investments" />
     <SequenceRisk sequenceOfReturns={result.sequenceOfReturns} targetEndingBalanceReal={result.targetEndingBalanceReal} />
