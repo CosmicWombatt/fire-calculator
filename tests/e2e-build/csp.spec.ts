@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './network'
 
 const policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://ockercalcs.goatcounter.com/count; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
 
@@ -19,14 +20,6 @@ function readPolicyMeta(page: Page, html: string | null = null) {
     }
   }, html)
 }
-
-// MODEL §25.1: answer analytics requests locally so nothing reaches the provider, and abort any other cross-origin request.
-test.beforeEach(async ({ page }) => {
-  await page.route((url) => url.origin !== 'http://127.0.0.1:4173', (route) =>
-    route.request().url().startsWith('https://ockercalcs.goatcounter.com/count?')
-      ? route.fulfill({ status: 200, body: '' })
-      : route.abort())
-})
 
 test('production HTML and live DOM put the exact CSP after the charset', async ({ page, request }) => {
   const response = await request.get('/')

@@ -2,6 +2,7 @@ import './App.css'
 
 import { useEffect, useState } from 'react'
 
+import { analytics } from './analytics'
 import ockerCalcsLogo from './assets/brand/ocker-calcs-logo.png'
 import { calculateExactAge, type FireInputs, type FireResult, type ModelWarning } from './engine'
 import type { CalculationPhase } from './features/calculator/calculationLifecycle'
@@ -325,7 +326,9 @@ function ImportantAssumptions({ result, lines }: { result: FireResult; lines: re
         </li>
       })}</ul>
     </details>}
-    <details>
+    <details onToggle={(event) => {
+      if (event.currentTarget.open && event.target === event.currentTarget) analytics.sectionOpened('important_assumptions')
+    }}>
       <summary><span>Important assumptions</span></summary>
       <div className="important-assumptions__body">
       {notes.length > 0 && <ul className="model-warning-list">{notes.map((warning) => <li key={`${warning.code}-${warning.message}`}><strong>{warningTitle(warning.code)}</strong><span>{warningDetail(warning)}</span></li>)}</ul>}
@@ -335,7 +338,9 @@ function ImportantAssumptions({ result, lines }: { result: FireResult; lines: re
       <p className="reliance-note">These results are estimates based on your inputs and assumptions. They can change if your circumstances, the assumptions or future government rules change. This calculator does not recommend any financial product. For personal tax or financial-product decisions, consider advice from an appropriately licensed professional.</p>
       </div>
     </details>
-    <details className="rule-provenance"><summary>Government values used</summary>
+    <details className="rule-provenance" onToggle={(event) => {
+      if (event.currentTarget.open && event.target === event.currentTarget) analytics.sectionOpened('government_values')
+    }}><summary>Government values used</summary>
       {governmentValues.families.map(({ label, asOf, projectionEnd, projectedValues }) => <section key={label}>
         <h3>{label}</h3>
         <dl>
@@ -424,7 +429,7 @@ function HomeView({ onOpenFire, onOpenDebtRecycling }: { onOpenFire: () => void;
       <h2 id="available-calculators-heading">Available calculators</h2>
       <article className="calculator-entry">
         <div><h3>FIRE Planner</h3><p>Estimate when your household could retire using income, spending, investments, super and mortgage.</p></div>
-        <div className="calculator-entry__actions"><button type="button" className="primary-action" onClick={onOpenFire}>Open FIRE Planner</button><a href="#fire-methodology">Methodology and assumptions</a></div>
+        <div className="calculator-entry__actions"><button type="button" className="primary-action" onClick={onOpenFire}>Open FIRE Planner</button><a href="#fire-methodology" onClick={() => analytics.sectionOpened('methodology')}>Methodology and assumptions</a></div>
       </article>
       <article className="calculator-entry">
         <div><h3>Debt Recycling</h3><p>Compare offsetting your mortgage, investing directly and debt recycling using the same monthly excess cash.</p></div>
@@ -502,6 +507,7 @@ function App() {
   }
   const resetCalculator = () => {
     if (!window.confirm('Reset the calculator to the example figures? This deletes the FIRE Planner scenario saved on this device.')) return
+    analytics.reset('fire')
     calculation.discardResult()
     const cleared = clearCalculatorDraft()
     setDraft(householdDraftFromInputs(initialInputs))
@@ -542,7 +548,11 @@ function App() {
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
+  useEffect(() => {
+    analytics.pageView(view === 'debt-recycling' ? 'debt_recycling' : view)
+  }, [view])
   const openMethodology = () => {
+    analytics.sectionOpened('methodology')
     setView('home')
     requestAnimationFrame(() => {
       const methodology = document.getElementById('fire-methodology')
