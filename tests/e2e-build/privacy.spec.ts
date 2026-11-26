@@ -106,8 +106,8 @@ const calculators = [
   },
 ]
 
-for (const { name, worker, open, edit } of calculators) {
-  test(`${name} loads and recalculates without leaking financial inputs`, async ({ page, requests }) => {
+async function checkCalculator(page: Page, requests: RecordedRequest[], { worker, open, edit }: typeof calculators[number]) {
+  {
     const pageErrors: string[] = []
     const consoleMessages: string[] = []
     page.on('pageerror', (error) => pageErrors.push(error.message))
@@ -150,8 +150,15 @@ for (const { name, worker, open, edit } of calculators) {
     expect(title).toBe(originalTitle)
     expect(consoleMessages, 'Console messages').toEqual([])
     expect(pageErrors, 'Page errors').toEqual([])
-  })
+  }
 }
+
+// Literal titles so tests/golden/TRACEABILITY.md can cite them.
+test('FIRE Planner loads and recalculates without leaking financial inputs', ({ page, requests }) =>
+  checkCalculator(page, requests, calculators[0]))
+
+test('Debt Recycling loads and recalculates without leaking financial inputs', ({ page, requests }) =>
+  checkCalculator(page, requests, calculators[1]))
 
 async function resetCalculator(page: Page, name: string) {
   page.once('dialog', (dialog) => dialog.accept())
