@@ -6,6 +6,7 @@ import { YourPlanSection } from '../../src/features/calculator/YourPlanSection'
 import { FireOutcome } from '../../src/App'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import { householdDraftFromInputs, prepareFireInputs } from '../../src/features/calculator/householdDraft'
+import { calculateFirePlan } from '../../src/engine'
 import type {
   FireResult,
   ProjectionMonth,
@@ -88,6 +89,28 @@ function renderFireOutcome(result: FireResult, assumptionLines: readonly string[
 }
 
 describe('result assumptions and warnings', () => {
+  it('shows source dates and per-value projections in Government values used', () => {
+    const html = renderFireOutcome(calculateFirePlan(exampleInputs))
+    const provenance = html.match(/<details class="rule-provenance">.*?<\/details>/)?.[0]
+
+    expect(provenance).toContain('<summary>Government values used</summary>')
+    expect(provenance).toContain('Age Pension')
+    expect(provenance).toContain('As at 1 Aug 2026')
+    expect(provenance).toContain('At plan end (')
+    expect(provenance).toContain('Maximum Age Pension rate: Estimated using an approximation from 20 Mar 2027, using your Inflation assumption.')
+    expect(provenance).not.toContain('Known legislated value')
+  }, 15_000)
+
+  it('shows Not available for a missing government rule family entry', () => {
+    const html = renderFireOutcome(fireResultFixture({
+      ruleSetSummary: { projectionEnd: { pension: { status: 'missing', reason: 'gap_in_coverage' } } },
+    }))
+    const provenance = html.match(/<details class="rule-provenance">.*?<\/details>/)?.[0]
+
+    expect(provenance).toMatch(/Age Pension.*At plan end \(1 Jan 2080\).*Not available/)
+    expect(provenance).not.toContain('Known legislated value')
+  })
+
   it.each([
     ['FIRE', fireResultFixture],
     ['no-FIRE', noFireResultFixture],

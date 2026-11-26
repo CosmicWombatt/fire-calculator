@@ -257,6 +257,10 @@ test('renders the approved result order and inspectable chart decompositions', a
     'Planning context',
     'Important assumptions',
     'Government values used',
+    'Income tax',
+    'Medicare levy',
+    'Super rules',
+    'Age Pension',
   ])
   const immediateRetirementContext = page.locator('.planning-context .result-basis > span').filter({ hasText: 'Investments needed to retire today' })
   await expect(immediateRetirementContext).toHaveCount(1)
@@ -567,9 +571,28 @@ test('integrates FIRE DR controls, opening gain, result metric, and exact displa
 })
 
 test('discloses active warnings and government-rule provenance without a compliance claim', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-08-01T12:00:00'))
+  await page.setViewportSize({ width: 1440, height: 900 })
   await openFirePlanner(page)
   await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
   const assumptions = page.locator('.important-assumptions')
+  const provenance = assumptions.locator('.rule-provenance')
+  const summary = provenance.getByText('Government values used', { exact: true })
+  await summary.focus()
+  await summary.press('Enter')
+  const maximumRate = provenance.getByText('Maximum Age Pension rate: Estimated using an approximation from 20 Mar 2027, using your Inflation assumption. Rounding: unrounded.', { exact: true })
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(provenance.getByRole('heading', { name: 'Age Pension', exact: true })).toBeVisible()
+    await expect(provenance.getByText('As at 1 Aug 2026', { exact: true })).toHaveCount(4)
+    await expect(provenance.getByText(/^At plan end \(/)).toHaveCount(4)
+    await expect(maximumRate).toBeVisible()
+    await expect(provenance).not.toContainText('Known legislated value')
+    expect(await provenance.evaluate((detail) => detail.scrollWidth <= detail.clientWidth)).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await summary.click()
   await assumptions.locator('summary').first().click()
   await expect(assumptions).toContainText('Some minimum-rate CGT exemptions are not modelled')
   await page.getByRole('button', { name: /Income & super/ }).click()
@@ -578,9 +601,6 @@ test('discloses active warnings and government-rule provenance without a complia
 
   await expect(assumptions.locator('summary').first()).toContainText('Important assumptions')
   await expect(assumptions).toContainText('Tax on large super balances is not included')
-  await assumptions.locator('.rule-provenance > summary').click()
-  await expect(assumptions).toContainText('Government values used')
-  await expect(assumptions).toContainText(/Projected|Explicit rule/)
   await expect(page.locator('body')).not.toContainText(/ASIC (approved|approval|compliant|compliance)/i)
   await expect(page.locator('body')).not.toContainText(/DIV296_NOT_MODELLED|CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED|statutory_indexation|hold_nominal|legislated_schedule|\bv1\b|\bsolver\b|\bPV\b/i)
 })

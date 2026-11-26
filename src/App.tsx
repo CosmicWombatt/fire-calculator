@@ -6,6 +6,7 @@ import ockerCalcsLogo from './assets/brand/ocker-calcs-logo.png'
 import { calculateExactAge, type FireInputs, type FireResult, type ModelWarning } from './engine'
 import type { CalculationPhase } from './features/calculator/calculationLifecycle'
 import { exampleInputs } from './features/calculator/exampleInputs'
+import { buildGovernmentValuesView, type GovernmentValueSource } from './features/calculator/governmentValuesView'
 import {
   householdDraftFromInputs,
   withYourHome,
@@ -301,10 +302,7 @@ function PlanningContext({ result }: { result: FireResult }) {
 }
 
 function ImportantAssumptions({ result, lines }: { result: FireResult; lines: readonly string[] }) {
-  const summary = result.ruleSetSummary as {
-    projectionEnd?: Record<string, { metadata?: { sourceName?: string; effectiveFrom?: string; effectiveTo?: string }; appliedFuturePolicy?: string | null; projectedBeyondKnownHorizon?: boolean }>
-    methodology?: { cpiProxy?: number; nationalNominalWageGrowthProxy?: number }
-  }
+  const governmentValues = buildGovernmentValuesView(result.ruleSetSummary, result.asOfDate, result.projectionEndDate)
   const attentionCodes = new Set([
     'AUTHORITATIVE_SIMULATION_INCONSISTENCY',
     'SOLVER_FAILED_TO_BRACKET',
@@ -338,8 +336,17 @@ function ImportantAssumptions({ result, lines }: { result: FireResult; lines: re
       </div>
     </details>
     <details className="rule-provenance"><summary>Government values used</summary>
-      <dl>{Object.entries(summary.projectionEnd ?? {}).map(([family, value]) => <div key={family}><dt>{ruleFamilyLabel(family)}</dt><dd>{value.projectedBeyondKnownHorizon ? futurePolicyLabel(value.appliedFuturePolicy) : 'Known legislated value'}{value.metadata?.effectiveTo ? ` after ${value.metadata.effectiveTo}` : ''}<small>{value.metadata?.sourceName}</small></dd></div>)}</dl>
-      {summary.methodology && <p>Inflation proxy {((summary.methodology.cpiProxy ?? 0) * 100).toFixed(1)}%; national wage-growth proxy {((summary.methodology.nationalNominalWageGrowthProxy ?? 0) * 100).toFixed(1)}%.</p>}
+      {governmentValues.families.map(({ label, asOf, projectionEnd, projectedValues }) => <section key={label}>
+        <h3>{label}</h3>
+        <dl>
+          <div><dt>As at {formatDate(governmentValues.asOfDate)}</dt><dd>{formatGovernmentValueSource(asOf)}</dd></div>
+          <div><dt>At plan end ({formatDate(governmentValues.projectionEndDate)})</dt><dd>{formatGovernmentValueSource(projectionEnd)}</dd></div>
+        </dl>
+        {projectedValues.length > 0 && <ul>{projectedValues.map(({ label, method, from, proxy, roundingMethod }, index) => <li key={index}>
+          {label}: {method}{from ? ` from ${formatDate(from)}` : ''}{proxy ? `, using ${proxy}` : ''}.{roundingMethod ? ` Rounding: ${roundingMethod}.` : ''}
+        </li>)}</ul>}
+      </section>)}
+      {governmentValues.methodology && <p>Inflation proxy {(governmentValues.methodology.cpiProxy * 100).toFixed(1)}%; national wage-growth proxy {(governmentValues.methodology.nationalNominalWageGrowthProxy * 100).toFixed(1)}%.</p>}
     </details>
   </div>
 }
@@ -381,16 +388,12 @@ function warningDetail(warning: ModelWarning): string {
   } as Record<string, string>)[code] ?? 'Part of this result could not be calculated reliably. Review the inputs before relying on this result.'
 }
 
-function ruleFamilyLabel(family: string): string {
-  return ({ tax: 'Income tax', medicare: 'Medicare levy', super: 'Super rules', pension: 'Age Pension' } as Record<string, string>)[family] ?? family
-}
-
-function futurePolicyLabel(policy?: string | null): string {
-  return ({
-    legislated_schedule: 'Known legislated value',
-    statutory_indexation: 'Projected using the applicable indexation method',
-    hold_nominal: 'Held at the current dollar value',
-  } as Record<string, string>)[policy ?? ''] ?? 'Projected using the documented method'
+function formatGovernmentValueSource(source: GovernmentValueSource): string {
+  if (!source.available) return 'Not available'
+  const from = formatDate(source.effectiveFrom)
+  return source.effectiveTo
+    ? `${source.sourceName}, effective ${from} to ${formatDate(source.effectiveTo)}`
+    : `${source.sourceName}, effective from ${from}`
 }
 
 function ProductHeader({ view, onNavigate }: { view: ProductView; onNavigate: (view: ProductView) => void }) {
