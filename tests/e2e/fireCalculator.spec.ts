@@ -562,6 +562,73 @@ test('uses the bonus super choice for current-year contribution headroom', async
   await expect(page.locator('body')).not.toContainText('CONCESSIONAL_CAP_EXCEEDED')
 })
 
+for (const { width, salary, maximum, filled } of [
+  { width: 1440, salary: '144804.53', maximum: '15,123', filled: '15123.45' },
+  { width: 768, salary: '144804.53', maximum: '15,123', filled: '15123.45' },
+  { width: 1440, salary: '140005.25', maximum: '15,699', filled: '15699.36' },
+]) {
+  test(`updates the maximum contribution for salary ${salary} without reloading at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.clock.setFixedTime(new Date('2026-08-01T12:00:00'))
+    await openFirePlanner(page)
+    await page.getByRole('button', { name: /Income & super/ }).click()
+    await page.getByLabel('Salary before tax, excluding super').first().fill(salary)
+    await page.getByRole('button', { name: /Your plan/ }).click()
+
+    const contribution = page.getByLabel('Extra pre-tax super contribution').first()
+    await contribution.fill('20000')
+    await expect(contribution).toHaveAttribute('aria-invalid', 'true')
+    const error = page.getByText(`Enter up to $${maximum} per year. Carry-forward concessional cap amounts are not included.`)
+    await expect(error).toBeVisible()
+    await expect(contribution).toHaveValue('20000')
+
+    const useMaximum = page.getByRole('button', { name: 'Use maximum included amount' })
+    if (width === 1440) {
+      await useMaximum.click()
+    } else {
+      await page.keyboard.press('Tab')
+      await expect(useMaximum).toBeFocused()
+      await page.keyboard.press('Enter')
+    }
+    await expect(contribution).toHaveValue(filled)
+    await expect(page.getByText(maximum, { exact: true })).toBeVisible()
+    await expect(error).toHaveCount(0)
+    await expect(contribution).not.toHaveAttribute('aria-invalid', 'true')
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  })
+}
+
+for (const width of [1440, 768]) {
+  test(`shows plan units and inline draft errors at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await openFirePlanner(page)
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: /Your plan/ }).click()
+
+    const workLonger = page.getByRole('group', { name: 'Work longer after reaching financial independence' })
+    await workLonger.getByRole('radio', { name: 'On' }).check()
+    await expect(workLonger.getByLabel('Extra time')).toBeVisible()
+    await expect(workLonger.getByText('months', { exact: true })).toBeVisible()
+
+    const reserve = page.getByLabel('Reserve duration')
+    await reserve.fill('1.5')
+    await reserve.press('Tab')
+    await expect(page.locator('.retirement-cash-reserve-input .numeric-control__display')).toHaveText('1.5')
+    await expect(reserve).toHaveAccessibleDescription(/Enter a whole number of months, from 0 upwards\./)
+    await reserve.fill('0')
+
+    await page.getByRole('radiogroup', { name: 'Debt recycling', exact: true }).getByRole('radio', { name: 'On' }).check()
+    for (const label of ['Current deductible debt', 'Current debt-recycled investments']) {
+      const field = page.getByLabel(label, { exact: true })
+      await field.fill('abc')
+      await expect(field).toHaveAccessibleDescription(/Enter a number\./)
+      await expect(field).toHaveAttribute('aria-invalid', 'true')
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  })
+}
+
 test('has no responsive overflow and keeps key results printable', async ({ page }) => {
   for (const [width, height] of [[1440, 900], [1280, 800], [1024, 800], [768, 900]] as const) {
     await page.setViewportSize({ width, height })

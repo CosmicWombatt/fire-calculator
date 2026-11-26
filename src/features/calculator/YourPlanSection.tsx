@@ -1,7 +1,8 @@
 import type { InputValidationError, ModelWarning } from '../../engine'
-import { editableMoney } from './numericDraft'
 import { MoneyInput, NumberInput } from './NumericInput'
 import {
+  contributionDraftAtMaximum,
+  formatContributionMaximum,
   maximumModelledExtraContributionForDraftPerson,
   type HouseholdDraft,
   type MortgageDraft,
@@ -84,7 +85,7 @@ export function YourPlanSection({
               <dl className="plan-derived-value">
                 <div>
                   <dt>Maximum extra contribution included</dt>
-                  <dd>{maximum === null ? 'Unavailable' : `${formatMoney(maximum)} / year`}</dd>
+                  <dd>{maximum === null ? 'Unavailable' : `${formatContributionMaximum(maximum)} / year`}</dd>
                 </div>
               </dl>
               <p className="field-help">Based on current earnings, employer super and the general concessional cap.</p>
@@ -94,6 +95,7 @@ export function YourPlanSection({
                   <MoneyInput
                     id={id}
                     value={person.annualSalarySacrifice}
+                    syncExternalValue
                     onChange={(annualSalarySacrifice) => updatePerson(index, { ...person, annualSalarySacrifice })}
                     invalid={error !== undefined}
                     describedBy={`${id}-help${error === undefined ? '' : ` ${id}-error`}`}
@@ -108,7 +110,7 @@ export function YourPlanSection({
                           className="text-action"
                           onClick={() => updatePerson(index, {
                             ...person,
-                            annualSalarySacrifice: editableMoney(maximum),
+                            annualSalarySacrifice: contributionDraftAtMaximum(maximum),
                           })}
                         >
                           Use maximum included amount
@@ -247,16 +249,19 @@ export function YourPlanSection({
           <div className="field-row">
             <label htmlFor="plan-additional-work">Extra time</label>
             <div className="field-control">
-              <NumberInput
-                id="plan-additional-work"
-                value={draft.assumptions.additionalWorkAfterFireMonths}
-                onChange={(additionalWorkAfterFireMonths) => onChange({
-                  ...draft,
-                  assumptions: { ...draft.assumptions, additionalWorkAfterFireMonths },
-                })}
-                invalid={additionalWorkError !== undefined}
-                describedBy={`plan-additional-work-help${additionalWorkError === undefined ? '' : ' plan-additional-work-error'}`}
-              />
+              <div className="field-control-with-unit">
+                <NumberInput
+                  id="plan-additional-work"
+                  value={draft.assumptions.additionalWorkAfterFireMonths}
+                  onChange={(additionalWorkAfterFireMonths) => onChange({
+                    ...draft,
+                    assumptions: { ...draft.assumptions, additionalWorkAfterFireMonths },
+                  })}
+                  invalid={additionalWorkError !== undefined}
+                  describedBy={`plan-additional-work-unit plan-additional-work-help${additionalWorkError === undefined ? '' : ' plan-additional-work-error'}`}
+                />
+                <span id="plan-additional-work-unit">months</span>
+              </div>
               <p className="field-help" id="plan-additional-work-help">Minimum extra time worked after the plan first reaches core financial independence.</p>
               <p className="field-help">If your selected retirement cash reserve takes longer to become fully funded, that later date may determine when you retire.</p>
               {additionalWorkError !== undefined && (
@@ -287,7 +292,7 @@ export function YourPlanSection({
                 })}
                 invalid={retirementCashReserveError !== undefined}
                 describedBy={`plan-retirement-cash-reserve-help${retirementCashReserveError === undefined ? '' : ' plan-retirement-cash-reserve-error'}`}
-                maximumFractionDigits={0}
+                maximumFractionDigits={2}
                 min={0}
                 step={1}
               />
@@ -413,12 +418,4 @@ function PlanMortgageNumericField({ id, label, value, error, onChange, help }: {
       </div>
     </div>
   )
-}
-
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat('en-AU', {
-    style: 'currency',
-    currency: 'AUD',
-    maximumFractionDigits: 0,
-  }).format(value)
 }

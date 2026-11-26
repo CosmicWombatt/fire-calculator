@@ -438,7 +438,7 @@ export function prepareFireInputs(
           draftErrors.push({
             code: 'CONCESSIONAL_CONTRIBUTION_EXCEEDS_MODELLED_MAXIMUM',
             path: `people[${index}].annualSalarySacrifice`,
-            message: `Enter up to ${formatWholeDollars(maximum)} per year. Carry-forward concessional cap amounts are not included.`,
+            message: `Enter up to ${formatContributionMaximum(maximum)} per year. Carry-forward concessional cap amounts are not included.`,
           })
         }
       } catch {
@@ -556,10 +556,14 @@ function prepareMortgage(
   activePeople: readonly PersonDraft[],
   requiredValue: (draftValue: string, path: string, kind: 'money' | 'percent' | 'number') => number,
 ): MortgageInput {
-  const money = (field: keyof Pick<MortgageDraft, 'currentPrincipalBalance' | 'scheduledMonthlyRepaymentExcludingFees' | 'annualFees' | 'currentOffsetBalance' | 'minimumRingfencedOffsetBalance' | 'currentDeductibleDebt' | 'currentDebtRecycledInvestmentsBalance'>, blankIsZero: boolean) => {
+  const money = (
+    field: keyof Pick<MortgageDraft, 'currentPrincipalBalance' | 'scheduledMonthlyRepaymentExcludingFees' | 'annualFees' | 'currentOffsetBalance' | 'minimumRingfencedOffsetBalance' | 'currentDeductibleDebt' | 'currentDebtRecycledInvestmentsBalance'>,
+    blankIsZero: boolean,
+    path = `debts[0].${field}`,
+  ) => {
     const value = draft[field]
     if (blankIsZero && value.trim() === '') return 0
-    return requiredValue(value, `debts[0].${field}`, 'money')
+    return requiredValue(value, path, 'money')
   }
   const annualInterestRate = requiredValue(
     draft.annualInterestRate,
@@ -583,10 +587,10 @@ function prepareMortgage(
     debtRecycling: {
       enabled: draft.debtRecyclingEnabled,
       currentDeductibleDebt: draft.debtRecyclingEnabled
-        ? money('currentDeductibleDebt', true)
+        ? money('currentDeductibleDebt', true, 'debts[0].debtRecycling.currentDeductibleDebt')
         : 0,
       currentDebtRecycledInvestmentsBalance: draft.debtRecyclingEnabled
-        ? money('currentDebtRecycledInvestmentsBalance', true)
+        ? money('currentDebtRecycledInvestmentsBalance', true, 'debts[0].debtRecycling.currentDebtRecycledInvestmentsBalance')
         : 0,
       ownershipShareByPerson: ownershipSharesForChoice(
         draft.debtRecyclingOwner,
@@ -689,6 +693,18 @@ export function maximumModelledExtraContributionForDraftPerson(
   } catch {
     return null
   }
+}
+
+/** The maximum rounded down to whole cents, as a draft string, so it never exceeds the limit. */
+export function contributionDraftAtMaximum(maximum: number): string {
+  // Round first (0.29 * 100 is 28.999...), then step down if that overshoots.
+  let cents = Math.round(maximum * 100)
+  if (cents / 100 > maximum) cents -= 1
+  return editableMoney(cents / 100)
+}
+
+export function formatContributionMaximum(value: number): string {
+  return formatWholeDollars(Math.floor(value))
 }
 
 function formatWholeDollars(value: number): string {

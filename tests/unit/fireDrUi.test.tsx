@@ -6,7 +6,7 @@ import { InvestmentsSection } from '../../src/features/calculator/InvestmentsSec
 import { MortgageSection } from '../../src/features/calculator/MortgageSection'
 import { PeopleSection } from '../../src/features/calculator/PeopleSection'
 import { YourPlanSection } from '../../src/features/calculator/YourPlanSection'
-import { householdDraftFromInputs } from '../../src/features/calculator/householdDraft'
+import { householdDraftFromInputs, prepareFireInputs } from '../../src/features/calculator/householdDraft'
 
 const renderMortgage = (mutate?: (draft: ReturnType<typeof householdDraftFromInputs>) => void) => {
   const draft = householdDraftFromInputs(exampleInputs)
@@ -76,6 +76,31 @@ describe('FIRE debt-recycling controls', () => {
     expect(html).toContain('Joint 50/50')
     expect(html).toContain('The deductible portion')
     expect(html).toContain('Pay off')
+  })
+
+  it.each([
+    ['currentDeductibleDebt', 'mortgage-deductible-debt', 'Current deductible debt'],
+    ['currentDebtRecycledInvestmentsBalance', 'mortgage-dr-investments', 'Current debt-recycled investments'],
+  ] as const)('shows the parse error inline for %s', (field, id, label) => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.mortgage!.debtRecyclingEnabled = true
+    draft.mortgage![field] = 'abc'
+    const prepared = prepareFireInputs(exampleInputs, draft)
+    expect(prepared.valid).toBe(false)
+    if (prepared.valid) return
+
+    const message = 'Enter a number.'
+    expect(prepared.errors).toEqual([{
+      code: 'NON_FINITE_NUMBER',
+      path: `debts[0].debtRecycling.${field}`,
+      message,
+    }])
+    const html = renderToStaticMarkup(
+      <YourPlanSection draft={draft} onChange={() => undefined} validationErrors={prepared.errors} warnings={[]} />,
+    )
+    expect(html).toContain(`<label for="${id}">${label}</label>`)
+    expect(html).toContain(`id="${id}" type="text" inputMode="decimal" aria-invalid="true" aria-describedby="${id}-help ${id}-error"`)
+    expect(html).toContain(`<p class="field-error" id="${id}-error">${message}</p>`)
   })
 
   it('removes the ownership choice for a single household and makes offset priority unavailable when DR is on', () => {

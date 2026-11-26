@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import {
   householdDraftFromInputs,
+  contributionDraftAtMaximum,
   maximumModelledExtraContributionForDraftPerson,
   prepareFireInputs,
   withYourHome,
@@ -278,5 +279,38 @@ describe('Household draft conversion', () => {
       message: 'Enter up to $15,100 per year. Carry-forward concessional cap amounts are not included.',
     }))
     expect(draft.people[0]!.annualSalarySacrifice).toBe('20000')
+  })
+
+  it('accepts a fractional maximum contribution rounded down to cents', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    const person = draft.people[0]!
+    person.annualSalaryExcludingSuper = '86882.72'
+    person.employerSuperRate = '20'
+    const maximum = maximumModelledExtraContributionForDraftPerson(draft, 0)!
+    expect(maximum).toBeCloseTo(15_123.456, 8)
+
+    person.annualSalarySacrifice = contributionDraftAtMaximum(maximum)
+    expect(person.annualSalarySacrifice).toBe('15123.45')
+    expect(prepareFireInputs(exampleInputs, draft)).toMatchObject({ valid: true })
+    expect(contributionDraftAtMaximum(100)).toBe('100')
+    expect(contributionDraftAtMaximum(0.29)).toBe('0.29')
+  })
+
+  it('rounds down the maximum in the above-limit contribution error', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    const person = draft.people[0]!
+    person.annualSalaryExcludingSuper = '86880.05'
+    person.employerSuperRate = '20'
+    person.annualSalarySacrifice = '20000'
+    expect(maximumModelledExtraContributionForDraftPerson(draft, 0)).toBeCloseTo(15_123.99, 8)
+
+    expect(prepareFireInputs(exampleInputs, draft)).toMatchObject({
+      valid: false,
+      errors: [expect.objectContaining({
+        code: 'CONCESSIONAL_CONTRIBUTION_EXCEEDS_MODELLED_MAXIMUM',
+        path: 'people[0].annualSalarySacrifice',
+        message: 'Enter up to $15,123 per year. Carry-forward concessional cap amounts are not included.',
+      })],
+    })
   })
 })

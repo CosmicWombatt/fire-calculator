@@ -5,7 +5,7 @@ import { SequenceRisk } from '../../src/features/calculator/SequenceRisk'
 import { YourPlanSection } from '../../src/features/calculator/YourPlanSection'
 import { FireOutcome } from '../../src/App'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
-import { householdDraftFromInputs } from '../../src/features/calculator/householdDraft'
+import { householdDraftFromInputs, prepareFireInputs } from '../../src/features/calculator/householdDraft'
 import type {
   FireResult,
   SequenceOfReturnsResult,
@@ -225,6 +225,30 @@ describe('Retirement cash reserve input', () => {
     expect(html.match(/Maximum extra contribution included/g)).toHaveLength(2)
   })
 
+  it('displays the maximum extra contribution in whole dollars rounded down', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.people[0]!.annualSalaryExcludingSuper = '86880.05'
+    draft.people[0]!.employerSuperRate = '20'
+    const html = renderToStaticMarkup(
+      <YourPlanSection draft={draft} onChange={() => undefined} validationErrors={[]} warnings={[]} />,
+    )
+    expect(html).toContain('<dt>Maximum extra contribution included</dt><dd>$15,123 / year</dd>')
+  })
+
+  it('shows the fractional reserve duration alongside its whole-month error', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.assumptions.retirementCashReserveMonths = '1.5'
+    const prepared = prepareFireInputs(exampleInputs, draft)
+    expect(prepared.valid).toBe(false)
+    if (prepared.valid) return
+
+    const html = renderToStaticMarkup(
+      <YourPlanSection draft={draft} onChange={() => undefined} validationErrors={prepared.errors} warnings={[]} />,
+    )
+    expect(html).toMatch(/id="plan-retirement-cash-reserve"[^>]*value="1\.5"\/><span class="numeric-control__display" aria-hidden="true">1\.5<\/span>/)
+    expect(html).toContain('<p class="field-error" id="plan-retirement-cash-reserve-error">Enter a whole number of months, from 0 upwards.</p>')
+  })
+
   it('shows the Division 293 payment source without an enclosing disclosure', () => {
     const draft = householdDraftFromInputs(exampleInputs)
     const html = renderToStaticMarkup(
@@ -247,6 +271,7 @@ describe('Retirement cash reserve input', () => {
       <YourPlanSection draft={draft} onChange={() => undefined} validationErrors={[]} warnings={[]} />,
     )
     expect(html).toContain('Minimum extra time worked after the plan first reaches core financial independence.')
+    expect(html).toMatch(/<div class="field-control-with-unit"><span class="numeric-control"><input id="plan-additional-work"[^>]*>.*?<\/span><span id="plan-additional-work-unit">months<\/span>/)
     expect(html).toContain('that later date may determine when you retire')
     expect(html).not.toContain('after the retirement plan is ready')
   })
