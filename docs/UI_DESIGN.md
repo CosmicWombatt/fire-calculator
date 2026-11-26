@@ -3137,7 +3137,7 @@ FIRE Planner versions:
 
 The pre-v6 value stays in `localStorage` until the user edits a field or resets, as for any draft that can't be restored (below); nothing is saved before the first edit.
 
-For any restored FIRE draft, a missing `retirementCashReserveMonths` becomes 0, a missing current ownership split takes the example's split, and a missing owner of future investments outside super becomes Joint 50/50 for a couple, whatever the current split (decided 25 November 2026). Zero is a compatibility default, not a recommendation; Emergency cash and other strategy values are left unchanged.
+For any restored FIRE draft, a missing `retirementCashReserveMonths` becomes 0, a missing current ownership split takes the example's split, and, in a v6–v9 draft, the missing owner of future investments outside super becomes Joint 50/50 for a couple, whatever the current split; a v10 draft without it can't be restored (decided 25 November 2026). Zero is a compatibility default, not a recommendation; Emergency cash and other strategy values are left unchanged.
 
 Debt Recycling versions: v1 and v2 are restored; v1's obsolete realisation-strategy field is dropped. A draft of any other version, or one that fails the field checks, falls back to the example.
 

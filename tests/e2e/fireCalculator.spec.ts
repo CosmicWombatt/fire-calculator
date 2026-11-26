@@ -150,10 +150,27 @@ test('keeps routine mortgage inputs visible and segmented choices geometrically 
   expect(new Set(heights.map((height) => Math.round(height))).size).toBe(1)
   await householdSegments.last().click()
   await expect(householdSegments.last()).toHaveCSS('background-color', 'rgb(234, 240, 246)')
-  await page.getByLabel('Homeowner', { exact: true }).click()
-  await page.keyboard.press('ArrowRight')
-  await expect(page.getByLabel('Not a homeowner')).toBeFocused()
-  await expect(page.getByLabel('Not a homeowner').locator('xpath=following-sibling::span')).toHaveCSS('outline-style', 'solid')
+  const yourHome = page.getByRole('group', { name: 'Your home' })
+  for (const [width, height] of [[1440, 900], [768, 900]]) {
+    await page.setViewportSize({ width, height })
+    const homeSegments = await yourHome.locator('label > span').evaluateAll((segments) =>
+      segments.map((segment) => Math.round(segment.getBoundingClientRect().top)),
+    )
+    expect(new Set(homeSegments).size).toBe(1)
+    const withMortgage = yourHome.getByRole('radio', { name: 'Own with a mortgage' })
+    const renting = yourHome.getByRole('radio', { name: 'Renting' })
+    const outright = yourHome.getByRole('radio', { name: 'Own outright' })
+    await expect(withMortgage).toBeChecked()
+    await withMortgage.focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect(renting).toBeFocused()
+    await expect(renting).toBeChecked()
+    await expect(renting.locator('xpath=following-sibling::span')).toHaveCSS('outline-style', 'solid')
+    await outright.check()
+    await expect(outright).toBeChecked()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    await withMortgage.check()
+  }
 
   await page.getByRole('button', { name: /Mortgage/ }).click()
   await expect(page.getByLabel('Cash currently in offset')).toBeVisible()
@@ -341,7 +358,7 @@ test('keeps a pre-v6 saved draft until the first edit and the notice until dismi
   const investments = page.getByRole('textbox', { name: 'Investments outside super', exact: true })
   await expect(investments).toHaveValue('420000')
   await investments.fill('123456')
-  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).version, key)).toBe(9)
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).version, key)).toBe(10)
   await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible()
   await expect(notice).toBeVisible()
   await notice.getByRole('button', { name: 'Dismiss' }).click()
@@ -358,6 +375,9 @@ test('keeps the investment-return migration notice until it is acknowledged', as
     const current = JSON.parse(localStorage.getItem(key)!)
     const { nonSuperNominalReturnAfterFeesBeforeTax, superNominalReturnAfterFeesBeforeTax, incomeReturnShare: _incomeReturnShare, frankingCreditRate: _frankingCreditRate, ...other } = current.draft.assumptions
     current.version = 6
+    current.draft.homeownership = current.draft.yourHome === 'renting' ? 'nonHomeowner' : 'homeowner'
+    delete current.draft.yourHome
+    delete current.draft.nonSuperFutureAdditionsOwner
     current.draft.assumptions = { ...other, nonSuperNominalReturnAfterTaxFees: nonSuperNominalReturnAfterFeesBeforeTax, superAccumulationNominalReturnAfterTaxFees: superNominalReturnAfterFeesBeforeTax, superRetirementNominalReturnAfterTaxFees: superNominalReturnAfterFeesBeforeTax }
     delete current.uiMeta
     localStorage.setItem(key, JSON.stringify(current))

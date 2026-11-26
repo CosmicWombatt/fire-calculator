@@ -5,6 +5,7 @@ import {
   householdDraftFromInputs,
   maximumModelledExtraContributionForDraftPerson,
   prepareFireInputs,
+  withYourHome,
 } from '../../src/features/calculator/householdDraft'
 
 describe('Household draft conversion', () => {
@@ -12,11 +13,135 @@ describe('Household draft conversion', () => {
     expect(householdDraftFromInputs(exampleInputs)).toMatchObject({
       asOfDate: '2026-08-01',
       relationshipStatus: 'couple',
-      homeownership: 'homeowner',
+      yourHome: 'ownWithMortgage',
+      nonSuperFutureAdditionsOwner: 'joint',
       people: [
         { id: 'you', superBalance: '310000', employerSuperRate: '' },
         { id: 'partner', superBalance: '220000', employerSuperRate: '' },
       ],
+    })
+  })
+
+  it('keeps the example engine inputs with the existing explicit adapter defaults', () => {
+    const prepared = prepareFireInputs(exampleInputs, householdDraftFromInputs(exampleInputs))
+    expect(prepared.valid).toBe(true)
+    if (!prepared.valid) return
+    expect(prepared.inputs.household).toEqual(exampleInputs.household)
+    expect(prepared.inputs.debts).toEqual(exampleInputs.debts.map((debt) => ({
+      ...debt,
+      annualInterestRate: expect.closeTo(debt.annualInterestRate, 15),
+      debtRecycling: {
+        enabled: false,
+        currentDeductibleDebt: 0,
+        currentDebtRecycledInvestmentsBalance: 0,
+        ownershipShareByPerson: { you: 1, partner: 0 },
+      },
+    })))
+    expect(prepared.inputs.nonSuper).toEqual({
+      ...exampleInputs.nonSuper,
+      currentUnrealisedCapitalGain: 0,
+    })
+  })
+
+  it.each([
+    ['renting', 'nonHomeowner'],
+    ['ownOutright', 'homeowner'],
+  ] as const)('excludes an invalid retained mortgage when %s', (yourHome, homeownership) => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.mortgage!.currentPrincipalBalance = 'abc'
+    const prepared = prepareFireInputs(exampleInputs, { ...draft, yourHome })
+    expect(prepared.valid).toBe(true)
+    if (!prepared.valid) return
+    expect(prepared.inputs.household.homeownership).toBe(homeownership)
+    expect(prepared.inputs.debts).toEqual([])
+  })
+
+  it.each([
+    ['homeowner', [], 'ownOutright'],
+    ['nonHomeowner', exampleInputs.debts, 'renting'],
+    ['nonHomeowner', [], 'renting'],
+  ] as const)('derives Your home from %s and debts %j', (homeownership, debts, yourHome) => {
+    expect(householdDraftFromInputs({
+      ...exampleInputs,
+      household: { ...exampleInputs.household, homeownership },
+      debts: [...debts],
+    }).yourHome).toBe(yourHome)
+  })
+
+  it.each([
+    ['primary', { you: 1, partner: 0 }],
+    ['partner', { you: 0, partner: 1 }],
+    ['joint', { you: 0.5, partner: 0.5 }],
+  ] as const)('maps future investments for %s in a couple and single household', (owner, shares) => {
+    const draft = householdDraftFromInputs({
+      ...exampleInputs,
+      nonSuper: { ...exampleInputs.nonSuper, futureAdditionsOwnershipShareByPerson: shares },
+    })
+    expect(draft.nonSuperFutureAdditionsOwner).toBe(owner)
+    for (const relationshipStatus of ['couple', 'single'] as const) {
+      const prepared = prepareFireInputs(exampleInputs, { ...draft, relationshipStatus })
+      expect(prepared.valid).toBe(true)
+      if (!prepared.valid) continue
+      expect(prepared.inputs.nonSuper.futureAdditionsOwnershipShareByPerson).toEqual(
+        relationshipStatus === 'single' ? { you: 1 } : shares,
+      )
+    }
+  })
+
+  it('defaults the future-investments owner to joint for single people and other input splits', () => {
+    const single = householdDraftFromInputs({
+      ...exampleInputs,
+      household: { ...exampleInputs.household, relationshipStatus: 'single' },
+      people: [exampleInputs.people[0]!],
+      nonSuper: {
+        ...exampleInputs.nonSuper,
+        ownershipShareByPerson: { you: 1 },
+        futureAdditionsOwnershipShareByPerson: { you: 1 },
+      },
+    })
+    const otherSplit = householdDraftFromInputs({
+      ...exampleInputs,
+      nonSuper: { ...exampleInputs.nonSuper, futureAdditionsOwnershipShareByPerson: { you: 0.7, partner: 0.3 } },
+    })
+    expect(single.nonSuperFutureAdditionsOwner).toBe('joint')
+    expect(otherSplit.nonSuperFutureAdditionsOwner).toBe('joint')
+  })
+
+  it('keeps the mortgage when switching to renting and back', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    const renting = withYourHome(draft, 'renting')
+    expect(renting.yourHome).toBe('renting')
+    expect(renting.mortgage).toEqual(draft.mortgage)
+    const ownWithMortgage = withYourHome(renting, 'ownWithMortgage')
+    expect(ownWithMortgage.yourHome).toBe('ownWithMortgage')
+    expect(ownWithMortgage.mortgage).toEqual(draft.mortgage)
+  })
+
+  it('creates a blank mortgage and requires a balance when no mortgage is held', () => {
+    const draft = householdDraftFromInputs({ ...exampleInputs, debts: [] })
+    const ownWithMortgage = withYourHome(draft, 'ownWithMortgage')
+    expect(ownWithMortgage.yourHome).toBe('ownWithMortgage')
+    expect(ownWithMortgage.mortgage).toEqual({
+      id: exampleInputs.debts[0]!.id,
+      name: exampleInputs.debts[0]!.name,
+      currentPrincipalBalance: '',
+      scheduledMonthlyRepaymentExcludingFees: '',
+      annualInterestRate: '',
+      annualFees: '',
+      currentOffsetBalance: '',
+      minimumRingfencedOffsetBalance: '',
+      prioritiseOffsetDuringAccumulation: false,
+      debtRecyclingEnabled: false,
+      currentDeductibleDebt: '',
+      currentDebtRecycledInvestmentsBalance: '',
+      debtRecyclingOwner: 'primary',
+      mortgageAtRetirement: exampleInputs.debts[0]!.mortgageAtRetirement,
+    })
+    expect(prepareFireInputs(exampleInputs, ownWithMortgage)).toMatchObject({
+      valid: false,
+      errors: expect.arrayContaining([
+        expect.objectContaining({ path: 'debts[0].currentPrincipalBalance' }),
+      ]),
     })
   })
 
@@ -25,7 +150,7 @@ describe('Household draft conversion', () => {
       ...householdDraftFromInputs(exampleInputs),
       asOfDate: '2027-01-15',
       relationshipStatus: 'single',
-      homeownership: 'nonHomeowner',
+      yourHome: 'renting',
     })
 
     expect(prepared.valid).toBe(true)

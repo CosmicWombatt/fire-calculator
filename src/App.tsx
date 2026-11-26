@@ -8,6 +8,7 @@ import type { CalculationPhase } from './features/calculator/calculationLifecycl
 import { exampleInputs } from './features/calculator/exampleInputs'
 import {
   householdDraftFromInputs,
+  withYourHome,
   type HouseholdDraft,
 } from './features/calculator/householdDraft'
 import { useFireCalculation } from './features/calculator/useFireCalculation'
@@ -109,11 +110,15 @@ function HouseholdSection({
           onChange={(relationshipStatus) => onChange({ ...draft, relationshipStatus })}
         />
         <ChoiceRow
-          legend="Home ownership"
-          name="homeownership"
-          options={[{ label: 'Homeowner', value: 'homeowner' }, { label: 'Not a homeowner', value: 'nonHomeowner' }]}
-          selected={draft.homeownership}
-          onChange={(homeownership) => onChange({ ...draft, homeownership })}
+          legend="Your home"
+          name="yourHome"
+          options={[
+            { label: 'Renting', value: 'renting' },
+            { label: 'Own with a mortgage', value: 'ownWithMortgage' },
+            { label: 'Own outright', value: 'ownOutright' },
+          ]}
+          selected={draft.yourHome}
+          onChange={(yourHome) => onChange(withYourHome(draft, yourHome))}
         />
 
       </form>
@@ -131,7 +136,7 @@ function ChoiceRow<Value extends string>({ legend, name, options, selected, onCh
   return (
     <fieldset className="field-row field-row--choice">
       <legend>{legend}</legend>
-      <div className="segmented-control">
+      <div className={options.length === 3 ? 'segmented-control segmented-control--three' : 'segmented-control'}>
         {options.map((option) => (
           <label key={option.value}>
             <input
