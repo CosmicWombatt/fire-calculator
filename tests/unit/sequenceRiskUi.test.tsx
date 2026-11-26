@@ -386,6 +386,7 @@ describe('reserve-aware retirement date presentation', () => {
       agePensionReal: 0, householdSpendingReal: 5_000, retirementPortfolioWithdrawalsReal: 5_000,
       mortgageExcessOffsetReal: 0, retirementCashReserveReal: 120_000, cashReservesReal: 160_000,
       accessibleInvestableAssetsReal: 820_000, totalInvestableAssetsReal: 900_000, hasRetired: true, warnings: [],
+      unfundedCashFlowReal: 0, todayDollarFactor: 1,
     }
     const html = renderFireOutcome(fireResultFixture({
       capitalRequirementAtFire: null,

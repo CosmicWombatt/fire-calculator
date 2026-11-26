@@ -43,7 +43,13 @@ export type {
   SequenceOfReturnsScenarioResult,
   StoredRuleValue,
 } from './types/result'
-export type { PersonProjection, ProjectionMonth } from './types/projection'
+export type {
+  LedgerAccountMonth,
+  LedgerFlow,
+  PersonProjection,
+  ProjectionLedgerMonth,
+  ProjectionMonth,
+} from './types/projection'
 export type { ModelWarning, ModelWarningCode } from './types/warnings'
 export type {
   InputValidationError,

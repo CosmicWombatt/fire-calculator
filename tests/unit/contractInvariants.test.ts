@@ -240,6 +240,7 @@ describe('MODEL §29 item 39 rule metadata contract', () => {
 
 const nonMoneyFields = new Set([
   'exactAge', // Person age in a projection month.
+  'todayDollarFactor', // Nominal-to-real multiplier in a projection month.
   'targetAge', // Age at the projection horizon.
   'yearsToFire', // Time in years until FIRE.
   'additionalWorkAfterFireMonths', // Months of continued work.
@@ -295,9 +296,10 @@ function expectMoneyBasis(value: unknown, path: string, field?: string) {
     if (isVersionValues || isResolvedValue) continue
     const childPath = Array.isArray(value) ? `${path}[${key}]` : `${path}.${key}`
     if (typeof child === 'number') {
-      // Map entries use person IDs as keys and take their units from the enclosing field.
-      const inPersonMap = field !== undefined && (nonMoneyPersonMaps.has(field) || moneyPersonMaps.has(field))
-      if (!inPersonMap && !nonMoneyFields.has(key)) {
+      // Person-map and ledger-flow values take their units from the enclosing field.
+      const usesEnclosingBasis = field !== undefined &&
+        (nonMoneyPersonMaps.has(field) || moneyPersonMaps.has(field) || field === 'flowsNominal')
+      if (!usesEnclosingBasis && !nonMoneyFields.has(key)) {
         expect(key, childPath).toMatch(/(?:Real|Nominal)$/)
       }
     } else {

@@ -34,14 +34,18 @@ export function addToNonSuperLedger(
   ledger: NonSuperBalanceByPersonNominal,
   additionNominal: number,
   ownershipShareByPerson: Readonly<Record<string, number>>,
+  addedByPersonNominal?: Record<string, number>,
 ): Record<string, number> {
   assertNonNegativeFinite(additionNominal, 'additionNominal')
   const personIds = Object.keys(ledger)
   const target = sumNonSuperLedger(ledger) + additionNominal
   const updated: Record<string, number> = {}
   for (const personId of personIds) {
-    updated[personId] = ledger[personId]! +
-      additionNominal * (ownershipShareByPerson[personId] ?? 0)
+    const addition = additionNominal * (ownershipShareByPerson[personId] ?? 0)
+    updated[personId] = ledger[personId]! + addition
+    if (addedByPersonNominal !== undefined) {
+      addedByPersonNominal[personId] = (addedByPersonNominal[personId] ?? 0) + addition
+    }
   }
   return reconcileOwnedNonSuperLedger(updated, target, personIds)
 }

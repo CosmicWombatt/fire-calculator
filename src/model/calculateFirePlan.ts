@@ -23,6 +23,7 @@ import { searchReserveAwareRetirementDate } from './reserveAwareRetirementSearch
 import { validateFireDate } from './validateFireDate'
 import { validateInputs, type InputValidationError } from './validateInputs'
 import { cloneFireMortgageDebtCharacterState, cloneFireNonSuperState } from './fireInfrastructureState'
+import { buildWorkingProjectionLedger } from './workingProjectionLedger'
 
 type FirePlanRuleRepository = RuleRepository<ResidentIncomeTaxRuleSet, SuperRuleSet, PensionRuleSet>
 
@@ -694,6 +695,12 @@ function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPa
         additionalConcessionalContributionHeadroomReal: 0,
         contributionsTaxReal: 0,
         division293TaxReal: 0,
+        grossEmploymentIncomeReal: 0,
+        incomeTaxReal: 0,
+        medicareLevyReal: 0,
+        netEmploymentIncomeReal: 0,
+        deductibleInterestTaxBenefitReal: 0,
+        division293PaidFromCashReal: 0,
       })),
       nonSuperBalanceReal: real(sumNonSuperLedger(month.closingNonSuperBalanceByPersonNominal)),
       nonSuperBalanceRealByPerson,
@@ -730,6 +737,8 @@ function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPa
       ),
       hasRetired: true,
       retirementFeasibleFromHere: month.unfundedCashFlowNominal === 0,
+      todayDollarFactor: real(1),
+      unfundedCashFlowReal: 0,
       warnings: [...month.warnings],
     }
   })
@@ -759,6 +768,12 @@ function workingProjectionMonth(inputs: FireInputs, month: WorkingAccumulationMo
         additionalConcessionalContributionHeadroomReal: real(person.annualConcessionalContributionHeadroomNominal),
         contributionsTaxReal: real(person.monthlyStandardContributionsTaxNominal),
         division293TaxReal: real(person.monthlyDivision293TaxNominal),
+        grossEmploymentIncomeReal: real(person.monthlyGrossEmploymentCashNominal),
+        incomeTaxReal: real(person.monthlyEmploymentTaxNominal - person.monthlyMedicareLevyNominal),
+        medicareLevyReal: real(person.monthlyMedicareLevyNominal),
+        netEmploymentIncomeReal: real(person.monthlyNetEmploymentCashNominal),
+        deductibleInterestTaxBenefitReal: real(person.monthlyDeductibleInterestTaxBenefitNominal ?? 0),
+        division293PaidFromCashReal: person.division293PaymentSource === 'cash' ? real(person.monthlyDivision293TaxNominal) : 0,
       }
     }),
     nonSuperBalanceReal: real(sumNonSuperLedger(month.closingNonSuperBalanceByPersonNominal)),
@@ -790,6 +805,9 @@ function workingProjectionMonth(inputs: FireInputs, month: WorkingAccumulationMo
     accessibleInvestableAssetsReal: real(sumNonSuperLedger(month.closingNonSuperBalanceByPersonNominal)),
     totalInvestableAssetsReal: real(sumNonSuperLedger(month.closingNonSuperBalanceByPersonNominal) + totalSuper),
     hasRetired: false,
+    todayDollarFactor: real(1),
+    unfundedCashFlowReal: real(month.unfundedWorkingCashFlowNominal),
+    ledger: buildWorkingProjectionLedger(month),
     warnings: [...month.warnings],
   }
 }

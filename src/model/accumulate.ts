@@ -55,6 +55,7 @@ import {
   type FireNonSuperState,
 } from './fireInfrastructureState'
 import {
+  allocateSaleTaxPaidByPerson,
   commitFireRetirementNonSuperSale,
   planFireRetirementNonSuperSale,
 } from './fireRetirementSale'
@@ -110,6 +111,8 @@ export interface WorkingDebtMonthState {
   offsetAgainstDeductibleNominal?: number
   privateInterestNominal?: number
   deductibleInterestNominal?: number
+  privatePrincipalPaidNominal?: number
+  deductiblePrincipalPaidNominal?: number
   baselinePrincipalPaidNominal?: number
   additionalPrivatePrincipalPaidNominal?: number
   additionalDeductiblePrincipalPaidNominal?: number
@@ -124,6 +127,13 @@ export interface WorkingAccumulationMonth {
   openingNonSuperBalanceByPersonNominal: NonSuperBalanceByPersonNominal
   openingFireNonSuperState?: FireNonSuperState
   nonSuperInvestmentReturnNominal: number
+  nonSuperInvestmentReturnByPersonNominal?: NonSuperBalanceByPersonNominal
+  surplusInvestedByPersonNominal?: NonSuperBalanceByPersonNominal
+  releasedExcessOffsetByPersonNominal?: NonSuperBalanceByPersonNominal
+  workingNonSuperSale?: {
+    saleByPersonNominal: NonSuperBalanceByPersonNominal
+    incrementalSaleTaxByPersonNominal: NonSuperBalanceByPersonNominal
+  }
   nonSuperInvestmentTaxDragNominal: number
   estimatedFutureCgtDragNominal: number
   people: WorkingPersonMonthState[]
@@ -159,6 +169,7 @@ export interface WorkingAccumulationMonth {
   workingOpeningEmbeddedGainRealisedNominal?: number
   workingOpeningCgtAssessedNominal?: number
   workingOpeningCgtPaidNominal?: number
+  workingOpeningCgtPaidByPersonNominal?: NonSuperBalanceByPersonNominal
   workingOpeningCgtFundingShortfallNominal?: number
   warnings: ModelWarning[]
 }
@@ -653,6 +664,8 @@ export function buildWorkingAccumulationPath(
           mortgageMonth.offsetAgainstDeductible,
         privateInterestNominal: mortgageMonth.privateInterest,
         deductibleInterestNominal: mortgageMonth.deductibleInterest,
+        privatePrincipalPaidNominal: mortgageMonth.privatePrincipalPaid,
+        deductiblePrincipalPaidNominal: mortgageMonth.deductiblePrincipalPaid,
         baselinePrincipalPaidNominal: mortgageMonth.baselinePrincipalPaid,
         additionalPrivatePrincipalPaidNominal:
           mortgageMonth.additionalPrivatePrincipalPaid,
@@ -791,7 +804,11 @@ export function buildWorkingAccumulationPath(
     let workingOpeningEmbeddedGainRealisedNominal = 0
     let workingOpeningCgtAssessedNominal = 0
     let workingOpeningCgtPaidNominal = 0
+    let workingOpeningCgtPaidByPersonNominal: NonSuperBalanceByPersonNominal | undefined
     let workingOpeningCgtFundingShortfallNominal = 0
+    const surplusInvestedByPersonNominal: Record<string, number> = Object.create(null)
+    const releasedExcessOffsetByPersonNominal: Record<string, number> = Object.create(null)
+    let workingNonSuperSale: WorkingAccumulationMonth['workingNonSuperSale']
     let closingNonSuperBalanceNominal: number
     let unfundedWorkingCashFlowNominal = 0
     const workingTaxableIncomeAfterDrByPerson = Object.fromEntries(
@@ -855,6 +872,10 @@ export function buildWorkingAccumulationPath(
         }
       }
       workingNonSuperGrossSaleNominal += plan.grossSaleNominal
+      workingNonSuperSale = {
+        saleByPersonNominal: plan.saleByPersonNominal,
+        incrementalSaleTaxByPersonNominal: plan.incrementalSaleTaxByPersonNominal,
+      }
       workingDebtRecycledGrossSaleNominal += Object.values(
         plan.debtRecycledSaleByPersonNominal,
       ).reduce((sum, value) => sum + value, 0)
@@ -868,9 +889,13 @@ export function buildWorkingAccumulationPath(
       workingOpeningCgtAssessedNominal += plan.incrementalSaleTaxNominal
       workingOpeningCgtFundingShortfallNominal +=
         plan.saleTaxFundingShortfallNominal
-      workingOpeningCgtPaidNominal +=
+      const saleTaxPaidNominal =
         plan.incrementalSaleTaxNominal -
         plan.saleTaxFundingShortfallNominal
+      workingOpeningCgtPaidNominal += saleTaxPaidNominal
+      if (saleTaxPaidNominal > 0) {
+        workingOpeningCgtPaidByPersonNominal = allocateSaleTaxPaidByPerson(plan, saleTaxPaidNominal)
+      }
       return plan
     }
     const usesLegacyWorkingAllocation = inputs.debts.every((debt) =>
@@ -886,6 +911,8 @@ export function buildWorkingAccumulationPath(
           nonSuperBalanceByPersonNominal,
           surplusRemainingNominal + releasedReserveNominal,
           inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
+          // This branch has no prioritised offset, so the release is zero.
+          surplusInvestedByPersonNominal,
         )
         nonSuperBalanceByPersonNominal = reconcileNonSuperLedger(
           nonSuperBalanceByPersonNominal,
@@ -907,6 +934,7 @@ export function buildWorkingAccumulationPath(
           'ordinary',
           releasedReserveNominal,
           inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
+          releasedExcessOffsetByPersonNominal,
         )
         closingNonSuperBalanceNominal = sumFireNonSuperState(fireNonSuperState)
         nonSuperBalanceByPersonNominal = fireNonSuperBalanceByPerson(
@@ -919,6 +947,7 @@ export function buildWorkingAccumulationPath(
         'ordinary',
         releasedReserveNominal,
         inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
+        releasedExcessOffsetByPersonNominal,
       )
       let eligibleWorkingAdditionNominal = surplusRemainingNominal
       for (const debt of debts) {
@@ -941,6 +970,7 @@ export function buildWorkingAccumulationPath(
           amountForThisDebt,
           config.ownershipShareByPerson,
           inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
+          surplusInvestedByPersonNominal,
         )
         debtCharacterStates.set(debt.id, transition.debtState)
         debt.closingDebtCharacterState = cloneFireMortgageDebtCharacterState(
@@ -956,6 +986,7 @@ export function buildWorkingAccumulationPath(
         'ordinary',
         workingDirectAdditionNominal,
         inputs.nonSuper.futureAdditionsOwnershipShareByPerson,
+        surplusInvestedByPersonNominal,
       )
       fireNonSuperState = setFireLinkedDeductiblePrincipalFromDebts(
         fireNonSuperState,
@@ -1002,6 +1033,10 @@ export function buildWorkingAccumulationPath(
       openingNonSuperBalanceByPersonNominal,
       openingFireNonSuperState,
       nonSuperInvestmentReturnNominal,
+      nonSuperInvestmentReturnByPersonNominal: appliedNonSuperReturn.returnByPersonNominal,
+      surplusInvestedByPersonNominal,
+      releasedExcessOffsetByPersonNominal,
+      ...(workingNonSuperSale === undefined ? {} : { workingNonSuperSale }),
       nonSuperInvestmentTaxDragNominal,
       estimatedFutureCgtDragNominal,
       people,
@@ -1041,6 +1076,7 @@ export function buildWorkingAccumulationPath(
       workingOpeningEmbeddedGainRealisedNominal,
       workingOpeningCgtAssessedNominal,
       workingOpeningCgtPaidNominal,
+      ...(workingOpeningCgtPaidByPersonNominal === undefined ? {} : { workingOpeningCgtPaidByPersonNominal }),
       workingOpeningCgtFundingShortfallNominal,
       warnings,
     })
