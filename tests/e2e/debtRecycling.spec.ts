@@ -264,11 +264,11 @@ test('chooses the best projected result from only the three visible selected cas
   const cards = page.locator('.dr-outcome-grid article')
   await expect(cards).toHaveCount(3)
   await expect(cards.nth(2)).toHaveClass(/dr-outcome-card--best/)
-  await expect(cards.nth(2)).toContainText('Best projected')
+  await expect(cards.nth(2)).toContainText('Highest projected')
   await expect(cards.nth(2)).toContainText(formatHeadlineMoney(selectedWealth))
   await expect(page.locator('.dr-outcome-grid')).not.toContainText(formatHeadlineMoney(hiddenGlobalWealth))
   await expect(cards.nth(0)).not.toHaveClass(/dr-outcome-card--best/)
-  await expect(page.getByText('Best projected', { exact: true })).toHaveCount(1)
+  await expect(page.getByText('Highest projected', { exact: true })).toHaveCount(1)
 })
 
 test('renders and reselects exactly three accessible current-strategy wealth series', async ({ page }) => {
@@ -336,7 +336,7 @@ test('shows the selected outcome, cumulative tax labels and focused split compar
   await expect(details).toContainText('Total estimated tax benefit')
   await expect(page.getByRole('heading', { name: 'Projected CGT', exact: true })).toHaveCount(0)
   await expect(details).toContainText('This is an estimated liability, not tax already paid.')
-  await expect(details).toContainText('does not determine whether interest on your actual loan is legally deductible')
+  await expect(details).toContainText('The calculator assumes recycled borrowing is kept separate and used only for the modelled investments. It does not determine whether interest on your actual loan is tax deductible.')
 
   await expect(details.getByText('Mortgage balance at comparison', { exact: true })).toHaveCount(0)
   await expect(details.getByText('Selected setup', { exact: true })).toHaveCount(0)
@@ -377,7 +377,7 @@ test('presents a tie between visible scenarios truthfully', async ({ page }) => 
   await page.getByLabel('Inflation').fill('0')
   await waitForCurrent(page)
   await expect(page.locator('.dr-outcome-card--best')).toHaveCount(3)
-  await expect(page.getByText('Best projected', { exact: true })).toHaveCount(3)
+  await expect(page.getByText('Highest projected', { exact: true })).toHaveCount(3)
 })
 
 test('migrates obsolete saved state and uses context-sensitive approach help', async ({ page }) => {
