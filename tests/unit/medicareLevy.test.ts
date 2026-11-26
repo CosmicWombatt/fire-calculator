@@ -26,7 +26,7 @@ describe('Medicare levy 2026-27', () => {
   it.each([
     [28_011, 0],
     [30_000, 198.9],
-    [35_013, 700.26],
+    [35_013, 700.20],
     [100_000, 2_000],
   ])('calculates the individual threshold boundary at %s', (income, expected) => {
     expect(calculateIndividualMedicareLevy(income, medicareRules2026_27)).toBeCloseTo(expected, 10)

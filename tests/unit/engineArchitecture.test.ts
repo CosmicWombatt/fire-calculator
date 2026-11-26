@@ -15,10 +15,14 @@ import {
 const ROOT = resolve(import.meta.dirname, '../..')
 const CALCULATION_DIRECTORIES = ['model', 'tax', 'super', 'pension']
 
-function engineSourceFiles(directories = [...CALCULATION_DIRECTORIES, 'rules']): string[] {
-  return directories.flatMap((directory) =>
+const ENGINE_DIRECTORIES = [...CALCULATION_DIRECTORIES, 'rules', 'types']
+
+function engineSourceFiles(directories = ENGINE_DIRECTORIES): string[] {
+  const files = directories.flatMap((directory) =>
     filesRecursively(resolve(ROOT, 'src', directory)),
-  ).filter((path) => path.endsWith('.ts'))
+  )
+  if (directories === ENGINE_DIRECTORIES) files.push(resolve(ROOT, 'src', 'engine.ts'))
+  return files.filter((path) => path.endsWith('.ts'))
 }
 
 function filesRecursively(directory: string): string[] {
@@ -100,6 +104,22 @@ describe('public calculation-engine architecture', () => {
   it('contains no DOM, persistence, URL-state, or network API usage', () => {
     const forbiddenApi =
       /\b(?:window|document|navigator|localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|EventSource)\b|\bfetch\s*\(/
+
+    for (const path of engineSourceFiles()) {
+      expect(readFileSync(path, 'utf8'), path).not.toMatch(forbiddenApi)
+    }
+  })
+
+  it('scans the public entry point and shared types as engine source', () => {
+    const files = engineSourceFiles()
+    expect(files).toContain(resolve(ROOT, 'src', 'engine.ts'))
+    expect(files.some((path) => path.includes(`${resolve(ROOT, 'src', 'types')}`))).toBe(true)
+  })
+
+  it('contains no clock, randomness, logging or URL API usage', () => {
+    // MODEL §21: results depend only on inputs and rule data, and inputs are never logged.
+    const forbiddenApi =
+      /\bDate\.now\s*\(|(?<![\w.])Date\s*\(|\bnew\s+Date\b|\bperformance\.|\bMath\.random\s*\(|\bcrypto\.|\bconsole\.|\bnew\s+URL\s*\(|\bURL\.(?:parse|canParse|createObjectURL)\b|\bURLSearchParams\b|\blocation\.|\b(?:setTimeout|setInterval|setImmediate|queueMicrotask|requestAnimationFrame)\s*\(/
 
     for (const path of engineSourceFiles()) {
       expect(readFileSync(path, 'utf8'), path).not.toMatch(forbiddenApi)

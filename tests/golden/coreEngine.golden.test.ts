@@ -1,74 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
+import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
 import { calculateFirePlan } from '../../src/model/calculateFirePlan'
-import type { FireInputs, MortgageInput, PersonInputs } from '../../src/types/inputs'
-
-function person(id: string, dateOfBirth: string): PersonInputs {
-  return {
-    id,
-    dateOfBirth,
-    superBalance: 0,
-    annualSalaryExcludingSuper: 0,
-    annualBonus: 0,
-    annualSalarySacrifice: 0,
-    annualTaxDeductions: 0,
-    bonusQualifiesForSuper: false,
-  }
-}
-
-function inputs(people: PersonInputs[], targetAge: number): FireInputs {
-  return {
-    asOfDate: '2026-08-01',
-    household: {
-      relationshipStatus: people.length === 1 ? 'single' : 'couple',
-      homeownership: 'homeowner',
-      assumeAgePensionResidenceEligible: false,
-    },
-    assumptions: {
-      inflation: 0,
-      nonSuperNominalReturnAfterFeesBeforeTax: 0,
-      superNominalReturnAfterFeesBeforeTax: 0,
-      incomeReturnShare: 0,
-      frankingCreditRate: 0,
-      targetAge,
-      targetEndingBalanceReal: 0,
-      retirementCashReserveMonths: 0,
-      additionalWorkAfterFireMonths: 0,
-    },
-    people,
-    nonSuper: {
-      balance: 0,
-      ownershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])),
-      futureAdditionsOwnershipShareByPerson: Object.fromEntries(people.map((person) => [person.id, 1 / people.length])),
-    },
-    expenses: [],
-    debts: [],
-  }
-}
-
-function mortgage(
-  strategy: 'continue_repayments' | 'pay_off',
-  offset = 0,
-): MortgageInput {
-  return {
-    id: 'mortgage',
-    name: 'Synthetic mortgage',
-    type: 'mortgage',
-    currentPrincipalBalance: 1_000,
-    scheduledMonthlyRepaymentExcludingFees: 110,
-    annualInterestRate: 0.12,
-    annualFees: 120,
-    repaymentType: 'principalAndInterest',
-    currentOffsetBalance: offset,
-    minimumRingfencedOffsetBalance: offset,
-    prioritiseOffsetDuringAccumulation: strategy === 'pay_off',
-    mortgageAtRetirement: strategy,
-  }
-}
+import { createProjectedAustralianRuleRepository } from '../../src/rules/continuation'
+import { exhaustiveCandidateFireSearch } from '../helpers/exhaustiveCandidateFireSearch'
+import { buildGoldenFireScenario } from '../helpers/fireScenarioRegistry'
 
 describe('privacy-safe complete-engine golden scenarios', () => {
   it('scenario 1: a single person reaches FIRE before age 60 without a mortgage', () => {
-    const modelInputs = inputs([person('single', '1990-01-15')], 61)
+    const modelInputs = buildGoldenFireScenario('golden-1')
 
     const result = calculateFirePlan(modelInputs)
 
@@ -81,13 +21,7 @@ describe('privacy-safe complete-engine golden scenarios', () => {
   })
 
   it('scenarios 2 and 3: a couple FIREs before 60 and shares an access month', () => {
-    const modelInputs = inputs(
-      [
-        person('a', '1990-01-05'),
-        person('b', '1990-01-20'),
-      ],
-      61,
-    )
+    const modelInputs = buildGoldenFireScenario('golden-2-3')
 
     const result = calculateFirePlan(modelInputs)
 
@@ -101,13 +35,7 @@ describe('privacy-safe complete-engine golden scenarios', () => {
   })
 
   it('scenario 4: a three-year age gap keeps the younger spouse locked', () => {
-    const modelInputs = inputs(
-      [
-        person('older', '1966-08-15'),
-        person('younger', '1969-08-15'),
-      ],
-      61,
-    )
+    const modelInputs = buildGoldenFireScenario('golden-4')
 
     const result = calculateFirePlan(modelInputs)
 
@@ -120,12 +48,8 @@ describe('privacy-safe complete-engine golden scenarios', () => {
   })
 
   it('scenarios 7 and 8: continued mortgage interest uses only the minimum offset', () => {
-    const withoutOffset = inputs([person('single', '1960-01-15')], 68)
-    withoutOffset.nonSuper.balance = 10_000
-    withoutOffset.debts = [mortgage('continue_repayments')]
-    const withOffset = structuredClone(withoutOffset)
-    withOffset.debts[0]!.minimumRingfencedOffsetBalance = 400
-    withOffset.debts[0]!.currentOffsetBalance = 400
+    const withoutOffset = buildGoldenFireScenario('golden-7')
+    const withOffset = buildGoldenFireScenario('golden-8')
 
     const noOffsetResult = calculateFirePlan(withoutOffset)
     const offsetResult = calculateFirePlan(withOffset)
@@ -142,9 +66,7 @@ describe('privacy-safe complete-engine golden scenarios', () => {
   })
 
   it('scenarios 16–18 and 47: opening payoff uses accessible assets and preserves offset', () => {
-    const modelInputs = inputs([person('single', '1960-01-15')], 68)
-    modelInputs.nonSuper.balance = 2_000
-    modelInputs.debts = [mortgage('pay_off', 400)]
+    const modelInputs = buildGoldenFireScenario('golden-16-18-47')
 
     const result = calculateFirePlan(modelInputs)
     const firstMonth = result.projection[0]!
@@ -160,14 +82,50 @@ describe('privacy-safe complete-engine golden scenarios', () => {
   })
 
   it('scenario 40: a positive target legacy is independently preserved', () => {
-    const modelInputs = inputs([person('single', '1960-01-15')], 68)
-    modelInputs.nonSuper.balance = 500
-    modelInputs.assumptions.targetEndingBalanceReal = 500
+    const modelInputs = buildGoldenFireScenario('golden-40')
 
     const result = calculateFirePlan(modelInputs)
 
     expect(result.fireDate).toBe('2026-08-01')
     expect(result.capitalRequirementAtFire!.totalRequiredAccessibleCapitalAtFireReal).toBe(500)
     expect(result.projectedEndingBalanceAtFireReal).toBe(500)
+  })
+
+  it('hardening H5: pay_off with retained excess offset matches the reference search', () => {
+    const inputs = buildGoldenFireScenario('golden-h5')
+    const result = calculateFirePlan(inputs)
+
+    // August payoff is short $500 ($1,000 principal less $500 excess offset),
+    // with no non-super or super. August interest is $1, leaving $891 principal
+    // after the $110 repayment. Untaxed salary of $1,000 less repayment and $10
+    // fees leaves $880. The offset target drops to $891, releasing $9 and leaving
+    // no offset capacity, so non-super reaches $889. Super receives $120 less
+    // $18 contributions tax. September payoff uses $491 excess offset and $400
+    // non-super, preserving the $400 Emergency fund with no ongoing expenses.
+    expect(result.financialIndependenceDate).toBe('2026-09-01')
+    expect(result.fireDate).toBe('2026-09-01')
+    expect(result.mortgageExcessOffsetAtFireReal).toBeCloseTo(491, 6)
+    expect(result.ringfencedOffsetEmergencyCashAtFireReal).toBeCloseTo(400, 6)
+    expect(result.mortgageOffsetBalanceAtFireReal).toBeCloseTo(891, 6)
+    expect(result.accessibleNonSuperAtFireReal).toBeCloseTo(889, 6)
+    expect(result.balancesAtFire!.superRealByPerson.single).toBeCloseTo(102, 6)
+    const firstRetired = result.projection.find(({ hasRetired }) => hasRetired)!
+    expect(firstRetired.debtBalanceReal).toBe(0)
+    expect(firstRetired.ringfencedOffsetEmergencyCashReal).toBe(400)
+    // Super ($102) is accessible, so the date alone would not catch a payoff
+    // that ignored the offset; pin the split and the post-payoff non-super.
+    expect(result.mortgagesAtFire![0]!.offsetAvailableForPayoffReal).toBeCloseTo(491, 6)
+    expect(result.mortgagesAtFire![0]!.remainingPayoffFromAccessibleAssetsReal).toBeCloseTo(400, 6)
+    expect(firstRetired.nonSuperBalanceReal).toBeCloseTo(489, 6)
+
+    const { projectionStartDate, projectionEndDate } = result
+    const rules = createProjectedAustralianRuleRepository(inputs.assumptions.inflation)
+    const accumulationPath = buildWorkingAccumulationPath({
+      inputs, projectionStartDate, projectionEndDate, rules,
+    })
+    const reference = exhaustiveCandidateFireSearch({
+      inputs, accumulationPath, projectionEndDate, rules,
+    })
+    expect(reference.fireDate).toBe('2026-09-01')
   })
 })

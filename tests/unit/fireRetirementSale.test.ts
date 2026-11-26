@@ -66,6 +66,43 @@ describe('atomic FIRE retirement non-super sale', () => {
     expect(planB.sourceExhausted).toBe(true)
   })
 
+  it('preserves mortgage debt character when the owner has a zero debt-recycled pool', () => {
+    const state: FireRetirementSaleState = {
+      nonSuper: {
+        ordinary: {
+          balanceByPersonNominal: { A: 100_000 },
+          openingGainLinkedMarketValueByPersonNominal: { A: 0 },
+          openingEmbeddedGainRemainingByPersonNominal: { A: 0 },
+        },
+        debtRecycled: {
+          balanceByPersonNominal: { A: 0 },
+          openingGainLinkedMarketValueByPersonNominal: { A: 0 },
+          openingEmbeddedGainRemainingByPersonNominal: { A: 0 },
+        },
+        linkedDebtRecycledMarketValueNominal: 0,
+        linkedDeductiblePrincipalNominal: 50_000,
+        linkedDeductiblePrincipalByPersonNominal: { A: 50_000 },
+      },
+      debtById: {
+        mortgage: {
+          privateDebtNominal: 100_000,
+          deductibleDebtNominal: 50_000,
+          linkedDeductiblePrincipalNominal: 50_000,
+          linkedDeductiblePrincipalByPersonNominal: { A: 50_000 },
+        },
+      },
+    }
+    const openingDebt = structuredClone(state.debtById)
+
+    const plan = planFireRetirementNonSuperSale(state, 10_000, 'A')
+
+    expect(plan.ordinarySaleByPersonNominal).toEqual({ A: 10_000 })
+    expect(plan.debtRecycledSaleByPersonNominal).toEqual({ A: 0 })
+    expect(plan.closingState.debtById).toStrictEqual(openingDebt)
+    expect(plan.linkedPrincipalReleasedByPersonNominal).toEqual({ A: 0 })
+    expect(plan.closingState.nonSuper.linkedDeductiblePrincipalNominal).toBe(50_000)
+  })
+
   it('grosses up deterministically for embedded-CGT while preserving trial isolation', () => {
     const state = opening()
     const snapshot = structuredClone(state)

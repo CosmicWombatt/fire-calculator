@@ -312,7 +312,7 @@ Recurring cash flows are otherwise treated as end-of-month cash flows. Present-v
 
 ### 4.3 Events occurring during a month
 
-The engine tracks exact DOBs and exact rule effective dates, but v1 does not prorate within a month.
+The engine tracks exact DOBs and exact rule effective dates, but v1 does not prorate within a month. A person born on 29 February reaches each age on 28 February in a year that is not a leap year; this applies to every age in the model (preservation age, the unrestricted-access age, Age Pension age and `targetAge`).
 
 For eligibility events that occur during a projection month, use the state applicable at the **end of that month** for that month's end-of-month transactions.
 
@@ -1442,9 +1442,10 @@ The levy for one person with taxable income `I` is:
 individualLevy =
   0                                               if I <= individualThreshold
   min(levyRate × I, phaseInRate × (I - individualThreshold))
-                                                  if I < individualPhaseInLimit
-  levyRate × I                                    otherwise
+                                                  otherwise
 ```
+
+Above the statutory shade-out point the full levy is the smaller amount, so the formula needs no upper limit. `individualPhaseInLimit` is the ATO's published upper threshold (the shade-out point rounded down to a dollar); it is recorded in the rule file but does not enter the calculation, so income exactly at it still takes the shade-in amount, as the ATO and the Act do.
 
 For a couple, with household taxable income `H` (the sum of both people's
 taxable income, each floored at zero):
@@ -1615,6 +1616,8 @@ estimatedCgtDragRate_p =
 ```
 
 The 30% floor applies to the income-tax component; Medicare remains separate.
+
+In the retirement simulation, `personMarginalIncomeTaxRate_p` and `personMedicareRate_p` are the marginal rates at zero non-investment taxable income (§7.9.6), not at year-to-date investment income. Under current rules these are 0% income tax, so the 30% floor applies, and 0% Medicare.
 
 The authoritative retirement simulation uses the same **continuous future-CGT drag approximation** on projected capital return. Ordinary investment income becomes progressive; CGT does not become parcel/sale based. Do not add realised-withdrawal CGT to ordinary retirement withdrawals after reserving this continuous drag.
 
@@ -1802,6 +1805,8 @@ monthlyEffectiveReturn =
 ```
 
 Do not divide annual returns by 12.
+
+Annual tax drag rates (§7.9.4 future-CGT drag and any income-tax drag net of franking) are subtracted from the annual return first, and the resulting annual effective return is converted: `(1 + annualReturn - annualDragRate)^(1/12) - 1`.
 
 Working accumulation and analytical/PV helpers must use the same balance-independent derived return conventions. The authoritative normal retirement simulation must use the same gross market-return assumption, ownership attribution, franking assumption and continuous future-CGT approximation, but settles ordinary non-super tax progressively as specified above.
 
@@ -2182,7 +2187,7 @@ For anyone born after 30 June 1964, preservation age is 60.
 
 Do not hard-code `60` globally because older DOBs have different preservation ages.
 
-Preservation age and the unrestricted-access age (65 today) are rule values (§20). Each is read from the rule version in force when the person reaches it, not from the version in force at `asOfDate`. A person's access date is the first month-end at which their age is at least the age given by the rule version in force at that month-end. Once reached, access is not withdrawn by a later version that raises the age. Beyond the known rule horizon the value follows its continuation policy (§4.7).
+Preservation age and the unrestricted-access age (65 today) are rule values (§20). Each is read from the rule version in force at the end of the month in which the person reaches it, not from the version in force at `asOfDate`. For each of these ages, the access month is the first month whose month-end finds the person's age at least the age given by the rule version in force at that month-end. The access date is the exact date in that month on which the person reaches that age, or the first day of the month when they reached it earlier (because a later rule version lowered the age; super rule versions take effect on the first day of a month); if access was already reached before the first projection month, the access date is the date it was reached. An access date on the first day of a month makes super accessible from the start of that month (§14.1); any other access date takes effect at that month's end (§4.3). A 29 February birthday follows §4.3. Once reached, access is not withdrawn by a later version that raises the age. Beyond the known rule horizon the value follows its continuation policy (§4.7).
 
 ### 10.2 FIRE condition-of-release assumption
 
@@ -2351,7 +2356,7 @@ deductibleOffsetInterestSaving =
   offsetAgainstDeductible * monthlyLoanRate
 ```
 
-Allocate `baselinePrincipalPaid` pro rata across opening private and deductible debt; in the final repayment month it is first capped at the principal actually paid. Apply the private-offset interest saving as additional private principal reduction and the deductible-offset interest saving as additional deductible principal reduction. Cap all reductions so neither component becomes negative and their sum equals closing gross principal: any principal paid that these caps leave unallocated goes to remaining private debt first, then to remaining deductible debt.
+Cap `baselinePrincipalPaid` at the principal actually paid that month (this binds in the final repayment month), then allocate it pro rata across opening private and deductible debt. Apply the private-offset interest saving as additional private principal reduction, then the deductible-offset interest saving as additional deductible principal reduction, each capped at the principal paid not yet allocated. The savings can exceed what is left when the repayment covers interest after offset but not before it (`baselinePrincipalPaid = 0`), or in the final repayment month; the private saving then takes priority. Cap all reductions so neither component becomes negative and their sum equals the principal paid that month (so the closing components sum to closing gross principal): any principal paid that these caps leave unallocated goes to remaining private debt first, then to remaining deductible debt.
 
 Events apply in the §4.2 order. Interest, `offsetAgainstPrivate`, `offsetAgainstDeductible` and both offset savings use the debt at the start of the month, after any start-of-month transition. A reclassification earlier in the same month (a retirement tax-funded sale, §13.5) acts on that start-of-month debt. The end-of-month repayment then splits `baselinePrincipalPaid` pro rata across the private and deductible debt as they stand after that reclassification, with the same caps (decided 25 November 2026).
 
@@ -2367,7 +2372,7 @@ grossDebt        unchanged
 
 Offset cash above principal produces no additional interest benefit.
 
-Fees are cash expenses and do not reduce principal. Each month in which the mortgage opens with principal above zero, including the final repayment month, charges `annualFees / 12`; no fee is charged once principal is zero.
+Fees are cash expenses and do not reduce principal. Each month in which the mortgage opens with principal above zero, including the final repayment month, charges `annualFees / 12`; no fee is charged once principal is zero. Opening principal is measured after start-of-month transitions, so a month whose `pay_off` transition clears the principal charges no fee (§12.3).
 
 The model never applies negative amortisation. Validation (§5.5) rejects a repayment that does not exceed the first projected month's interest, and if a later month's interest exceeds the repayment the calculation stops with an error. The final repayment is reduced to the amount required to clear remaining principal plus that month's interest; the loan is never overpaid.
 
@@ -2538,7 +2543,7 @@ After payoff, and before testing/funding any selected retirement cash reserve:
 - excess offset becomes zero,
 - no mortgage interest is accrued for that retirement month or later,
 - no scheduled mortgage repayment is generated for that month or later,
-- no later mortgage fees are generated,
+- no mortgage fee is charged for that retirement month or later (the §12.1 fee test uses the principal after the start-of-month payoff),
 - the Emergency fund remains ring-fenced cash.
 
 No early-repayment, discharge, or break fee is modelled in v1.
@@ -4164,7 +4169,7 @@ At minimum:
 25. positive projected full-year concessional contribution headroom (§9.3),
 26. FIRE one month before preservation age (§10.1, §10.2),
 27. FIRE one month after preservation age (§10.1, §10.2),
-28. birthday during month uses month-end eligibility convention (§10.2),
+28. birthday during month uses month-end eligibility convention (§10.1),
 29. positive post-super funding gap (§14.4, §14.6),
 30. zero post-super funding gap (§14.6),
 31. negative post-super funding gap that does not reduce pre-super requirements (§14.6),
@@ -4238,7 +4243,12 @@ strategy, never in the financial state supplied to the candidate calculation.
 
 ### 23.4 Independent expected values
 
-Golden and other expected outputs must not be generated by the function being tested or by another production function. Each golden scenario records how its expected values were derived (hand calculation, formula case or published worked example).
+Golden and other expected outputs must not be generated by the function being tested or by another production function. Each golden scenario records how its expected values were derived (hand calculation, formula case, published worked example, reference or relational).
+
+- A **reference** value comes from a reference calculation in `tests/helpers` written from this spec without reading the production code.
+- A **relational** expectation states an equality or a strict direction between two production runs that differ in one input, where the spec fixes that equality or direction (for example, omitting an input gives the same result as zero).
+- A whole-household golden runs `calculateFirePlan`. It may observe internal calls made during that run (for example the retirement simulation or the Age Pension calculation) to read state that the results do not expose, but it must not change their inputs or outputs. Its expected values still come from outside the engine.
+- A row whose required state exists only inside capital-solver trial runs, with no public output, stays Partial with that reason.
 
 Government-rule unit tests must use a worked example or manual calculation from the authoritative source wherever the source publishes one.
 
@@ -4471,7 +4481,7 @@ enacted schedule is continued.
   then held/warned rather than automatically CPI-projected. The rule file holds
   the 2025–26 thresholds, which the Act applies from 2025–26 until new ones are
   published: individual threshold **$28,011**, individual phase-in limit
-  **$35,013**, family threshold **$47,238**, phase-in rate **10%**.
+  **$35,013** (reference only, §7.6), family threshold **$47,238**, phase-in rate **10%**.
 
 2027–28 resident schedule (from §7.3), with the base tax at each threshold:
 $0–$18,200 nil; $18,201–$45,000 14% (base $0); $45,001–$135,000 30% (base
@@ -4814,6 +4824,8 @@ This section defines each engine term once. Other sections use the term and link
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **25 November 2026 (M2b A2, user decisions).** §10.1: the access month is the first month whose month-end finds the person at or above the age in the rule version in force then; the access date is the exact date in that month the age is reached (the first of the month if a later version lowered the age, the date reached if before the projection), and a first-of-month date gives access from the start of the month (§14.1) (matches §15.2, §23.2 and the engine). §4.3: a 29 February birthday reaches every model age (preservation, unrestricted access, Age Pension, `targetAge`) on 28 February in a non-leap year. §12.1 and §12.3: no mortgage fee in the month a start-of-month `pay_off` clears the principal. §7.9.4: the retirement future-CGT drag uses the marginal rates at the zero non-investment income context (30% floor, 0% Medicare under current rules), as the engine does. §7.9.10: annual drag rates are subtracted before the monthly conversion (clarification, matches the engine). §12.1 DR split: the baseline is capped at the principal paid every month, and when the offset savings exceed the principal paid (baseline zero), the private saving is applied before the deductible saving, as the engine does; the capped reductions sum to the principal paid. No engine or expected value changed.
+- **25 November 2026 (M2b, Medicare shade-out).** §7.6: the individual shade-in applies to every income above the threshold, so income exactly at the published upper threshold ($35,013 for 2025–26 figures) takes the shade-in amount ($700.20), matching the ATO and the Act; `individualPhaseInLimit` no longer enters the formula. User decision.
 - **25 November 2026 (M2a, defect 101).** §12.1: closing balances at or below the shared zero-debt tolerance are zero, so final-month residue charges no further fee.
 - **25 November 2026 (M2a B7, F5, W1, rule checks).** §10.1 (decided by the user): preservation and unrestricted-access ages come from the rule version in force when the person reaches them, and access once reached is not withdrawn. §14.11 (Q20, defect 104): `fireDate` must pass both the reserve-aware test and the reserve-free core simulation. §19: from the `fireNumberTodayReal` simulation only the four Age Pension-triggered warnings are collected, and the UI shows each code once. §16.10 and §27 (defect 45): Age Pension indexation increments follow the Social Security Act 1991 s1191 rounding bases, deeming thresholds $200 (was $100) and assets thresholds $250 (was $500); the single non-homeowner assets threshold is indexed directly instead of derived under s1203. §27 now lists the Medicare thresholds, the 2027–28 base amounts, the super tax rates, Division 296 and the continuation increments. §28 (defects 44, 88) adds the Acts the rule files cite (C2025A00028, C2026A00058, C2026A00008, the Social Security Act) and the complying-fund tax page, cites C2026A00050 at `/latest`, and says the CGT method is not a rule value.
 

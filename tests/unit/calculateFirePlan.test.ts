@@ -125,6 +125,7 @@ describe('calculateFirePlan', () => {
     })
     expect(result.assumptionsSummary.performanceDiagnostics).toMatchObject({
       capitalRequirementAtFireSimulations: 0,
+      sorRuns: 0,
     })
   })
 
@@ -173,7 +174,12 @@ describe('calculateFirePlan', () => {
       totalCandidateMonthsExamined: 4,
       postAccessFeasibilitySimulationsExecuted: 6,
       fullProgressiveCandidateSimulationsExecuted: 6,
+      sorRuns: 4,
     })
+    expect(result.assumptionsSummary.performanceDiagnostics).toHaveProperty(
+      'sorRuns',
+      result.sequenceOfReturns!.scenarios.length,
+    )
   })
 
   it('reports a non-negative core capital surplus at FIRE across reserve scenarios', () => {

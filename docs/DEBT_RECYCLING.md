@@ -477,6 +477,8 @@ direct investment
 
 Those post-payoff investments are non-borrowed and therefore use **Direct-investment ownership**, including inside the Debt Recycle scenario.
 
+In the payoff month, the unused part of the final scheduled repayment is invested before that month's investment return (§7 step 10), so it earns that month's return, like the other cash the strategy receives during the month. This applies in every scenario.
+
 This prevents the offset strategy being unfairly truncated at its earlier mortgage payoff date and preserves the ownership distinction between direct and recycled investments.
 
 ### 6.4 Opening offset cash is allocated immediately
@@ -2138,6 +2140,7 @@ Tax-return reconstruction, audit tracing and lender-specific implementation deta
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **25 November 2026 (M2b, user decision).** §6.3: the unused part of the final scheduled repayment is invested before the payoff month's investment return and earns that month's return.
 - **25 November 2026 (M2a, defect 101).** §8: the zero-debt tolerance also applies to the FIRE mortgage month (`MODEL.md` §12.1).
 - **25 November 2026 (M2a G4).** §15.4 says both CGT contexts tax the household in one calculation, embedded CGT includes a partner's Medicare increase, and a carry pays the tax of a person with no gain from its proceeds pro rata to gain (applies Q21).
 - **25 November 2026 (M2a G3).** §16 says who pays a tax change that falls on a person with no holding in the strategy (household strategy cash) and how negative Debt recycle strategy cash is paid (pool, then a capital withdrawal from direct then debt-recycled holdings). Decisions Q21 and Q22.

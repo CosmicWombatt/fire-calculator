@@ -369,6 +369,11 @@ export function validateInputs(
   }
 
   const futureOwnership = inputs.nonSuper.futureAdditionsOwnershipShareByPerson
+  if (futureOwnership != null && typeof futureOwnership === 'object' && !Array.isArray(futureOwnership)) {
+    for (const [id, share] of Object.entries(futureOwnership)) {
+      isFiniteInput(errors, `nonSuper.futureAdditionsOwnershipShareByPerson.${id}`, share)
+    }
+  }
   if (
     futureOwnership == null ||
     typeof futureOwnership !== 'object' ||

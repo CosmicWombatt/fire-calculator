@@ -407,8 +407,10 @@ describe('buildWorkingAccumulationPath', () => {
     // Simple 3.5% growth gives $124,200 salary and $1,242 monthly gross SG.
     // Compounding 2.5% and 1% would incorrectly produce $1,242.30.
     expect(monthAfterOneYear.people[0]!.monthlyGrossConcessionalContributionsNominal).toBeCloseTo(1_242, 10)
-    // Tax: $4,020 + ($124,200 - $45,000) × 30% = $27,780;
-    // monthly employment cash is ($124,200 - $27,780) / 12 = $8,035.
+    // August 2027 is FY2027-28; Medicare is stubbed to zero in this file.
+    // Taxable $123,200 after the $1,000 standard deduction: $3,752 + 30% ×
+    // $78,200 = $27,212, less $250 WATO (LITO is 0) = $26,962.
+    // Monthly cash is ($124,200 - $26,962) / 12 = $8,103.1667.
     expect(monthAfterOneYear.householdNetEmploymentCashNominal).toBeCloseTo(8_103.166666666665, 10)
 
     modelInputs.assumptions.inflation = 0.04
