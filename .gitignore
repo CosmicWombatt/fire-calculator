@@ -26,3 +26,4 @@ dist-ssr
 # Windows download metadata
 *:Zone.Identifier
 .claude/settings.local.json
+test-results/

@@ -186,9 +186,9 @@ function ChoiceRow<Value extends string>({ legend, name, options, selected, onCh
   )
 }
 
-function ResultMeta({ asOfDate, phase, statusLabel, announcement }: { asOfDate: string; phase: CalculationPhase; statusLabel: string; announcement: string }) {
+function ResultMeta({ asOfDate, phase, statusLabel, announcement }: { asOfDate?: string; phase: CalculationPhase; statusLabel: string; announcement: string }) {
   return <div className="result-meta">
-    <p>As at <strong>{formatDate(asOfDate)}</strong></p>
+    {asOfDate !== undefined && <p>As at <strong>{formatDate(asOfDate)}</strong></p>}
     <p className="calculation-status" data-phase={phase} role="status" aria-live="polite" aria-atomic="true">
       <span className="calculation-status__dot" aria-hidden="true" />
       <span aria-hidden="true">{statusLabel}</span>
@@ -212,6 +212,7 @@ export function FireOutcome({ result, phase, exampleScenario, statusLabel, annou
         <p className="eyebrow">Retirement outcome</p>
         <ResultMeta asOfDate={result.asOfDate} phase={phase} statusLabel={statusLabel} announcement={announcement} />
         <h2 id="result-heading">No FIRE date found</h2>
+        {previousResultMessage !== null && <p className="result-freshness">{previousResultMessage}</p>}
         {result.financialIndependenceDate === null ? (
           <p className="results-panel__context">No feasible retirement date was found before the target age.</p>
         ) : result.strategyReadyDate === null ? (
@@ -453,6 +454,7 @@ function App() {
   }, [draft, exampleScenario, showInvestmentMigrationNotice])
   const resetCalculator = () => {
     if (!window.confirm('Reset all calculator inputs to the example scenario?')) return
+    calculation.discardResult()
     clearCalculatorDraft()
     setDraft(householdDraftFromInputs(initialInputs))
     setExampleScenario(true)
@@ -462,7 +464,7 @@ function App() {
   }
   const statusLabel = {
     current: 'Results up to date',
-    debouncing: 'Update pending',
+    debouncing: calculation.result === null ? 'Calculating' : 'Update pending',
     calculating: 'Calculating',
     invalid: 'Check inputs',
     error: 'Calculation error',
@@ -471,7 +473,7 @@ function App() {
     Household: <HouseholdSection
       draft={draft}
       onChange={updateDraft}
-      projectionEndDate={calculation.phase === 'current' && calculation.hasModelledDraftResult ? calculation.result?.projectionEndDate : undefined}
+      projectionEndDate={calculation.phase === 'current' ? calculation.result?.projectionEndDate : undefined}
     />,
     People: <PeopleSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} />,
     Investments: <InvestmentsSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} />,
@@ -521,9 +523,18 @@ function App() {
         <main className="workspace">
           <InputNavigation active={activeSection} modelsMortgage={modelsMortgage} onChange={setActiveSection} />
           {inputSection}
-          {calculation.hasModelledDraftResult && calculation.result !== null
+          {calculation.result !== null
             ? <FireOutcome result={calculation.result} phase={calculation.phase} exampleScenario={exampleScenario} statusLabel={statusLabel} announcement={calculation.announcement} />
-            : <section className="results-panel results-panel--unavailable" aria-labelledby="result-heading"><p className="eyebrow">Retirement outcome</p><ResultMeta asOfDate={initialInputs.asOfDate} phase={calculation.phase} statusLabel={statusLabel} announcement={calculation.announcement} /><h2 id="result-heading">Results unavailable</h2><p className="results-panel__context">Correct the highlighted inputs to calculate this restored scenario.</p></section>}
+            : (
+              <section className="results-panel results-panel--unavailable" aria-labelledby="result-heading">
+                <ResultMeta phase={calculation.phase} statusLabel={statusLabel} announcement={calculation.announcement} />
+                <h2 id="result-heading">
+                  {calculation.phase === 'invalid' || calculation.phase === 'error' ? 'Results unavailable' : 'Calculating results'}
+                </h2>
+                {calculation.phase === 'invalid' && <p className="results-panel__context">Correct the highlighted inputs to see results.</p>}
+                {calculation.phase === 'error' && <p className="results-panel__context">The calculation couldn't be completed. Check your inputs or reset to the example figures.</p>}
+              </section>
+            )}
         </main>
         <footer className="app-footer"><span>{exampleScenario ? 'Example figures' : 'Saved on this device'}</span><button type="button" className="text-action" onClick={resetCalculator}>Reset calculator to example figures</button></footer>
       </>}

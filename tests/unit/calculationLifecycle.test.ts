@@ -1,17 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { CalculationController } from '../../src/features/calculator/calculationLifecycle'
+import { CalculationController, effectivePhase } from '../../src/features/calculator/calculationLifecycle'
 
 afterEach(() => {
   vi.useRealTimers()
 })
+
+async function retainPreviousResult(controller: CalculationController<number, string, string>) {
+  controller.submit({ valid: true, inputs: 0 }, 'previous', { immediate: true })
+  await Promise.resolve()
+  expect(controller.getSnapshot().result).toBe('previous')
+}
 
 describe('CalculationController', () => {
   it('starts without a result and calculates the first valid submission', async () => {
     vi.useFakeTimers()
     const calculate = vi.fn((input: number) => `result-${input}`)
     const controller = new CalculationController<number, string, string>({
-      initialResult: null,
       calculate,
       onChange: () => undefined,
       resultAnnouncement: String,
@@ -19,14 +24,20 @@ describe('CalculationController', () => {
     })
 
     expect(controller.getSnapshot().result).toBeNull()
-    controller.submit({ valid: false, errors: ['invalid'] })
+    controller.submit({ valid: false, errors: ['invalid'] }, 'invalid', { immediate: true })
     expect(calculate).not.toHaveBeenCalled()
     expect(controller.getSnapshot()).toMatchObject({
       phase: 'invalid',
       result: null,
+      announcement: 'Inputs need attention.',
     })
 
-    controller.submit({ valid: true, inputs: 7 })
+    controller.submit({ valid: true, inputs: 7 }, 'seven')
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'debouncing',
+      result: null,
+      announcement: 'Calculating results.',
+    })
     await vi.runAllTimersAsync()
     expect(calculate).toHaveBeenCalledOnce()
     expect(controller.getSnapshot()).toMatchObject({
@@ -40,8 +51,8 @@ describe('CalculationController', () => {
     let now = 10
     const changes: Array<{ phase: string; result: string | null }> = []
     const controller = new CalculationController<number, string, string>({
-      initialResult: 'previous',
       calculate: (input) => {
+        if (input === 0) return 'previous'
         now = 13.5
         return `result-${input}`
       },
@@ -51,11 +62,15 @@ describe('CalculationController', () => {
       now: () => now,
     })
 
-    controller.submit({ valid: true, inputs: 7 })
+    await retainPreviousResult(controller)
+    changes.length = 0
+    controller.submit({ valid: true, inputs: 7 }, 'seven')
     expect(controller.getSnapshot()).toMatchObject({
       phase: 'debouncing',
       isStale: true,
       result: 'previous',
+      resultKey: 'previous',
+      announcement: 'Update pending. Previous results are shown.',
     })
 
     vi.advanceTimersByTime(200)
@@ -63,6 +78,7 @@ describe('CalculationController', () => {
       phase: 'calculating',
       isStale: true,
       result: 'previous',
+      announcement: 'Calculating. Previous results are shown.',
     })
 
     await vi.runOnlyPendingTimersAsync()
@@ -80,21 +96,22 @@ describe('CalculationController', () => {
     ])
   })
 
-  it('retains the prior result for invalid submissions', () => {
+  it('retains the prior result for invalid submissions', async () => {
     const controller = new CalculationController<number, string, string>({
-      initialResult: 'previous',
-      calculate: String,
+      calculate: () => 'previous',
       onChange: () => undefined,
       resultAnnouncement: String,
     })
 
-    controller.submit({ valid: false, errors: ['invalid date'] })
+    await retainPreviousResult(controller)
+    controller.submit({ valid: false, errors: ['invalid date'] }, 'invalid')
 
     expect(controller.getSnapshot()).toMatchObject({
       phase: 'invalid',
       isStale: true,
       result: 'previous',
       validationErrors: ['invalid date'],
+      announcement: 'Inputs need attention. Previous results are shown.',
     })
   })
 
@@ -102,19 +119,19 @@ describe('CalculationController', () => {
     vi.useFakeTimers()
     const pending = new Map<number, (value: string) => void>()
     const controller = new CalculationController<number, string, string>({
-      initialResult: 'previous',
-      calculate: (input) => new Promise((resolve) => pending.set(input, resolve)),
+      calculate: (input) => input === 0 ? 'previous' : new Promise((resolve) => pending.set(input, resolve)),
       onChange: () => undefined,
       resultAnnouncement: String,
       debounceMs: 10,
     })
 
-    controller.submit({ valid: true, inputs: 1 })
+    await retainPreviousResult(controller)
+    controller.submit({ valid: true, inputs: 1 }, 'one')
     await vi.advanceTimersByTimeAsync(10)
     await vi.runOnlyPendingTimersAsync()
     expect(pending.has(1)).toBe(true)
 
-    controller.submit({ valid: true, inputs: 2 })
+    controller.submit({ valid: true, inputs: 2 }, 'two')
     await vi.advanceTimersByTimeAsync(10)
     await vi.runOnlyPendingTimersAsync()
     expect(pending.has(2)).toBe(true)
@@ -141,8 +158,8 @@ describe('CalculationController', () => {
   it('keeps the previous result and exposes calculation failures', async () => {
     vi.useFakeTimers()
     const controller = new CalculationController<number, string, string>({
-      initialResult: 'previous',
-      calculate: () => {
+      calculate: (input) => {
+        if (input === 0) return 'previous'
         throw new Error('synthetic failure')
       },
       onChange: () => undefined,
@@ -150,13 +167,101 @@ describe('CalculationController', () => {
       debounceMs: 10,
     })
 
-    controller.submit({ valid: true, inputs: 1 })
+    await retainPreviousResult(controller)
+    controller.submit({ valid: true, inputs: 1 }, 'one')
     await vi.runAllTimersAsync()
 
     expect(controller.getSnapshot()).toMatchObject({
       phase: 'error',
       result: 'previous',
       calculationError: 'synthetic failure',
+      announcement: 'Calculation failed. Previous results are still shown.',
     })
+  })
+
+  it('starts an immediate calculation without advancing the clock and records its draft key', async () => {
+    vi.useFakeTimers()
+    const calculate = vi.fn(() => 'first result')
+    const controller = new CalculationController<number, string, string>({
+      calculate,
+      onChange: () => undefined,
+      resultAnnouncement: String,
+    })
+
+    controller.submit({ valid: true, inputs: 1 }, 'first draft', { immediate: true })
+    expect(calculate).toHaveBeenCalledWith(1)
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'calculating',
+      result: null,
+      resultKey: null,
+      announcement: 'Calculating results.',
+    })
+
+    await Promise.resolve()
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'current',
+      result: 'first result',
+      resultKey: 'first draft',
+    })
+  })
+
+  it('announces failure without mentioning a previous result when none exists', async () => {
+    vi.useFakeTimers()
+    const controller = new CalculationController<number, string, string>({
+      calculate: () => Promise.reject(new Error('worker failure')),
+      onChange: () => undefined,
+      resultAnnouncement: String,
+    })
+
+    controller.submit({ valid: true, inputs: 1 }, 'one', { immediate: true })
+    await Promise.resolve()
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'error',
+      result: null,
+      announcement: "The calculation couldn't be completed.",
+    })
+  })
+
+  it('discards the retained result and ignores the in-flight response', async () => {
+    vi.useFakeTimers()
+    let resolve!: (result: string) => void
+    const controller = new CalculationController<number, string, string>({
+      calculate: (input) => input === 0 ? 'previous' : new Promise((done) => { resolve = done }),
+      onChange: () => undefined,
+      resultAnnouncement: String,
+    })
+    await retainPreviousResult(controller)
+    controller.submit({ valid: true, inputs: 1 }, 'one', { immediate: true })
+
+    controller.discardResult()
+    resolve('superseded')
+    await Promise.resolve()
+
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'calculating',
+      result: null,
+      resultKey: null,
+      announcement: 'Calculating results.',
+    })
+  })
+})
+
+describe('effectivePhase', () => {
+  const current = { phase: 'current', result: 'result', resultKey: 'draft' } as const
+
+  it('keeps a matching result current', () => {
+    expect(effectivePhase(current, 'draft')).toBe('current')
+  })
+
+  it('marks a mismatched result pending', () => {
+    expect(effectivePhase(current, 'new draft')).toBe('debouncing')
+  })
+
+  it('shows calculating if a current snapshot has no result for the draft', () => {
+    expect(effectivePhase({ ...current, result: null, resultKey: null }, 'draft')).toBe('calculating')
+  })
+
+  it.each(['debouncing', 'calculating', 'invalid', 'error'] as const)('preserves %s', (phase) => {
+    expect(effectivePhase({ ...current, phase }, 'new draft')).toBe(phase)
   })
 })

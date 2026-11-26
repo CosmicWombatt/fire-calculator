@@ -1953,8 +1953,8 @@ Before the first result, or after a reset, there is no retained result. Each cal
 
 ```text
 debouncing or calculating   heading "Calculating results"; status Calculating
-invalid                     status Check inputs; the input errors are shown at the fields
-error                       status Calculation error; "The calculation couldn't be completed. Check your inputs or reset to the example figures."
+invalid                     heading "Results unavailable"; status Check inputs; "Correct the highlighted inputs to see results."; the input errors are shown at the fields
+error                       heading "Results unavailable"; status Calculation error; "The calculation couldn't be completed. Check your inputs or reset to the example figures."
 ```
 
 The previous-result messages and announcements (for example **Update pending — showing the previous result.**) appear only when a result is retained, and appear for a retained **No FIRE date found** result too. With no result they never mention one. The phase comes from comparing the current draft with the draft of the displayed result during render, so no frame shows **Results up to date** for inputs the result was not calculated from.

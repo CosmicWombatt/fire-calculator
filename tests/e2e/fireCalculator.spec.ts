@@ -1,5 +1,37 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { CALCULATOR_STORAGE_KEY, serializeCalculatorDraft } from '../../src/features/calculator/calculatorPersistence'
+import { exampleInputs } from '../../src/features/calculator/exampleInputs'
+import { householdDraftFromInputs } from '../../src/features/calculator/householdDraft'
+
+declare global {
+  interface Window {
+    fireWorkerRequests: Array<{ resolve: (result: object) => void; reject: (error: Error) => void }>
+  }
+}
+
+async function mockFireWorkerClient(page: Page): Promise<void> {
+  await page.route('**/src/features/calculator/fireCalculationClient.ts', (route) => route.fulfill({
+    contentType: 'application/javascript',
+    body: `
+      window.fireWorkerRequests = []
+      export function calculateFirePlanInWorker() {
+        return new Promise((resolve, reject) => window.fireWorkerRequests.push({ resolve, reject }))
+      }
+    `,
+  }))
+}
+
+async function resolveNoFireResult(page: Page): Promise<void> {
+  await page.evaluate(() => window.fireWorkerRequests.at(-1)!.resolve({
+    asOfDate: '2026-08-01',
+    projectionEndDate: '2082-04-01',
+    fireDate: null,
+    financialIndependenceDate: null,
+    warnings: [],
+  }))
+}
+
 async function waitForRecalculation(page: Page): Promise<void> {
   await expect(page.locator('.calculation-status')).toHaveAttribute('data-phase', /debouncing|calculating/)
   await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
@@ -10,6 +42,81 @@ async function openFirePlanner(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
   await expect(page.getByRole('heading', { name: 'FIRE Planner', exact: true })).toBeVisible()
 }
+
+test('shows calculating on first load and the error copy if the worker fails', async ({ page }) => {
+  await mockFireWorkerClient(page)
+  await openFirePlanner(page)
+  await expect(page.getByRole('heading', { name: 'Calculating results' })).toBeVisible()
+  const status = page.locator('.results-panel').getByRole('status')
+  await expect(status.getByText('Calculating', { exact: true })).toBeVisible()
+  await expect(status.locator('.sr-only')).toHaveText('Calculating results.')
+  await expect(page.locator('.results-panel__context')).toHaveCount(0)
+  await page.evaluate(() => window.fireWorkerRequests.at(-1)!.reject(new Error('Worker failed')))
+  await expect(page.getByRole('heading', { name: 'Results unavailable' })).toBeVisible()
+  await expect(status.getByText('Calculation error', { exact: true })).toBeVisible()
+  await expect(status.locator('.sr-only')).toHaveText("The calculation couldn't be completed.")
+  await expect(page.locator('.results-panel__context')).toHaveText("The calculation couldn't be completed. Check your inputs or reset to the example figures.")
+})
+
+test('restores an invalid draft without submitting a fallback to the worker', async ({ page }) => {
+  await mockFireWorkerClient(page)
+  const draft = householdDraftFromInputs(exampleInputs)
+  draft.mortgage!.currentOffsetBalance = '1'
+  draft.mortgage!.minimumRingfencedOffsetBalance = '75000'
+  await page.addInitScript(({ key, saved }) => localStorage.setItem(key, saved), {
+    key: CALCULATOR_STORAGE_KEY,
+    saved: serializeCalculatorDraft(draft),
+  })
+
+  await openFirePlanner(page)
+  await expect(page.getByRole('heading', { name: 'Results unavailable' })).toBeVisible()
+  const status = page.locator('.results-panel').getByRole('status')
+  await expect(status.getByText('Check inputs', { exact: true })).toBeVisible()
+  await expect(status.locator('.sr-only')).toHaveText('Inputs need attention.')
+  await expect(page.getByText('Correct the highlighted inputs to see results.')).toBeVisible()
+  expect(await page.evaluate(() => window.fireWorkerRequests.length)).toBe(0)
+})
+
+test('marks a retained No FIRE result pending on edit and clears it on reset', async ({ page }) => {
+  await mockFireWorkerClient(page)
+  await openFirePlanner(page)
+  await expect(page.getByRole('heading', { name: 'Calculating results' })).toBeVisible()
+  await resolveNoFireResult(page)
+  const status = page.locator('.results-panel').getByRole('status')
+  await expect(status.getByText('Results up to date', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: /Investments/ }).click()
+  const investments = page.getByRole('textbox', { name: 'Investments outside super', exact: true })
+  await investments.focus()
+  const statusAfterEdit = await investments.evaluate((input) => {
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    setValue.call(input, '123456')
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    return {
+      status: document.querySelector('.calculation-status')?.textContent,
+      heading: document.querySelector('#result-heading')?.textContent,
+      freshness: document.querySelector('.result-freshness')?.textContent,
+      announcement: document.querySelector('.calculation-status .sr-only')?.textContent,
+    }
+  })
+  expect(statusAfterEdit.status).not.toContain('Results up to date')
+  expect(statusAfterEdit.heading).toBe('No FIRE date found')
+  expect(statusAfterEdit.freshness).toBe('Update pending — showing the previous result.')
+  expect(statusAfterEdit.announcement).toBe('Update pending. Previous results are shown.')
+
+  await expect(status).toHaveAttribute('data-phase', 'calculating')
+  const requestsBeforeReset = await page.evaluate(() => window.fireWorkerRequests.length)
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Reset calculator to example figures' }).click()
+  await expect(page.getByRole('heading', { name: 'Calculating results' })).toBeVisible()
+  await expect(status.getByText('Calculating', { exact: true })).toBeVisible()
+  await expect(page.locator('.result-freshness')).toHaveCount(0)
+  expect(await page.evaluate(() => window.fireWorkerRequests.length)).toBe(requestsBeforeReset + 1)
+  await page.evaluate(() => window.fireWorkerRequests.at(-2)!.resolve({}))
+  await expect(page.getByRole('heading', { name: 'Calculating results' })).toBeVisible()
+  await resolveNoFireResult(page)
+  await expect(status.getByText('Results up to date', { exact: true })).toBeVisible()
+})
 
 for (const width of [1440, 390]) {
   test(`shows current ages and the plan end in Household at ${width}px`, async ({ page }) => {
@@ -287,6 +394,7 @@ test('never calculates or presents a restored invalid draft as current', async (
   await expect(page.getByLabel('Emergency cash kept aside')).toHaveValue('75000')
   await expect(page.getByText('Results up to date', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Results unavailable' })).toBeVisible()
+  await expect(page.getByText('Correct the highlighted inputs to see results.')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Financial independence' })).toHaveCount(0)
 })
 
@@ -391,6 +499,7 @@ test('integrates FIRE DR controls, opening gain, result metric, and exact displa
 
 test('discloses active warnings and government-rule provenance without a compliance claim', async ({ page }) => {
   await openFirePlanner(page)
+  await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
   const assumptions = page.locator('.important-assumptions')
   await assumptions.locator('summary').first().click()
   await expect(assumptions).toContainText('Some minimum-rate CGT exemptions are not modelled')

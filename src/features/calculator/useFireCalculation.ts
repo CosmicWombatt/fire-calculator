@@ -1,20 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
-import {
-  calculateFirePlan,
-  type FireInputs,
-  type FireResult,
-  type InputValidationError,
-} from '../../engine'
+import type { FireInputs, FireResult, InputValidationError } from '../../engine'
 import {
   CalculationController,
+  effectivePhase,
+  emptyCalculationSnapshot,
+  pendingAnnouncement,
   type CalculationSnapshot,
 } from './calculationLifecycle'
 import { calculateFirePlanInWorker } from './fireCalculationClient'
-import {
-  prepareFireInputs,
-  type HouseholdDraft,
-} from './householdDraft'
+import { prepareFireInputs, type HouseholdDraft } from './householdDraft'
 
 function announceResult(result: FireResult): string {
   return result.fireDate === null
@@ -22,60 +17,29 @@ function announceResult(result: FireResult): string {
     : `Results updated. FIRE date is ${result.fireDate}.`
 }
 
-export function initialiseFireCalculation(
-  baseInputs: FireInputs,
-  draft: HouseholdDraft,
-  calculate: (inputs: FireInputs) => FireResult = calculateFirePlan,
-) {
-  const preparation = prepareFireInputs(baseInputs, draft)
-  return {
-    preparation,
-    result: preparation.valid ? calculate(preparation.inputs) : null,
-  }
-}
-
 export function useFireCalculation(
   baseInputs: FireInputs,
   draft: HouseholdDraft,
-): CalculationSnapshot<FireResult, InputValidationError> & { hasModelledDraftResult: boolean } {
-  const initialResultRef = useRef<FireResult | null>(null)
-  const initialPreparationRef = useRef<ReturnType<typeof prepareFireInputs> | null>(null)
-  if (initialPreparationRef.current === null) {
-    const initial = initialiseFireCalculation(baseInputs, draft)
-    initialPreparationRef.current = initial.preparation
-    initialResultRef.current = initial.result
-  }
-
-  const initialPreparation = initialPreparationRef.current!
-  const [snapshot, setSnapshot] = useState<
-    CalculationSnapshot<FireResult, InputValidationError>
-  >({
-    phase: initialPreparation.valid ? 'current' : 'invalid',
-    isStale: !initialPreparation.valid,
-    result: initialResultRef.current,
-    validationErrors: initialPreparation.valid ? [] : initialPreparation.errors,
-    calculationError: null,
-    lastCalculationDurationMs: null,
-    announcement: initialPreparation.valid ? 'Results are up to date.' : 'Inputs need attention. Results are unavailable for the restored draft.',
-  })
-  const [hasModelledDraftResult, setHasModelledDraftResult] = useState(initialPreparation.valid)
-  const controllerRef = useRef<
-    CalculationController<FireInputs, FireResult, InputValidationError> | null
-  >(null)
-  const initialDraftKeyRef = useRef(JSON.stringify(draft))
-  const hasChangedRef = useRef(false)
+): CalculationSnapshot<FireResult, InputValidationError> & { discardResult: () => void } {
+  const draftKey = JSON.stringify(draft)
+  const preparation = useMemo(() => prepareFireInputs(baseInputs, draft), [baseInputs, draft])
+  const [snapshot, setSnapshot] = useState(() =>
+    emptyCalculationSnapshot<FireResult, InputValidationError>(
+      preparation.valid ? undefined : preparation.errors,
+    ),
+  )
+  const controllerRef = useRef<CalculationController<FireInputs, FireResult, InputValidationError> | null>(null)
+  const submitImmediately = useRef(true)
 
   useEffect(() => {
     const controller = new CalculationController<FireInputs, FireResult, InputValidationError>({
-      initialResult: initialResultRef.current,
       calculate: calculateFirePlanInWorker,
-      onChange: (nextSnapshot) => {
-        setSnapshot(nextSnapshot)
-        if (nextSnapshot.phase === 'current') setHasModelledDraftResult(true)
-      },
+      onChange: setSnapshot,
       resultAnnouncement: announceResult,
     })
     controllerRef.current = controller
+    submitImmediately.current = true
+
     return () => {
       controller.destroy()
       controllerRef.current = null
@@ -83,11 +47,23 @@ export function useFireCalculation(
   }, [])
 
   useEffect(() => {
-    const draftKey = JSON.stringify(draft)
-    if (!hasChangedRef.current && draftKey === initialDraftKeyRef.current) return
-    hasChangedRef.current = true
-    controllerRef.current?.submit(prepareFireInputs(baseInputs, draft))
-  }, [baseInputs, draft])
+    const immediate = submitImmediately.current
+    submitImmediately.current = false
+    controllerRef.current?.submit(preparation, draftKey, { immediate })
+  }, [preparation, draftKey])
 
-  return { ...snapshot, hasModelledDraftResult }
+  const discardResult = () => {
+    submitImmediately.current = true
+    controllerRef.current?.discardResult()
+  }
+
+  const phase = effectivePhase(snapshot, draftKey)
+  const hasResult = snapshot.result !== null
+  return {
+    ...snapshot,
+    phase,
+    isStale: hasResult && phase !== 'current',
+    announcement: phase === 'current' ? snapshot.announcement : pendingAnnouncement(phase, hasResult),
+    discardResult,
+  }
 }
