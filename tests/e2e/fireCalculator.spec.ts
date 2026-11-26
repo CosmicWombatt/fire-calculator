@@ -397,6 +397,37 @@ test('edits one ownership share and exposes the revised return assumptions progr
   await expect(page.getByText(/Super return before retirement|Super return after retirement/)).toHaveCount(0)
 })
 
+for (const width of [1440, 390]) {
+  test(`recalculates and saves the future investments owner at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await openFirePlanner(page)
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+
+    const investments = page.getByRole('button', { name: 'Investments', exact: true })
+    await investments.click()
+    const owner = page.getByRole('group', { name: 'Owner of future investments outside super' })
+    const joint = owner.getByRole('radio', { name: 'Joint 50/50' })
+    const partner = owner.getByRole('radio', { name: 'Partner' })
+    await expect(owner).toHaveAccessibleDescription('Used for new investments from here on. Debt-recycled investments use the separate owner in Your plan.')
+    await expect(owner.getByRole('radio', { name: 'You' })).toBeVisible()
+    await expect(joint).toBeChecked()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+
+    await page.getByLabel('Your share of investments outside super').focus()
+    await page.keyboard.press('Tab')
+    await expect(joint).toBeFocused()
+    await page.keyboard.press('ArrowLeft')
+    await expect(partner).toBeChecked()
+    await waitForRecalculation(page)
+    await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible()
+
+    await page.reload()
+    await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
+    await investments.click()
+    await expect(partner).toBeChecked()
+  })
+}
+
 test('keeps a pre-v6 saved draft until the first edit and the notice until dismissed', async ({ page }) => {
   const key = 'fire-calculator:scenario'
   const savedDraft = '{"version":5,"draft":{"nonSuperBalance":"987654"}}'

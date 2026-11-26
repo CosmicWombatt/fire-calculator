@@ -11,6 +11,7 @@ export function InvestmentsSection({ draft, onChange, validationErrors }: {
   const id = 'non-super-investment-balance'
   const error = validationErrors.find(({ path }) => path === 'nonSuper.balance')
   const ownershipId = 'non-super-primary-ownership'
+  const futureOwnerHelpId = 'non-super-future-additions-owner-help'
   const ownershipError = validationErrors.find(({ path }) => path === 'nonSuperOwnershipShareForPrimaryPerson')
   const parsedOwnership = parsePercentDraft(draft.nonSuperOwnershipShareForPrimaryPerson)
   const primaryShare = parsedOwnership.valid ? parsedOwnership.value / 100 : null
@@ -23,9 +24,6 @@ export function InvestmentsSection({ draft, onChange, validationErrors }: {
   const openingGainError = validationErrors.find(
     ({ path }) => path === 'nonSuper.currentUnrealisedCapitalGain',
   )
-  const { mortgage } = draft
-  const modelsMortgage = draft.yourHome === 'ownWithMortgage' && mortgage !== null
-  const debtRecyclingEnabled = modelsMortgage && mortgage.debtRecyclingEnabled
   return (
     <section className="input-panel" aria-labelledby="investments-heading">
       <header className="input-panel__header">
@@ -52,11 +50,7 @@ export function InvestmentsSection({ draft, onChange, validationErrors }: {
               invalid={ownershipError !== undefined}
               describedBy={`${ownershipId}-help${ownershipError === undefined ? '' : ` ${ownershipId}-error`}`}
             />
-            <p className="field-help" id={`${ownershipId}-help`}>
-              {debtRecyclingEnabled
-                ? 'Used for your current ordinary investments and future direct investing. Debt-recycled investments use the owner selected under Mortgage.'
-                : 'Used to split investment income and estimated future capital gains between you and your partner for tax.'}
-            </p>
+            <p className="field-help" id={`${ownershipId}-help`}>How your current investments outside super are split today.</p>
             <dl className="derived-percentages" aria-label="Investment ownership split">
               <div><dt>Your share</dt><dd>{primaryShare === null ? 'Not available' : formatPercentage(primaryShare)}</dd></div>
               <div><dt>Partner share</dt><dd>{partnerShare === null ? 'Not available' : formatPercentage(partnerShare)}</dd></div>
@@ -64,6 +58,32 @@ export function InvestmentsSection({ draft, onChange, validationErrors }: {
             {ownershipError !== undefined && <p className="field-error" id={`${ownershipId}-error`}>{ownershipError.message}</p>}
           </div>
         </div>}
+        {draft.relationshipStatus === 'couple' && (
+          <fieldset className="field-row field-row--choice" aria-describedby={futureOwnerHelpId}>
+            <legend>Owner of future investments outside super</legend>
+            <div className="field-control">
+              <div className="segmented-control segmented-control--three">
+                {([
+                  ['primary', 'You'],
+                  ['partner', 'Partner'],
+                  ['joint', 'Joint 50/50'],
+                ] as const).map(([value, label]) => (
+                  <label key={value}>
+                    <input
+                      type="radio"
+                      name="non-super-future-additions-owner"
+                      value={value}
+                      checked={draft.nonSuperFutureAdditionsOwner === value}
+                      onChange={() => onChange({ ...draft, nonSuperFutureAdditionsOwner: value })}
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+              <p className="field-help" id={futureOwnerHelpId}>Used for new investments from here on. Debt-recycled investments use the separate owner in Your plan.</p>
+            </div>
+          </fieldset>
+        )}
         {showOpeningGain && (
           <details className="advanced-disclosure investments-opening-gain">
             <summary>Advanced — existing capital gain</summary>
