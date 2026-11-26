@@ -1,7 +1,6 @@
 import { expect, test as base, type Page } from '@playwright/test'
 
 const origin = 'http://127.0.0.1:4173'
-const beaconUrl = 'https://static.cloudflareinsights.com/beacon.min.js'
 const salary = '123457'
 const investments = '234568'
 const loanBalance = '765432'
@@ -32,14 +31,6 @@ const test = base.extend<{ requests: RecordedRequest[] }>({
     await context.route('**/*', (route) => {
       const url = route.request().url()
       if (new URL(url).origin === origin) return route.continue()
-      if (url === beaconUrl) {
-        return route.fulfill({
-          status: 200,
-          body: '',
-          contentType: 'application/javascript',
-          headers: { 'access-control-allow-origin': '*' },
-        })
-      }
 
       unexpected.push(url)
       return route.abort()
@@ -51,9 +42,8 @@ const test = base.extend<{ requests: RecordedRequest[] }>({
 })
 
 function expectLoadRequests(requests: RecordedRequest[]) {
-  const crossOrigin = requests.filter(({ url }) => new URL(url).origin !== origin)
-  for (const { url } of crossOrigin) expect(url).toBe(beaconUrl)
-  expect(crossOrigin.length, 'Cross-origin request count on load').toBeLessThanOrEqual(1)
+  const crossOrigin = requests.filter(({ url }) => new URL(url).origin !== origin).map(({ url }) => url)
+  expect(crossOrigin, 'Cross-origin requests on load').toEqual([])
   for (const { method, url } of requests) expect(method, url).toBe('GET')
 }
 
@@ -75,7 +65,7 @@ function editLoanBalance(page: Page) {
   return page.getByLabel('Current home loan balance').fill(loanBalance)
 }
 
-test('Home loads with only the analytics beacon allowed across origins', async ({ page, requests }) => {
+test('Home loads with no cross-origin requests', async ({ page, requests }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Available calculators' })).toBeVisible()
   expectLoadRequests(requests)
