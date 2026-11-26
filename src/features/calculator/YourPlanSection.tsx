@@ -303,7 +303,7 @@ export function YourPlanSection({
             </p>
             <details className="inline-detail">
               <summary>How the reserve works</summary>
-              <p>The full reserve is set aside at retirement once the remaining investments can still fund the plan. Emergency cash stays protected. Sequence-risk scenarios may draw on the reserve while the stressed market remains below its retirement starting level.</p>
+              <p>The full reserve is set aside at retirement once the remaining investments can still fund the plan.{modelsMortgage && ' Emergency cash stays protected.'} Sequence-risk scenarios may draw on the reserve while the stressed market remains below its retirement starting level.</p>
             </details>
             {retirementCashReserveError !== undefined && (
               <p className="field-error" id="plan-retirement-cash-reserve-error">

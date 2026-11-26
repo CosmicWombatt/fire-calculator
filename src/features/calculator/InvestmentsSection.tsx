@@ -8,6 +8,7 @@ export function InvestmentsSection({ draft, onChange, validationErrors }: {
   onChange: (draft: HouseholdDraft) => void
   validationErrors: readonly InputValidationError[]
 }) {
+  const modelsMortgage = draft.yourHome === 'ownWithMortgage' && draft.mortgage !== null
   const id = 'non-super-investment-balance'
   const error = validationErrors.find(({ path }) => path === 'nonSuper.balance')
   const ownershipId = 'non-super-primary-ownership'
@@ -36,7 +37,7 @@ export function InvestmentsSection({ draft, onChange, validationErrors }: {
           <label htmlFor={id}>Investments outside super</label>
           <div className="field-control">
             <MoneyInput id={id} value={draft.nonSuperBalance} onChange={(nonSuperBalance) => onChange({ ...draft, nonSuperBalance })} invalid={error !== undefined} describedBy={`${id}-help${error === undefined ? '' : ` ${id}-error`}`} />
-            <p className="field-help" id={`${id}-help`}>Current investable assets outside super, excluding offset cash and your Emergency cash kept aside.</p>
+            <p className="field-help" id={`${id}-help`}>{modelsMortgage ? 'Current investable assets outside super, excluding offset cash and your Emergency cash kept aside.' : 'Current investable assets outside super.'}</p>
             {error !== undefined && <p className="field-error" id={`${id}-error`}>{error.message}</p>}
           </div>
         </div>

@@ -1047,7 +1047,7 @@ Do not add:
 ### Frequently used
 
 - **Investments outside super**
-  - Helper: **Current investable assets outside super, excluding offset cash and your Emergency cash kept aside.**
+  - Helper: **Current investable assets outside super, excluding offset cash and your Emergency cash kept aside.** Without **Own with a mortgage**, the helper ends after **super** (decided 26 November 2026).
 
 For couples also show:
 
@@ -1100,7 +1100,7 @@ The UI collects an expense amount at a user-selected frequency for convenience, 
 
 Show concise guidance near the top:
 
-**Enter your living costs in today's dollars. Enter mortgage repayments separately under Mortgage.**
+**Enter your living costs in today's dollars. Enter mortgage repayments separately under Mortgage.** Without **Own with a mortgage**, show only the first sentence (decided 26 November 2026).
 
 Do not broaden this statement to imply that every type of loan repayment is modelled elsewhere unless the engine actually supports that debt.
 
@@ -1577,7 +1577,7 @@ Provide the mechanics through one low-prominence disclosure rather than visible 
 
 **How the reserve works**
 
-**The full reserve is set aside at retirement once the remaining investments can still fund the plan. Emergency cash stays protected. Sequence-risk scenarios may draw on the reserve while the stressed market remains below its retirement starting level.**
+**The full reserve is set aside at retirement once the remaining investments can still fund the plan. Emergency cash stays protected. Sequence-risk scenarios may draw on the reserve while the stressed market remains below its retirement starting level.** Without **Own with a mortgage**, omit **Emergency cash stays protected.** (decided 26 November 2026).
 
 Do not repeat the candidate-search or reserve-readiness mechanics elsewhere in the active form.
 
@@ -3305,6 +3305,7 @@ When implementing the UI:
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **26 November 2026 (M2c, user decision).** §7, §8 and §10A: the Investments helper, the Spending intro and the reserve detail drop their offset, Emergency cash and Mortgage wording unless **Your home** is **Own with a mortgage**.
 - **26 November 2026 (M2c T0, user decisions).** §5: choosing **Own with a mortgage** with no saved mortgage creates a blank one. §13: Results with no retained result, and previous-result messages only when one exists. §14: which amounts are headlines and how rows that add to a total are rounded; §15 applies it to the capital breakdown. §14A: `SOLVER_FAILED_TO_BRACKET` detail chosen from the result; exact Important assumptions and reliance wording; Government values used layout. §23: schema v10 adds **Your home** and the future-investments owner; v6–v9 map to **Your home** (non-homeowner becomes Renting, mortgage kept but not modelled); a pre-v6 fallback is labelled **Example figures** and keeps the saved value until the first edit.
 - **25 November 2026 (M2a F1b, decided by the user).** §15: a person whose super was accessible before the plan starts shows **Already accessible** with the engine's first-projection-month balance.
 - **24 November 2026 (M1 G7: whole file).** Added the requirement-words convention to the header. The remaining "should", "prefer", "where practical" and possibility "may" in §2–3, §3A, §4, §6, §8–12, §14–15, §17, §20–22 and §25 became requirement words or *can*; optional items keep *may*. Quoted copy is unchanged. In §2 the warning fallback copy matches the code. In §12 the Example scenario context follows the saved-draft state and is removed at the first edit. §20 states that React and React DOM are the only runtime dependencies and that charts are SVG with no charting library, as `CLAUDE.md` rule 10 requires. §23 lists the persistence tests. The DHHF defaults in §10 and §12 cite `MODEL.md` §28, and the header points to its §30 Glossary.

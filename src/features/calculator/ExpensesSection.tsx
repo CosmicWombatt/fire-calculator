@@ -16,6 +16,7 @@ export function ExpensesSection({ draft, onChange, validationErrors }: {
   onChange: (draft: HouseholdDraft) => void
   validationErrors: readonly InputValidationError[]
 }) {
+  const modelsMortgage = draft.yourHome === 'ownWithMortgage' && draft.mortgage !== null
   const focusAfterAdd = useRef<string | null>(null)
 
   useEffect(() => {
@@ -45,7 +46,7 @@ export function ExpensesSection({ draft, onChange, validationErrors }: {
       <header className="input-panel__header">
         <p className="eyebrow">Your situation / Spending</p>
         <h2 id="expenses-heading">Spending</h2>
-        <p>Enter your living costs in today&apos;s dollars. Enter mortgage repayments separately under Mortgage.</p>
+        <p>Enter your living costs in today&apos;s dollars.{modelsMortgage && ' Enter mortgage repayments separately under Mortgage.'}</p>
       </header>
 
       {draft.expenses.length === 0 ? (

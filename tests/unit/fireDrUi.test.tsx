@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
+import { ExpensesSection } from '../../src/features/calculator/ExpensesSection'
 import { InvestmentsSection } from '../../src/features/calculator/InvestmentsSection'
 import { MortgageSection } from '../../src/features/calculator/MortgageSection'
 import { PeopleSection } from '../../src/features/calculator/PeopleSection'
@@ -39,6 +40,9 @@ describe('FIRE debt-recycling controls', () => {
       expect(plan.includes('<legend>While working</legend>')).toBe(modelsMortgage)
       expect(plan.includes('<legend>At retirement</legend>')).toBe(modelsMortgage)
       expect(people.includes('the calculator is modelling that debt-recycling deduction separately')).toBe(modelsMortgage)
+      expect(plan.includes('Emergency cash stays protected.')).toBe(modelsMortgage)
+      expect(renderToStaticMarkup(<InvestmentsSection {...props} />).includes('excluding offset cash and your Emergency cash kept aside')).toBe(modelsMortgage)
+      expect(renderToStaticMarkup(<ExpensesSection {...props} />).includes('Enter mortgage repayments separately under Mortgage.')).toBe(modelsMortgage)
     },
   )
 
