@@ -1,7 +1,6 @@
 import { useId, useState, type PointerEvent } from 'react'
 import type { DebtRecyclingStrategyWealthSeries } from '../../types/debtRecycling'
-
-const money = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', maximumFractionDigits: 0 })
+import { formatDetailMoney } from '../displayMoney'
 
 function compactMoney(value: number): string {
   const absolute = Math.abs(value)
@@ -58,8 +57,8 @@ export function DebtRecyclingWealthChart({ series }: { series: DebtRecyclingStra
       <line className="chart-cursor" x1={x(selectedIndex)} x2={x(selectedIndex)} y1={plot.top} y2={height - plot.bottom} />
       {series.map((item, index) => <circle key={item.strategyId} className={`dr-wealth-chart__dot dr-wealth-chart__dot--${index + 1}`} cx={x(selectedIndex)} cy={y(item.snapshots[selectedIndex]!.afterTaxWealthReal)} r="3" />)}
       <text className="chart-axis" x={plot.left} y={height - 8}>{formatDate(series[0]!.snapshots[0]!.date)}</text><text className="chart-axis chart-axis--end" x={width - plot.right} y={height - 8}>{formatDate(series[0]!.snapshots.at(-1)!.date)}</text>
-    </svg><output className="chart-tooltip dr-wealth-chart__values" aria-live="polite"><strong>{formatDate(selectedDate, true)}</strong>{series.map((item) => <span key={item.strategyId}>{item.label} <b>{money.format(item.snapshots[selectedIndex]!.afterTaxWealthReal)}</b></span>)}</output></div>
+    </svg><output className="chart-tooltip dr-wealth-chart__values" aria-live="polite"><strong>{formatDate(selectedDate, true)}</strong>{series.map((item) => <span key={item.strategyId}>{item.label} <b>{formatDetailMoney(item.snapshots[selectedIndex]!.afterTaxWealthReal)}</b></span>)}</output></div>
     <label className="chart-inspector"><span>Inspect year</span><input type="range" min="0" max={pointCount - 1} value={selectedIndex} onChange={(event) => setSelected(Number(event.target.value))} aria-describedby={summaryId} /></label>
-    <p id={summaryId} className="sr-only">Interactive line chart with three strategies from {formatDate(series[0]!.snapshots[0]!.date)} to {formatDate(series[0]!.snapshots.at(-1)!.date)}. Use the Inspect year slider or move across the chart to hear exact values.</p>
+    <p id={summaryId} className="sr-only">Interactive line chart with three strategies from {formatDate(series[0]!.snapshots[0]!.date)} to {formatDate(series[0]!.snapshots.at(-1)!.date)}. Use the Inspect year slider or move across the chart to hear projected amounts.</p>
   </section>
 }

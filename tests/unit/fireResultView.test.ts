@@ -119,6 +119,45 @@ describe('secondary FIRE result mapping', () => {
     expect(view.capitalRowsReconcile).toBe(true)
   })
 
+  it('reconciles headline and detail precision in the displayed capital breakdown', () => {
+    const result = resultWithGap(150_000, 140_050)
+    result.capitalRequirementAtFire!.totalRequiredAccessibleCapitalAtFireReal = 1_234_567.89
+    result.capitalRequirementAtFire!.preSuperMortgageCapitalAtFireReal = 180_049.9
+
+    const view = buildSecondaryFireResultView(result)!
+    expect(view.rows).toEqual([
+      { label: 'Living costs before super is available', value: 909_900 },
+      { label: 'Mortgage costs before super is available', value: 180_000 },
+      { label: 'Extra capital needed after super access', value: 140_100 },
+    ])
+    expect(view.totalRequiredAtFire).toBe(1_230_000)
+    expect(view.capitalRowsReconcile).toBe(true)
+  })
+
+  it('reconciles a headline total below $10,000 without rounding the living row again', () => {
+    const result = resultWithGap(0, 0)
+    result.capitalRequirementAtFire!.totalRequiredAccessibleCapitalAtFireReal = 5_678.4
+    result.capitalRequirementAtFire!.preSuperMortgageCapitalAtFireReal = 1_234
+
+    const view = buildSecondaryFireResultView(result)!
+    expect(view.rows).toEqual([
+      { label: 'Living costs before super is available', value: 4_480 },
+      { label: 'Mortgage costs before super is available', value: 1_200 },
+    ])
+    expect(view.totalRequiredAtFire).toBe(5_680)
+    expect(view.rows.reduce((sum, row) => sum + row.value, 0)).toBe(view.totalRequiredAtFire)
+  })
+
+  it('omits a mortgage row that rounds to zero', () => {
+    const result = resultWithGap(0, 0)
+    result.capitalRequirementAtFire!.preSuperMortgageCapitalAtFireReal = 49.9
+
+    const view = buildSecondaryFireResultView(result)!
+    expect(view.rows).toEqual([
+      { label: 'Living costs before super is available', value: view.totalRequiredAtFire },
+    ])
+  })
+
   it('does not create a successful secondary summary for no-FIRE results', () => {
     const result = resultWithGap(0, 0)
     result.fireDate = null

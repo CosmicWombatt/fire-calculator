@@ -15,6 +15,7 @@ import type {
 import type { CalculationPhase } from '../calculator/calculationLifecycle'
 import { MoneyInput, PercentInput } from '../calculator/NumericInput'
 import { localTodayISODate } from '../calculator/sessionDate'
+import { formatDetailMoney, formatHeadlineMoney, formatSignedDetailMoney } from '../displayMoney'
 import {
   debtRecyclingInputFromDraft,
   defaultDebtRecyclingDraft,
@@ -30,11 +31,6 @@ import {
   saveDebtRecyclingDraft,
 } from './debtRecyclingPersistence'
 
-const money = new Intl.NumberFormat('en-AU', {
-  style: 'currency',
-  currency: 'AUD',
-  maximumFractionDigits: 0,
-})
 const month = new Intl.DateTimeFormat('en-AU', {
   month: 'long',
   year: 'numeric',
@@ -44,10 +40,6 @@ const month = new Intl.DateTimeFormat('en-AU', {
 function formatMonth(date: string): string {
   const [year, monthNumber] = date.split('-').map(Number)
   return month.format(new Date(Date.UTC(year!, monthNumber! - 1, 1)))
-}
-
-function formatSignedMoney(value: number): string {
-  return `${value >= 0 ? '+' : '−'}${money.format(Math.abs(value))}`
 }
 
 function ownershipLabel(value: InvestmentOwnership): string {
@@ -191,24 +183,24 @@ function Results({ result, phase, input }: { result: DebtRecyclingScenarioMatrix
     <header className="dr-results__header"><div><h2 id="dr-results-heading">Results</h2><p>Projected after-tax wealth in today&apos;s dollars.</p></div><p className="calculation-status" data-phase={phase} role="status" aria-live="polite"><span className="calculation-status__dot" aria-hidden="true" />{status}</p></header>
     {phase !== 'current' && <p className="result-freshness">Showing the previous valid result while inputs update.</p>}
     <div className="dr-outcome-grid">
-      <article className={winningIds.has('offset') ? 'dr-outcome-card--best' : undefined}><div className="dr-outcome-card__heading"><h3>Prioritise offset</h3>{winningIds.has('offset') && <span>Best projected</span>}</div><strong>{money.format(offset.result.afterTaxStrategyWealthReal)}</strong><dl className="dr-card-metadata"><div><dt>Excess investments owner</dt><dd>{ownershipLabel(offset.directOwnership)}</dd></div></dl></article>
-      <article className={winningIds.has('direct') ? 'dr-outcome-card--best' : undefined}><div className="dr-outcome-card__heading"><h3>Invest directly</h3>{winningIds.has('direct') && <span>Best projected</span>}</div><strong>{money.format(selectedDirect.result.afterTaxStrategyWealthReal)}</strong><p>{formatSignedMoney(selectedDirect.afterTaxWealthDifferenceVsOffsetReal)} vs Prioritise offset</p><small>Owner: {ownershipLabel(selectedDirect.directOwnership)}</small></article>
-      <article className={winningIds.has('debt-recycle') ? 'dr-outcome-card--best' : undefined}><div className="dr-outcome-card__heading"><h3>Debt recycle</h3>{winningIds.has('debt-recycle') && <span>Best projected</span>}</div><strong>{money.format(selectedDr.result.afterTaxStrategyWealthReal)}</strong><p>{formatSignedMoney(selectedDr.afterTaxWealthDifferenceVsOffsetReal)} vs Prioritise offset</p><dl className="dr-card-metadata"><div><dt>Loan split strategy</dt><dd>{selectedApproach}</dd></div><div><dt>Direct investments</dt><dd>{ownershipLabel(selectedDr.directOwnership)}</dd></div><div><dt>Debt-recycled investments</dt><dd>{ownershipLabel(selectedDr.debtRecyclingOwnership)}</dd></div></dl></article>
+      <article className={winningIds.has('offset') ? 'dr-outcome-card--best' : undefined}><div className="dr-outcome-card__heading"><h3>Prioritise offset</h3>{winningIds.has('offset') && <span>Best projected</span>}</div><strong>{formatHeadlineMoney(offset.result.afterTaxStrategyWealthReal)}</strong><dl className="dr-card-metadata"><div><dt>Excess investments owner</dt><dd>{ownershipLabel(offset.directOwnership)}</dd></div></dl></article>
+      <article className={winningIds.has('direct') ? 'dr-outcome-card--best' : undefined}><div className="dr-outcome-card__heading"><h3>Invest directly</h3>{winningIds.has('direct') && <span>Best projected</span>}</div><strong>{formatHeadlineMoney(selectedDirect.result.afterTaxStrategyWealthReal)}</strong><p>{formatSignedDetailMoney(selectedDirect.afterTaxWealthDifferenceVsOffsetReal)} vs Prioritise offset</p><small>Owner: {ownershipLabel(selectedDirect.directOwnership)}</small></article>
+      <article className={winningIds.has('debt-recycle') ? 'dr-outcome-card--best' : undefined}><div className="dr-outcome-card__heading"><h3>Debt recycle</h3>{winningIds.has('debt-recycle') && <span>Best projected</span>}</div><strong>{formatHeadlineMoney(selectedDr.result.afterTaxStrategyWealthReal)}</strong><p>{formatSignedDetailMoney(selectedDr.afterTaxWealthDifferenceVsOffsetReal)} vs Prioritise offset</p><dl className="dr-card-metadata"><div><dt>Loan split strategy</dt><dd>{selectedApproach}</dd></div><div><dt>Direct investments</dt><dd>{ownershipLabel(selectedDr.directOwnership)}</dd></div><div><dt>Debt-recycled investments</dt><dd>{ownershipLabel(selectedDr.debtRecyclingOwnership)}</dd></div></dl></article>
     </div>
     <div className="dr-comparison-date"><span>Compared at</span><strong>{formatMonth(result.comparisonDate)}</strong><small>All three strategies use the same comparison date: the first 12-month anniversary on or after the baseline scheduled mortgage payoff month.</small></div>
     <DebtRecyclingWealthChart series={chartSeries} />
     <details className="dr-details">
       <summary><span>Details</span><span className="dr-disclosure-chevron" aria-hidden="true">⌄</span></summary>
       <div className="dr-details__content">
-        <section><h3>Outcome</h3><dl><div><dt>Projected investment balance <small>Gross before estimated CGT</small></dt><dd>{money.format(selectedDr.result.investmentMarketValueReal)}</dd></div><div><dt>Home-loan debt recycled</dt><dd>{money.format(selectedDr.result.totalRecycledReal)}</dd></div><div><dt>Loan splits required</dt><dd>{selectedDr.result.loanSplitsRequired}</dd></div></dl><p>A modelled loan-structure count only. Actual lender limits, minimum split sizes, fees and account administration vary.</p></section>
-        <section><h3>Tax effects</h3><dl><div><dt>Total deductible interest</dt><dd>{money.format(selectedDr.result.cumulativeDeductibleInterestReal)}</dd></div><div><dt>Total estimated tax benefit</dt><dd>{money.format(selectedDr.result.cumulativeDeductibleInterestTaxBenefitReal)}</dd></div><div><dt>Estimated CGT on investments still held</dt><dd>{money.format(selectedDr.result.terminalEmbeddedCgtTaxReal)}</dd></div></dl><p>Assumes these investments are eventually sold after employment income has ceased. This is an estimated liability, not tax already paid.</p></section>
+        <section><h3>Outcome</h3><dl><div><dt>Projected investment balance <small>Gross before estimated CGT</small></dt><dd>{formatDetailMoney(selectedDr.result.investmentMarketValueReal)}</dd></div><div><dt>Home-loan debt recycled</dt><dd>{formatDetailMoney(selectedDr.result.totalRecycledReal)}</dd></div><div><dt>Loan splits required</dt><dd>{selectedDr.result.loanSplitsRequired}</dd></div></dl><p>A modelled loan-structure count only. Actual lender limits, minimum split sizes, fees and account administration vary.</p></section>
+        <section><h3>Tax effects</h3><dl><div><dt>Total deductible interest</dt><dd>{formatDetailMoney(selectedDr.result.cumulativeDeductibleInterestReal)}</dd></div><div><dt>Total estimated tax benefit</dt><dd>{formatDetailMoney(selectedDr.result.cumulativeDeductibleInterestTaxBenefitReal)}</dd></div><div><dt>Estimated CGT on investments still held</dt><dd>{formatDetailMoney(selectedDr.result.terminalEmbeddedCgtTaxReal)}</dd></div></dl><p>Assumes these investments are eventually sold after employment income has ceased. This is an estimated liability, not tax already paid.</p></section>
         <details className="dr-split-comparison">
           <summary><span>Compare loan split strategies</span><span className="dr-disclosure-chevron" aria-hidden="true">⌄</span></summary>
           <div className="dr-split-comparison__content">
             <p>Smaller fixed splits can recycle cash sooner but may require many lender splits. Stepped uses one split at each standard rung and normally progresses with each additional $25k of fresh cash.</p>
             <div className="dr-split-table-wrap"><table><thead><tr><th>Loan split strategy</th><th>Projected after-tax wealth</th><th>Loan splits required</th></tr></thead><tbody>{split.entries.map((entry) => {
               const isSelected = trancheStrategyId(entry.trancheStrategy!) === trancheStrategyId(input.recyclingTrancheStrategy)
-              return <tr key={entry.scenarioId}><th scope="row"><span>{trancheLabel(entry.trancheStrategy!)}</span>{isSelected && <small>Selected</small>}</th><td>{money.format(entry.afterTaxStrategyWealthReal)}</td><td>{entry.loanSplitsRequired}</td></tr>
+              return <tr key={entry.scenarioId}><th scope="row"><span>{trancheLabel(entry.trancheStrategy!)}</span>{isSelected && <small>Selected</small>}</th><td>{formatDetailMoney(entry.afterTaxStrategyWealthReal)}</td><td>{entry.loanSplitsRequired}</td></tr>
             })}</tbody></table></div>
           </div>
         </details>

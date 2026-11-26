@@ -2005,7 +2005,7 @@ Do not introduce a card around every tier. Use typography, whitespace and select
 - **Detail, nearest $100:** every other projected amount in the results, charts and tables of both calculators.
 - **Whole dollars:** inputs, current balances, and **Maximum extra contribution included** (§10A), which is shown rounded down so it never exceeds the limit.
 
-Rounding is half away from zero, and an amount that rounds to zero shows as $0 with no minus sign. Rows that add to a headline total (§15) show the total at 3 significant figures and the other rows to $100; the first row is the displayed total less the other displayed rows, so the displayed rows add exactly. Rounded values are display only and never feed back into the calculation or the draft.
+Rounding is half away from zero, and an amount that rounds to zero shows as $0 with no minus sign or plus sign. A headline amount under $100 shows to the nearest $1, because three significant figures never go finer than whole dollars. Rows that add to a headline total (§15) show the total at 3 significant figures and the other rows to $100; the first row is the displayed total less the other displayed rows, so the displayed rows add exactly. Rounded values are display only and never feed back into the calculation or the draft.
 
 ### Level 1 — Primary outcome
 

@@ -2,7 +2,7 @@ import type {
   SequenceOfReturnsResult,
   SequenceOfReturnsScenarioResult,
 } from '../../engine'
-import { formatResultMoney } from './fireResultView'
+import { formatDetailMoney } from '../displayMoney'
 
 const scenarioLabels: Record<SequenceOfReturnsScenarioResult['id'], string> = {
   expected: 'Expected returns',
@@ -51,7 +51,7 @@ export function SequenceRisk({
         <dl className="sequence-risk__reserve">
           <div>
             <dt>Retirement cash reserve</dt>
-            <dd>{formatResultMoney(sequenceOfReturns.openingRetirementCashReserveAtFireReal)}</dd>
+            <dd>{formatDetailMoney(sequenceOfReturns.openingRetirementCashReserveAtFireReal)}</dd>
           </div>
         </dl>
       )}
@@ -69,15 +69,15 @@ export function SequenceRisk({
                 <strong>{status}</strong>
               </summary>
               <dl className="sequence-risk__diagnostics">
-                <Diagnostic label="Retirement cash used" value={formatResultMoney(scenario.retirementCashUsedReal)} />
+                <Diagnostic label="Retirement cash used" value={formatDetailMoney(scenario.retirementCashUsedReal)} />
                 <Diagnostic label="Cash reserve exhausted" value={scenario.retirementCashExhausted ? 'Yes' : 'No'} />
-                <Diagnostic label="Lowest invested balance" value={formatResultMoney(scenario.minimumInvestedAssetsReal)} />
-                <Diagnostic label="Projected ending assets" value={formatResultMoney(scenario.projectedEndingAssetsReal)} />
+                <Diagnostic label="Lowest invested balance" value={formatDetailMoney(scenario.minimumInvestedAssetsReal)} />
+                <Diagnostic label="Projected ending assets" value={formatDetailMoney(scenario.projectedEndingAssetsReal)} />
                 {scenario.failureReason === 'unfunded_month' && scenario.failureDate !== null && (
                   <Diagnostic label="First funding shortfall" value={formatMonth(scenario.failureDate)} />
                 )}
                 {scenario.failureReason === 'target_ending_balance' && (
-                  <Diagnostic label="Target ending balance" value={formatResultMoney(targetEndingBalanceReal)} />
+                  <Diagnostic label="Target ending balance" value={formatDetailMoney(targetEndingBalanceReal)} />
                 )}
               </dl>
             </details>

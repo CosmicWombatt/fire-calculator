@@ -22,6 +22,7 @@ import { SecondaryFireResults } from './features/calculator/SecondaryFireResults
 import { YourPlanSection } from './features/calculator/YourPlanSection'
 import { clearCalculatorDraft, hasSavedCalculatorDraft, loadCalculatorDraftState, saveCalculatorDraft } from './features/calculator/calculatorPersistence'
 import { DebtRecyclingPage } from './features/debt-recycling/DebtRecyclingPage'
+import { formatHeadlineMoney } from './features/displayMoney'
 const sectionGroups = [
   { label: 'Your situation', sections: [
     ['Household', 'Household'],
@@ -266,7 +267,7 @@ export function FireOutcome({ result, phase, exampleScenario, statusLabel, annou
       <section className="secondary-detail secondary-detail--tertiary planning-context" aria-labelledby="planning-context-heading">
         <h3 id="planning-context-heading">Planning context</h3>
         <div className="result-basis">
-          <span>Investments needed to retire today<small>Accessible investments required if retirement began today.</small></span><strong>{result.fireNumberTodayReal === null ? 'Not available' : new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', maximumFractionDigits: 0 }).format(result.fireNumberTodayReal)}</strong>
+          <span>Investments needed to retire today<small>Accessible investments required if retirement began today.</small></span><strong>{result.fireNumberTodayReal === null ? 'Not available' : formatHeadlineMoney(result.fireNumberTodayReal)}</strong>
           <span>{fireAgeByPerson.partner === undefined ? 'Plan runs until age' : 'Plan runs until the younger person reaches'}</span><strong>Age {result.targetAge}</strong>
         </div>
       </section>

@@ -7,11 +7,9 @@ import {
   updateDebtRecyclingMortgageDraft,
 } from '../../src/features/debt-recycling/debtRecyclingDraft'
 import { localTodayISODate } from '../../src/features/calculator/sessionDate'
+import { formatDetailMoney, formatHeadlineMoney } from '../../src/features/displayMoney'
 import { calculateDebtRecyclingScenarioMatrix } from '../../src/model/debtRecyclingScenarioMatrix'
 
-const currency = new Intl.NumberFormat('en-AU', {
-  style: 'currency', currency: 'AUD', maximumFractionDigits: 0,
-})
 const comparisonMonth = new Intl.DateTimeFormat('en-AU', {
   month: 'long', year: 'numeric', timeZone: 'UTC',
 })
@@ -27,8 +25,8 @@ function matrixFor(draft: DebtRecyclingDraft) {
   return calculateDebtRecyclingScenarioMatrix(submission.input)
 }
 
-function selectedDrWealth(draft: DebtRecyclingDraft): string {
-  return currency.format(matrixFor(draft).selected.debtRecycle.afterTaxStrategyWealthReal)
+function selectedDrChartWealth(draft: DebtRecyclingDraft): string {
+  return formatDetailMoney(matrixFor(draft).selected.debtRecycle.afterTaxStrategyWealthReal)
 }
 
 async function waitForCurrent(page: import('@playwright/test').Page): Promise<void> {
@@ -94,8 +92,8 @@ test('chooses the best projected result from only the three visible selected cas
   await expect(cards).toHaveCount(3)
   await expect(cards.nth(2)).toHaveClass(/dr-outcome-card--best/)
   await expect(cards.nth(2)).toContainText('Best projected')
-  await expect(cards.nth(2)).toContainText(currency.format(selectedWealth))
-  await expect(page.locator('.dr-outcome-grid')).not.toContainText(currency.format(hiddenGlobalWealth))
+  await expect(cards.nth(2)).toContainText(formatHeadlineMoney(selectedWealth))
+  await expect(page.locator('.dr-outcome-grid')).not.toContainText(formatHeadlineMoney(hiddenGlobalWealth))
   await expect(cards.nth(0)).not.toHaveClass(/dr-outcome-card--best/)
   await expect(page.getByText('Best projected', { exact: true })).toHaveCount(1)
 })
@@ -116,20 +114,20 @@ test('renders and reselects exactly three accessible current-strategy wealth ser
 
   const slider = chart.getByRole('slider', { name: 'Inspect year' })
   await slider.fill(await slider.getAttribute('max') ?? '0')
-  await expect(chart.locator('.dr-wealth-chart__values')).toContainText(selectedDrWealth(defaultDebtRecyclingDraft))
+  await expect(chart.locator('.dr-wealth-chart__values')).toContainText(selectedDrChartWealth(defaultDebtRecyclingDraft))
 
   const originalDrPath = await chart.locator('.dr-wealth-chart__line--3').getAttribute('d')
   const ladderDraft = { ...defaultDebtRecyclingDraft, trancheStrategy: 'ladder' as const }
   await page.getByLabel('Stepped', { exact: true }).check()
   await waitForCurrent(page)
-  await expect(chart.locator('.dr-wealth-chart__values')).toContainText(selectedDrWealth(ladderDraft))
+  await expect(chart.locator('.dr-wealth-chart__values')).toContainText(selectedDrChartWealth(ladderDraft))
   await expect.poll(() => chart.locator('.dr-wealth-chart__line--3').getAttribute('d')).not.toBe(originalDrPath)
 
   const ownerPath = await chart.locator('.dr-wealth-chart__line--3').getAttribute('d')
   const partnerDrDraft = { ...ladderDraft, debtRecyclingOwnership: 'partner' as const }
   await page.getByLabel('Partner', { exact: true }).nth(1).check()
   await waitForCurrent(page)
-  await expect(chart.locator('.dr-wealth-chart__values')).toContainText(selectedDrWealth(partnerDrDraft))
+  await expect(chart.locator('.dr-wealth-chart__values')).toContainText(selectedDrChartWealth(partnerDrDraft))
   await expect.poll(() => chart.locator('.dr-wealth-chart__line--3').getAttribute('d')).not.toBe(ownerPath)
 
   const offsetPath = await chart.locator('.dr-wealth-chart__line--1').getAttribute('d')
@@ -137,9 +135,9 @@ test('renders and reselects exactly three accessible current-strategy wealth ser
   await page.getByLabel('Partner', { exact: true }).nth(0).check()
   await waitForCurrent(page)
   const expected = matrixFor(partnerDirectDraft)
-  await expect(chart.locator('.dr-wealth-chart__values')).toContainText(currency.format(expected.selected.offset.afterTaxStrategyWealthReal))
-  await expect(chart.locator('.dr-wealth-chart__values')).toContainText(currency.format(expected.selected.directInvest.afterTaxStrategyWealthReal))
-  await expect(chart.locator('.dr-wealth-chart__values')).toContainText(currency.format(expected.selected.debtRecycle.afterTaxStrategyWealthReal))
+  await expect(chart.locator('.dr-wealth-chart__values')).toContainText(formatDetailMoney(expected.selected.offset.afterTaxStrategyWealthReal))
+  await expect(chart.locator('.dr-wealth-chart__values')).toContainText(formatDetailMoney(expected.selected.directInvest.afterTaxStrategyWealthReal))
+  await expect(chart.locator('.dr-wealth-chart__values')).toContainText(formatDetailMoney(expected.selected.debtRecycle.afterTaxStrategyWealthReal))
   await expect.poll(() => chart.locator('.dr-wealth-chart__line--1').getAttribute('d')).not.toBe(offsetPath)
 })
 
@@ -148,11 +146,11 @@ test('shows the selected outcome, cumulative tax labels and focused split compar
   const details = page.locator('.dr-details')
   await details.locator('summary').first().click()
 
-  await expect(details).toContainText(currency.format(matrix.selected.debtRecycle.investmentMarketValueReal))
+  await expect(details).toContainText(formatDetailMoney(matrix.selected.debtRecycle.investmentMarketValueReal))
   expect(matrix.selected.debtRecycle.investmentMarketValueReal).not.toBe(matrix.selected.debtRecycle.investmentMarketValueNominal)
-  await expect(details).not.toContainText(currency.format(matrix.selected.debtRecycle.investmentMarketValueNominal))
+  await expect(details).not.toContainText(formatDetailMoney(matrix.selected.debtRecycle.investmentMarketValueNominal))
   await expect(details).toContainText('Gross before estimated CGT')
-  await expect(details).toContainText(currency.format(matrix.selected.debtRecycle.terminalEmbeddedCgtTaxReal))
+  await expect(details).toContainText(formatDetailMoney(matrix.selected.debtRecycle.terminalEmbeddedCgtTaxReal))
   await expect(details).toContainText('Home-loan debt recycled')
   await expect(details).toContainText('Loan splits required')
   await expect(details).toContainText(String(matrix.selected.debtRecycle.loanSplitsRequired))
@@ -184,7 +182,7 @@ test('shows the selected outcome, cumulative tax labels and focused split compar
     group.entries.some((entry) => entry.afterTaxStrategyWealthReal === matrix.selected.debtRecycle.afterTaxStrategyWealthReal),
   )!
   for (const [index, entry] of expectedComparison.entries.entries()) {
-    await expect(comparison.locator('tbody tr').nth(index)).toContainText(currency.format(entry.afterTaxStrategyWealthReal))
+    await expect(comparison.locator('tbody tr').nth(index)).toContainText(formatDetailMoney(entry.afterTaxStrategyWealthReal))
     await expect(comparison.locator('tbody tr').nth(index)).toContainText(String(entry.loanSplitsRequired))
   }
   expect(expectedComparison.entries.map((entry) => entry.loanSplitsRequired)).toEqual([19, 10, 5, 3, 5])

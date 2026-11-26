@@ -305,7 +305,7 @@ describe('reserve-aware retirement date presentation', () => {
       estimatedDebtRecyclingTaxBenefitToFireReal: 12_345,
     }))
     expect(withMetric).toContain('Estimated tax benefit from deductible interest')
-    expect(withMetric).toContain('$12,345')
+    expect(withMetric).toContain('$12,300')
     expect(withMetric).not.toContain('Interest refunded')
 
     const withoutMetric = renderFireOutcome(fireResultFixture())

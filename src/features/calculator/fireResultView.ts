@@ -1,4 +1,5 @@
 import type { FireResult } from '../../engine'
+import { roundDetailAmount, roundHeadlineAmount } from '../displayMoney'
 
 export interface CapitalRequirementRow {
   label: 'Living costs before super is available' | 'Mortgage costs before super is available' | 'Extra capital needed after super access'
@@ -31,13 +32,13 @@ const personLabel = (id: string, index: number) => id === 'you' ? 'You' : id ===
 export function buildSecondaryFireResultView(result: FireResult): SecondaryFireResultView | null {
   const requirement = result.capitalRequirementAtFire
   if (result.fireDate === null || requirement === null) return null
-  const displayedTotal = Math.round(
+  const displayedTotal = roundHeadlineAmount(
     requirement.totalRequiredAccessibleCapitalAtFireReal,
   )
-  const displayedMortgage = Math.round(
+  const displayedMortgage = roundDetailAmount(
     requirement.preSuperMortgageCapitalAtFireReal,
   )
-  const displayedPostSuper = Math.round(
+  const displayedPostSuper = roundDetailAmount(
     requirement.positivePostSuperGapCapitalAtFireReal,
   )
   const displayedLiving =
@@ -77,8 +78,4 @@ export function buildSecondaryFireResultView(result: FireResult): SecondaryFireR
     estimatedDebtRecyclingTaxBenefit:
       result.estimatedDebtRecyclingTaxBenefitToFireReal ?? null,
   }
-}
-
-export function formatResultMoney(value: number): string {
-  return new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', maximumFractionDigits: 0 }).format(value)
 }
