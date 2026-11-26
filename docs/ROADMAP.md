@@ -149,6 +149,15 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a (PR #3) covered item 1 and the en
 
 **How to check.** Open the browser's network panel on the production build, change inputs in both calculators and see that the only requests are same-origin GETs of the worker scripts, with no query string. Clear saved data and reload, and see that the example figures return.
 
+**M3 progress (handoff, 26 November 2026).** Branch `m3/privacy`, not pushed yet. One commit per task; messages name the items, tier and review result.
+
+- Done: T0 spec edits (D21), T1 guarded storage and load status, T2 FIRE page states, T3 Debt Recycling page states, T4 fixed error messages and no-leak lint and scan, T5 CSP and the production-build Playwright project, T6 network and leak test, and the D22 error boundary. Defects 81–86 are fixed. TRACEABILITY row 26.22 is Covered.
+- User decisions on 26 November 2026: D21 (CSP allows the beacon until M4, worker-script `GET`s allowed on input change, **Not saved on this device**, reset is the clear action), D22 (error boundary), and `CLAUDE.md` and `AGENTS.md` keep their unqualified third-party rule (D1).
+- For the PR: no golden or expected engine value changed. Copy changed: both reset confirmations; the new notices and label are in UI_DESIGN §23. Behaviour changed: a saved v6 FIRE draft is no longer rewritten on mount; the dev server no longer serves the beacon or the CSP. `pnpm test:e2e` now builds and runs `vite preview` on port 4173 as well as the dev server. `pnpm test:performance` isn't needed (no solver or search change).
+- Tiers: T1–T4 and T6 ran on Sol Medium; T5's config and tests ran on Sol Medium, and Claude finished it after Codex hit its usage limit; T4's `postMessage` fix and the error boundary were Claude's.
+- Known gaps, accepted: the real beacon can read `localStorage` in production until M4 (D1); a reset with storage blocked shows the couldn't-delete notice even if nothing was saved; `/fire` and `/about` aren't restored on load (recorded under Later).
+- Next: the full local checks, then the pull request.
+
 **Defects carried from M1 (D14).** Fix each under the Done means item it belongs to.
 
 81. **No browser network test.** MODEL §25 and DEBT_RECYCLING §26.22 require a browser test that records every request while each calculator loads and inputs change; only Node `fetch` traps exist (`tests/unit/engineArchitecture.test.ts`, `tests/unit/calculateFirePlan.test.ts`), and neither Playwright suite intercepts requests. M3 item 1.
