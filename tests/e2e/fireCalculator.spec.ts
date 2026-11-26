@@ -11,6 +11,42 @@ async function openFirePlanner(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'FIRE Planner', exact: true })).toBeVisible()
 }
 
+for (const width of [1440, 390]) {
+  test(`shows current ages and the plan end in Household at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.clock.setFixedTime(new Date('2026-08-01T12:00:00'))
+    await openFirePlanner(page)
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+
+    const details = page.locator('dl[aria-label="Household details"]')
+    await expect(details.locator('dt')).toHaveText(['You', 'Partner', 'Plan ends'])
+    await expect(details.locator('dd')).toHaveText(['Age 41', 'Age 39', 'Apr 2082'])
+    await expect(details).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+
+    const single = page.getByRole('radio', { name: 'Single', exact: true })
+    await page.getByRole('radio', { name: 'Couple', exact: true }).focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect(single).toBeFocused()
+    await expect(single).toBeChecked()
+    await expect(details.locator('dt')).toHaveText(['You', 'Plan ends'])
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+    await expect(details.locator('dd')).toHaveText(['Age 41', 'Nov 2079'])
+  })
+}
+
+test('hides the plan end in Household while the result is not current', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-08-01T12:00:00'))
+  await openFirePlanner(page)
+  await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /Income & super/ }).click()
+  await page.getByLabel('Date of birth').first().fill('2027-01-01')
+  await page.getByRole('button', { name: /Household/ }).click()
+  const details = page.locator('dl[aria-label="Household details"]')
+  await expect(details.locator('dt')).toHaveText(['You', 'Partner'])
+  await expect(details.locator('dd')).toHaveText(['Not available', 'Age 39'])
+})
+
 test('provides a restrained product Home and preserves the FIRE draft across navigation', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Available calculators' })).toBeVisible()

@@ -3,7 +3,7 @@ import './App.css'
 import { useEffect, useState } from 'react'
 
 import ockerCalcsLogo from './assets/brand/ocker-calcs-logo.png'
-import type { FireInputs, FireResult, ModelWarning } from './engine'
+import { calculateExactAge, type FireInputs, type FireResult, type ModelWarning } from './engine'
 import type { CalculationPhase } from './features/calculator/calculationLifecycle'
 import { exampleInputs } from './features/calculator/exampleInputs'
 import {
@@ -41,11 +41,12 @@ function viewFromPath(pathname: string): ProductView {
   return 'home'
 }
 
-function formatDate(value: string): string {
+function formatDate(value: string, includeDay = true): string {
   const [year, month, day] = value.split('-').map(Number)
-  return new Intl.DateTimeFormat('en-AU', {
-    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+  const formatted = new Intl.DateTimeFormat('en-AU', {
+    day: includeDay ? 'numeric' : undefined, month: 'short', year: 'numeric', timeZone: 'UTC',
   }).format(new Date(Date.UTC(year!, month! - 1, day!)))
+  return includeDay ? formatted : formatted.replace(/^Sept /, 'Sep ')
 }
 
 function formatTimeToFire(asOfDate: string, fireDate: string): string {
@@ -91,13 +92,25 @@ function InputNavigation({ active, modelsMortgage, onChange }: {
   )
 }
 
-function HouseholdSection({
+export function HouseholdSection({
   draft,
   onChange,
+  projectionEndDate,
 }: {
   draft: HouseholdDraft
   onChange: (draft: HouseholdDraft) => void
+  projectionEndDate?: FireResult['projectionEndDate']
 }) {
+  const visiblePeople = draft.people.slice(0, draft.relationshipStatus === 'single' ? 1 : 2)
+  const ageLabel = (dateOfBirth: string) => {
+    try {
+      return `Age ${calculateExactAge(dateOfBirth, draft.asOfDate)}`
+    } catch (error) {
+      if (error instanceof RangeError) return 'Not available'
+      throw error
+    }
+  }
+
   return (
     <section className="input-panel" aria-labelledby="household-heading">
       <header className="input-panel__header">
@@ -125,8 +138,21 @@ function HouseholdSection({
           selected={draft.yourHome}
           onChange={(yourHome) => onChange(withYourHome(draft, yourHome))}
         />
-
       </form>
+      <dl className="secondary-detail-list" aria-label="Household details">
+        {visiblePeople.map((person, index) => (
+          <div key={person.id}>
+            <dt>{index === 0 ? 'You' : 'Partner'}</dt>
+            <dd>{ageLabel(person.dateOfBirth)}</dd>
+          </div>
+        ))}
+        {projectionEndDate !== undefined && (
+          <div>
+            <dt>Plan ends</dt>
+            <dd>{formatDate(projectionEndDate, false)}</dd>
+          </div>
+        )}
+      </dl>
     </section>
   )
 }
@@ -441,7 +467,11 @@ function App() {
     error: 'Calculation error',
   }[calculation.phase]
   const inputSection = {
-    Household: <HouseholdSection draft={draft} onChange={updateDraft} />,
+    Household: <HouseholdSection
+      draft={draft}
+      onChange={updateDraft}
+      projectionEndDate={calculation.phase === 'current' && calculation.hasModelledDraftResult ? calculation.result?.projectionEndDate : undefined}
+    />,
     People: <PeopleSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} />,
     Investments: <InvestmentsSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} />,
     Expenses: <ExpensesSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} />,
