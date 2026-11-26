@@ -1,3 +1,4 @@
+import { analytics } from '../../analytics'
 import type { DebtRecyclingComparisonInput, DebtRecyclingScenarioMatrixResult } from '../../types/debtRecycling'
 
 export type DebtRecyclingWorkerResponse =
@@ -28,15 +29,20 @@ export async function calculateDebtRecyclingInWorker(inputs: DebtRecyclingCompar
     worker.onmessage = ({ data }: MessageEvent<DebtRecyclingWorkerResponse>) => {
       finish()
       if (data.ok) resolve(data.result)
-      else reject(new Error(data.error))
+      else {
+        analytics.holdError('calculation_failed', 'debt_recycling')
+        reject(new Error(data.error))
+      }
     }
     worker.onerror = (event) => {
       event.preventDefault?.()
       finish()
+      analytics.holdError('worker_failed', 'debt_recycling')
       reject(new Error('Calculation worker failed.'))
     }
     worker.onmessageerror = () => {
       finish()
+      analytics.holdError('worker_failed', 'debt_recycling')
       reject(new Error('Calculation worker response could not be read.'))
     }
 
@@ -44,6 +50,7 @@ export async function calculateDebtRecyclingInWorker(inputs: DebtRecyclingCompar
       worker.postMessage({ inputs })
     } catch {
       finish()
+      analytics.holdError('worker_failed', 'debt_recycling')
       reject(new Error('Calculation worker failed.'))
     }
   })

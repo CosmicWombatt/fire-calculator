@@ -1,6 +1,6 @@
 import './App.css'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 
 import { analytics } from './analytics'
 import ockerCalcsLogo from './assets/brand/ocker-calcs-logo.png'
@@ -495,7 +495,9 @@ function App() {
   }
   const calculation = useFireCalculation(initialInputs, draft)
   const saveDraft = (nextDraft: HouseholdDraft, investmentMigrationPending: boolean) => {
-    setDraftStorageStatus(saveCalculatorDraft(nextDraft, investmentMigrationPending) ? 'saved' : 'unsaved')
+    const saved = saveCalculatorDraft(nextDraft, investmentMigrationPending)
+    if (!saved) analytics.holdError('storage_unavailable', 'fire')
+    setDraftStorageStatus(saved ? 'saved' : 'unsaved')
   }
   const updateDraft = (nextDraft: HouseholdDraft) => {
     setDraft(nextDraft)
@@ -510,6 +512,7 @@ function App() {
     analytics.reset('fire')
     calculation.discardResult()
     const cleared = clearCalculatorDraft()
+    if (!cleared) analytics.error('reset_not_deleted', 'fire')
     setDraft(householdDraftFromInputs(initialInputs))
     setDraftStorageStatus('example')
     setShowInvestmentMigrationNotice(false)
@@ -548,9 +551,12 @@ function App() {
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
-  useEffect(() => {
+  useLayoutEffect(() => {
     analytics.pageView(view === 'debt-recycling' ? 'debt_recycling' : view)
-  }, [view])
+    if (view === 'fire' && hydratedDraft.fallbackReason !== undefined) {
+      analytics.error('saved_draft_unreadable', 'fire')
+    }
+  }, [view, hydratedDraft.fallbackReason])
   const openMethodology = () => {
     analytics.sectionOpened('methodology')
     setView('home')

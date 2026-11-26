@@ -44,6 +44,15 @@ export const test = base.extend<{ requests: RecordedRequest[] }>({
     const analyticsRequests: Request[] = []
     const unexpected: string[] = []
 
+    await context.addCookies([{
+      name: 'analytics-cookie-test',
+      value: 'present',
+      domain: '.goatcounter.com',
+      path: '/',
+      secure: true,
+      sameSite: 'None',
+    }])
+
     // The context also sees requests made by dedicated workers.
     context.on('request', (request) => requests.push({
       method: request.method(),

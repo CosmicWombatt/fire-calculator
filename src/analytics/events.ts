@@ -23,6 +23,15 @@ export type AnalyticsEvent =
 
 export const ANALYTICS_ENDPOINT = 'https://ockercalcs.goatcounter.com/count'
 
+export function pageFromPath(pathname: string): AnalyticsPage {
+  switch (pathname) {
+    case '/fire': return 'fire'
+    case '/debt-recycling': return 'debt_recycling'
+    case '/about': return 'about'
+    default: return 'home'
+  }
+}
+
 const pagePaths = {
   home: '/',
   fire: '/fire',

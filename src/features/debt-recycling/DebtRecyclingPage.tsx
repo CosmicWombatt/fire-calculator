@@ -265,11 +265,18 @@ export function DebtRecyclingPage() {
   const [draftStorageStatus, setDraftStorageStatus] = useState<keyof typeof draftStorageLabels>(
     hydratedDraft.saved && hydratedDraft.fallbackReason === undefined ? 'saved' : 'example',
   )
+  useEffect(() => {
+    if (hydratedDraft.fallbackReason !== undefined) {
+      analytics.error('saved_draft_unreadable', 'debt_recycling')
+    }
+  }, [hydratedDraft.fallbackReason])
   const calculation = useDebtRecyclingCalculation(draft)
   const errorFor = (field: keyof DebtRecyclingDraft) => calculation.validationErrors.find((error) => error.field === field)
   const changeDraft = (nextDraft: DebtRecyclingDraft) => {
     setDraft(nextDraft)
-    setDraftStorageStatus(saveDebtRecyclingDraft(nextDraft) ? 'saved' : 'unsaved')
+    const saved = saveDebtRecyclingDraft(nextDraft)
+    if (!saved) analytics.holdError('storage_unavailable', 'debt_recycling')
+    setDraftStorageStatus(saved ? 'saved' : 'unsaved')
   }
   const update = (field: keyof DebtRecyclingDraft, value: string) => {
     if (
@@ -294,6 +301,7 @@ export function DebtRecyclingPage() {
     analytics.reset('debt_recycling')
     calculation.discardResult()
     const cleared = clearDebtRecyclingDraft()
+    if (!cleared) analytics.error('reset_not_deleted', 'debt_recycling')
     setDraftStorageStatus('example')
     setStorageNotice(cleared ? undefined : "Your saved scenario couldn't be deleted from this device.")
     setDraft({ ...defaultDebtRecyclingDraft })

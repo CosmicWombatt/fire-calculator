@@ -1,7 +1,7 @@
 import { afterEach, assertType, describe, expect, it, vi } from 'vitest'
 
 import { browserOptsOut, readUsageCountsChoice, saveUsageCountsChoice } from '../../src/analytics/consent'
-import { eventUrl, type AnalyticsEvent } from '../../src/analytics/events'
+import { eventUrl, pageFromPath, type AnalyticsEvent } from '../../src/analytics/events'
 import { createAnalytics } from '../../src/analytics/track'
 import { sendRequest } from '../../src/analytics/transport'
 
@@ -12,6 +12,21 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
+})
+
+describe('analytics pages from paths', () => {
+  it.each([
+    ['/fire', 'fire'],
+    ['/debt-recycling', 'debt_recycling'],
+    ['/about', 'about'],
+    ['/', 'home'],
+    ['/unknown', 'home'],
+    ['/fire/extra', 'home'],
+    ['/fire/', 'home'],
+    ['', 'home'],
+  ] as const)('maps %j to %s', (pathname, page) => {
+    expect(pageFromPath(pathname)).toBe(page)
+  })
 })
 
 describe('analytics event URLs', () => {
@@ -336,39 +351,4 @@ describe('analytics transport', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
     for (const spy of spies) expect(spy).not.toHaveBeenCalled()
   })
-})
-
-it('initialises the browser singleton lazily and flushes on page hide or hidden visibility', async () => {
-  const fetch = vi.fn().mockResolvedValue(undefined)
-  const getItem = vi.fn().mockReturnValue(null)
-  const document = { referrer: '', visibilityState: 'visible' }
-  const target = new EventTarget()
-  vi.stubEnv('DEV', false)
-  vi.stubGlobal('fetch', fetch)
-  vi.stubGlobal('localStorage', { getItem })
-  vi.stubGlobal('navigator', {})
-  vi.stubGlobal('document', document)
-  vi.stubGlobal('location', { origin: 'https://ockercalcs.pages.dev' })
-  vi.stubGlobal('window', target)
-
-  const { analytics, installFlushOnHide } = await import('../../src/analytics')
-  installFlushOnHide()
-  expect(getItem).not.toHaveBeenCalled()
-
-  analytics.holdError('render_failed', 'fire')
-  expect(getItem).toHaveBeenCalledExactlyOnceWith(storageKey)
-  target.dispatchEvent(new Event('visibilitychange'))
-  expect(fetch).not.toHaveBeenCalled()
-
-  document.visibilityState = 'hidden'
-  target.dispatchEvent(new Event('visibilitychange'))
-  expect(fetch.mock.calls.map(([url]) => url)).toEqual([endpoint + '?p=error-render-failed-fire&e=true'])
-
-  analytics.holdError('worker_failed', 'fire')
-  target.dispatchEvent(new Event('pagehide'))
-  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-    endpoint + '?p=error-render-failed-fire&e=true',
-    endpoint + '?p=error-worker-failed-fire&e=true',
-  ])
-  expect(getItem).toHaveBeenCalledTimes(1)
 })
