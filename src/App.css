@@ -56,9 +56,11 @@
 .calculator-header p { margin-top: 4px; color: var(--color-text-muted); font-size: 14px; }
 .landing-page, .about-page { max-width: 960px; min-height: calc(100vh - 89px); padding: 48px 32px 64px; margin: 0 auto; }
 .landing-page__intro h1, .about-page h1 { margin-top: 6px; color: var(--brand-navy); font-size: 28px; line-height: 1.2; }
-.landing-page__intro > p:last-child, .about-page > p { max-width: 720px; margin-top: 10px; color: var(--color-text-muted); font-size: 16px; line-height: 1.55; }
-.calculator-directory, .fire-methodology { margin-top: 40px; }
-.calculator-directory > h2, .fire-methodology h2 { color: var(--brand-navy); font-size: 18px; }
+.landing-page__intro > p:last-child, .about-page > p, .privacy-usage-counts p { max-width: 720px; margin-top: 10px; color: var(--color-text-muted); font-size: 16px; line-height: 1.55; }
+.calculator-directory, .fire-methodology, .privacy-usage-counts { margin-top: 40px; }
+.calculator-directory > h2, .fire-methodology h2, .privacy-usage-counts h2 { color: var(--brand-navy); font-size: 18px; }
+.privacy-usage-counts .checkbox-control { width: fit-content; margin-top: 10px; }
+.privacy-usage-counts .checkbox-control:has(input:disabled) { cursor: default; }
 .calculator-entry {
   margin-top: 14px; padding: 22px 0; display: flex; align-items: center; justify-content: space-between;
   gap: 32px; border-block: 1px solid var(--color-border);
@@ -70,7 +72,9 @@
 .calculator-entry__actions a:hover { color: var(--brand-orange-hover); }
 .primary-action { min-height: 40px; padding: 9px 14px; flex: 0 0 auto; border: 1px solid var(--brand-navy); border-radius: var(--radius-control); color: white; background: var(--brand-navy); font-weight: 650; }
 .primary-action:hover { background: var(--brand-navy-hover); }
-.local-data-note { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--color-border); color: var(--color-text-muted); font-size: 13px; }
+.local-data { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--color-border); color: var(--color-text-muted); font-size: 13px; }
+.local-data .text-action { padding: 0; text-decoration: underline; }
+.local-data .text-action:hover { color: var(--brand-orange-hover); }
 .example-scenario {
   padding: 10px 24px; display: flex; gap: 12px; align-items: baseline;
   border-bottom: 1px solid var(--color-border); font-size: 13px; line-height: 1.4;

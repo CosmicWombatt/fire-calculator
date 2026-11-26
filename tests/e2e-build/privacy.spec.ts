@@ -1,81 +1,19 @@
-import { expect, test as base, type Page } from '@playwright/test'
-
-const origin = 'http://127.0.0.1:4173'
-const beaconUrl = 'https://static.cloudflareinsights.com/beacon.min.js'
-const salary = '123457'
-const investments = '234568'
-const loanBalance = '765432'
-const monthlyExcessCash = '3457'
-const monthlyRepayment = '5123'
-const sentinels = [
-  salary, investments, loanBalance, monthlyExcessCash, monthlyRepayment,
-  '123,457', '234,568', '765,432', '3,457', '5,123',
-]
-
-interface RecordedRequest {
-  method: string
-  url: string
-  postData: string | null
-}
-
-const test = base.extend<{ requests: RecordedRequest[] }>({
-  requests: [async ({ context }, use) => {
-    const requests: RecordedRequest[] = []
-    const unexpected: string[] = []
-
-    // The context also sees requests made by dedicated workers.
-    context.on('request', (request) => requests.push({
-      method: request.method(),
-      url: request.url(),
-      postData: request.postData(),
-    }))
-    await context.route('**/*', (route) => {
-      const url = route.request().url()
-      if (new URL(url).origin === origin) return route.continue()
-      if (url === beaconUrl) {
-        return route.fulfill({
-          status: 200,
-          body: '',
-          contentType: 'application/javascript',
-          headers: { 'access-control-allow-origin': '*' },
-        })
-      }
-
-      unexpected.push(url)
-      return route.abort()
-    })
-
-    await use(requests)
-    expect(unexpected, 'Unexpected cross-origin request URLs').toEqual([])
-  }, { auto: true }],
-})
+import { expect, type Page } from '@playwright/test'
+import { isAnalyticsRequest, origin, sentinels, test, type RecordedRequest } from './network'
+import { editDebtRecyclingInputs, editFireInputs, editInvestments, editLoanBalance, openFirePlanner, waitForCurrent } from './calculatorActions'
 
 function expectLoadRequests(requests: RecordedRequest[]) {
-  const crossOrigin = requests.filter(({ url }) => new URL(url).origin !== origin)
-  for (const { url } of crossOrigin) expect(url).toBe(beaconUrl)
-  expect(crossOrigin.length, 'Cross-origin request count on load').toBeLessThanOrEqual(1)
-  for (const { method, url } of requests) expect(method, url).toBe('GET')
+  for (const { method, url } of requests) {
+    const parsed = new URL(url)
+    if (parsed.origin === origin) {
+      expect(method, url).toBe('GET')
+    } else {
+      expect(isAnalyticsRequest(parsed), url).toBe(true)
+    }
+  }
 }
 
-function waitForCurrent(page: Page) {
-  return expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
-}
-
-async function openFirePlanner(page: Page) {
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
-}
-
-async function editInvestments(page: Page) {
-  await page.getByRole('button', { name: /Investments/ }).click()
-  await page.getByRole('textbox', { name: 'Investments outside super', exact: true }).fill(investments)
-}
-
-function editLoanBalance(page: Page) {
-  return page.getByLabel('Current home loan balance').fill(loanBalance)
-}
-
-test('Home loads with only the analytics beacon allowed across origins', async ({ page, requests }) => {
+test('Home loads with only approved analytics requests cross-origin', async ({ page, requests }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Available calculators' })).toBeVisible()
   expectLoadRequests(requests)
@@ -86,23 +24,13 @@ const calculators = [
     name: 'FIRE Planner',
     worker: /^\/assets\/fireCalculation\.worker-[\w.-]+\.js$/,
     open: openFirePlanner,
-    edit: async (page: Page) => {
-      await page.getByRole('button', { name: /Income & super/ }).click()
-      await page.getByRole('region', { name: 'You', exact: true })
-        .getByLabel('Salary before tax, excluding super').fill(salary)
-      await editInvestments(page)
-    },
+    edit: editFireInputs,
   },
   {
     name: 'Debt Recycling',
     worker: /^\/assets\/debtRecyclingCalculation\.worker-[\w.-]+\.js$/,
     open: (page: Page) => page.goto('/debt-recycling'),
-    edit: async (page: Page) => {
-      // The example repayment is too low to amortise the edited loan balance.
-      await page.getByLabel('Required monthly mortgage repayment').fill(monthlyRepayment)
-      await editLoanBalance(page)
-      await page.getByLabel('Monthly excess cash').fill(monthlyExcessCash)
-    },
+    edit: editDebtRecyclingInputs,
   },
 ]
 

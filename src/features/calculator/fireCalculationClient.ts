@@ -1,3 +1,4 @@
+import { analytics } from '../../analytics'
 import type { FireInputs, FireResult } from '../../engine'
 
 type WorkerResponse =
@@ -33,17 +34,22 @@ export function calculateFirePlanInWorker(inputs: FireInputs): Promise<FireResul
     worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
       finish()
       if (data.ok) resolve(data.result)
-      else reject(new Error(data.error))
+      else {
+        analytics.holdError('calculation_failed', 'fire')
+        reject(new Error(data.error))
+      }
     }
     worker.onerror = (event) => {
       event.preventDefault?.()
       finish()
+      analytics.holdError('worker_failed', 'fire')
       reject(new Error('Calculation worker failed.'))
     }
     try {
       worker.postMessage({ inputs })
     } catch {
       finish()
+      analytics.holdError('worker_failed', 'fire')
       reject(new Error('Calculation worker failed.'))
     }
   })

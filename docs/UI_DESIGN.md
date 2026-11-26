@@ -385,7 +385,7 @@ Site navigation must never silently clear calculator data.
 Use **About** for product-level information such as:
 
 - what the product is;
-- privacy/local-processing posture;
+- privacy/local-processing posture, including the **Privacy and usage counts** section and its switch (§23, Usage counts);
 - general reliance/disclaimer information.
 
 Keep calculator methodology calculator-specific.
@@ -3092,7 +3092,11 @@ Each calculator saves its input draft automatically in browser `localStorage`, s
 | FIRE Planner | `fire-calculator:scenario` | 10 | 6–10 |
 | Debt Recycling | `fire-calculator:debt-recycling-scenario` | 2 | 1–2 |
 
-Each key holds JSON `{ version, draft }`. The FIRE value also holds `uiMeta.investmentReturnMigrationAcknowledged` for the notice below. Nothing else is stored, and nothing is stored in `sessionStorage`, cookies or IndexedDB.
+Each key holds JSON `{ version, draft }`. The FIRE value also holds `uiMeta.investmentReturnMigrationAcknowledged` for the notice below.
+
+One other key, `fire-calculator:analytics`, holds the string `off` while the user has turned usage counts off (Usage counts, below; `MODEL.md` §25.1). Otherwise it is absent. It holds no identifier, and its value is the same for everyone who turns usage counts off. Reset doesn't remove it.
+
+Nothing else is stored, and nothing is stored in `sessionStorage`, cookies or IndexedDB.
 
 A calculator saves its draft on every draft change once the user has edited it. While the untouched example is shown, nothing is saved. A calculator with a saved draft restores it on load instead of the example.
 
@@ -3180,11 +3184,26 @@ Each calculator has a reset action: **Reset calculator to example figures** (FIR
 
 Reset removes only its own calculator's key.
 
+### Usage counts
+
+The About page has a section headed **Privacy and usage counts**. It holds this note:
+
+**This site counts page visits, the website that linked to it (if any), which result sections are opened, exports, resets and errors, to see how the calculators are used. The figures you enter, your results and your household details are never sent. No cookies are used, and nothing that identifies you is stored on this device. The counts go to GoatCounter, which stores them in Finland and Germany. GoatCounter records the visitor's country, but doesn't store IP addresses, and it forgets which browser sent a count after 8 hours.**
+
+Below the note is a checkbox, **Send usage counts**. It shows the user's choice and the browser's signal, not whether this build sends counts (the development server never does). It is checked unless the browser sends Global Privacy Control or Do Not Track, the user has turned usage counts off, or the choice can't be read:
+
+- When the browser sends Global Privacy Control or Do Not Track, the checkbox is unchecked and disabled, and the section says **Usage counts are off because your browser asks sites not to track you.**
+- Unchecking it saves `fire-calculator:analytics` as `off` and stops sending at once. Checking it removes the key.
+- If the choice can't be saved or removed, it still applies until the page is reloaded, and the section says **This choice couldn't be saved on this device.**
+- If `fire-calculator:analytics` can't be read on load, usage counts are off for that page load and the checkbox is unchecked, because an earlier choice can't be checked. Checking it then turns usage counts on for that page load, as a new choice, and the couldn't-save rule above applies.
+
+Home's local-data note reads **Your calculator figures are processed and saved in this browser. No account is required. Usage counts never include your figures.** It is followed by a link, **Privacy and usage counts**. The link moves to About and puts focus on that section, with no URL fragment, in the same way as the methodology link.
+
 ### Tests
 
 Each rule in this section has a test: every FIRE version row (v10 as saved, each v6–v9 **Your home** mapping, v9 as saved apart from that mapping, v7–v8 with their defaults, the v6 return migration and its notice) and both Debt Recycling versions; the pre-v6 fallback and its notice; in each calculator, a corrupt, unknown-version or field-check-failing draft falling back with the notice above while the saved value is kept; no save before the first edit; unavailable or throwing storage, including the **Not saved on this device** label and the notice when reset can't delete; the as-of date never restored; and reset leaving `localStorage` without that calculator's key. The browser network test is in `MODEL.md` §25.
 
-The privacy browser tests (the network test, the Content Security Policy check and the console, URL and title checks) run against the production build served by `vite preview`, in their own Playwright project with its own web server, because the development server serves no Content Security Policy. They answer the analytics script request with an empty JavaScript response (status 200), so it is recorded as the one allowed cross-origin request and nothing reaches Cloudflare. A lint rule rejects `console` in `src`, and a source scan rejects URL query and fragment access, `document.title` writes, other browser storage and network APIs in UI code.
+The privacy browser tests (the network test, the Content Security Policy check and the console, URL and title checks) run against the production build served by `vite preview`, in their own Playwright project with its own web server, because the development server serves no Content Security Policy. Every production-build test answers requests to the analytics endpoint locally, with status 200 and an empty body, and records them for the wire-format check. Nothing reaches the provider from a test run. Any other cross-origin request is recorded and aborted. A lint rule rejects `console` in `src`, and a source scan rejects URL query and fragment access, `document.title` writes, other browser storage and network APIs in UI code. The only exceptions are the two analytics files named in `MODEL.md` §25.1 (Tests).
 
 ### Security posture
 
@@ -3192,12 +3211,12 @@ Local persistence keeps the no-server-storage architecture but is not a secure v
 
 Therefore:
 
-- no third-party analytics or script that can read calculator state runs on the page. The one known exception is the Cloudflare Web Analytics beacon in `index.html`, which stays until roadmap milestone M4 replaces it (roadmap decision D1); it can read `localStorage`;
-- a Content Security Policy allows only same-origin scripts, styles and connections, apart from that beacon. It is a `<meta http-equiv="Content-Security-Policy">` element in `index.html`, placed directly after the charset element, with exactly this content:
+- no third-party analytics or script that can read calculator state runs on the page. Usage analytics is the page's own code (`MODEL.md` §25.1);
+- a Content Security Policy allows only same-origin scripts, styles and connections, plus connections to the analytics endpoint. It is a `<meta http-equiv="Content-Security-Policy">` element in `index.html`, placed directly after the charset element, with exactly this content:
 
-  `default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://cloudflareinsights.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'`
+  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://ockercalcs.goatcounter.com/count; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'`
 
-  The two Cloudflare origins are removed when M4 removes the beacon. A Vite plugin (`transformIndexHtml`, `apply: 'serve'`) removes the element in development, because Vite's development client needs inline scripts and styles. It also removes the beacon in development, so local runs and the development-server tests never report to Cloudflare. `frame-ancestors` has no effect in a `<meta>` policy and waits until response headers can be set;
+  A Vite plugin (`transformIndexHtml`, `apply: 'serve'`) removes the element in development, because Vite's development client needs inline scripts and styles. The development server sends no usage counts (`MODEL.md` §25.1, Off). `frame-ancestors` has no effect in a `<meta>` policy and waits until response headers can be set;
 - runtime dependencies follow §20;
 - calculator inputs and results must never be logged;
 - a top-level error boundary catches any render error and shows, in place of the page, the fixed text **Something went wrong. Reload the page to try again.** with no error details; it writes nothing to the console or storage;
@@ -3321,6 +3340,8 @@ When implementing the UI:
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **26 November 2026 (M4 T5).** §23 Usage counts: the checkbox shows the user's choice and the browser's signal, not whether this build sends counts. Checking it after an unreadable load turns usage counts on for that page load.
+- **26 November 2026 (M4 T0, user decisions D2 and D23).** §23: the Cloudflare beacon is gone. Usage analytics is the page's own code (`MODEL.md` §25.1). The Content Security Policy drops the Cloudflare origins and allows connections to `https://ockercalcs.goatcounter.com/count`. New **Usage counts** subsection: the About page's **Privacy and usage counts** note and its **Send usage counts** checkbox, the `fire-calculator:analytics` key, the Global Privacy Control and Do Not Track notice, the couldn't-save and couldn't-read behaviour, and the added Home note and link (with no URL fragment). The production-build tests answer analytics requests locally. §3: About holds the usage-counts section.
 - **26 November 2026 (M3 T5).** §23 Security posture: the development server also removes the analytics beacon, so local runs and development-server tests never report to Cloudflare.
 - **26 November 2026 (M3, user decision).** §23 Security posture: a top-level error boundary shows a fixed message in place of a blank page after a render error, with no details and no logging.
 - **26 November 2026 (M3 T0, user decisions).** §23: every storage access is guarded, and a reset whose removal throws still restores the example. An edited draft that can't be saved says **Not saved on this device**. In every FIRE version, `nonSuperOwnershipShareForPrimaryPerson` and `retirementCashReserveMonths` must be strings when present (both have been typed as strings since they were added, so no saved draft changes meaning). A reset that can't delete shows a notice. Debt Recycling restores only current draft fields, so a saved `asOfDate` is dropped. Placement and lifetime of the pre-v6 and couldn't-be-restored notices. Reset is the clear-saved-data action, and its confirmation says it deletes that calculator's saved scenario. **Saved on this device** covers a draft restored on load. The privacy browser tests run against the production build and stub the analytics script; a lint rule and a source scan enforce no leaks. Security posture: the Cloudflare beacon is the known exception until M4, and the exact `<meta>` Content Security Policy is given, stripped by the development server.

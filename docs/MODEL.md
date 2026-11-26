@@ -100,6 +100,8 @@ No calculator state is to be placed in:
 
 Calculator drafts are saved automatically and must remain local to the device. `UI_DESIGN.md` §23 defines draft persistence.
 
+Usage analytics may send only the events in §25.1. They count feature use and carry no calculator state.
+
 ### 2.3 Legislation is data, not algorithm
 
 Tax rates, super caps, Age Pension thresholds, deeming rates, preservation ages, and similar government parameters must live in versioned rule modules.
@@ -4322,7 +4324,7 @@ The production app must satisfy all of the following:
 - no backend database is required;
 - no financial input or result is transmitted during calculation, and changing an input makes no network request other than same-origin `GET`s of the app's own calculation worker script and any same-origin module it imports, with no query string and no body (each calculation starts a fresh worker);
 - no session-replay software runs on calculator pages;
-- analytics events contain no financial values;
+- usage analytics sends only the events §25.1 lists, from the page's own code, and never an input, a result or a household or strategy choice;
 - error reporting excludes calculator inputs and state: the calculation workers and their clients pass on only fixed failure messages, never an engine error message (which can contain input dates, identifiers or amounts), and the page gives `createRoot` `onUncaughtError`, `onCaughtError` and `onRecoverableError` handlers and adds `window` `error` and `unhandledrejection` listeners that call `preventDefault()`, none of which writes to the console (React's defaults do);
 - inputs and results are never written to the console or any log;
 - calculator drafts are saved automatically in versioned, validated browser-local storage;
@@ -4331,7 +4333,102 @@ The production app must satisfy all of the following:
 - sensitive state never appears in a URL, query string, fragment or page title;
 - any scenario export is generated locally, and any import is parsed locally. Neither exists in v1.
 
-Automated browser tests run against the production build. They must record every request while each calculator loads and while financial inputs change, and assert that loading requests nothing from another origin except what `UI_DESIGN.md` §23 (Security posture) allows, and that changing an input makes only the worker-script requests above. They also assert that no entered value appears in a request, the URL or the page title, and that nothing is written to the console. `DEBT_RECYCLING.md` §26.22 states the standalone case.
+Automated browser tests run against the production build. They must record every request while each calculator loads and while financial inputs change, and assert three things. First, the only request to another origin is an allowed §25.1 event to the analytics endpoint, and it matches the §25.1 wire format. Second, changing an input makes only the worker-script requests above. Third, with analytics off (§25.1, Off), nothing is requested from another origin. They also assert that no entered value appears in a request, the URL or the page title, and that nothing is written to the console. `DEBT_RECYCLING.md` §26.22 states the standalone case.
+
+### 25.1 Usage analytics
+
+Usage analytics counts how the calculators are used: visits, which calculator is opened, which result sections are opened, exports, resets and errors. It never describes a household.
+
+**Sender.** The page's own module in `src/analytics` sends the events. It calls the provider's HTTP endpoint with `fetch`. No provider script runs on the page. The engine and the calculation workers never send events, and never import `src/analytics`.
+
+**Provider.** GoatCounter, site code `ockercalcs`, endpoint `https://ockercalcs.goatcounter.com/count` (roadmap decision D2). It sets no cookies and stores no IP address or user agent. Its sessions setting is on, so repeat views by the same browser count as one visit: it keeps the site, IP address and user agent in memory for up to 8 hours, linked to a random value. The random value is stored only if individual pageviews are collected, and they aren't. It stores data in Finland and Germany. The site's GoatCounter data-collection settings collect the country, which GoatCounter derives from the IP address and stores as a count. They collect no region, browser, system, language or screen-width data, and no individual pageviews. Referrer collection is on, and the app sends at most the referring site's origin (Wire format).
+
+**Events.** Each event is one of the following. Its fields take only the values listed. Adding an event, a field or a value is a change to this section.
+
+| Event | Sent when | Fields |
+| --- | --- | --- |
+| `page_view` | once when the page loads, and each time the view shown changes, including with the browser's Back and Forward buttons | `page`: the view shown (not `location.pathname`): `home`, `fire`, `debt_recycling`, `about` |
+| `section_opened` | the user opens one of the sections below. At most once per section per page view; closing a section sends nothing | `section`: see below |
+| `export` | the user exports a file (none exists until roadmap milestone M5) | `calculator`: `fire`, `debt_recycling`; `format`: `csv`, `summary` |
+| `reset` | the user confirms a reset. Cancelling sends nothing | `calculator`: `fire`, `debt_recycling` |
+| `error` | see **When events are sent** | `code`: see below; `page`, as for `page_view` |
+
+Sections:
+
+- FIRE Planner results: `important_assumptions` (**Important assumptions**) and `government_values` (**Government values used**).
+- FIRE Planner methodology: `methodology`, when the user follows either methodology link (the Home calculator card's, or **Methodology and assumptions** in the FIRE header). It shows **How the FIRE calculation works** on Home. The header link also changes the view, so it sends a `page_view` of `home` too.
+- Debt Recycling results: `details` (**Details**) and `loan_split_comparison` (**Compare loan split strategies**, inside **Details**). Each counts when it is opened, so opening both sends both.
+
+A result section counts only if it is shown for every calculated result. Input sections never send an event. Nor do **Needs attention** and the sequence-risk disclosures, because whether they appear depends on the result.
+
+Error codes:
+
+- `render_failed`: the error boundary replaced the page;
+- `calculation_failed`: a calculation worker returned its fixed failure;
+- `worker_failed`: a calculation worker couldn't start, or its reply couldn't be read;
+- `saved_draft_unreadable`: a saved draft couldn't be restored, including a FIRE draft from before schema v6 (`UI_DESIGN.md` §23);
+- `storage_unavailable`: saving a draft failed;
+- `reset_not_deleted`: reset couldn't remove the saved draft.
+
+A superseded calculation is not an error.
+
+**Wire format.** Each event is a `POST` with no body to `https://ockercalcs.goatcounter.com/count?p=<name>`. Every event except `page_view` adds `&e=true`. The load's `page_view` adds `&r=<origin>` when `document.referrer` is from another origin. `<origin>` is only that URL's `origin` (scheme, host and port, with no path, query or fragment), encoded with `encodeURIComponent`. No other event carries `r`, and a referrer from this site's own origin is never sent. `<name>` is fixed:
+
+| Event | `<name>` |
+| --- | --- |
+| `page_view` | `/`, `/fire`, `/debt-recycling`, `/about` |
+| `section_opened` | `fire-section-important-assumptions`, `fire-section-government-values`, `fire-section-methodology`, `dr-section-details`, `dr-section-loan-split-comparison` |
+| `reset` | `fire-reset`, `dr-reset` |
+| `export` | `fire-export-csv`, `fire-export-summary`, `dr-export-csv`, `dr-export-summary` |
+| `error` | `error-<code>-<page>`: the code in kebab case, and the page as `home`, `fire`, `dr` or `about`. For example, `error-calculation-failed-fire` |
+
+Names use only `a`–`z`, `0`–`9`, `-` and the leading `/` of a page path, so they need no encoding. The query has no other parameter: no title, screen size or page query. The request uses `mode: 'no-cors'`, `credentials: 'omit'`, `referrerPolicy: 'no-referrer'` and `keepalive: true`. The response is opaque and is ignored. The browser's IP address and user agent necessarily reach the provider, which uses them only as described under **Provider**.
+
+**Never sent.** None of these is ever sent:
+
+- an input value or a result, or a date from a result;
+- which schema version a saved draft had;
+- a range or band of values;
+- a household or strategy choice, such as single or couple, home situation, debt recycling on or off, ownership, or loan-split strategy;
+- a warning code or an engine error message;
+- the page title, any part of the referrer other than its origin, the full URL, the screen size or the language;
+- any identifier.
+
+**No identifiers.** The app sets no cookie. It stores no identifier in `localStorage` or `sessionStorage` and sends none. It doesn't fingerprint the browser. The only linking is the provider's, in memory for up to 8 hours, as described under **Provider**.
+
+**When events are sent.** Events are sent only when the user navigates or uses a feature. Editing an input never sends an event, and nor does a calculation finishing.
+
+- The load's `page_view` is sent once, after the usage-counts choice is read and before any other event. It comes from code that runs once per page load, so a repeated React effect in development doesn't send it twice.
+- `saved_draft_unreadable` is sent straight after the first `page_view` of that calculator in the load, with that calculator's page. `reset_not_deleted` is sent at reset.
+- An error that follows an edit or a calculation is held in memory: `calculation_failed`, `worker_failed`, `storage_unavailable` and `render_failed`. A held error keeps the page where it occurred. `render_failed` takes its page from the URL path (`/fire`, `/debt-recycling`, `/about`, otherwise `home`), because the error boundary is outside the app's views. While `/fire` isn't restored on load (roadmap, Later), a crash on Home at that address counts as `fire`. It is sent just before the next `page_view`, or when the page is hidden (`pagehide`, or `visibilitychange` to hidden). This is done by code outside the React tree, so it still works after the error boundary has replaced the page. After each send, holding starts again.
+- Errors are held only while analytics is on. Held errors are never stored.
+- Each `error` name is sent at most once per page load.
+
+**Off.** Analytics sends nothing when any of these holds:
+
+- the browser sends Global Privacy Control (`navigator.globalPrivacyControl === true`);
+- the browser sends Do Not Track (`navigator.doNotTrack === '1'`);
+- the user has turned usage counts off (`UI_DESIGN.md` §23, Usage counts);
+- the page is served by the development server (`import.meta.env.DEV`).
+
+Turning usage counts off takes effect at once, and any held errors are discarded. Turning them back on sends nothing until the next event; the current view's `page_view` isn't repeated.
+
+**Failures.** A failed or blocked request is ignored. There is no retry, nothing is queued in storage, and nothing is written to the console.
+
+**Tests.** Unit tests cover:
+
+- the exact request URL and options for every event and value;
+- each **Off** condition;
+- the error hold and the once-per-name rule;
+- a failed request being silent.
+
+A source scan checks three things. Only `src/analytics/transport.ts` calls `fetch`. Only `src/analytics/consent.ts` reads or writes `fire-calculator:analytics`, using the guarded storage helpers. No engine or worker file imports `src/analytics`.
+
+The production-build network test (§25) checks:
+
+- the event sequence in both calculators, and that every request matches the wire format;
+- that no event is sent while inputs change;
+- that nothing is requested from another origin with Global Privacy Control, with Do Not Track, or with usage counts turned off.
 
 ---
 
@@ -4825,6 +4922,8 @@ This section defines each engine term once. Other sections use the term and link
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **26 November 2026 (M4 T4).** §25.1: `render_failed` takes its page from the URL path.
+- **26 November 2026 (M4 T0, user decisions D2 and D23).** Added §25.1 Usage analytics: GoatCounter with sessions on, sent by the page's own code with no provider script. It covers the fixed event list, the request format, what is never sent, when events are sent (errors after an edit are held in memory), the **Off** conditions, failures and tests. The load's page view carries only the referring site's origin, and only when it is another site. §2.2 and §25 point to it. The §25 network-test assertions now allow only §25.1 events to another origin, and nothing at all while analytics is off.
 - **26 November 2026 (M3 T0, user decisions).** §25: an input change may make a same-origin `GET` of the app's own calculation worker script, with no query string or body, because each calculation starts a fresh worker; any other request still fails. Error text leaving the workers is a fixed message, and the root and window error handlers log nothing. The browser network test runs against the production build, allows only the cross-origin loads `UI_DESIGN.md` §23 lists, and also checks URLs, the title and the console.
 - **26 November 2026 (M2c T0, user decisions).** §19: a mortgage in a `nonHomeowner` household is `NON_HOMEOWNER_MORTGAGE` at `debts[i]`. §26: the results list now includes the §15.4 minimum-drawdown limitation.
 - **25 November 2026 (M2b A2, user decisions).** §10.1: the access month is the first month whose month-end finds the person at or above the age in the rule version in force then; the access date is the exact date in that month the age is reached (the first of the month if a later version lowered the age, the date reached if before the projection), and a first-of-month date gives access from the start of the month (§14.1) (matches §15.2, §23.2 and the engine). §4.3: a 29 February birthday reaches every model age (preservation, unrestricted access, Age Pension, `targetAge`) on 28 February in a non-leap year. §12.1 and §12.3: no mortgage fee in the month a start-of-month `pay_off` clears the principal. §7.9.4: the retirement future-CGT drag uses the marginal rates at the zero non-investment income context (30% floor, 0% Medicare under current rules), as the engine does. §7.9.10: annual drag rates are subtracted before the monthly conversion (clarification, matches the engine). §12.1 DR split: the baseline is capped at the principal paid every month, and when the offset savings exceed the principal paid (baseline zero), the private saving is applied before the deductible saving, as the engine does; the capped reductions sum to the principal paid. No engine or expected value changed.

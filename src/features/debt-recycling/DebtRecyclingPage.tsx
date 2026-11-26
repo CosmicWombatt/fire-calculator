@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { analytics } from '../../analytics'
 import { DebtRecyclingWealthChart } from './DebtRecyclingWealthChart'
 import {
   identifyHighestOutcomeIds,
@@ -218,12 +219,16 @@ function Results({ result, input, phase, announcement }: CalculatedDebtRecycling
     </div>
     <div className="dr-comparison-date"><span>Compared at</span><strong>{formatMonth(result.comparisonDate)}</strong><small>All three strategies use the same comparison date: the first 12-month anniversary on or after the baseline scheduled mortgage payoff month.</small></div>
     <DebtRecyclingWealthChart series={chartSeries} />
-    <details className="dr-details">
+    <details className="dr-details" onToggle={(event) => {
+      if (event.currentTarget.open && event.target === event.currentTarget) analytics.sectionOpened('details')
+    }}>
       <summary><span>Details</span><span className="dr-disclosure-chevron" aria-hidden="true">⌄</span></summary>
       <div className="dr-details__content">
         <section><h3>Outcome</h3><dl><div><dt>Projected investment balance <small>Gross before estimated CGT</small></dt><dd>{formatDetailMoney(selectedDr.result.investmentMarketValueReal)}</dd></div><div><dt>Home-loan debt recycled</dt><dd>{formatDetailMoney(selectedDr.result.totalRecycledReal)}</dd></div><div><dt>Loan splits required</dt><dd>{selectedDr.result.loanSplitsRequired}</dd></div></dl><p>A modelled loan-structure count only. Actual lender limits, minimum split sizes, fees and account administration vary.</p></section>
         <section><h3>Tax effects</h3><dl><div><dt>Total deductible interest</dt><dd>{formatDetailMoney(selectedDr.result.cumulativeDeductibleInterestReal)}</dd></div><div><dt>Total estimated tax benefit</dt><dd>{formatDetailMoney(selectedDr.result.cumulativeDeductibleInterestTaxBenefitReal)}</dd></div><div><dt>Estimated CGT on investments still held</dt><dd>{formatDetailMoney(selectedDr.result.terminalEmbeddedCgtTaxReal)}</dd></div></dl><p>Assumes these investments are eventually sold after employment income has ceased. This is an estimated liability, not tax already paid.</p></section>
-        <details className="dr-split-comparison">
+        <details className="dr-split-comparison" onToggle={(event) => {
+          if (event.currentTarget.open && event.target === event.currentTarget) analytics.sectionOpened('loan_split_comparison')
+        }}>
           <summary><span>Compare loan split strategies</span><span className="dr-disclosure-chevron" aria-hidden="true">⌄</span></summary>
           <div className="dr-split-comparison__content">
             <p>Smaller fixed splits can recycle cash sooner but may require many lender splits. Stepped uses one split at each standard rung and normally progresses with each additional $25k of fresh cash.</p>
@@ -260,11 +265,18 @@ export function DebtRecyclingPage() {
   const [draftStorageStatus, setDraftStorageStatus] = useState<keyof typeof draftStorageLabels>(
     hydratedDraft.saved && hydratedDraft.fallbackReason === undefined ? 'saved' : 'example',
   )
+  useEffect(() => {
+    if (hydratedDraft.fallbackReason !== undefined) {
+      analytics.error('saved_draft_unreadable', 'debt_recycling')
+    }
+  }, [hydratedDraft.fallbackReason])
   const calculation = useDebtRecyclingCalculation(draft)
   const errorFor = (field: keyof DebtRecyclingDraft) => calculation.validationErrors.find((error) => error.field === field)
   const changeDraft = (nextDraft: DebtRecyclingDraft) => {
     setDraft(nextDraft)
-    setDraftStorageStatus(saveDebtRecyclingDraft(nextDraft) ? 'saved' : 'unsaved')
+    const saved = saveDebtRecyclingDraft(nextDraft)
+    if (!saved) analytics.holdError('storage_unavailable', 'debt_recycling')
+    setDraftStorageStatus(saved ? 'saved' : 'unsaved')
   }
   const update = (field: keyof DebtRecyclingDraft, value: string) => {
     if (
@@ -286,8 +298,10 @@ export function DebtRecyclingPage() {
   }
   const reset = () => {
     if (!window.confirm('Reset the Debt Recycling calculator to the example figures? This deletes the Debt Recycling scenario saved on this device.')) return
+    analytics.reset('debt_recycling')
     calculation.discardResult()
     const cleared = clearDebtRecyclingDraft()
+    if (!cleared) analytics.error('reset_not_deleted', 'debt_recycling')
     setDraftStorageStatus('example')
     setStorageNotice(cleared ? undefined : "Your saved scenario couldn't be deleted from this device.")
     setDraft({ ...defaultDebtRecyclingDraft })
