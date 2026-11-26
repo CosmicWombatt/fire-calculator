@@ -24,6 +24,7 @@ import { validateFireDate } from './validateFireDate'
 import { validateInputs, type InputValidationError } from './validateInputs'
 import { cloneFireMortgageDebtCharacterState, cloneFireNonSuperState } from './fireInfrastructureState'
 import { buildWorkingProjectionLedger } from './workingProjectionLedger'
+import { buildRetirementProjectionLedger } from './retirementProjectionLedger'
 
 type FirePlanRuleRepository = RuleRepository<ResidentIncomeTaxRuleSet, SuperRuleSet, PensionRuleSet>
 
@@ -191,6 +192,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
       sequenceOfReturns: null,
       validation: { authoritativeRetirementSimulationValidated: null },
       warnings: mergeWarnings(baseWarnings, immediate.warnings),
+      firstUnfundedMonthInProjection: findFirstUnfundedMonthInProjection(projection),
       projection,
     }
   }
@@ -295,6 +297,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     projectionEndDate,
     rules,
     reserveAware: reserveMonths > 0,
+    recordProjectionLedger: true,
   })
   const immediate = fireDate === projectionStartDate
     ? {
@@ -468,6 +471,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
         }
       : validation.validation,
     warnings,
+    firstUnfundedMonthInProjection: findFirstUnfundedMonthInProjection(projection),
     projection,
   }
 }
@@ -575,6 +579,7 @@ function buildNoStrategyReadyResult(input: {
     sequenceOfReturns: null,
     validation: input.thresholdValidation.validation,
     warnings,
+    firstUnfundedMonthInProjection: findFirstUnfundedMonthInProjection(projection),
     projection,
   }
 }
@@ -658,6 +663,10 @@ function buildBalancesAtFire(inputs: FireInputs, candidate: WorkingAccumulationM
   }
 }
 
+function findFirstUnfundedMonthInProjection(projection: readonly ProjectionMonth[]): ISODate | null {
+  return projection.find(({ unfundedCashFlowReal }) => unfundedCashFlowReal > 0)?.date ?? null
+}
+
 function buildWorkingProjection(inputs: FireInputs, months: readonly WorkingAccumulationMonth[], rules: FirePlanRuleRepository): ProjectionMonth[] {
   if (months.length === 0) return []
 
@@ -738,7 +747,8 @@ function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPa
       hasRetired: true,
       retirementFeasibleFromHere: month.unfundedCashFlowNominal === 0,
       todayDollarFactor: real(1),
-      unfundedCashFlowReal: 0,
+      unfundedCashFlowReal: real(month.unfundedCashFlowNominal),
+      ledger: buildRetirementProjectionLedger(month),
       warnings: [...month.warnings],
     }
   })

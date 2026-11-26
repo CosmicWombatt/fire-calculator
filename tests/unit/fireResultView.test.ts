@@ -4,6 +4,7 @@ import { MODEL_VERSION } from '../../src/engine'
 import { buildSecondaryFireResultView, capitalBreakdownUnavailable, solverFailureLines } from '../../src/features/calculator/fireResultView'
 import type { FireResult } from '../../src/types/result'
 import type { ProjectionMonth } from '../../src/types/projection'
+import { ledgerAccount } from '../../src/model/workingProjectionLedger'
 import { emptyRuleSetSummary } from '../helpers/emptyRuleSetSummary'
 
 function month(overrides: Partial<ProjectionMonth> = {}): ProjectionMonth {
@@ -20,6 +21,16 @@ function month(overrides: Partial<ProjectionMonth> = {}): ProjectionMonth {
     agePensionReal: 0, householdSpendingReal: 7_000, retirementPortfolioWithdrawalsReal: 7_000,
     mortgageExcessOffsetReal: 0, retirementCashReserveReal: 0, cashReservesReal: 80_000,
     accessibleInvestableAssetsReal: 400_000, totalInvestableAssetsReal: 900_000,
+    ledger: {
+      nonSuperByPerson: { you: ledgerAccount(400_000, {}, 400_000) },
+      superAccumulationByPerson: { you: ledgerAccount(500_000, {}, 500_000) },
+      superRetirementByPerson: { you: ledgerAccount(0, {}, 0) },
+      emergencyFund: ledgerAccount(80_000, {}, 80_000),
+      mortgageExcessOffset: ledgerAccount(0, {}, 0),
+      retirementCashReserve: ledgerAccount(0, {}, 0),
+      privateDebt: ledgerAccount(180_000, {}, 180_000),
+      deductibleDebt: ledgerAccount(0, {}, 0),
+    },
     hasRetired: true, unfundedCashFlowReal: 0, todayDollarFactor: 1, warnings: [], ...overrides,
   }
 }
@@ -51,7 +62,7 @@ function resultWithGap(signedGap: number, positiveAtFire: number): FireResult {
     sequenceOfReturns: null,
     validation: { authoritativeRetirementSimulationValidated: true },
     ruleSetSummary: emptyRuleSetSummary('2026-01-01', '2060-01-01'),
-    assumptionsSummary: {}, warnings: [], projection: [],
+    assumptionsSummary: {}, warnings: [], firstUnfundedMonthInProjection: null, projection: [],
   }
 }
 

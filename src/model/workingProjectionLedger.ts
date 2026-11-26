@@ -1,7 +1,7 @@
 import type { LedgerAccountMonth, ProjectionLedgerMonth } from '../types/projection'
 import type { WorkingAccumulationMonth } from './accumulate'
 
-function account(
+export function ledgerAccount(
   openingNominal: number,
   flowsNominal: LedgerAccountMonth['flowsNominal'],
   closingNominal: number,
@@ -16,7 +16,7 @@ export function buildWorkingProjectionLedger(month: WorkingAccumulationMonth): P
   const nonSuperByPerson = Object.fromEntries(month.people.map(({ id }) => {
     const tax = month.workingOpeningCgtPaidByPersonNominal?.[id] ?? 0
     const grossSale = month.workingNonSuperSale?.saleByPersonNominal[id] ?? 0
-    return [id, account(
+    return [id, ledgerAccount(
       month.openingNonSuperBalanceByPersonNominal[id]!,
       {
         investmentReturn: month.nonSuperInvestmentReturnByPersonNominal?.[id] ?? 0,
@@ -30,14 +30,14 @@ export function buildWorkingProjectionLedger(month: WorkingAccumulationMonth): P
   }))
   const superAccumulationByPerson = Object.fromEntries(month.people.map((person) => [
     person.id,
-    account(person.openingSuperBalanceNominal, {
+    ledgerAccount(person.openingSuperBalanceNominal, {
       investmentReturn: person.superInvestmentReturnNominal,
       contributions: person.monthlyGrossConcessionalContributionsNominal,
       contributionsTax: -person.monthlyStandardContributionsTaxNominal,
       division293: person.division293PaymentSource === 'super' ? -person.monthlyDivision293TaxNominal : 0,
     }, person.closingSuperBalanceNominal),
   ]))
-  const superRetirementByPerson = Object.fromEntries(month.people.map(({ id }) => [id, account(0, {}, 0)]))
+  const superRetirementByPerson = Object.fromEntries(month.people.map(({ id }) => [id, ledgerAccount(0, {}, 0)]))
 
   let openingPrivate = 0
   let closingPrivate = 0
@@ -68,19 +68,19 @@ export function buildWorkingProjectionLedger(month: WorkingAccumulationMonth): P
     nonSuperByPerson,
     superAccumulationByPerson,
     superRetirementByPerson,
-    emergencyFund: account(month.ringfencedOffsetEmergencyCashNominal, {}, month.ringfencedOffsetEmergencyCashNominal),
-    mortgageExcessOffset: account(month.openingMortgageExcessOffsetNominal, {
+    emergencyFund: ledgerAccount(month.ringfencedOffsetEmergencyCashNominal, {}, month.ringfencedOffsetEmergencyCashNominal),
+    mortgageExcessOffset: ledgerAccount(month.openingMortgageExcessOffsetNominal, {
       surplusRetained: month.workingOffsetAllocationNominal ?? 0,
       released: -(month.releasedExcessOffsetNominal ?? 0),
     }, month.closingMortgageExcessOffsetNominal),
-    retirementCashReserve: account(0, {}, 0),
-    privateDebt: account(openingPrivate, {
+    retirementCashReserve: ledgerAccount(0, {}, 0),
+    privateDebt: ledgerAccount(openingPrivate, {
       interest: privateInterest,
       repayment: -privateRepayment,
       recycled: -recycled,
       reclassified,
     }, closingPrivate),
-    deductibleDebt: account(openingDeductible, {
+    deductibleDebt: ledgerAccount(openingDeductible, {
       interest: deductibleInterest,
       repayment: -deductibleRepayment,
       recycled,

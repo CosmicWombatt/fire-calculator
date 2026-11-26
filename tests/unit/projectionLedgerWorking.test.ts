@@ -3,27 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { calculateFirePlan, type LedgerAccountMonth } from '../../src/engine'
 import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
 import { createProjectedAustralianRuleRepository } from '../../src/rules/continuation'
-import { firePlanInputs } from '../helpers/firePlanInputs'
+import { projectionLedgerFormulaInputs } from '../helpers/projectionLedgerFormulaInputs'
 import { pooledSaleTaxWorkingHousehold } from '../helpers/pooledSaleTaxWorkingHousehold'
-
-function formulaInputs() {
-  const inputs = firePlanInputs()
-  inputs.assumptions.targetAge = 61
-  inputs.people[0] = {
-    ...inputs.people[0]!,
-    id: 'p1',
-    dateOfBirth: '1970-01-01',
-    annualSalaryExcludingSuper: 90_000,
-    superBalance: 100_000,
-  }
-  inputs.nonSuper = {
-    balance: 50_000,
-    ownershipShareByPerson: { p1: 1 },
-    futureAdditionsOwnershipShareByPerson: { p1: 1 },
-  }
-  inputs.expenses = [{ id: 'living', name: 'Living', annualAmount: 40_000 }]
-  return inputs
-}
 
 function expectAmount(actual: number, expected: number) {
   expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1e-6)
@@ -45,7 +26,7 @@ function expectAccount(
 
 describe('MODEL §17.1 pinned working-month ledger', () => {
   it('reconciles two months of wages, taxes, spending and contributions', () => {
-    const { projection } = calculateFirePlan(formulaInputs())
+    const { projection } = calculateFirePlan(projectionLedgerFormulaInputs())
     const august = projection[0]!
     const september = projection[1]!
     expect(august).toMatchObject({ date: '2026-08-01', hasRetired: false })
@@ -91,7 +72,7 @@ describe('MODEL §17.1 pinned working-month ledger', () => {
   })
 
   it('uses whole calendar months for the nominal-to-today-dollar multiplier', () => {
-    const inputs = formulaInputs()
+    const inputs = projectionLedgerFormulaInputs()
     inputs.assumptions.inflation = 0.025
 
     const { projection } = calculateFirePlan(inputs)

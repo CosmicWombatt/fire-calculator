@@ -167,5 +167,6 @@ export interface FireResult {
   assumptionsSummary: AssumptionsSummary
 
   warnings: ModelWarning[]
+  firstUnfundedMonthInProjection: ISODate | null
   projection: ProjectionMonth[]
 }

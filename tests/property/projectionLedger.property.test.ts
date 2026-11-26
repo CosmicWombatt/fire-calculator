@@ -3,12 +3,15 @@ import { describe, expect, it } from 'vitest'
 import {
   calculateFirePlan,
   type FireInputs,
+  type FireResult,
   type LedgerAccountMonth,
   type LedgerFlow,
   type ProjectionLedgerMonth,
   type ProjectionMonth,
 } from '../../src/engine'
 import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
+import { toRetirementOpeningState } from '../../src/model/candidateFireSearch'
+import { simulateRetirement } from '../../src/model/retirementSimulation'
 import { createProjectedAustralianRuleRepository } from '../../src/rules/continuation'
 import { goldenFireScenarios, inputs, mortgage, person, rng } from '../helpers/fireScenarioRegistry'
 import { pooledSaleTaxWorkingHousehold } from '../helpers/pooledSaleTaxWorkingHousehold'
@@ -20,12 +23,16 @@ function expectClose(actual: number, expected: number, context: string, closing 
 function ledgerAccounts(month: ProjectionMonth, ledger: ProjectionLedgerMonth) {
   const nonSuperLines: LedgerFlow[] = [
     'investmentReturn', 'surplusInvested', 'excessOffsetReleased', 'investmentTax', 'soldForSpending',
+    'soldForMortgagePayoff', 'soldForReserve',
   ]
-  const debtLines: LedgerFlow[] = ['interest', 'repayment', 'recycled', 'reclassified']
+  const debtLines: LedgerFlow[] = ['interest', 'repayment', 'recycled', 'reclassified', 'paidOffFromOffset', 'paidOffFromAssets']
+  const retirementSuperLines: LedgerFlow[] = [
+    'investmentReturn', 'phaseTransfer', 'withdrawnForSpending', 'withdrawnForMortgagePayoff', 'withdrawnForTax',
+  ]
   const accounts = new Map<string, [LedgerAccountMonth, number | undefined, LedgerFlow[]]>([
     ['emergencyFund', [ledger.emergencyFund, month.ringfencedOffsetEmergencyCashReal, []]],
-    ['mortgageExcessOffset', [ledger.mortgageExcessOffset, month.mortgageExcessOffsetReal, ['surplusRetained', 'released']]],
-    ['retirementCashReserve', [ledger.retirementCashReserve, month.retirementCashReserveReal, []]],
+    ['mortgageExcessOffset', [ledger.mortgageExcessOffset, month.mortgageExcessOffsetReal, ['surplusRetained', 'released', 'usedForMortgagePayoff']]],
+    ['retirementCashReserve', [ledger.retirementCashReserve, month.retirementCashReserveReal, ['carved']]],
     ['privateDebt', [ledger.privateDebt, undefined, debtLines]],
     ['deductibleDebt', [ledger.deductibleDebt, undefined, debtLines]],
   ])
@@ -34,9 +41,9 @@ function ledgerAccounts(month: ProjectionMonth, ledger: ProjectionLedgerMonth) {
     accounts.set(`superAccumulation.${p.id}`, [
       ledger.superAccumulationByPerson[p.id]!,
       p.superAccumulationBalanceReal,
-      ['investmentReturn', 'contributions', 'contributionsTax', 'division293'],
+      [...retirementSuperLines, 'contributions', 'contributionsTax', 'division293'],
     ])
-    accounts.set(`superRetirement.${p.id}`, [ledger.superRetirementByPerson[p.id]!, p.superRetirementBalanceReal, []])
+    accounts.set(`superRetirement.${p.id}`, [ledger.superRetirementByPerson[p.id]!, p.superRetirementBalanceReal, retirementSuperLines])
   }
   return accounts
 }
@@ -85,21 +92,55 @@ function expectOpeningAllocation(inputs: FireInputs, ledger: ProjectionLedgerMon
   }
 }
 
-function checkProjection(id: string, inputs: FireInputs, projection: ProjectionMonth[]) {
-  const workingProjection = projection.filter(({ hasRetired }) => !hasRetired)
-  const workingPath = workingProjection.length === 0 ? [] : buildWorkingAccumulationPath({
+function sumFlow(accounts: readonly LedgerAccountMonth[], line: LedgerFlow) {
+  return accounts.reduce((sum, account) => sum + (account.flowsNominal[line] ?? 0), 0)
+}
+
+function checkFireOpenings(result: FireResult, month: ProjectionMonth, context: string) {
+  const balances = result.balancesAtFire!
+  const { ledger, todayDollarFactor } = month
+  const real = (amount: number) => amount * todayDollarFactor
+  let nonSuper = 0
+  for (const { id } of month.people) {
+    const nonSuperOpening = ledger.nonSuperByPerson[id]!.openingNominal
+    nonSuper += nonSuperOpening
+    expectClose(real(nonSuperOpening), balances.nonSuperRealByPerson[id]!, `${context} ${id} opening non-super at FIRE`)
+    expectClose(real(ledger.superAccumulationByPerson[id]!.openingNominal +
+      ledger.superRetirementByPerson[id]!.openingNominal), balances.superRealByPerson[id]!, `${context} ${id} opening super at FIRE`)
+  }
+  expectClose(real(nonSuper), balances.nonSuperReal, `${context} opening total non-super at FIRE`)
+  expectClose(real(ledger.emergencyFund.openingNominal), balances.ringfencedOffsetEmergencyCashReal, `${context} opening emergency fund at FIRE`)
+  expectClose(real(ledger.mortgageExcessOffset.openingNominal), balances.mortgageExcessOffsetReal, `${context} opening excess offset at FIRE`)
+  expectClose(real(ledger.emergencyFund.openingNominal + ledger.mortgageExcessOffset.openingNominal), balances.mortgageOffsetBalanceReal, `${context} opening total offset at FIRE`)
+  expectClose(real(ledger.privateDebt.openingNominal + ledger.deductibleDebt.openingNominal), balances.debtReal, `${context} opening debt at FIRE`)
+}
+
+function checkProjection(id: string, inputs: FireInputs, result: FireResult) {
+  const { projection } = result
+  const rules = createProjectedAustralianRuleRepository(inputs.assumptions.inflation)
+  const { months: path } = buildWorkingAccumulationPath({
     inputs,
-    projectionStartDate: workingProjection[0]!.date,
-    projectionEndDate: workingProjection.at(-1)!.date,
-    rules: createProjectedAustralianRuleRepository(inputs.assumptions.inflation),
-  }).months
+    projectionStartDate: result.projectionStartDate,
+    projectionEndDate: result.fireDate ?? result.projectionEndDate,
+    rules,
+  })
+  const workingPath = result.fireDate === null ? path : path.slice(0, -1)
   const workingByDate = new Map(workingPath.map((month) => [month.month, month]))
+  const retirement = result.fireDate === null ? undefined : simulateRetirement({
+    inputs,
+    retirementStartDate: result.fireDate,
+    projectionEndDate: result.projectionEndDate,
+    startingState: toRetirementOpeningState(path.at(-1)!),
+    nonSuperTaxation: 'person_progressive_ytd',
+    requireFullRetirementCashReserve: inputs.assumptions.retirementCashReserveMonths > 0,
+    rules,
+  })
+  const retirementByDate = new Map(retirement?.months.map((month) => [month.month, month]))
   let previous: ReturnType<typeof ledgerAccounts> | undefined
   const peopleIds = inputs.people.map(({ id }) => id).sort()
   for (const month of projection) {
     const context = `${id} ${month.date}`
     if (month.hasRetired) {
-      expect(month, context).not.toHaveProperty('ledger')
       expect(month.unfundedCashFlowReal, context).toBe(0)
       for (const p of month.people) {
         expect(p, context).toMatchObject({
@@ -111,15 +152,16 @@ function checkProjection(id: string, inputs: FireInputs, projection: ProjectionM
           division293PaidFromCashReal: 0,
         })
       }
-      continue
     }
-    const ledger = month.ledger!
+    const ledger = month.ledger
     expect(ledger, context).toBeDefined()
     for (const byPerson of [ledger.nonSuperByPerson, ledger.superAccumulationByPerson, ledger.superRetirementByPerson]) {
       expect(Object.keys(byPerson).sort(), context).toEqual(peopleIds)
     }
     expect(Object.keys(month.nonSuperBalanceRealByPerson).sort(), context).toEqual(peopleIds)
     if (previous === undefined) expectOpeningAllocation(inputs, ledger, context)
+
+    if (month.date === result.fireDate) checkFireOpenings(result, month, context)
 
     const accounts = ledgerAccounts(month, ledger)
     for (const [name, [account, real, allowed]] of accounts) {
@@ -145,17 +187,36 @@ function checkProjection(id: string, inputs: FireInputs, projection: ProjectionM
     expectClose(nonSuperClosing * month.todayDollarFactor, month.nonSuperBalanceReal, `${context} total non-super`, nonSuperClosing)
     const debtClosing = ledger.privateDebt.closingNominal + ledger.deductibleDebt.closingNominal
     expectClose(debtClosing * month.todayDollarFactor, month.debtBalanceReal, `${context} total debt`, debtClosing)
-    const working = workingByDate.get(month.date)!
-    const fees = working.debts.reduce((sum, debt) => sum + debt.feesNominal, 0)
-    const repayments = -(ledger.privateDebt.flowsNominal.repayment ?? 0) -
-      (ledger.deductibleDebt.flowsNominal.repayment ?? 0)
+    const working = workingByDate.get(month.date)
+    const debts = month.hasRetired ? retirementByDate.get(month.date)!.debts : working!.debts
+    const fees = debts.reduce((sum, debt) => sum + debt.feesNominal, 0)
+    const debtAccounts = [ledger.privateDebt, ledger.deductibleDebt]
+    const repayments = -sumFlow(debtAccounts, 'repayment')
     expectClose(repayments + fees, month.debtRepaymentsReal / month.todayDollarFactor, `${context} repayments plus fees`)
-    if (working.workingNonSuperSale !== undefined && working.workingOpeningCgtFundingShortfallNominal === 0) {
-      const soldForSpending = nonSuper.reduce((sum, account) => sum - (account.flowsNominal.soldForSpending ?? 0), 0)
-      expectClose(soldForSpending, working.workingNetCashProducedNominal!, `${context} net sale proceeds`)
+    if (working !== undefined) {
+      if (working.workingNonSuperSale !== undefined && working.workingOpeningCgtFundingShortfallNominal === 0) {
+        expectClose(-sumFlow(nonSuper, 'soldForSpending'), working.workingNetCashProducedNominal!, `${context} net sale proceeds`)
+      }
+    } else {
+      const privateInterest = debts.reduce((sum, debt) => sum + (debt.privateInterestNominal ?? 0), 0)
+      const deductibleInterest = debts.reduce((sum, debt) => sum + (debt.deductibleInterestNominal ?? 0), 0)
+      expectClose(ledger.privateDebt.flowsNominal.interest ?? 0, privateInterest, `${context} private interest`)
+      expectClose(ledger.deductibleDebt.flowsNominal.interest ?? 0, deductibleInterest, `${context} deductible interest`)
+      const netSpendingWithdrawals = -sumFlow(nonSuper, 'soldForSpending') -
+        sumFlow(Object.values(ledger.superAccumulationByPerson), 'withdrawnForSpending') -
+        sumFlow(Object.values(ledger.superRetirementByPerson), 'withdrawnForSpending')
+      expectClose(netSpendingWithdrawals * month.todayDollarFactor, Math.max(0, month.householdSpendingReal - month.agePensionReal), `${context} net spending withdrawals`)
     }
-    const offsetReleased = nonSuper.reduce((sum, account) => sum + (account.flowsNominal.excessOffsetReleased ?? 0), 0)
-    expectClose(offsetReleased, -(ledger.mortgageExcessOffset.flowsNominal.released ?? 0), `${context} released offset`, ledger.mortgageExcessOffset.closingNominal)
+    expectClose(sumFlow(nonSuper, 'excessOffsetReleased'), -(ledger.mortgageExcessOffset.flowsNominal.released ?? 0), `${context} released offset`, ledger.mortgageExcessOffset.closingNominal)
+    expectClose(sumFlow(nonSuper, 'soldForReserve'), -(ledger.retirementCashReserve.flowsNominal.carved ?? 0), `${context} reserve carve`, ledger.retirementCashReserve.closingNominal)
+    expectClose(ledger.mortgageExcessOffset.flowsNominal.usedForMortgagePayoff ?? 0, sumFlow(debtAccounts, 'paidOffFromOffset'), `${context} payoff from offset`)
+    const payoffFromAssets = sumFlow(nonSuper, 'soldForMortgagePayoff') +
+      sumFlow(Object.values(ledger.superAccumulationByPerson), 'withdrawnForMortgagePayoff') +
+      sumFlow(Object.values(ledger.superRetirementByPerson), 'withdrawnForMortgagePayoff')
+    expectClose(payoffFromAssets, sumFlow(debtAccounts, 'paidOffFromAssets'), `${context} payoff from assets`)
+    for (const personId of peopleIds) {
+      expectClose(sumFlow([ledger.superAccumulationByPerson[personId]!, ledger.superRetirementByPerson[personId]!], 'phaseTransfer'), 0, `${context} ${personId} phase transfer`)
+    }
     for (const line of ['recycled', 'reclassified'] as const) {
       expectClose(ledger.privateDebt.flowsNominal[line] ?? 0, -(ledger.deductibleDebt.flowsNominal[line] ?? 0), `${context} ${line}`, debtClosing)
     }
@@ -178,6 +239,7 @@ function generatedScenarios() {
     model.assumptions.additionalWorkAfterFireMonths = 4
     model.assumptions.retirementCashReserveMonths = 2
     model.nonSuper.balance = 20_000 + Math.floor(random() * 10_000)
+    if (index < 3) model.nonSuper.currentUnrealisedCapitalGain = 2_000
     model.nonSuper.ownershipShareByPerson = { p1: 0.75, p2: 0.25 }
     model.nonSuper.futureAdditionsOwnershipShareByPerson = { p1: 0, p2: 1 }
     model.expenses = [{ id: 'living', name: 'Living', annualAmount: 40_000 }]
@@ -202,23 +264,68 @@ function generatedScenarios() {
     }
     return { id: `generated-${index}`, model }
   })
-  return [...scenarios, { id: 'generated-pooled-sale-tax', model: pooledSaleTaxWorkingHousehold() }]
+  const retirementScenarios = Array.from({ length: 6 }, (_, index) => {
+    const model = inputs({ people: [person('p1', '1960-01-15', 100_000)] })
+    model.assumptions.targetAge = 67
+    model.nonSuper.balance = 40_000 + Math.floor(random() * 5_000)
+    model.expenses = [{ id: 'living', name: 'Living', annualAmount: 12_000 }]
+    if (index === 0) {
+      model.nonSuper.balance = 500
+    } else if (index === 1 || index === 2) {
+      model.assumptions.incomeReturnShare = 1
+      model.assumptions.nonSuperNominalReturnAfterFeesBeforeTax = 0.1
+      model.assumptions.frankingCreditRate = index === 1 ? 0.3 : 0
+      if (index === 2) model.nonSuper.balance = 1_000_000
+    } else if (index === 3) {
+      model.people[0]!.dateOfBirth = '1959-01-15'
+      model.assumptions.targetAge = 68
+      model.household.assumeAgePensionResidenceEligible = true
+      model.nonSuper.balance = 5_000
+    } else if (index === 4) {
+      model.debts = [mortgage({
+        currentPrincipalBalance: 12_000,
+        scheduledMonthlyRepaymentExcludingFees: 250,
+        debtRecycling: {
+          enabled: true,
+          currentDeductibleDebt: 10_000,
+          currentDebtRecycledInvestmentsBalance: 10_000,
+          ownershipShareByPerson: { p1: 1 },
+        },
+      })]
+    } else {
+      model.debts = [mortgage({
+        prioritiseOffsetDuringAccumulation: true,
+        currentOffsetBalance: 1_000,
+        minimumRingfencedOffsetBalance: 200,
+      })]
+    }
+    return { id: `generated-retirement-${index}`, model }
+  })
+  return [...scenarios, ...retirementScenarios, { id: 'generated-pooled-sale-tax', model: pooledSaleTaxWorkingHousehold() }]
 }
 
-describe('MODEL §17.1 working projection ledger (invariants 92–93)', () => {
-  it.each(goldenFireScenarios)('reconciles every working month of $id', ({ id, build }) => {
+describe('MODEL §17.1 projection ledger (invariants 92–93)', () => {
+  it.each(goldenFireScenarios)('reconciles every projection month of $id', ({ id, build }) => {
     const model = build()
-    checkProjection(id, model, calculateFirePlan(model).projection)
+    checkProjection(id, model, calculateFirePlan(model))
   })
 
-  it('reconciles generated working months and exercises each allocation and shortfall path', () => {
+  it('reconciles generated projections and exercises working and retirement paths', () => {
     const working = []
+    const retired: ProjectionMonth[] = []
+    let hasWorkingToRetiredTransition = false
+    const fireMonths: ProjectionMonth[] = []
     const workingStrategies = new Set<FireInputs['debts'][number]['mortgageAtRetirement']>()
     let hasFundedReserve = false
     let hasPooledSaleTax = false
     for (const { id, model } of generatedScenarios()) {
-      const { projection } = calculateFirePlan(model)
-      const workingPath = checkProjection(id, model, projection)
+      const result = calculateFirePlan(model)
+      const { projection } = result
+      const workingPath = checkProjection(id, model, result)
+      retired.push(...projection.filter(({ hasRetired }) => hasRetired))
+      hasWorkingToRetiredTransition ||= result.fireDate !== null && workingPath.length > 0
+      const fireMonth = projection.find(({ date }) => date === result.fireDate)
+      if (fireMonth !== undefined) fireMonths.push(fireMonth)
       hasFundedReserve ||= projection.some(({ retirementCashReserveReal }) => retirementCashReserveReal > 0)
       hasPooledSaleTax ||= workingPath.some(({ workingNonSuperSale: sale, workingOpeningCgtFundingShortfallNominal }) =>
         sale !== undefined && workingOpeningCgtFundingShortfallNominal === 0 &&
@@ -246,5 +353,32 @@ describe('MODEL §17.1 working projection ledger (invariants 92–93)', () => {
     expect(working.some(({ month }) => month.people[0]!.deductibleInterestTaxBenefitReal > 0)).toBe(true)
     expect(working.some(({ month }) => month.people[0]!.division293PaidFromCashReal > 0)).toBe(true)
     expect(working.some(({ ledger }) => (ledger.superAccumulationByPerson.p2?.flowsNominal.division293 ?? 0) < 0)).toBe(true)
+    expect(hasWorkingToRetiredTransition).toBe(true)
+    expect(retired.some(({ people }) => people.length === 2)).toBe(true)
+    expect(fireMonths.some(({ ledger }) => (ledger.privateDebt.flowsNominal.paidOffFromAssets ?? 0) < 0)).toBe(true)
+    expect(fireMonths.some(({ ledger }) => (ledger.privateDebt.flowsNominal.paidOffFromOffset ?? 0) < 0)).toBe(true)
+    expect(retired.some(({ ledger }) => (ledger.privateDebt.flowsNominal.repayment ?? 0) < 0)).toBe(true)
+    expect(retired.some(({ ledger }) =>
+      (ledger.privateDebt.flowsNominal.interest ?? 0) > 0 &&
+      (ledger.deductibleDebt.flowsNominal.interest ?? 0) > 0,
+    )).toBe(true)
+    expect(fireMonths.some(({ ledger }) => (ledger.mortgageExcessOffset.flowsNominal.released ?? 0) < 0)).toBe(true)
+    expect(fireMonths.some(({ ledger, nonSuperOrdinaryInvestmentTaxReal }) =>
+      (ledger.retirementCashReserve.flowsNominal.carved ?? 0) > 0 &&
+      nonSuperOrdinaryInvestmentTaxReal === 0 &&
+      sumFlow(Object.values(ledger.nonSuperByPerson), 'investmentTax') < 0,
+    )).toBe(true)
+    expect(retired.some(({ ledger }) => sumFlow(Object.values(ledger.superRetirementByPerson), 'phaseTransfer') > 0)).toBe(true)
+    expect(retired.some(({ ledger }) => sumFlow(Object.values(ledger.superRetirementByPerson), 'withdrawnForSpending') < 0)).toBe(true)
+    expect(retired.some(({ ledger }) => sumFlow(Object.values(ledger.nonSuperByPerson), 'soldForSpending') < 0)).toBe(true)
+    for (const sign of [-1, 1]) {
+      expect(retired.some(({ people, ledger }) => people.some(({ id, retirementOrdinaryInvestmentTaxReal }) =>
+        (retirementOrdinaryInvestmentTaxReal ?? 0) * sign > 0 &&
+        (ledger.nonSuperByPerson[id]!.flowsNominal.investmentTax ?? 0) * sign < 0,
+      ))).toBe(true)
+    }
+    expect(retired.some(({ ledger }) => sumFlow(Object.values(ledger.nonSuperByPerson), 'surplusInvested') > 0)).toBe(true)
+    expect(retired.some(({ ledger }) => (ledger.deductibleDebt.flowsNominal.reclassified ?? 0) < 0 &&
+      sumFlow(Object.values(ledger.nonSuperByPerson), 'soldForSpending') < 0)).toBe(true)
   })
 })

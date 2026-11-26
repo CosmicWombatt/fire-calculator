@@ -35,7 +35,7 @@ export interface ProjectionMonth {
   // Multiplier from this month's nominal dollars to as-of-date dollars (§4.4).
   todayDollarFactor: number
   // Per-account monthly ledger in nominal dollars (§17.1).
-  ledger?: ProjectionLedgerMonth
+  ledger: ProjectionLedgerMonth
 
   warnings: ModelWarning[]
 }

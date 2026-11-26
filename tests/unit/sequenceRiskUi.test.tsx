@@ -13,6 +13,7 @@ import type {
   SequenceOfReturnsResult,
   SequenceOfReturnsScenarioResult,
 } from '../../src/engine'
+import { ledgerAccount } from '../../src/model/workingProjectionLedger'
 import { emptyRuleSetSummary } from '../helpers/emptyRuleSetSummary'
 
 const solverWarning = { code: 'SOLVER_FAILED_TO_BRACKET', message: 'Solver diagnostic.' } as const
@@ -64,6 +65,7 @@ function fireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
     ruleSetSummary: emptyRuleSetSummary('2026-01-01', '2080-01-01'),
     assumptionsSummary: { retirementCashReserveMonths: 24 },
     warnings: [],
+    firstUnfundedMonthInProjection: null,
     projection: [],
     ...overrides,
   }
@@ -387,6 +389,16 @@ describe('reserve-aware retirement date presentation', () => {
       mortgageExcessOffsetReal: 0, retirementCashReserveReal: 120_000, cashReservesReal: 160_000,
       accessibleInvestableAssetsReal: 820_000, totalInvestableAssetsReal: 900_000, hasRetired: true, warnings: [],
       unfundedCashFlowReal: 0, todayDollarFactor: 1,
+      ledger: {
+        nonSuperByPerson: { you: ledgerAccount(700_000, {}, 700_000) },
+        superAccumulationByPerson: {},
+        superRetirementByPerson: {},
+        emergencyFund: ledgerAccount(40_000, {}, 40_000),
+        mortgageExcessOffset: ledgerAccount(0, {}, 0),
+        retirementCashReserve: ledgerAccount(120_000, {}, 120_000),
+        privateDebt: ledgerAccount(0, {}, 0),
+        deductibleDebt: ledgerAccount(0, {}, 0),
+      },
     }
     const html = renderFireOutcome(fireResultFixture({
       capitalRequirementAtFire: null,
