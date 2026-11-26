@@ -1,4 +1,5 @@
 import type { FireInputs } from '../../engine'
+import { productReturnDefaults } from './returnDefaults'
 
 export const exampleInputs: FireInputs = {
   asOfDate: '2026-08-01',
@@ -9,10 +10,7 @@ export const exampleInputs: FireInputs = {
   },
   assumptions: {
     inflation: 0.025,
-    nonSuperNominalReturnAfterFeesBeforeTax: 0.055,
-    superNominalReturnAfterFeesBeforeTax: 0.065,
-    incomeReturnShare: 0.35,
-    frankingCreditRate: 0.17,
+    ...productReturnDefaults.values,
     targetAge: 95,
     targetEndingBalanceReal: 100_000,
     additionalWorkAfterFireMonths: 0,

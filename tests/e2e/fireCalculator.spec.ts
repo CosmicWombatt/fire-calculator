@@ -324,6 +324,30 @@ test('edits one ownership share and exposes the revised return assumptions progr
   await expect(page.getByText(/Super return before retirement|Super return after retirement/)).toHaveCount(0)
 })
 
+test('keeps a pre-v6 saved draft until the first edit and the notice until dismissed', async ({ page }) => {
+  const key = 'fire-calculator:scenario'
+  const savedDraft = '{"version":5,"draft":{"nonSuperBalance":"987654"}}'
+  const noticeText = "Your saved scenario is from an earlier version of the calculator and can't be restored. The example scenario is shown instead."
+  await page.addInitScript(({ key, savedDraft }) => localStorage.setItem(key, savedDraft), { key, savedDraft })
+
+  await openFirePlanner(page)
+  const notice = page.getByLabel(noticeText, { exact: true })
+  await expect(notice.getByText(noticeText, { exact: true })).toBeVisible()
+  await expect(page.getByText('Example figures', { exact: true })).toBeVisible()
+  await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+  expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(savedDraft)
+
+  await page.getByRole('button', { name: /Investments/ }).click()
+  const investments = page.getByRole('textbox', { name: 'Investments outside super', exact: true })
+  await expect(investments).toHaveValue('420000')
+  await investments.fill('123456')
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).version, key)).toBe(9)
+  await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible()
+  await expect(notice).toBeVisible()
+  await notice.getByRole('button', { name: 'Dismiss' }).click()
+  await expect(notice).toHaveCount(0)
+})
+
 test('keeps the investment-return migration notice until it is acknowledged', async ({ page }) => {
   await openFirePlanner(page)
   await page.getByRole('button', { name: /Investments/ }).click()

@@ -380,6 +380,8 @@ function AboutView() {
   </main>
 }
 
+const preV6Notice = "Your saved scenario is from an earlier version of the calculator and can't be restored. The example scenario is shown instead."
+
 function App() {
   const [initialInputs] = useState<FireInputs>(() => ({
     ...exampleInputs,
@@ -394,7 +396,10 @@ function App() {
   const [showInvestmentMigrationNotice, setShowInvestmentMigrationNotice] = useState(
     hydratedDraft.investmentReturnsMigrated,
   )
-  const [exampleScenario, setExampleScenario] = useState(() => !hasSavedCalculatorDraft())
+  const [showPreV6Notice, setShowPreV6Notice] = useState(hydratedDraft.fallbackReason === 'pre-v6')
+  const [exampleScenario, setExampleScenario] = useState(
+    () => hydratedDraft.fallbackReason !== undefined || !hasSavedCalculatorDraft(),
+  )
   const [activeSection, setActiveSection] = useState<ActiveSection>('Household')
   const [view, setView] = useState<ProductView>(() => viewFromPath(window.location.pathname))
   const calculation = useFireCalculation(initialInputs, draft)
@@ -411,6 +416,7 @@ function App() {
     setDraft(householdDraftFromInputs(initialInputs))
     setExampleScenario(true)
     setShowInvestmentMigrationNotice(false)
+    setShowPreV6Notice(false)
     setActiveSection('Household')
   }
   const statusLabel = {
@@ -463,6 +469,10 @@ function App() {
         </header>
         {exampleScenario && <aside className="example-scenario"><strong>Example figures are shown.</strong><span>Edit any field to start your plan.</span></aside>}
         {showInvestmentMigrationNotice && <aside className="migration-notice" aria-label="Investment return assumptions updated"><div><strong>Investment return assumptions updated</strong><span>Review Returns &amp; horizon. Investment tax is now estimated separately from the return you enter.</span></div><button type="button" className="text-action" onClick={() => setShowInvestmentMigrationNotice(false)}>Dismiss</button></aside>}
+        {showPreV6Notice && <aside className="migration-notice" aria-label={preV6Notice}>
+          <div><span>{preV6Notice}</span></div>
+          <button type="button" className="text-action" onClick={() => setShowPreV6Notice(false)}>Dismiss</button>
+        </aside>}
         <main className="workspace">
           <InputNavigation active={activeSection} onChange={setActiveSection} />
           {inputSection}
@@ -470,7 +480,7 @@ function App() {
             ? <FireOutcome result={calculation.result} phase={calculation.phase} exampleScenario={exampleScenario} statusLabel={statusLabel} announcement={calculation.announcement} />
             : <section className="results-panel results-panel--unavailable" aria-labelledby="result-heading"><p className="eyebrow">Retirement outcome</p><ResultMeta asOfDate={initialInputs.asOfDate} phase={calculation.phase} statusLabel={statusLabel} announcement={calculation.announcement} /><h2 id="result-heading">Results unavailable</h2><p className="results-panel__context">Correct the highlighted inputs to calculate this restored scenario.</p></section>}
         </main>
-        <footer className="app-footer"><span>Saved on this device</span><button type="button" className="text-action" onClick={resetCalculator}>Reset calculator to example figures</button></footer>
+        <footer className="app-footer"><span>{exampleScenario ? 'Example figures' : 'Saved on this device'}</span><button type="button" className="text-action" onClick={resetCalculator}>Reset calculator to example figures</button></footer>
       </>}
     </div>
   )
