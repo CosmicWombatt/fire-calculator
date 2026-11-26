@@ -1,5 +1,16 @@
-import { describe, expect, it } from 'vitest'
-import { hydrateCalculatorDraft, hydrateCalculatorDraftState, serializeCalculatorDraft } from '../../src/features/calculator/calculatorPersistence'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  CALCULATOR_STORAGE_KEY,
+  clearCalculatorDraft,
+  hasSavedCalculatorDraft,
+  hydrateCalculatorDraft,
+  hydrateCalculatorDraftState,
+  loadCalculatorDraft,
+  loadCalculatorDraftLoadState,
+  loadCalculatorDraftState,
+  saveCalculatorDraft,
+  serializeCalculatorDraft,
+} from '../../src/features/calculator/calculatorPersistence'
 import { householdDraftFromInputs } from '../../src/features/calculator/householdDraft'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import { productReturnDefaults } from '../../src/features/calculator/returnDefaults'
@@ -16,7 +27,108 @@ function legacyDraft(draft = defaults(), homeownership = 'homeowner') {
   return { ...legacy, homeownership }
 }
 
+describe('calculator draft storage', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('loads the example when reading the storage global throws', () => {
+    vi.stubGlobal('localStorage', undefined)
+    Object.defineProperty(globalThis, 'localStorage', {
+      get() { throw new DOMException('blocked', 'SecurityError') },
+      configurable: true,
+    })
+    const draft = defaults()
+    expect(loadCalculatorDraftLoadState(draft)).toStrictEqual({
+      draft, investmentReturnsMigrated: false, storage: 'unavailable', saved: false,
+    })
+    expect(loadCalculatorDraftState(draft)).toStrictEqual({ draft, investmentReturnsMigrated: false })
+    expect(loadCalculatorDraft(draft)).toBe(draft)
+    expect(hasSavedCalculatorDraft()).toBe(false)
+  })
+
+  it('loads the example when getItem throws', () => {
+    vi.stubGlobal('localStorage', {
+      getItem() { throw new DOMException('blocked', 'SecurityError') },
+    })
+    const draft = defaults()
+    expect(loadCalculatorDraftLoadState(draft)).toStrictEqual({
+      draft, investmentReturnsMigrated: false, storage: 'unavailable', saved: false,
+    })
+  })
+
+  it('reports an absent value with one read', () => {
+    const getItem = vi.fn(() => null)
+    vi.stubGlobal('localStorage', { getItem })
+    const draft = defaults()
+    expect(loadCalculatorDraftLoadState(draft)).toStrictEqual({
+      draft, investmentReturnsMigrated: false, storage: 'available', saved: false,
+    })
+    expect(getItem).toHaveBeenCalledExactlyOnceWith(CALCULATOR_STORAGE_KEY)
+  })
+
+  it.each(['{bad', ''])('reports an unreadable saved value (%j) with one read', (value) => {
+    const getItem = vi.fn(() => value)
+    vi.stubGlobal('localStorage', { getItem })
+    const draft = defaults()
+    expect(loadCalculatorDraftLoadState(draft)).toStrictEqual({
+      draft, investmentReturnsMigrated: false, fallbackReason: 'unreadable', storage: 'available', saved: true,
+    })
+    expect(getItem).toHaveBeenCalledExactlyOnceWith(CALCULATOR_STORAGE_KEY)
+  })
+
+  it('restores a saved v10 draft with one read', () => {
+    const draft = { ...defaults(), nonSuperBalance: '123456' }
+    const getItem = vi.fn(() => serializeCalculatorDraft(draft))
+    vi.stubGlobal('localStorage', { getItem })
+    expect(loadCalculatorDraftLoadState(defaults())).toStrictEqual({
+      draft, investmentReturnsMigrated: false, storage: 'available', saved: true,
+    })
+    expect(getItem).toHaveBeenCalledExactlyOnceWith(CALCULATOR_STORAGE_KEY)
+  })
+
+  it('reports successful saves and clears', () => {
+    const setItem = vi.fn()
+    const removeItem = vi.fn()
+    vi.stubGlobal('localStorage', { setItem, removeItem })
+    const draft = defaults()
+    expect(saveCalculatorDraft(draft)).toBe(true)
+    expect(setItem).toHaveBeenCalledExactlyOnceWith(CALCULATOR_STORAGE_KEY, serializeCalculatorDraft(draft))
+    expect(clearCalculatorDraft()).toBe(true)
+    expect(removeItem).toHaveBeenCalledExactlyOnceWith(CALCULATOR_STORAGE_KEY)
+  })
+
+  it('reports failed saves and clears', () => {
+    vi.stubGlobal('localStorage', {
+      setItem() { throw new DOMException('full', 'QuotaExceededError') },
+      removeItem() { throw new DOMException('blocked', 'SecurityError') },
+    })
+    expect(saveCalculatorDraft(defaults())).toBe(false)
+    expect(clearCalculatorDraft()).toBe(false)
+  })
+})
+
 describe('calculator persistence', () => {
+  it.each([6, 7, 8, 9, 10])('rejects a numeric ownership share in v%i', (version) => {
+    const draft = { ...(version === 10 ? defaults() : legacyDraft()), nonSuperOwnershipShareForPrimaryPerson: 50 }
+    expect(hydrateCalculatorDraftState(JSON.stringify({ version, draft }), defaults()).fallbackReason).toBe('unreadable')
+  })
+
+  it.each([6, 7, 8, 9, 10])('rejects numeric retirement cash reserve months in v%i', (version) => {
+    const base = version === 10 ? defaults() : legacyDraft()
+    const draft = { ...base, assumptions: { ...base.assumptions, retirementCashReserveMonths: 6 } }
+    expect(hydrateCalculatorDraftState(JSON.stringify({ version, draft }), defaults()).fallbackReason).toBe('unreadable')
+  })
+
+  it('defaults the ownership split and retirement cash reserve when both are absent in v7', () => {
+    const { nonSuperOwnershipShareForPrimaryPerson: _split, assumptions, ...legacy } = legacyDraft()
+    const { retirementCashReserveMonths: _reserve, ...legacyAssumptions } = assumptions
+    const draft = { ...legacy, assumptions: legacyAssumptions }
+    const example = defaults()
+    const hydrated = hydrateCalculatorDraftState(JSON.stringify({ version: 7, draft }), example)
+    expect(hydrated.fallbackReason).toBeUndefined()
+    expect(hydrated.draft.nonSuperOwnershipShareForPrimaryPerson).toBe(example.nonSuperOwnershipShareForPrimaryPerson)
+    expect(hydrated.draft.assumptions.retirementCashReserveMonths).toBe('0')
+  })
+
   it('round-trips UI-only expense frequency and blank overrides', () => {
     const draft = defaults()
     draft.expenses[0]!.frequency = 'fortnightly'

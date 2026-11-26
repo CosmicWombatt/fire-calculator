@@ -1,3 +1,4 @@
+import { readSaved, removeSaved, writeSaved } from '../savedDraftStorage'
 import { yourHomeFromHomeownership, type HouseholdDraft } from './householdDraft'
 
 export const CALCULATOR_STORAGE_KEY = 'fire-calculator:scenario'
@@ -13,17 +14,25 @@ export interface HydratedCalculatorDraft {
   fallbackReason?: 'pre-v6' | 'unreadable'
 }
 
+export interface CalculatorDraftLoadState extends HydratedCalculatorDraft {
+  storage: 'available' | 'unavailable'
+  saved: boolean
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isStringRecord = (value: unknown, keys: readonly string[]) => isRecord(value) && keys.every((key) => typeof value[key] === 'string')
+const isOptionalString = (record: Record<string, unknown>, key: string) => !(key in record) || typeof record[key] === 'string'
 
 function isPersistedDraftShape(value: Record<string, unknown>, requireFireDrState: boolean): boolean {
   if (!['single', 'couple'].includes(String(value.relationshipStatus)) || typeof value.nonSuperBalance !== 'string') return false
+  if (!isOptionalString(value, 'nonSuperOwnershipShareForPrimaryPerson')) return false
   if (requireFireDrState && typeof value.currentUnrealisedCapitalGain !== 'string') return false
   if (typeof value.extraSuperContributionsEnabled !== 'boolean' || typeof value.additionalWorkEnabled !== 'boolean') return false
   if (!Array.isArray(value.people) || !value.people.every((person) => isStringRecord(person, ['id', 'dateOfBirth', 'superBalance', 'annualSalaryExcludingSuper', 'annualBonus', 'annualSalarySacrifice', 'annualTaxDeductions', 'employerSuperRate', 'realSalaryGrowth']) && typeof person.bonusQualifiesForSuper === 'boolean')) return false
   if (!Array.isArray(value.expenses) || !value.expenses.every((expense) => isStringRecord(expense, ['id', 'name', 'category', 'amount', 'inflationMultiplier', 'retirementMultiplier', 'startDate', 'endDate']) && ['weekly', 'fortnightly', 'monthly', 'annual'].includes(String(expense.frequency)))) return false
   if (!value.expenses.every((expense) => isStringRecord(expense, ['customInflationPercent', 'retirementPercent']) && ['inflation', 'fixed', 'custom'].includes(String(expense.inflationBehaviour)))) return false
   if (!isStringRecord(value.assumptions, ['inflation', 'nonSuperNominalReturnAfterFeesBeforeTax', 'superNominalReturnAfterFeesBeforeTax', 'incomeReturnShare', 'frankingCreditRate', 'targetAge', 'targetEndingBalanceReal', 'additionalWorkAfterFireMonths'])) return false
+  if (!isRecord(value.assumptions) || !isOptionalString(value.assumptions, 'retirementCashReserveMonths')) return false
   if (!['cash', 'super'].includes(String(value.division293PaymentSource)) || !value.people.every((person) => !('division293PaymentSource' in person))) return false
   const mortgage = value.mortgage
   if (mortgage === null) return true
@@ -74,6 +83,7 @@ export function serializeCalculatorDraft(draft: HouseholdDraft, investmentReturn
 
 function migrateLegacyInvestmentReturns(value: unknown, defaults: HouseholdDraft): LegacyPersistedDraft | null {
   if (!isRecord(value) || !isRecord(value.assumptions)) return null
+  if (!isOptionalString(value, 'nonSuperOwnershipShareForPrimaryPerson')) return null
   const { asOfDate: _asOfDate, ...defaultDraft } = defaults
   const {
     nonSuperNominalReturnAfterTaxFees: _oldNonSuperReturn,
@@ -190,21 +200,35 @@ export function hydrateCalculatorDraft(serialized: string | null, defaults: Hous
 }
 
 export function loadCalculatorDraft(defaults: HouseholdDraft): HouseholdDraft {
-  if (typeof localStorage === 'undefined') return defaults
-  return hydrateCalculatorDraft(localStorage.getItem(CALCULATOR_STORAGE_KEY), defaults)
+  return loadCalculatorDraftState(defaults).draft
 }
 
 export function loadCalculatorDraftState(defaults: HouseholdDraft): HydratedCalculatorDraft {
-  if (typeof localStorage === 'undefined') return { draft: defaults, investmentReturnsMigrated: false }
-  return hydrateCalculatorDraftState(localStorage.getItem(CALCULATOR_STORAGE_KEY), defaults)
+  const { storage: _storage, saved: _saved, ...hydrated } = loadCalculatorDraftLoadState(defaults)
+  return hydrated
+}
+
+export function loadCalculatorDraftLoadState(defaults: HouseholdDraft): CalculatorDraftLoadState {
+  const read = readSaved(CALCULATOR_STORAGE_KEY)
+  if (!read.ok) {
+    return { draft: defaults, investmentReturnsMigrated: false, storage: 'unavailable', saved: false }
+  }
+  return {
+    ...hydrateCalculatorDraftState(read.value, defaults),
+    storage: 'available',
+    saved: read.value !== null,
+  }
 }
 
 export function hasSavedCalculatorDraft(): boolean {
-  return typeof localStorage !== 'undefined' && localStorage.getItem(CALCULATOR_STORAGE_KEY) !== null
+  const read = readSaved(CALCULATOR_STORAGE_KEY)
+  return read.ok && read.value !== null
 }
 
-export function saveCalculatorDraft(draft: HouseholdDraft, investmentReturnMigrationPending = false): void {
-  localStorage.setItem(CALCULATOR_STORAGE_KEY, serializeCalculatorDraft(draft, investmentReturnMigrationPending))
+export function saveCalculatorDraft(draft: HouseholdDraft, investmentReturnMigrationPending = false): boolean {
+  return writeSaved(CALCULATOR_STORAGE_KEY, serializeCalculatorDraft(draft, investmentReturnMigrationPending))
 }
 
-export function clearCalculatorDraft(): void { localStorage.removeItem(CALCULATOR_STORAGE_KEY) }
+export function clearCalculatorDraft(): boolean {
+  return removeSaved(CALCULATOR_STORAGE_KEY)
+}

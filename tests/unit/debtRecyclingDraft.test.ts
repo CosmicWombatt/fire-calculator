@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   debtRecyclingInputFromDraft,
@@ -6,7 +6,17 @@ import {
   deriveDebtRecyclingAmortisationTermMonths,
   updateDebtRecyclingMortgageDraft,
 } from '../../src/features/debt-recycling/debtRecyclingDraft'
-import { hydrateDebtRecyclingDraft, serializeDebtRecyclingDraft } from '../../src/features/debt-recycling/debtRecyclingPersistence'
+import {
+  clearDebtRecyclingDraft,
+  DEBT_RECYCLING_STORAGE_KEY,
+  hasSavedDebtRecyclingDraft,
+  hydrateDebtRecyclingDraft,
+  hydrateDebtRecyclingDraftState,
+  loadDebtRecyclingDraft,
+  loadDebtRecyclingDraftLoadState,
+  saveDebtRecyclingDraft,
+  serializeDebtRecyclingDraft,
+} from '../../src/features/debt-recycling/debtRecyclingPersistence'
 import { calculateMortgageRepaymentForTerm } from '../../src/model/debt'
 import { calculateBaselineMortgagePayoff } from '../../src/model/debtRecyclingComparison'
 
@@ -16,6 +26,114 @@ const mortgageDraft = {
   annualInterestRatePercent: '6',
   monthlyRepayment: String(calculateMortgageRepaymentForTerm(600_000, 0.06, 300)),
 }
+
+describe('debt-recycling draft storage', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('loads the example when reading the storage global throws', () => {
+    vi.stubGlobal('localStorage', undefined)
+    Object.defineProperty(globalThis, 'localStorage', {
+      get() { throw new DOMException('blocked', 'SecurityError') },
+      configurable: true,
+    })
+    expect(loadDebtRecyclingDraftLoadState()).toStrictEqual({
+      draft: defaultDebtRecyclingDraft, storage: 'unavailable', saved: false,
+    })
+    expect(loadDebtRecyclingDraft()).toBe(defaultDebtRecyclingDraft)
+    expect(hasSavedDebtRecyclingDraft()).toBe(false)
+  })
+
+  it('loads the example when getItem throws', () => {
+    vi.stubGlobal('localStorage', {
+      getItem() { throw new DOMException('blocked', 'SecurityError') },
+    })
+    expect(loadDebtRecyclingDraftLoadState()).toStrictEqual({
+      draft: defaultDebtRecyclingDraft, storage: 'unavailable', saved: false,
+    })
+  })
+
+  it('reports an absent value with one read', () => {
+    const getItem = vi.fn(() => null)
+    vi.stubGlobal('localStorage', { getItem })
+    expect(loadDebtRecyclingDraftLoadState()).toStrictEqual({
+      draft: defaultDebtRecyclingDraft, storage: 'available', saved: false,
+    })
+    expect(getItem).toHaveBeenCalledExactlyOnceWith(DEBT_RECYCLING_STORAGE_KEY)
+  })
+
+  it.each(['{bad', ''])('reports an unreadable saved value (%j) with one read', (value) => {
+    const getItem = vi.fn(() => value)
+    vi.stubGlobal('localStorage', { getItem })
+    expect(loadDebtRecyclingDraftLoadState()).toStrictEqual({
+      draft: defaultDebtRecyclingDraft, fallbackReason: 'unreadable', storage: 'available', saved: true,
+    })
+    expect(getItem).toHaveBeenCalledExactlyOnceWith(DEBT_RECYCLING_STORAGE_KEY)
+  })
+
+  it('restores a saved v2 draft with one read', () => {
+    const draft = { ...defaultDebtRecyclingDraft, currentLoanBalance: '777000' }
+    const getItem = vi.fn(() => serializeDebtRecyclingDraft(draft))
+    vi.stubGlobal('localStorage', { getItem })
+    expect(loadDebtRecyclingDraftLoadState()).toStrictEqual({ draft, storage: 'available', saved: true })
+    expect(getItem).toHaveBeenCalledExactlyOnceWith(DEBT_RECYCLING_STORAGE_KEY)
+  })
+
+  it('reports successful saves and clears', () => {
+    const setItem = vi.fn()
+    const removeItem = vi.fn()
+    vi.stubGlobal('localStorage', { setItem, removeItem })
+    expect(saveDebtRecyclingDraft(defaultDebtRecyclingDraft)).toBe(true)
+    expect(setItem).toHaveBeenCalledExactlyOnceWith(DEBT_RECYCLING_STORAGE_KEY, serializeDebtRecyclingDraft(defaultDebtRecyclingDraft))
+    expect(clearDebtRecyclingDraft()).toBe(true)
+    expect(removeItem).toHaveBeenCalledExactlyOnceWith(DEBT_RECYCLING_STORAGE_KEY)
+  })
+
+  it('reports failed saves and clears', () => {
+    vi.stubGlobal('localStorage', {
+      setItem() { throw new DOMException('full', 'QuotaExceededError') },
+      removeItem() { throw new DOMException('blocked', 'SecurityError') },
+    })
+    expect(saveDebtRecyclingDraft(defaultDebtRecyclingDraft)).toBe(false)
+    expect(clearDebtRecyclingDraft()).toBe(false)
+  })
+})
+
+describe('debt-recycling draft hydration', () => {
+  it.each([
+    '{bad',
+    '[]',
+    '{"version":3,"draft":{}}',
+    JSON.stringify({ version: 2, draft: { ...defaultDebtRecyclingDraft, currentLoanBalance: 5 } }),
+  ])('reports why a saved draft falls back (%s)', (serialized) => {
+    expect(hydrateDebtRecyclingDraftState(serialized)).toStrictEqual({
+      draft: defaultDebtRecyclingDraft, fallbackReason: 'unreadable',
+    })
+  })
+
+  it('uses the example without a fallback reason when nothing is saved', () => {
+    expect(hydrateDebtRecyclingDraftState(null)).toStrictEqual({ draft: defaultDebtRecyclingDraft })
+  })
+
+  it.each([1, 2])('restores only the 15 current draft fields from v%i', (version) => {
+    const saved = {
+      ...defaultDebtRecyclingDraft,
+      currentLoanBalance: '777000',
+      realisationStrategy: 'annual_sell_rebuy',
+      asOfDate: '2020-01-01',
+      extra: 'discarded',
+    }
+    const { draft, fallbackReason } = hydrateDebtRecyclingDraftState(JSON.stringify({ version, draft: saved }))
+    expect(fallbackReason).toBeUndefined()
+    expect(Object.keys(draft).sort()).toEqual(Object.keys(defaultDebtRecyclingDraft).sort())
+    expect(Object.keys(draft)).toHaveLength(15)
+    expect(draft.currentLoanBalance).toBe('777000')
+  })
+
+  it('round-trips the default draft through the state hydrator', () => {
+    expect(hydrateDebtRecyclingDraftState(serializeDebtRecyclingDraft(defaultDebtRecyclingDraft)).draft)
+      .toStrictEqual(defaultDebtRecyclingDraft)
+  })
+})
 
 describe('standalone debt-recycling draft', () => {
   it('maps the example draft to model units and strategy choices', () => {
