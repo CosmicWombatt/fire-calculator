@@ -314,6 +314,12 @@ describe('reserve-aware retirement date presentation', () => {
     expect(html).toContain('<summary><span>Needs attention</span><strong>1</strong></summary>')
   })
 
+  it('shows the plan-through value as an age in Planning context', () => {
+    const html = renderFireOutcome(fireResultFixture())
+    expect(html).toContain('>Plan runs until age</span><strong>Age 95</strong>')
+    expect(html).not.toContain('>Plan runs until age</span><strong>95</strong>')
+  })
+
   it('orders planning context immediately before final disclosures and omits the standalone ending target', () => {
     const html = renderFireOutcome(fireResultFixture({
       fireAgeByPerson: { you: 58, partner: 56 },
@@ -340,7 +346,7 @@ describe('reserve-aware retirement date presentation', () => {
     expect(html.match(/Investments needed to retire today/g)).toHaveLength(1)
     expect(html).not.toContain('Projection and tax adjustment')
     expect(html).toContain('Based on the full retirement projection, including progressive tax on investment income.')
-    expect(html).not.toContain('Target balance at the end of the plan')
+    expect(html).not.toContain('Amount to leave at the end')
     expect(html).toContain('Below ending-balance target')
   })
 

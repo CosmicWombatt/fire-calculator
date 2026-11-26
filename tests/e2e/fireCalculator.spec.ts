@@ -89,7 +89,7 @@ test('renders the approved result order and inspectable chart decompositions', a
   await expect(page.getByText('Accessible investments required if retirement began today.')).toBeVisible()
   await expect(page.getByText('This is not your current shortfall.')).toHaveCount(0)
   await expect(page.getByText('Projected funding exceeds the estimated later-retirement requirement.')).toBeVisible()
-  await expect(page.locator('.results-panel')).not.toContainText('Target balance at the end of the plan')
+  await expect(page.locator('.results-panel')).not.toContainText('Amount to leave at the end')
 
   const hierarchy = await page.locator('.results-panel').evaluate((panel) => {
     const targets: Array<[string, string]> = [
@@ -117,7 +117,7 @@ test('renders the approved result order and inspectable chart decompositions', a
   expect(hierarchy).toEqual([...hierarchy].sort((a, b) => a - b))
 
   await page.getByRole('button', { name: /Returns & horizon/ }).click()
-  await expect(page.getByLabel('Target balance at the end of the plan')).toBeVisible()
+  await expect(page.getByLabel('Amount to leave at the end')).toBeVisible()
 
   const assets = page.locator('.result-chart').filter({ hasText: 'Retirement assets' })
   await assets.getByLabel('Inspect month').fill('0')

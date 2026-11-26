@@ -38,7 +38,7 @@ describe('FIRE debt-recycling controls', () => {
 
       expect(plan.includes('<legend>While working</legend>')).toBe(modelsMortgage)
       expect(plan.includes('<legend>At retirement</legend>')).toBe(modelsMortgage)
-      expect(people.includes('the calculator models that debt-recycling deduction separately')).toBe(modelsMortgage)
+      expect(people.includes('the calculator is modelling that debt-recycling deduction separately')).toBe(modelsMortgage)
     },
   )
 

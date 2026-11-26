@@ -98,7 +98,7 @@ export function YourPlanSection({
                     invalid={error !== undefined}
                     describedBy={`${id}-help${error === undefined ? '' : ` ${id}-error`}`}
                   />
-                  <p className="field-help" id={`${id}-help`}>Annual contribution in addition to employer super.</p>
+                  <p className="field-help" id={`${id}-help`}>Annual pre-tax contribution in addition to employer super.</p>
                   {error !== undefined && (
                     <div className="field-error" id={`${id}-error`}>
                       <p>{error.message}</p>
