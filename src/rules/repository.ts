@@ -30,7 +30,7 @@ export interface VersionedRuleValue<T> {
   indexation?: RuleIndexation
 }
 
-export interface ResidentIncomeTaxBracket {
+export type ResidentIncomeTaxBracket = {
   threshold: number
   baseTax: number
   marginalRate: number
@@ -83,17 +83,17 @@ export interface SuperRuleSet {
   unrestrictedAccessAge: VersionedRuleValue<number>
 }
 
-export interface PensionDeemingThresholds {
+export type PensionDeemingThresholds = {
   single: number
   coupleCombined: number
 }
 
-export interface PensionRelationshipAmounts {
+export type PensionRelationshipAmounts = {
   single: number
   coupleCombined: number
 }
 
-export interface PensionAssetThresholds {
+export type PensionAssetThresholds = {
   homeowner: PensionRelationshipAmounts
   nonHomeowner: PensionRelationshipAmounts
 }
@@ -132,11 +132,27 @@ export interface RuleValueProvenance {
   roundingMethod: string | undefined
 }
 
+export function explicitRuleValueProvenance(rule: VersionedRuleValue<unknown>): RuleValueProvenance {
+  return {
+    status: 'explicit',
+    unsupported: false,
+    metadata: rule.metadata,
+    configuredFuturePolicy: rule.futurePolicy,
+    appliedFuturePolicy: null,
+    explicitHorizonEnd: rule.metadata.effectiveTo,
+    adjustmentsApplied: 0,
+    proxy: null,
+    roundingMethod: rule.indexation?.roundingMethod,
+  }
+}
+
 export interface ResolvedRuleValue<T> {
   status: 'resolved'
   ruleKind: RuleKind
   requestedDate: ISODate
   value: T
+  /** Original rule-file values when continuation changes the resolved values. */
+  storedValue?: T
   metadata: RuleMetadata
   configuredFuturePolicy: FutureRulePolicy
   appliedFuturePolicy: FutureRulePolicy | null

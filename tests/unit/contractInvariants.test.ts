@@ -289,6 +289,10 @@ function expectMoneyBasis(value: unknown, path: string, field?: string) {
   if (value === null || typeof value !== 'object') return
   const row = Object.entries(value)
   for (const [key, child] of row) {
+    // MODEL §18 gives these payloads the units and field names of their rule files.
+    const isVersionValues = key === 'values' && path.startsWith('result.ruleSetSummary.versionsUsed.')
+    const isResolvedValue = key === 'value' && path.startsWith('result.ruleSetSummary.') && path.includes('.values.')
+    if (isVersionValues || isResolvedValue) continue
     const childPath = Array.isArray(value) ? `${path}[${key}]` : `${path}.${key}`
     if (typeof child === 'number') {
       // Map entries use person IDs as keys and take their units from the enclosing field.

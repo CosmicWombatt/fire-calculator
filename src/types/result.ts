@@ -1,9 +1,56 @@
-import type { ISODate } from './inputs'
+import type { MissingRuleCoverage, RuleMetadata, RuleValueProvenance } from '../rules/repository'
+import type { FutureRulePolicy, ISODate } from './inputs'
 import type { ProjectionMonth } from './projection'
 import type { ModelWarning } from './warnings'
 
-// The specification names these summaries but does not yet define their fields.
-export type RuleSetSummary = Record<string, unknown>
+export type RuleFamily = 'tax' | 'medicare' | 'super' | 'pension'
+export type StoredRuleValue =
+  | number | string | boolean
+  | readonly StoredRuleValue[]
+  | { readonly [key: string]: StoredRuleValue }
+
+export interface RuleValueSummary extends RuleValueProvenance {
+  value: StoredRuleValue
+  projectedFromEffectiveFrom?: ISODate
+}
+
+export type RuleResolutionSummary =
+  | {
+      status: 'resolved'
+      requestedDate: ISODate
+      metadata: RuleMetadata
+      configuredFuturePolicy: FutureRulePolicy
+      appliedFuturePolicy: FutureRulePolicy | null
+      explicitKnownHorizonEnd?: ISODate
+      projectedBeyondKnownHorizon: boolean
+      unsupportedStatutoryIndexation: boolean
+      values: Record<string, RuleValueSummary>
+    }
+  | MissingRuleCoverage
+
+export interface RuleVersionUsed {
+  effectiveFrom: ISODate
+  effectiveTo?: ISODate
+  sourceName: string
+  sourceUrl: string
+  retrievedAt: ISODate
+  firstMonth: ISODate
+  lastMonth: ISODate
+  values: Record<string, StoredRuleValue>
+}
+
+export interface RuleSetSummary<F extends RuleFamily = RuleFamily> {
+  asOf: Record<F, RuleResolutionSummary>
+  projectionEnd: Record<F, RuleResolutionSummary>
+  versionsUsed: Record<F, RuleVersionUsed[]>
+  methodology?: {
+    cpiProxy: number
+    nationalRealWageGrowthProxy: number
+    nationalNominalWageGrowthProxy: number
+    deductions: string
+    agePensionRate: string
+  }
+}
 export type AssumptionsSummary = Record<string, unknown>
 
 export type SequenceOfReturnsScenarioId =

@@ -4,6 +4,7 @@ import { MODEL_VERSION } from '../../src/engine'
 import { buildSecondaryFireResultView, capitalBreakdownUnavailable, solverFailureLines } from '../../src/features/calculator/fireResultView'
 import type { FireResult } from '../../src/types/result'
 import type { ProjectionMonth } from '../../src/types/projection'
+import { emptyRuleSetSummary } from '../helpers/emptyRuleSetSummary'
 
 function month(overrides: Partial<ProjectionMonth> = {}): ProjectionMonth {
   return {
@@ -43,7 +44,9 @@ function resultWithGap(signedGap: number, positiveAtFire: number): FireResult {
     concessionalCapHeadroomRealByPerson: { you: 0 },
     superAccessByPerson: { you: { accessDate: '2040-01-01', projectedBalanceAtAccessReal: 500_000 } },
     sequenceOfReturns: null,
-    validation: { authoritativeRetirementSimulationValidated: true }, ruleSetSummary: {}, assumptionsSummary: {}, warnings: [], projection: [],
+    validation: { authoritativeRetirementSimulationValidated: true },
+    ruleSetSummary: emptyRuleSetSummary('2026-01-01', '2060-01-01'),
+    assumptionsSummary: {}, warnings: [], projection: [],
   }
 }
 

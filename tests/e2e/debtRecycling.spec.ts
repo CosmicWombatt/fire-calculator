@@ -13,13 +13,13 @@ import {
 import { localTodayISODate } from '../../src/features/calculator/sessionDate'
 import { formatDetailMoney, formatHeadlineMoney } from '../../src/features/displayMoney'
 import { calculateDebtRecyclingScenarioMatrix } from '../../src/model/debtRecyclingScenarioMatrix'
-import type { DebtRecyclingComparisonInput, DebtRecyclingScenarioMatrixResult } from '../../src/types/debtRecycling'
+import type { DebtRecyclingComparisonInput } from '../../src/types/debtRecycling'
 
 declare global {
   interface Window {
     debtRecyclingWorkerRequests: Array<{
       input: DebtRecyclingComparisonInput
-      resolve: (result: DebtRecyclingScenarioMatrixResult) => void
+      resolve: (result: object) => void
       reject: (error: Error) => void
     }>
   }
@@ -42,7 +42,8 @@ async function mockDebtRecyclingWorkerClient(page: Page): Promise<void> {
 async function resolveWorkerRequest(page: Page, index = -1): Promise<void> {
   await expect.poll(() => workerRequestCount(page)).toBeGreaterThan(Math.max(index, 0))
   const input = await page.evaluate((index) => window.debtRecyclingWorkerRequests.at(index)!.input, index)
-  const result = calculateDebtRecyclingScenarioMatrix(input)
+  // Playwright's argument type recursively unwraps handles, so use the wire object's type here.
+  const result: object = calculateDebtRecyclingScenarioMatrix(input)
   await page.evaluate(({ index, result }) => window.debtRecyclingWorkerRequests.at(index)!.resolve(result), { index, result })
 }
 

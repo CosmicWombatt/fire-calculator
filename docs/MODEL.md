@@ -3774,7 +3774,60 @@ When `fireDate` is null, `ringfencedOffsetEmergencyCashAtFireReal` and `mortgage
 
 `projectedEndingBalanceAtFireReal` is the ending investable assets of the final `fireDate` simulation at `projectionEndDate`, including any unused retirement cash reserve, in as-of-date dollars. `additionalProjectedLegacyFromAdditionalWorkReal` is that amount less the ending investable assets of the `financialIndependenceDate` simulation. It therefore includes the effect of waiting for strategy readiness as well as the selected extra work. Both are `null` when `fireDate` is null.
 
-`ruleSetSummary` gives, for each rule family (tax, Medicare, super, Age Pension), the resolved rule version and continuation policy at `asOfDate` and at `projectionEndDate`, with source metadata, plus the CPI and wage-growth proxies (§4.7). For each value it also gives its provenance: status (explicit, indexed, held or approximated), whether its indexation is unsupported, the source metadata of the explicit value, the configured and applied policy, its explicit horizon (`explicitHorizonEnd`), the number of adjustments applied, the proxy used and the rounding method. Each value entry also carries `value`: the resolved value at that date in the units stored in its rule file (per fortnight stays per fortnight; a schedule such as tax brackets is the stored structure). The families are keyed `tax`, `medicare`, `super` and `pension`. Each family also has `versionsUsed`: every rule version (explicit rule file) the returned `projection` resolves in any month, in date order, each with its `effectiveFrom`, `effectiveTo`, `sourceName`, `sourceUrl`, `retrievedAt`, the first and last projection months that use it, and its own explicit `values` (name and stored value). A value projected beyond its explicit horizon gives, in `projectedFromEffectiveFrom`, the `effectiveFrom` of the version it is projected from. `RuleSetSummary` is a typed interface, not an open record. `assumptionsSummary` echoes the model assumptions and ownership inputs and names the investment-tax method. It also holds `searchDiagnostics` and `performanceDiagnostics` (candidate months examined and simulation and solver counts, §24), which are diagnostic and never user copy.
+`ruleSetSummary` gives, for each rule family (tax, Medicare, super, Age Pension), the resolved rule version and continuation policy at `asOfDate` and at `projectionEndDate`, with source metadata, plus the CPI and wage-growth proxies (§4.7). For each value it also gives its provenance: status (explicit, indexed, held or approximated), whether its indexation is unsupported, the source metadata of the explicit value, the configured and applied policy, its explicit horizon (`explicitHorizonEnd`), the number of adjustments applied, the proxy used and the rounding method. Each value entry also carries `value`: the resolved value at that date in the units stored in its rule file (per fortnight stays per fortnight; a schedule such as tax brackets is the stored structure). The families are keyed `tax`, `medicare`, `super` and `pension`. Each family also has `versionsUsed`: every rule version (explicit rule file) the returned `projection` resolves in any month, in date order, each with its `effectiveFrom`, `effectiveTo`, `sourceName`, `sourceUrl`, `retrievedAt`, the first and last projection months that use it, and its own explicit `values` (name and stored value). A value projected beyond its explicit horizon gives, in `projectedFromEffectiveFrom`, the `effectiveFrom` of the version it is projected from. `RuleSetSummary` is a typed interface, not an open record:
+
+```ts
+type RuleFamily = 'tax' | 'medicare' | 'super' | 'pension';
+type StoredRuleValue =
+  | number | string | boolean
+  | readonly StoredRuleValue[]
+  | { readonly [key: string]: StoredRuleValue };
+
+interface RuleValueSummary extends RuleValueProvenance { // repository.ts
+  value: StoredRuleValue;
+  projectedFromEffectiveFrom?: ISODate; // present when status is not 'explicit'
+}
+
+type RuleResolutionSummary =
+  | {
+      status: 'resolved';
+      requestedDate: ISODate;
+      metadata: RuleMetadata; // the family version resolved, or projected from
+      configuredFuturePolicy: FutureRulePolicy;
+      appliedFuturePolicy: FutureRulePolicy | null;
+      explicitKnownHorizonEnd?: ISODate;
+      projectedBeyondKnownHorizon: boolean;
+      unsupportedStatutoryIndexation: boolean;
+      values: Record<string, RuleValueSummary>;
+    }
+  | MissingRuleCoverage; // repository.ts
+
+interface RuleVersionUsed {
+  effectiveFrom: ISODate;
+  effectiveTo?: ISODate;
+  sourceName: string;
+  sourceUrl: string;
+  retrievedAt: ISODate;
+  firstMonth: ISODate; // first projection month (YYYY-MM-01) that resolves this version
+  lastMonth: ISODate;  // last such month
+  values: Record<string, StoredRuleValue>; // every value in the version's rule file, as stored
+}
+
+interface RuleSetSummary<F extends RuleFamily = RuleFamily> {
+  asOf: Record<F, RuleResolutionSummary>;
+  projectionEnd: Record<F, RuleResolutionSummary>;
+  versionsUsed: Record<F, RuleVersionUsed[]>;
+  methodology?: {
+    cpiProxy: number;
+    nationalRealWageGrowthProxy: number;
+    nationalNominalWageGrowthProxy: number;
+    deductions: string;
+    agePensionRate: string;
+  }; // FIRE only
+}
+```
+
+A family version is identified by the family-level metadata the repository resolves; a month beyond the last version's horizon resolves, and so uses, the version it is projected from. FIRE resolves each projection month at the later of its `date` and `asOfDate`. The Debt Recycling result (`DEBT_RECYCLING.md` §21.3) is a `RuleSetSummary<'tax' | 'medicare'>` with no `methodology`; its months run from the model-start month through the month of `comparisonDate`, where the terminal embedded CGT is resolved, each resolved at its last day as the engine does, and its `projectionEnd` is resolved at the last day of `comparisonDate`'s month. `assumptionsSummary` echoes the model assumptions and ownership inputs and names the investment-tax method. It also holds `searchDiagnostics` and `performanceDiagnostics` (candidate months examined and simulation and solver counts, §24), which are diagnostic and never user copy.
 
 If no candidate passes the authoritative normal retirement simulation before `projectionEndDate`, `financialIndependenceDate`, `strategyReadyDate` and `fireDate` are all `null`.
 

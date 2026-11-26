@@ -1,4 +1,5 @@
 import type { ISODate, ModelAssumptions, MortgageInput } from './inputs'
+import type { RuleSetSummary } from './result'
 
 export interface MortgageDebtState {
   privateDebt: number
@@ -301,6 +302,7 @@ export interface HighestFamilyOutcome {
 export interface DebtRecyclingScenarioMatrixResult {
   modelVersion: string
   asOfDate: ISODate
+  ruleSetSummary: RuleSetSummary<'tax' | 'medicare'>
   comparisonDate: ISODate
   selected: DebtRecyclingComparisonResult
   selectedWealthSeries: DebtRecyclingStrategyWealthSeries[]

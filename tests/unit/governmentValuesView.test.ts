@@ -21,8 +21,10 @@ describe('government values view', () => {
       proxy: 'your Inflation assumption',
       roundingMethod: 'unrounded',
     })
-    const projectionEnd = result.ruleSetSummary.projectionEnd as Record<string, { values: Record<string, unknown> }>
-    const rawKeys = Object.values(projectionEnd).flatMap(({ values }) => Object.keys(values))
+    const rawKeys = Object.values(result.ruleSetSummary.projectionEnd).flatMap((resolution) => {
+      expect.assert(resolution.status === 'resolved')
+      return Object.keys(resolution.values)
+    })
     for (const { projectedValues } of families) {
       for (const { label } of projectedValues) expect(rawKeys).not.toContain(label)
     }

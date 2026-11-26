@@ -33,10 +33,15 @@ export type {
   AssumptionsSummary,
   FireCapitalRequirement,
   FireResult,
+  RuleFamily,
+  RuleResolutionSummary,
   RuleSetSummary,
+  RuleValueSummary,
+  RuleVersionUsed,
   SequenceOfReturnsResult,
   SequenceOfReturnsScenarioId,
   SequenceOfReturnsScenarioResult,
+  StoredRuleValue,
 } from './types/result'
 export type { PersonProjection, ProjectionMonth } from './types/projection'
 export type { ModelWarning, ModelWarningCode } from './types/warnings'

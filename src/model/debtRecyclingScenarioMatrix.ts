@@ -1,5 +1,8 @@
 import { australianRuleRepository } from '../rules/repository'
+import { buildVersionsUsed, summariseResolution } from '../rules/ruleSetSummary'
 import type { DebtRecycleScenarioCase, DebtRecyclingComparisonInput, DebtRecyclingScenarioMatrixResult, DebtRecyclingStrategyWealthSeries, DirectInvestScenarioCase, HighestFamilyOutcome, InvestmentOwnership, OffsetScenarioCase, RecyclingTrancheStrategy, ScenarioComparisonEntry, ScenarioComparisonGroup } from '../types/debtRecycling'
+import type { ISODate } from '../types/inputs'
+import { addCalendarMonths, getProjectionStartMonth, lastDayOfMonth } from './dates'
 import { calculateDebtRecyclingBaselineComparison, simulateBaselineScenario, simulateDebtRecycleScenario, type DebtRecyclingComparisonRuleResolver } from './debtRecyclingComparison'
 import { MODEL_VERSION } from './modelVersion'
 
@@ -37,6 +40,36 @@ function comparisonGroups<T>(cases: readonly T[], id: (item: T) => string, entry
 const directEntry = (item: DirectInvestScenarioCase): ScenarioComparisonEntry => ({ scenarioId: item.id, directOwnership: item.directOwnership, afterTaxStrategyWealthReal: item.result.afterTaxStrategyWealthReal, differenceFromHighestOutcomeReal: 0, isTiedHighestOutcome: false })
 const debtEntry = (item: DebtRecycleScenarioCase): ScenarioComparisonEntry => ({ scenarioId: item.id, directOwnership: item.directOwnership, debtRecyclingOwnership: item.debtRecyclingOwnership, trancheStrategy: item.trancheStrategy, afterTaxStrategyWealthReal: item.result.afterTaxStrategyWealthReal, differenceFromHighestOutcomeReal: 0, isTiedHighestOutcome: false, recyclingEventCount: item.result.recyclingEventCount, totalRecycledNominal: item.result.totalRecycledNominal, firstRecyclingDate: item.result.firstRecyclingDate, lastRecyclingDate: item.result.lastRecyclingDate, averageMonthsBetweenRecyclingEvents: item.result.averageMonthsBetweenRecyclingEvents, loanSplitsRequired: item.result.loanSplitsRequired, maximumInvestmentLoanSplits: item.result.maximumInvestmentLoanSplits })
 
+function buildRuleSetSummary(
+  asOfDate: ISODate,
+  comparisonDate: ISODate,
+  monthsSimulated: number,
+  rules: DebtRecyclingComparisonRuleResolver,
+): DebtRecyclingScenarioMatrixResult['ruleSetSummary'] {
+  const startMonth = getProjectionStartMonth(asOfDate)
+  const months = Array.from({ length: monthsSimulated + 1 }, (_, index) => {
+    const month = addCalendarMonths(startMonth, index)
+    return { month, resolveAt: lastDayOfMonth(month) }
+  })
+  const endDate = lastDayOfMonth(comparisonDate)
+  const resolveTax = rules.resolveTax ?? australianRuleRepository.resolveTax
+  const resolveMedicare = rules.resolveMedicare ?? australianRuleRepository.resolveMedicare
+  return {
+    asOf: {
+      tax: summariseResolution(resolveTax(asOfDate)),
+      medicare: summariseResolution(resolveMedicare(asOfDate)),
+    },
+    projectionEnd: {
+      tax: summariseResolution(resolveTax(endDate)),
+      medicare: summariseResolution(resolveMedicare(endDate)),
+    },
+    versionsUsed: {
+      tax: buildVersionsUsed(months, resolveTax),
+      medicare: buildVersionsUsed(months, resolveMedicare),
+    },
+  }
+}
+
 export function calculateDebtRecyclingScenarioMatrix(input: DebtRecyclingComparisonInput, rules: DebtRecyclingComparisonRuleResolver = australianRuleRepository): DebtRecyclingScenarioMatrixResult {
   const selected = calculateDebtRecyclingBaselineComparison(input, rules)
   const supported = ownerships(input); const date = selected.comparisonDate; const months = selected.offset.monthsSimulated
@@ -67,6 +100,7 @@ export function calculateDebtRecyclingScenarioMatrix(input: DebtRecyclingCompari
   return {
     modelVersion: MODEL_VERSION,
     asOfDate: input.asOfDate,
+    ruleSetSummary: buildRuleSetSummary(input.asOfDate, date, months, rules),
     comparisonDate: date, selected, selectedWealthSeries, offset: { cases: offsets.cases, highestOutcomeCases: offsets.highest }, directInvest: { cases: directs.cases, highestOutcomeCases: directs.highest, ownershipComparisons: comparisonGroups(directs.cases, () => 'direct_ownership', directEntry) }, debtRecycle: { cases: debts.cases, highestOutcomeCases: debts.highest, directOwnershipComparisons: comparisonGroups(debts.cases, (item) => `dr_direct_ownership|recycled:${ownershipId(item.debtRecyclingOwnership)}|${trancheStrategyId(item.trancheStrategy)}`, debtEntry), debtRecyclingOwnershipComparisons: comparisonGroups(debts.cases, (item) => `dr_recycled_ownership|direct:${ownershipId(item.directOwnership)}|${trancheStrategyId(item.trancheStrategy)}`, debtEntry), trancheComparisons: comparisonGroups(debts.cases, (item) => `debt_tranche|direct:${ownershipId(item.directOwnership)}|recycled:${ownershipId(item.debtRecyclingOwnership)}`, debtEntry), highestOutcomeDifferenceVsBestDirectInvestReal: bestDebt - bestDirect }, overall: { familyHighestOutcomes: markedFamily, highestProjectedOutcomes: markedFamily.filter((item) => item.isTiedHighestOverall), bestDirectInvestDifferenceVsBestOffsetReal: bestDirect - bestOffset, bestDebtRecycleDifferenceVsBestOffsetReal: bestDebt - bestOffset, bestDebtRecycleDifferenceVsBestDirectInvestReal: bestDebt - bestDirect },
   }
 }

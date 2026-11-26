@@ -435,7 +435,7 @@ Parameterized tests use the exact title pattern declared in the test file.
 | 23.1.S39 | `buildProjectionYears` on a hand-built mid-year ledger (§17.2) | Gap |  | M5 T4. |
 | 23.1.S40 | repeated runs and structured clone deep-equal (§18.1, invariant 94) | Covered | `tests/unit/reproducibility.test.ts` › `reproduces the FIRE example on repeated runs and through a structured clone`<br>`tests/unit/reproducibility.test.ts` › `returns versioned Debt Recycling results that are reproducible through repeated runs and a structured clone` |  |
 | 23.1.S41 | stored example fingerprint fails without a `MODEL_VERSION` bump (§18.1) | Covered | `tests/golden/modelVersionFingerprint.golden.test.ts` › `matches the version of the stored fingerprints`<br>`tests/golden/modelVersionFingerprint.golden.test.ts` › `matches the stored FIRE example fingerprint`<br>`tests/golden/modelVersionFingerprint.golden.test.ts` › `matches the stored Debt Recycling example fingerprint` |  |
-| 23.1.S42 | `ruleSetSummary.versionsUsed` and each value's `value` (§18) | Gap |  | M5 T2. |
+| 23.1.S42 | `ruleSetSummary.versionsUsed` and each value's `value` (§18) | Covered | `tests/unit/ruleSetSummary.test.ts` › `lists each family version with its source, month range and stored values`<br>`tests/unit/ruleSetSummary.test.ts` › `includes resolved as-of values and omits projection origins for explicit values`<br>`tests/unit/ruleSetSummary.test.ts` › `lists tax and Medicare only, including rules for the comparison month` |  |
 | 23.1.S43 | worst-case result structured-clone size under the §24 budget | Gap |  | M5 T3b. |
 
 ## MODEL §23.2 boundary tests

@@ -3,6 +3,7 @@ import type { ISODate } from '../types/inputs'
 import { NATIONAL_REAL_WAGE_GROWTH, annualFactor, julyAdjustmentCount, pensionAdjustmentCount, roundDownToIncrement, roundToIncrement } from './indexation'
 import {
   australianRuleRepository,
+  explicitRuleValueProvenance,
   type MedicareRuleSet,
   type PensionRelationshipAmounts,
   type PensionRuleSet,
@@ -145,17 +146,7 @@ function projectMembers<T>(
 
     const member = value[name]
     const horizon = member.metadata.effectiveTo
-    const provenance: RuleValueProvenance = {
-      status: 'explicit',
-      unsupported: false,
-      metadata: member.metadata,
-      configuredFuturePolicy: member.futurePolicy,
-      appliedFuturePolicy: null,
-      explicitHorizonEnd: horizon,
-      adjustmentsApplied: 0,
-      proxy: null,
-      roundingMethod: member.indexation?.roundingMethod,
-    }
+    const provenance = explicitRuleValueProvenance(member)
     if (horizon !== undefined && compareISODates(date, horizon) > 0) {
       const method = registry[name]
       const statutory = member.futurePolicy === 'statutory_indexation'
@@ -185,7 +176,7 @@ function projectMembers<T>(
   const usesIndexation = provenance.some(({ appliedFuturePolicy }) => appliedFuturePolicy === 'statutory_indexation')
   return {
     ...resolution,
-    value: usesIndexation ? value : resolution.value,
+    ...(usesIndexation ? { value, storedValue: resolution.storedValue ?? resolution.value } : {}),
     values,
     appliedFuturePolicy: usesIndexation ? 'statutory_indexation' : projectedBeyondKnownHorizon ? 'hold_nominal' : null,
     projectedBeyondKnownHorizon,

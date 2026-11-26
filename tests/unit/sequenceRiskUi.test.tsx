@@ -13,6 +13,7 @@ import type {
   SequenceOfReturnsResult,
   SequenceOfReturnsScenarioResult,
 } from '../../src/engine'
+import { emptyRuleSetSummary } from '../helpers/emptyRuleSetSummary'
 
 const solverWarning = { code: 'SOLVER_FAILED_TO_BRACKET', message: 'Solver diagnostic.' } as const
 const planningHelper = 'Core accessible investments required if retirement began today, before any selected retirement cash reserve.'
@@ -60,7 +61,7 @@ function fireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
     },
     sequenceOfReturns: null,
     validation: { authoritativeRetirementSimulationValidated: true },
-    ruleSetSummary: {},
+    ruleSetSummary: emptyRuleSetSummary('2026-01-01', '2080-01-01'),
     assumptionsSummary: { retirementCashReserveMonths: 24 },
     warnings: [],
     projection: [],
@@ -103,9 +104,7 @@ describe('result assumptions and warnings', () => {
   }, 15_000)
 
   it('shows Not available for a missing government rule family entry', () => {
-    const html = renderFireOutcome(fireResultFixture({
-      ruleSetSummary: { projectionEnd: { pension: { status: 'missing', reason: 'gap_in_coverage' } } },
-    }))
+    const html = renderFireOutcome(fireResultFixture())
     const provenance = html.match(/<details class="rule-provenance">.*?<\/details>/)?.[0]
 
     expect(provenance).toMatch(/Age Pension.*At plan end \(1 Jan 2080\).*Not available/)
