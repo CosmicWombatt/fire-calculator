@@ -1024,7 +1024,9 @@ The primary helper stays concise:
 
 Provide the fuller rule detail through accessible help or methodology:
 
-**Enter your expected total deductible expenses. From 2026–27 the calculation applies the available $1,000 minimum deduction where eligible. If your expected total is higher, enter that total.**
+**Enter your expected total deductible expenses. From 2026–27 the calculation applies the available minimum work deduction where eligible. If your expected total is higher, enter that total.**
+
+The amount of the minimum deduction comes from the rule files (`MODEL.md` §7.1, §27) and is not written into this copy.
 
 The UI does not ask users to classify deductions for WATO. The engine uses the same effective deduction as a deliberate v1 approximation.
 
