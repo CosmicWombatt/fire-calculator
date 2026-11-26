@@ -85,6 +85,154 @@ async function openDebtRecycling(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Debt Recycling', exact: true })).toBeVisible()
 }
 
+test.describe('Debt Recycling saved drafts', () => {
+  const unrestoredText = "Your saved scenario couldn't be restored. The example scenario is shown instead."
+  const undeletedText = "Your saved scenario couldn't be deleted from this device."
+  const resetConfirmation = 'Reset the Debt Recycling calculator to the example figures? This deletes the Debt Recycling scenario saved on this device.'
+
+  const footerLabel = (page: Page) => page.locator('.app-footer > span')
+  const loanBalance = (page: Page) => page.getByLabel('Current home loan balance')
+  const readSaved = (page: Page) => page.evaluate((key) => localStorage.getItem(key), DEBT_RECYCLING_STORAGE_KEY)
+  const writeSaved = (page: Page, value: string) => page.evaluate(
+    ({ key, value }) => localStorage.setItem(key, value), { key: DEBT_RECYCLING_STORAGE_KEY, value },
+  )
+
+  async function resetDebtRecycling(page: Page): Promise<void> {
+    const confirmation = page.waitForEvent('dialog').then(async (dialog) => {
+      const message = dialog.message()
+      await dialog.accept()
+      return message
+    })
+    await page.getByRole('button', { name: 'Reset Debt Recycling calculator' }).click()
+    expect(await confirmation).toBe(resetConfirmation)
+  }
+
+  const invalidDraft = JSON.parse(serializeDebtRecyclingDraft(defaultDebtRecyclingDraft))
+  invalidDraft.draft.currentLoanBalance = 5
+  for (const [description, seed] of [
+    ['corrupt JSON', '{bad'],
+    ['an unknown schema version', '{"version":3,"draft":{}}'],
+    ['a non-string loan balance', JSON.stringify(invalidDraft)],
+  ] as const) {
+    test(`preserves ${description} until the first edit and keeps the notice until dismissed`, async ({ page }) => {
+      await openDebtRecycling(page)
+      await writeSaved(page, seed)
+      await page.reload()
+
+      const notice = page.getByRole('complementary', { name: unrestoredText, exact: true })
+      await expect(notice.getByText(unrestoredText, { exact: true })).toBeVisible()
+      await expect(footerLabel(page)).toHaveText('Example figures')
+      await expect(page.locator('.dr-example-label')).toHaveText('Example figures')
+      await expect(loanBalance(page)).toHaveValue(defaultDebtRecyclingDraft.currentLoanBalance)
+      await waitForCurrent(page)
+      expect(await readSaved(page)).toBe(seed)
+
+      await loanBalance(page).fill('500000')
+      await expect(footerLabel(page)).toHaveText('Saved on this device')
+      expect(JSON.parse((await readSaved(page))!)).toMatchObject({
+        version: 2,
+        draft: { currentLoanBalance: '500000' },
+      })
+      await expect(page.locator('.dr-example-label')).toHaveCount(0)
+      await expect(notice).toBeVisible()
+      await notice.getByRole('button', { name: 'Dismiss', exact: true }).click()
+      await expect(notice).toHaveCount(0)
+    })
+  }
+
+  test('shows the untouched example and leaves storage empty', async ({ page }) => {
+    await openDebtRecycling(page)
+    await expect(footerLabel(page)).toHaveText('Example figures')
+    await waitForCurrent(page)
+    expect(await readSaved(page)).toBeNull()
+  })
+
+  for (const [group, label, field, value] of [
+    ['Loan split strategy', '$100k splits', 'trancheStrategy', '100000'],
+    ['Owner of direct investments', 'Partner', 'directOwnership', 'partner'],
+    ['Owner of debt-recycled investments', 'Partner', 'debtRecyclingOwnership', 'partner'],
+    ['Household type', 'Single', 'relationshipStatus', 'single'],
+  ] as const) {
+    test(`saves when only ${group.toLowerCase()} changes on the example`, async ({ page }) => {
+      await openDebtRecycling(page)
+      await expect(footerLabel(page)).toHaveText('Example figures')
+      await page.getByRole('group', { name: group, exact: true }).getByLabel(label, { exact: true }).check()
+      await expect(footerLabel(page)).toHaveText('Saved on this device')
+      expect(JSON.parse((await readSaved(page))!)).toMatchObject({
+        version: 2,
+        draft: { [field]: value },
+      })
+    })
+  }
+
+  test('labels a restored v2 draft as saved before any edit', async ({ page }) => {
+    await openDebtRecycling(page)
+    await writeSaved(page, serializeDebtRecyclingDraft({ ...defaultDebtRecyclingDraft, currentLoanBalance: '500000' }))
+    await page.reload()
+
+    await expect(footerLabel(page)).toHaveText('Saved on this device')
+    await expect(page.locator('aside.migration-notice')).toHaveCount(0)
+    await expect(loanBalance(page)).toHaveValue('500000')
+  })
+
+  test('calculates when localStorage access throws and labels edits as unsaved', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        get() { throw new DOMException('Storage is unavailable', 'SecurityError') },
+      })
+    })
+    await openDebtRecycling(page)
+    await waitForCurrent(page)
+    await expect(footerLabel(page)).toHaveText('Example figures')
+    await loanBalance(page).fill('500000')
+    await expect(footerLabel(page)).toHaveText('Not saved on this device')
+    await expect(page.locator('.dr-example-label')).toHaveCount(0)
+  })
+
+  test('labels edits as unsaved when setItem throws', async ({ page }) => {
+    await page.addInitScript(() => {
+      Storage.prototype.setItem = () => { throw new DOMException('Storage is full', 'QuotaExceededError') }
+    })
+    await openDebtRecycling(page)
+    await loanBalance(page).fill('500000')
+    await expect(footerLabel(page)).toHaveText('Not saved on this device')
+    expect(await readSaved(page)).toBeNull()
+  })
+
+  test('removes the saved draft when reset is confirmed', async ({ page }) => {
+    await openDebtRecycling(page)
+    await loanBalance(page).fill('500000')
+    await expect(footerLabel(page)).toHaveText('Saved on this device')
+    expect(await readSaved(page)).not.toBeNull()
+    await resetDebtRecycling(page)
+
+    await expect(footerLabel(page)).toHaveText('Example figures')
+    expect(await readSaved(page)).toBeNull()
+    await page.reload()
+    await expect(footerLabel(page)).toHaveText('Example figures')
+    await expect(loanBalance(page)).toHaveValue(defaultDebtRecyclingDraft.currentLoanBalance)
+  })
+
+  test('restores the example and reports a failed deletion on reset', async ({ page }) => {
+    await page.addInitScript(() => {
+      Storage.prototype.removeItem = () => { throw new DOMException('Cannot remove saved draft', 'SecurityError') }
+    })
+    await openDebtRecycling(page)
+    await loanBalance(page).fill('500000')
+    await expect(footerLabel(page)).toHaveText('Saved on this device')
+    const saved = await readSaved(page)
+    await resetDebtRecycling(page)
+
+    await expect(footerLabel(page)).toHaveText('Example figures')
+    await expect(loanBalance(page)).toHaveValue(defaultDebtRecyclingDraft.currentLoanBalance)
+    const notice = page.getByRole('complementary', { name: undeletedText, exact: true })
+    await expect(notice.getByText(undeletedText, { exact: true })).toBeVisible()
+    expect(await readSaved(page)).toBe(saved)
+    await notice.getByRole('button', { name: 'Dismiss', exact: true }).click()
+    await expect(notice).toHaveCount(0)
+  })
+})
+
 for (const [width, saved] of [[1440, false], [768, true]] as const) {
   test(`calculates the ${saved ? 'saved draft' : 'example'} on first load at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 })

@@ -23,7 +23,7 @@ import { localTodayISODate } from './features/calculator/sessionDate'
 import { SecondaryFireResults } from './features/calculator/SecondaryFireResults'
 import { solverFailureLines } from './features/calculator/fireResultView'
 import { YourPlanSection } from './features/calculator/YourPlanSection'
-import { clearCalculatorDraft, hasSavedCalculatorDraft, loadCalculatorDraftState, saveCalculatorDraft } from './features/calculator/calculatorPersistence'
+import { clearCalculatorDraft, loadCalculatorDraftLoadState, saveCalculatorDraft } from './features/calculator/calculatorPersistence'
 import { DebtRecyclingPage } from './features/debt-recycling/DebtRecyclingPage'
 import { formatHeadlineMoney } from './features/displayMoney'
 const sectionGroups = [
@@ -450,7 +450,16 @@ function AboutView() {
   </main>
 }
 
-const preV6Notice = "Your saved scenario is from an earlier version of the calculator and can't be restored. The example scenario is shown instead."
+const draftFallbackNotices = {
+  'pre-v6': "Your saved scenario is from an earlier version of the calculator and can't be restored. The example scenario is shown instead.",
+  unreadable: "Your saved scenario couldn't be restored. The example scenario is shown instead.",
+}
+
+const draftStorageLabels = {
+  example: 'Example figures',
+  saved: 'Saved on this device',
+  unsaved: 'Not saved on this device',
+}
 
 function App() {
   const [initialInputs] = useState<FireInputs>(() => ({
@@ -461,15 +470,18 @@ function App() {
       assumeAgePensionResidenceEligible: true,
     },
   }))
-  const [hydratedDraft] = useState(() => loadCalculatorDraftState(householdDraftFromInputs(initialInputs)))
+  const [hydratedDraft] = useState(() => loadCalculatorDraftLoadState(householdDraftFromInputs(initialInputs)))
   const [draft, setDraft] = useState(() => hydratedDraft.draft)
   const [showInvestmentMigrationNotice, setShowInvestmentMigrationNotice] = useState(
     hydratedDraft.investmentReturnsMigrated,
   )
-  const [showPreV6Notice, setShowPreV6Notice] = useState(hydratedDraft.fallbackReason === 'pre-v6')
-  const [exampleScenario, setExampleScenario] = useState(
-    () => hydratedDraft.fallbackReason !== undefined || !hasSavedCalculatorDraft(),
+  const [storageNotice, setStorageNotice] = useState(
+    () => hydratedDraft.fallbackReason === undefined ? undefined : draftFallbackNotices[hydratedDraft.fallbackReason],
   )
+  const [draftStorageStatus, setDraftStorageStatus] = useState<keyof typeof draftStorageLabels>(
+    () => hydratedDraft.saved && hydratedDraft.fallbackReason === undefined ? 'saved' : 'example',
+  )
+  const exampleScenario = draftStorageStatus === 'example'
   const [activeSection, setActiveSection] = useState<ActiveSection>('Household')
   const [view, setView] = useState<ProductView>(() => viewFromPath(window.location.pathname))
   const modelsMortgage = draft.yourHome === 'ownWithMortgage' && draft.mortgage !== null
@@ -477,21 +489,25 @@ function App() {
     setActiveSection('Household')
   }
   const calculation = useFireCalculation(initialInputs, draft)
-  const updateDraft = (nextDraft: HouseholdDraft) => {
-    setExampleScenario(false)
-    setDraft(nextDraft)
+  const saveDraft = (nextDraft: HouseholdDraft, investmentMigrationPending: boolean) => {
+    setDraftStorageStatus(saveCalculatorDraft(nextDraft, investmentMigrationPending) ? 'saved' : 'unsaved')
   }
-  useEffect(() => {
-    if (!exampleScenario) saveCalculatorDraft(draft, showInvestmentMigrationNotice)
-  }, [draft, exampleScenario, showInvestmentMigrationNotice])
-  const resetCalculator = () => {
-    if (!window.confirm('Reset all calculator inputs to the example scenario?')) return
-    calculation.discardResult()
-    clearCalculatorDraft()
-    setDraft(householdDraftFromInputs(initialInputs))
-    setExampleScenario(true)
+  const updateDraft = (nextDraft: HouseholdDraft) => {
+    setDraft(nextDraft)
+    saveDraft(nextDraft, showInvestmentMigrationNotice)
+  }
+  const dismissInvestmentMigrationNotice = () => {
     setShowInvestmentMigrationNotice(false)
-    setShowPreV6Notice(false)
+    saveDraft(draft, false)
+  }
+  const resetCalculator = () => {
+    if (!window.confirm('Reset the calculator to the example figures? This deletes the FIRE Planner scenario saved on this device.')) return
+    calculation.discardResult()
+    const cleared = clearCalculatorDraft()
+    setDraft(householdDraftFromInputs(initialInputs))
+    setDraftStorageStatus('example')
+    setShowInvestmentMigrationNotice(false)
+    setStorageNotice(cleared ? undefined : "Your saved scenario couldn't be deleted from this device.")
     setActiveSection('Household')
   }
   const statusLabel = {
@@ -547,10 +563,10 @@ function App() {
           <button type="button" className="text-action" onClick={openMethodology}>Methodology and assumptions</button>
         </header>
         {exampleScenario && <aside className="example-scenario"><strong>Example figures are shown.</strong><span>Edit any field to start your plan.</span></aside>}
-        {showInvestmentMigrationNotice && <aside className="migration-notice" aria-label="Investment return assumptions updated"><div><strong>Investment return assumptions updated</strong><span>Review Returns &amp; horizon. Investment tax is now estimated separately from the return you enter.</span></div><button type="button" className="text-action" onClick={() => setShowInvestmentMigrationNotice(false)}>Dismiss</button></aside>}
-        {showPreV6Notice && <aside className="migration-notice" aria-label={preV6Notice}>
-          <div><span>{preV6Notice}</span></div>
-          <button type="button" className="text-action" onClick={() => setShowPreV6Notice(false)}>Dismiss</button>
+        {showInvestmentMigrationNotice && <aside className="migration-notice" aria-label="Investment return assumptions updated"><div><strong>Investment return assumptions updated</strong><span>Review Returns &amp; horizon. Investment tax is now estimated separately from the return you enter.</span></div><button type="button" className="text-action" onClick={dismissInvestmentMigrationNotice}>Dismiss</button></aside>}
+        {storageNotice !== undefined && <aside className="migration-notice" aria-label={storageNotice}>
+          <div><span>{storageNotice}</span></div>
+          <button type="button" className="text-action" onClick={() => setStorageNotice(undefined)}>Dismiss</button>
         </aside>}
         <main className="workspace">
           <InputNavigation active={activeSection} modelsMortgage={modelsMortgage} onChange={setActiveSection} />
@@ -575,7 +591,7 @@ function App() {
               </section>
             )}
         </main>
-        <footer className="app-footer"><span>{exampleScenario ? 'Example figures' : 'Saved on this device'}</span><button type="button" className="text-action" onClick={resetCalculator}>Reset calculator to example figures</button></footer>
+        <footer className="app-footer"><span>{draftStorageLabels[draftStorageStatus]}</span><button type="button" className="text-action" onClick={resetCalculator}>Reset calculator to example figures</button></footer>
       </>}
     </div>
   )

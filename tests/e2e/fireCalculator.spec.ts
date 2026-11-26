@@ -686,6 +686,175 @@ test('keeps a pre-v6 saved draft until the first edit and the notice until dismi
   await expect(notice).toHaveCount(0)
 })
 
+test.describe('FIRE Planner saved drafts', () => {
+  const unrestoredText = "Your saved scenario couldn't be restored. The example scenario is shown instead."
+  const undeletedText = "Your saved scenario couldn't be deleted from this device."
+  const resetConfirmation = 'Reset the calculator to the example figures? This deletes the FIRE Planner scenario saved on this device.'
+
+  const footerLabel = (page: Page) => page.locator('.app-footer > span')
+  const readSaved = (page: Page) => page.evaluate((key) => localStorage.getItem(key), CALCULATOR_STORAGE_KEY)
+
+  async function editInvestments(page: Page): Promise<void> {
+    await page.getByRole('button', { name: /Investments/ }).click()
+    await page.getByRole('textbox', { name: 'Investments outside super', exact: true }).fill('123456')
+  }
+
+  async function reloadFirePlanner(page: Page): Promise<void> {
+    await page.reload()
+    await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
+  }
+
+  async function resetFirePlanner(page: Page): Promise<string> {
+    const confirmation = page.waitForEvent('dialog').then(async (dialog) => {
+      const message = dialog.message()
+      await dialog.accept()
+      return message
+    })
+    await page.getByRole('button', { name: 'Reset calculator to example figures' }).click()
+    return confirmation
+  }
+
+  for (const [description, seed] of [
+    ['corrupt JSON', '{bad'],
+    ['an unknown schema version', '{"version":11,"draft":{}}'],
+    ['an invalid ownership field', null],
+  ] as const) {
+    test(`preserves ${description} until the first edit and keeps the notice until dismissed`, async ({ page }) => {
+      await openFirePlanner(page)
+      if (seed === null) {
+        await editInvestments(page)
+        await expect.poll(() => readSaved(page)).not.toBeNull()
+      }
+      const storedSeed = await page.evaluate(({ key, seed }) => {
+        let value: string | null = seed
+        if (value === null) {
+          const saved = JSON.parse(localStorage.getItem(key)!)
+          saved.draft.nonSuperOwnershipShareForPrimaryPerson = 50
+          value = JSON.stringify(saved)
+        }
+        localStorage.setItem(key, value)
+        return value
+      }, { key: CALCULATOR_STORAGE_KEY, seed })
+      await reloadFirePlanner(page)
+
+      const notice = page.getByRole('complementary', { name: unrestoredText, exact: true })
+      await expect(notice.getByText(unrestoredText, { exact: true })).toBeVisible()
+      await expect(footerLabel(page)).toHaveText('Example figures')
+      await expect(page.getByText('Example figures are shown.', { exact: true })).toBeVisible()
+      await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
+      expect(await readSaved(page)).toBe(storedSeed)
+
+      await editInvestments(page)
+      await expect(footerLabel(page)).toHaveText('Saved on this device')
+      const saved = JSON.parse((await readSaved(page))!)
+      expect(saved.version).toBe(10)
+      expect(saved.draft.nonSuperBalance).toBe('123456')
+      expect(saved.draft.nonSuperOwnershipShareForPrimaryPerson).toEqual(expect.any(String))
+      await expect(page.getByText('Example figures are shown.', { exact: true })).toHaveCount(0)
+      await expect(notice).toBeVisible()
+      await notice.getByRole('button', { name: 'Dismiss', exact: true }).click()
+      await expect(notice).toHaveCount(0)
+    })
+  }
+
+  test('shows the untouched example and leaves storage empty', async ({ page }) => {
+    await openFirePlanner(page)
+    await expect(footerLabel(page)).toHaveText('Example figures')
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
+    expect(await readSaved(page)).toBeNull()
+  })
+
+  test('labels a restored v10 draft as saved before any edit', async ({ page }) => {
+    await openFirePlanner(page)
+    await editInvestments(page)
+    await expect.poll(() => readSaved(page)).not.toBeNull()
+    expect(JSON.parse((await readSaved(page))!).version).toBe(10)
+    await reloadFirePlanner(page)
+
+    await expect(footerLabel(page)).toHaveText('Saved on this device')
+    await expect(page.locator('aside.migration-notice')).toHaveCount(0)
+    await page.getByRole('button', { name: /Investments/ }).click()
+    await expect(page.getByRole('textbox', { name: 'Investments outside super', exact: true })).toHaveValue('123456')
+  })
+
+  test('calculates when localStorage access throws and labels edits as unsaved', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        get() { throw new DOMException('Storage is unavailable', 'SecurityError') },
+      })
+    })
+    await openFirePlanner(page)
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(footerLabel(page)).toHaveText('Example figures')
+    await editInvestments(page)
+    await expect(footerLabel(page)).toHaveText('Not saved on this device')
+    await expect(page.getByText('Saved on this device', { exact: true })).toHaveCount(0)
+  })
+
+  test('labels edits as unsaved when setItem throws', async ({ page }) => {
+    await page.addInitScript(() => {
+      Storage.prototype.setItem = () => { throw new DOMException('Storage is full', 'QuotaExceededError') }
+    })
+    await openFirePlanner(page)
+    await editInvestments(page)
+    await expect(footerLabel(page)).toHaveText('Not saved on this device')
+  })
+
+  test('uses the session as-of date when restoring a v10 draft', async ({ page }) => {
+    await page.clock.setFixedTime(new Date(2026, 11, 1, 10))
+    await openFirePlanner(page)
+    await editInvestments(page)
+    await expect.poll(() => readSaved(page)).not.toBeNull()
+    await page.evaluate((key) => {
+      const saved = JSON.parse(localStorage.getItem(key)!)
+      saved.draft.asOfDate = '2020-01-01'
+      localStorage.setItem(key, JSON.stringify(saved))
+    }, CALCULATOR_STORAGE_KEY)
+    await reloadFirePlanner(page)
+
+    await expect(footerLabel(page)).toHaveText('Saved on this device')
+    await expect(page.locator('.result-meta').getByText('As at 1 Dec 2026', { exact: true })).toBeVisible({ timeout: 15_000 })
+  })
+
+  test('removes the saved draft when reset is confirmed', async ({ page }) => {
+    await openFirePlanner(page)
+    await editInvestments(page)
+    await expect.poll(() => readSaved(page)).not.toBeNull()
+    expect(await resetFirePlanner(page)).toBe(resetConfirmation)
+
+    expect(await readSaved(page)).toBeNull()
+    await reloadFirePlanner(page)
+    await expect(footerLabel(page)).toHaveText('Example figures')
+  })
+
+  test('restores the example and reports a failed deletion on reset', async ({ page }) => {
+    await openFirePlanner(page)
+    await editInvestments(page)
+    await expect.poll(() => readSaved(page)).not.toBeNull()
+    const saved = await readSaved(page)
+    await page.evaluate(() => {
+      const removeItem = Storage.prototype.removeItem
+      Storage.prototype.removeItem = () => {
+        Storage.prototype.removeItem = removeItem
+        throw new DOMException('Cannot remove saved draft', 'SecurityError')
+      }
+    })
+    await resetFirePlanner(page)
+
+    await expect(footerLabel(page)).toHaveText('Example figures')
+    await expect(page.getByText('Example figures are shown.', { exact: true })).toBeVisible()
+    const notice = page.getByRole('complementary', { name: undeletedText, exact: true })
+    await expect(notice.getByText(undeletedText, { exact: true })).toBeVisible()
+    expect(await readSaved(page)).toBe(saved)
+    await page.getByRole('button', { name: /Investments/ }).click()
+    await expect(page.getByRole('textbox', { name: 'Investments outside super', exact: true })).toHaveValue('420000')
+
+    await resetFirePlanner(page)
+    await expect(notice).toHaveCount(0)
+    expect(await readSaved(page)).toBeNull()
+  })
+})
+
 test('keeps the investment-return migration notice until it is acknowledged', async ({ page }) => {
   await openFirePlanner(page)
   await page.getByRole('button', { name: /Investments/ }).click()

@@ -3098,7 +3098,7 @@ A calculator saves its draft on every draft change once the user has edited it. 
 
 Tabs are not synchronised: each tab keeps its own draft in memory and saves it on change, so the last save wins.
 
-If `localStorage` is unavailable or a read or write throws, the calculator still loads and calculates from the example or the in-memory draft; it does not save and does not say **Saved on this device**.
+If `localStorage` is unavailable or a read or write throws, the calculator still loads and calculates from the example or the in-memory draft; it does not save and does not say **Saved on this device**. Every storage access is guarded, including reading the `localStorage` property itself, which throws when the browser blocks site data. If reset can't remove the saved draft, it still restores the example in memory and says **Example figures**, with a restrained notice: **Your saved scenario couldn't be deleted from this device.**
 
 ### Persist
 
@@ -3139,15 +3139,19 @@ FIRE Planner versions:
 
 The pre-v6 value stays in `localStorage` until the user edits a field or resets, as for any draft that can't be restored (below); nothing is saved before the first edit.
 
+In every FIRE version restored, `nonSuperOwnershipShareForPrimaryPerson` and `assumptions.retirementCashReserveMonths`, when present, are strings; a draft where either holds another type fails the field checks.
+
 For any restored FIRE draft, a missing `retirementCashReserveMonths` becomes 0, a missing current ownership split takes the example's split, and, in a v6–v9 draft, the missing owner of future investments outside super becomes Joint 50/50 for a couple, whatever the current split; a v10 draft without it can't be restored (decided 25 November 2026). Zero is a compatibility default, not a recommendation; Emergency cash and other strategy values are left unchanged.
 
-Debt Recycling versions: v1 and v2 are restored; v1's obsolete realisation-strategy field is dropped. A draft of any other version, or one that fails the field checks, falls back to the example.
+Debt Recycling versions: v1 and v2 are restored. Only the fields of the current draft are restored; any other key, including v1's obsolete realisation-strategy field and any `asOfDate`, is dropped. A draft of any other version, or one that fails the field checks, falls back to the example.
 
 In either calculator, when a saved draft exists but can't be restored, other than a pre-v6 FIRE draft (corrupt JSON, an unknown version, or a draft that fails its field checks), the calculator shows the example scenario, labelled as **Example figures** (§12), with a restrained notice:
 
 **Your saved scenario couldn't be restored. The example scenario is shown instead.**
 
 The unreadable saved value stays in `localStorage` until the user edits a field, which saves the new draft over it, or resets.
+
+The pre-v6 notice and this notice appear under the calculator header, as the investment-return notice does, with a **Dismiss** button. Each stays until the user dismisses it or resets, including after the first edit. Once the new draft is saved, a reload restores it and shows no notice.
 
 ### Schema v6 investment-return migration
 
@@ -3167,13 +3171,20 @@ The notice state is UI-only and never becomes an engine input.
 
 ### User communication and reset
 
-Each calculator says **Saved on this device** once its draft is saved. While the untouched example is shown and nothing is saved, it says **Example figures** instead.
+Each calculator says **Saved on this device** while the draft shown is the one held in `localStorage`, whether restored on load or saved since. While the example is shown because there is no restorable draft (§12), it says **Example figures** instead. After the first edit the draft counts as the user's, even if its values match the example. When the user has edited the draft but it couldn't be saved (storage unavailable or the write threw), it says **Not saved on this device**.
 
-Each calculator has a reset action: **Reset calculator to example figures** (FIRE Planner) and **Reset Debt Recycling calculator**. Reset asks for confirmation, removes that calculator's saved draft from `localStorage` and restores the example.
+Each calculator has a reset action: **Reset calculator to example figures** (FIRE Planner) and **Reset Debt Recycling calculator**. Reset is also the action that clears saved data: it asks for confirmation, removes that calculator's saved draft from `localStorage` and restores the example. The confirmation reads:
+
+- FIRE Planner: **Reset the calculator to the example figures? This deletes the FIRE Planner scenario saved on this device.**
+- Debt Recycling: **Reset the Debt Recycling calculator to the example figures? This deletes the Debt Recycling scenario saved on this device.**
+
+Reset removes only its own calculator's key.
 
 ### Tests
 
-Each rule in this section has a test: every FIRE version row (v10 as saved, each v6–v9 **Your home** mapping, v9 as saved apart from that mapping, v7–v8 with their defaults, the v6 return migration and its notice) and both Debt Recycling versions; the pre-v6 fallback and its notice; in each calculator, a corrupt, unknown-version or field-check-failing draft falling back with the notice above while the saved value is kept; no save before the first edit; unavailable or throwing storage; the as-of date never restored; and reset removing the saved draft. The browser network test is in `MODEL.md` §25.
+Each rule in this section has a test: every FIRE version row (v10 as saved, each v6–v9 **Your home** mapping, v9 as saved apart from that mapping, v7–v8 with their defaults, the v6 return migration and its notice) and both Debt Recycling versions; the pre-v6 fallback and its notice; in each calculator, a corrupt, unknown-version or field-check-failing draft falling back with the notice above while the saved value is kept; no save before the first edit; unavailable or throwing storage, including the **Not saved on this device** label and the notice when reset can't delete; the as-of date never restored; and reset leaving `localStorage` without that calculator's key. The browser network test is in `MODEL.md` §25.
+
+The privacy browser tests (the network test, the Content Security Policy check and the console, URL and title checks) run against the production build served by `vite preview`, in their own Playwright project with its own web server, because the development server serves no Content Security Policy. They answer the analytics script request with an empty JavaScript response (status 200), so it is recorded as the one allowed cross-origin request and nothing reaches Cloudflare. A lint rule rejects `console` in `src`, and a source scan rejects URL query and fragment access, `document.title` writes, other browser storage and network APIs in UI code.
 
 ### Security posture
 
@@ -3181,10 +3192,15 @@ Local persistence keeps the no-server-storage architecture but is not a secure v
 
 Therefore:
 
-- no third-party analytics or script that can read calculator state runs on the page;
-- a Content Security Policy must allow only same-origin scripts, styles and connections;
+- no third-party analytics or script that can read calculator state runs on the page. The one known exception is the Cloudflare Web Analytics beacon in `index.html`, which stays until roadmap milestone M4 replaces it (roadmap decision D1); it can read `localStorage`;
+- a Content Security Policy allows only same-origin scripts, styles and connections, apart from that beacon. It is a `<meta http-equiv="Content-Security-Policy">` element in `index.html`, placed directly after the charset element, with exactly this content:
+
+  `default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://cloudflareinsights.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'`
+
+  The two Cloudflare origins are removed when M4 removes the beacon. A Vite plugin (`transformIndexHtml`, `apply: 'serve'`) removes the element in development, because Vite's development client needs inline scripts and styles. It also removes the beacon in development, so local runs and the development-server tests never report to Cloudflare. `frame-ancestors` has no effect in a `<meta>` policy and waits until response headers can be set;
 - runtime dependencies follow §20;
 - calculator inputs and results must never be logged;
+- a top-level error boundary catches any render error and shows, in place of the page, the fixed text **Something went wrong. Reload the page to try again.** with no error details; it writes nothing to the console or storage;
 - persisted financial inputs must never be sent to telemetry;
 - the UI must not claim that local data is encrypted or inaccessible to other users of the device.
 
@@ -3305,6 +3321,9 @@ When implementing the UI:
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **26 November 2026 (M3 T5).** §23 Security posture: the development server also removes the analytics beacon, so local runs and development-server tests never report to Cloudflare.
+- **26 November 2026 (M3, user decision).** §23 Security posture: a top-level error boundary shows a fixed message in place of a blank page after a render error, with no details and no logging.
+- **26 November 2026 (M3 T0, user decisions).** §23: every storage access is guarded, and a reset whose removal throws still restores the example. An edited draft that can't be saved says **Not saved on this device**. In every FIRE version, `nonSuperOwnershipShareForPrimaryPerson` and `retirementCashReserveMonths` must be strings when present (both have been typed as strings since they were added, so no saved draft changes meaning). A reset that can't delete shows a notice. Debt Recycling restores only current draft fields, so a saved `asOfDate` is dropped. Placement and lifetime of the pre-v6 and couldn't-be-restored notices. Reset is the clear-saved-data action, and its confirmation says it deletes that calculator's saved scenario. **Saved on this device** covers a draft restored on load. The privacy browser tests run against the production build and stub the analytics script; a lint rule and a source scan enforce no leaks. Security posture: the Cloudflare beacon is the known exception until M4, and the exact `<meta>` Content Security Policy is given, stripped by the development server.
 - **26 November 2026 (M2c T11).** §3: the FIRE explanation on Home now uses the `MODEL.md` §26 product explanation, which wins over the earlier text that said working savings are always invested outside super and omitted the month-by-month check (roadmap defect 78).
 - **26 November 2026 (M2c, user decision).** §7, §8 and §10A: the Investments helper, the Spending intro and the reserve detail drop their offset, Emergency cash and Mortgage wording unless **Your home** is **Own with a mortgage**.
 - **26 November 2026 (M2c T0, user decisions).** §5: choosing **Own with a mortgage** with no saved mortgage creates a blank one. §13: Results with no retained result, and previous-result messages only when one exists. §14: which amounts are headlines and how rows that add to a total are rounded; §15 applies it to the capital breakdown. §14A: `SOLVER_FAILED_TO_BRACKET` detail chosen from the result; exact Important assumptions and reliance wording; Government values used layout. §23: schema v10 adds **Your home** and the future-investments owner; v6–v9 map to **Your home** (non-homeowner becomes Renting, mortgage kept but not modelled); a pre-v6 fallback is labelled **Example figures** and keeps the saved value until the first edit.

@@ -36,9 +36,15 @@ export function calculateFirePlanInWorker(inputs: FireInputs): Promise<FireResul
       else reject(new Error(data.error))
     }
     worker.onerror = (event) => {
+      event.preventDefault?.()
       finish()
-      reject(new Error(event.message || 'Calculation worker failed.'))
+      reject(new Error('Calculation worker failed.'))
     }
-    worker.postMessage({ inputs })
+    try {
+      worker.postMessage({ inputs })
+    } catch {
+      finish()
+      reject(new Error('Calculation worker failed.'))
+    }
   })
 }
