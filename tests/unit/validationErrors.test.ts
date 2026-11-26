@@ -163,6 +163,10 @@ const cases: Record<InputValidationErrorCode, [Case, ...Case[]]> = {
   DUPLICATE_MORTGAGE_ID: [
     ['duplicate mortgage ID', 'debts[1].id', (inputs) => { inputs.debts[1]!.id = inputs.debts[0]!.id }, twoMortgages],
   ],
+  NON_HOMEOWNER_MORTGAGE: [
+    ['a mortgage in a non-homeowner household', 'debts[0]', (inputs) => { inputs.household.homeownership = 'nonHomeowner' }, mortgageInputs],
+    ['a mortgage in a non-homeowner household', 'debts[1]', (inputs) => { inputs.household.homeownership = 'nonHomeowner' }, twoMortgages],
+  ],
   DOB_AFTER_AS_OF_DATE: [
     ['DOB after the as-of date', 'people[0].dateOfBirth', (inputs) => { inputs.people[0]!.dateOfBirth = '2026-08-02' }],
   ],
@@ -323,17 +327,31 @@ describe('MODEL §19 input validation', () => {
     })
   }
 
-  it.fails('rejects a mortgage in a non-homeowner household at debts[0]', () => {
+  it('reports the non-homeowner mortgage validation message', () => {
     const inputs = mortgageInputs()
     inputs.household.homeownership = 'nonHomeowner'
 
-    // MODEL §5.1 and §19 require a rejection. ROADMAP defect 25 lands this check in
-    // M2c with the Your home UI, because the current UI sends a mortgage for a
-    // non-homeowner. Turn this into a passing test then.
-    expect(validateInputs(inputs)).toMatchObject({
-      valid: false,
-      errors: expect.arrayContaining([expect.objectContaining({ path: 'debts[0]' })]),
+    const result = validateInputs(inputs)
+    expect(result.valid).toBe(false)
+    expect(result.errors).toContainEqual({
+      code: 'NON_HOMEOWNER_MORTGAGE',
+      path: 'debts[0]',
+      message: "A household that is not a homeowner can't have a mortgage.",
     })
+  })
+
+  it('throws FireInputValidationError for both mortgages in a non-homeowner household', () => {
+    const inputs = twoMortgages()
+    inputs.household.homeownership = 'nonHomeowner'
+
+    const calculate = () => calculateFirePlan(inputs)
+    expect(calculate).toThrow(FireInputValidationError)
+    expect(calculate).toThrow(expect.objectContaining({
+      errors: [
+        expect.objectContaining({ code: 'NON_HOMEOWNER_MORTGAGE', path: 'debts[0]' }),
+        expect.objectContaining({ code: 'NON_HOMEOWNER_MORTGAGE', path: 'debts[1]' }),
+      ],
+    }))
   })
 
   it('reports a non-finite future non-super share at the share input path', () => {
@@ -368,7 +386,11 @@ describe('MODEL §19 input validation', () => {
     ['opening ownership shares of zero and one', (inputs) => {
       inputs.nonSuper.ownershipShareByPerson = { 'person-a': 0, 'person-b': 1 }
     }, coupleInputs],
-    ['a non-homeowner with no mortgage', (inputs) => { inputs.household.homeownership = 'nonHomeowner' }],
+    ['a non-homeowner with no mortgage', (inputs) => {
+      inputs.household.homeownership = 'nonHomeowner'
+      inputs.debts = []
+    }, mortgageInputs],
+    ['a homeowner with a mortgage', (inputs) => { inputs.household.homeownership = 'homeowner' }, mortgageInputs],
   ]
 
   it.each(neighbours)('accepts the boundary neighbour %s', (_condition, setBoundary, fixture = firePlanInputs) => {
