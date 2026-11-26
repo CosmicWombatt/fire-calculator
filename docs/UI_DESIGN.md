@@ -3190,12 +3190,12 @@ The About page has a section headed **Privacy and usage counts**. It holds this 
 
 **This site counts page visits, the website that linked to it (if any), which result sections are opened, exports, resets and errors, to see how the calculators are used. The figures you enter, your results and your household details are never sent. No cookies are used, and nothing that identifies you is stored on this device. The counts go to GoatCounter, which stores them in Finland and Germany. GoatCounter records the visitor's country, but doesn't store IP addresses, and it forgets which browser sent a count after 8 hours.**
 
-Below the note is a checkbox, **Send usage counts**. It is checked unless an **Off** condition in `MODEL.md` §25.1 holds:
+Below the note is a checkbox, **Send usage counts**. It shows the user's choice and the browser's signal, not whether this build sends counts (the development server never does). It is checked unless the browser sends Global Privacy Control or Do Not Track, the user has turned usage counts off, or the choice can't be read:
 
 - When the browser sends Global Privacy Control or Do Not Track, the checkbox is unchecked and disabled, and the section says **Usage counts are off because your browser asks sites not to track you.**
 - Unchecking it saves `fire-calculator:analytics` as `off` and stops sending at once. Checking it removes the key.
 - If the choice can't be saved or removed, it still applies until the page is reloaded, and the section says **This choice couldn't be saved on this device.**
-- If `fire-calculator:analytics` can't be read on load, usage counts are off for that page load and the checkbox is unchecked, because an earlier choice can't be checked.
+- If `fire-calculator:analytics` can't be read on load, usage counts are off for that page load and the checkbox is unchecked, because an earlier choice can't be checked. Checking it then turns usage counts on for that page load, as a new choice, and the couldn't-save rule above applies.
 
 Home's local-data note reads **Your calculator figures are processed and saved in this browser. No account is required. Usage counts never include your figures.** It is followed by a link, **Privacy and usage counts**. The link moves to About and puts focus on that section, with no URL fragment, in the same way as the methodology link.
 
@@ -3340,6 +3340,7 @@ When implementing the UI:
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **26 November 2026 (M4 T5).** §23 Usage counts: the checkbox shows the user's choice and the browser's signal, not whether this build sends counts. Checking it after an unreadable load turns usage counts on for that page load.
 - **26 November 2026 (M4 T0, user decisions D2 and D23).** §23: the Cloudflare beacon is gone. Usage analytics is the page's own code (`MODEL.md` §25.1). The Content Security Policy drops the Cloudflare origins and allows connections to `https://ockercalcs.goatcounter.com/count`. New **Usage counts** subsection: the About page's **Privacy and usage counts** note and its **Send usage counts** checkbox, the `fire-calculator:analytics` key, the Global Privacy Control and Do Not Track notice, the couldn't-save and couldn't-read behaviour, and the added Home note and link (with no URL fragment). The production-build tests answer analytics requests locally. §3: About holds the usage-counts section.
 - **26 November 2026 (M3 T5).** §23 Security posture: the development server also removes the analytics beacon, so local runs and development-server tests never report to Cloudflare.
 - **26 November 2026 (M3, user decision).** §23 Security posture: a top-level error boundary shows a fixed message in place of a blank page after a render error, with no details and no logging.
