@@ -5,12 +5,23 @@ import { SequenceRisk } from '../../src/features/calculator/SequenceRisk'
 import { YourPlanSection } from '../../src/features/calculator/YourPlanSection'
 import { FireOutcome } from '../../src/App'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
-import { householdDraftFromInputs } from '../../src/features/calculator/householdDraft'
+import { householdDraftFromInputs, prepareFireInputs } from '../../src/features/calculator/householdDraft'
+import { calculateFirePlan } from '../../src/engine'
 import type {
   FireResult,
+  ProjectionMonth,
   SequenceOfReturnsResult,
   SequenceOfReturnsScenarioResult,
 } from '../../src/engine'
+
+const solverWarning = { code: 'SOLVER_FAILED_TO_BRACKET', message: 'Solver diagnostic.' } as const
+const planningHelper = 'Core accessible investments required if retirement began today, before any selected retirement cash reserve.'
+const capitalRowHelpers = [
+  'Estimated accessible investments needed before the first super balance becomes available, after allowing for the full retirement projection.',
+  'Accessible investments needed for mortgage costs before the first super balance becomes available.',
+  'Extra capital needed at retirement for the later years as super becomes available for withdrawals.',
+]
+const superPositionHelper = 'Covers the later retirement years as each person&#x27;s super becomes available and can be withdrawn.'
 
 function fireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
   return {
@@ -71,10 +82,75 @@ function noFireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
   })
 }
 
-function renderFireOutcome(result: FireResult): string {
+function renderFireOutcome(result: FireResult, assumptionLines: readonly string[] = []): string {
   return renderToStaticMarkup(
-    <FireOutcome result={result} phase="current" exampleScenario={false} statusLabel="Results up to date" announcement="Results updated." />,
+    <FireOutcome result={result} assumptionLines={assumptionLines} phase="current" exampleScenario={false} statusLabel="Results up to date" announcement="Results updated." />,
   )
+}
+
+describe('result assumptions and warnings', () => {
+  it('shows source dates and per-value projections in Government values used', () => {
+    const html = renderFireOutcome(calculateFirePlan(exampleInputs))
+    const provenance = html.match(/<details class="rule-provenance">.*?<\/details>/)?.[0]
+
+    expect(provenance).toContain('<summary>Government values used</summary>')
+    expect(provenance).toContain('Age Pension')
+    expect(provenance).toContain('As at 1 Aug 2026')
+    expect(provenance).toContain('At plan end (')
+    expect(provenance).toContain('Maximum Age Pension rate: Estimated using an approximation from 20 Mar 2027, using your Inflation assumption.')
+    expect(provenance).not.toContain('Known legislated value')
+  }, 15_000)
+
+  it('shows Not available for a missing government rule family entry', () => {
+    const html = renderFireOutcome(fireResultFixture({
+      ruleSetSummary: { projectionEnd: { pension: { status: 'missing', reason: 'gap_in_coverage' } } },
+    }))
+    const provenance = html.match(/<details class="rule-provenance">.*?<\/details>/)?.[0]
+
+    expect(provenance).toMatch(/Age Pension.*At plan end \(1 Jan 2080\).*Not available/)
+    expect(provenance).not.toContain('Known legislated value')
+  })
+
+  it.each([
+    ['FIRE', fireResultFixture],
+    ['no-FIRE', noFireResultFixture],
+  ] as const)('shows the supplied assumptions and reliance note on a %s result', (_, fixture) => {
+    const lines = ['First supplied assumption.', 'Second supplied assumption.']
+    const html = renderFireOutcome(fixture({
+      warnings: [{ code: 'MLS_NOT_MODELLED', message: 'Surcharge diagnostic.' }],
+    }), lines)
+
+    expect(html).toContain(
+      '<strong>Medicare Levy Surcharge is not included</strong><span>Your actual tax may be higher if the surcharge applies.</span></li></ul>' +
+      '<ul class="assumption-list"><li>First supplied assumption.</li><li>Second supplied assumption.</li></ul>' +
+      '<p class="reliance-note">These results are estimates based on your inputs and assumptions. They can change if your circumstances, the assumptions or future government rules change. This calculator does not recommend any financial product. For personal tax or financial-product decisions, consider advice from an appropriately licensed professional.</p>',
+    )
+    expect(html).not.toContain('Do not rely on it alone for a financial-product or tax decision')
+  })
+
+  it('counts negative working cash flow under Needs attention and omits the rule horizon warning', () => {
+    const html = renderFireOutcome(fireResultFixture({
+      warnings: [
+        solverWarning,
+        { code: 'NEGATIVE_INVESTABLE_SURPLUS', message: 'Cash flow diagnostic.' },
+        { code: 'RULES_PROJECTED_BEYOND_KNOWN_HORIZON', message: 'Rule horizon diagnostic.' },
+      ],
+    }))
+
+    const attention = html.match(/<details class="attention-disclosure">.*?<\/details>/)?.[0]
+    expect(attention).toContain('<summary><span>Needs attention</span><strong>2</strong></summary>')
+    expect(attention).toContain('<strong>Working cash flow is negative</strong><span>Income after tax is below current spending and commitments, so accessible investments reduce while you are working.</span>')
+    expect(html.match(/Working cash flow is negative/g)).toHaveLength(1)
+    expect(html).not.toContain('Future government values are estimated')
+  })
+})
+
+function expectNoFirePlanningDetails(html: string): void {
+  expect(html).toContain('<h3 id="planning-context-heading">Planning context</h3>')
+  expect(html).toContain(`<span>Investments needed to retire today<small>${planningHelper}</small></span><strong>$900,000</strong>`)
+  expect(html).toContain('<span>Plan runs until age</span><strong>Age 95</strong>')
+  expect(html).toContain('<summary><span>Important assumptions</span></summary>')
+  expect(html).toContain('<summary>Government values used</summary>')
 }
 
 function scenario(
@@ -175,6 +251,7 @@ describe('SequenceRisk', () => {
     expect(html).toContain('deterministic stress tests, not probabilities')
     expect(html).toContain('remains below its retirement starting level')
     expect(html).toContain('normal investment withdrawals resume')
+    expect(html).toContain('<dd>-13%, -17%, -20%</dd></div></dl><p>These are stylised global-equity stress scenarios, not forecasts or probabilities.</p>')
     expect(html).not.toContain('referenceMarketIndex')
     expect(html).not.toMatch(/used (first )?(only )?during negative-return/i)
   })
@@ -225,6 +302,30 @@ describe('Retirement cash reserve input', () => {
     expect(html.match(/Maximum extra contribution included/g)).toHaveLength(2)
   })
 
+  it('displays the maximum extra contribution in whole dollars rounded down', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.people[0]!.annualSalaryExcludingSuper = '86880.05'
+    draft.people[0]!.employerSuperRate = '20'
+    const html = renderToStaticMarkup(
+      <YourPlanSection draft={draft} onChange={() => undefined} validationErrors={[]} warnings={[]} />,
+    )
+    expect(html).toContain('<dt>Maximum extra contribution included</dt><dd>$15,123 / year</dd>')
+  })
+
+  it('shows the fractional reserve duration alongside its whole-month error', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.assumptions.retirementCashReserveMonths = '1.5'
+    const prepared = prepareFireInputs(exampleInputs, draft)
+    expect(prepared.valid).toBe(false)
+    if (prepared.valid) return
+
+    const html = renderToStaticMarkup(
+      <YourPlanSection draft={draft} onChange={() => undefined} validationErrors={prepared.errors} warnings={[]} />,
+    )
+    expect(html).toMatch(/id="plan-retirement-cash-reserve"[^>]*value="1\.5"\/><span class="numeric-control__display" aria-hidden="true">1\.5<\/span>/)
+    expect(html).toContain('<p class="field-error" id="plan-retirement-cash-reserve-error">Enter a whole number of months, from 0 upwards.</p>')
+  })
+
   it('shows the Division 293 payment source without an enclosing disclosure', () => {
     const draft = householdDraftFromInputs(exampleInputs)
     const html = renderToStaticMarkup(
@@ -247,6 +348,7 @@ describe('Retirement cash reserve input', () => {
       <YourPlanSection draft={draft} onChange={() => undefined} validationErrors={[]} warnings={[]} />,
     )
     expect(html).toContain('Minimum extra time worked after the plan first reaches core financial independence.')
+    expect(html).toMatch(/<div class="field-control-with-unit"><span class="numeric-control"><input id="plan-additional-work"[^>]*>.*?<\/span><span id="plan-additional-work-unit">months<\/span>/)
     expect(html).toContain('that later date may determine when you retire')
     expect(html).not.toContain('after the retirement plan is ready')
   })
@@ -275,12 +377,85 @@ describe('Super access presentation', () => {
 })
 
 describe('reserve-aware retirement date presentation', () => {
+  it('keeps secondary results visible without an available capital requirement', () => {
+    const retirementMonth: ProjectionMonth = {
+      date: '2042-01-01', people: [], nonSuperBalanceReal: 700_000, nonSuperBalanceRealByPerson: { you: 700_000 },
+      ringfencedOffsetEmergencyCashReal: 40_000, debtBalanceReal: 0, householdEmploymentIncomeReal: 0,
+      householdTaxReal: 0, nonSuperOrdinaryInvestmentTaxReal: 0, nonSuperInvestmentTaxDragReal: 0,
+      superInvestmentTaxDragReal: 0, estimatedFutureCgtDragReal: 0, expensesReal: 5_000, debtRepaymentsReal: 0,
+      agePensionReal: 0, householdSpendingReal: 5_000, retirementPortfolioWithdrawalsReal: 5_000,
+      mortgageExcessOffsetReal: 0, retirementCashReserveReal: 120_000, cashReservesReal: 160_000,
+      accessibleInvestableAssetsReal: 820_000, totalInvestableAssetsReal: 900_000, hasRetired: true, warnings: [],
+    }
+    const html = renderFireOutcome(fireResultFixture({
+      capitalRequirementAtFire: null,
+      projection: [retirementMonth],
+      sequenceOfReturns: sequenceResult(),
+      estimatedDebtRecyclingTaxBenefitToFireReal: 12_345,
+      warnings: [solverWarning],
+    }))
+    for (const heading of ['Retirement assets', 'Retirement funding', 'Sequence risk', 'Super access', 'Later-life outlook']) {
+      expect(html).toMatch(new RegExp(`<h3[^>]*>${heading}</h3>`))
+    }
+    expect(html).toContain('<div class="emergency-fund-result"><span>Emergency cash kept aside</span>')
+    expect(html).toContain('Estimated tax benefit from deductible interest')
+    expect(html).toContain('<summary><span>Needs attention</span><strong>1</strong></summary>')
+    expect(html).toContain('A reliable retirement funding requirement could not be found for these inputs.')
+    expect(html).not.toContain('Investments needed when you retire')
+    expect(html).not.toContain('Total investments needed at retirement')
+    expect(html).not.toContain('Based on the full retirement projection, including progressive tax on investment income.')
+    expect(html).not.toContain('Retirement funding after super becomes available')
+  })
+
+  it('shows only the authoritative total and displays both applicable solver details under one warning', () => {
+    const result = fireResultFixture({ warnings: [solverWarning, solverWarning], fireNumberTodayReal: null })
+    const requirement = result.capitalRequirementAtFire!
+    requirement.preSuperLivingCapitalAtFireReal = 0
+    requirement.positivePostSuperGapCapitalAtFireReal = 0
+    requirement.analyticalTotalRequiredAccessibleCapitalAtFireReal = 0
+    requirement.simulationAdjustmentReal = requirement.totalRequiredAccessibleCapitalAtFireReal
+    requirement.postSuperFundingGapAtFirstAccessReal = -65_000
+    const html = renderFireOutcome(result)
+
+    expect(html).toContain('<dl class="capital-breakdown"><div class="capital-breakdown__total"><dt>Total investments needed at retirement</dt><dd>$650,000</dd></div></dl>')
+    for (const helper of capitalRowHelpers) expect(html).not.toContain(helper)
+    expect(html).not.toContain('The displayed capital components do not match the calculated total.')
+    expect(html).not.toContain('Retirement funding after super becomes available')
+    expect(html).toContain('<summary><span>Needs attention</span><strong>1</strong></summary>')
+    expect(html).toContain('<strong>This result could not be verified reliably</strong><span>The breakdown of this amount couldn&#x27;t be calculated. The total comes from the full retirement projection.</span><span>Investments needed to retire today couldn&#x27;t be calculated for these inputs.</span>')
+    expect(html).not.toContain('A reliable retirement funding requirement could not be found for these inputs.')
+  })
+
+  it('keeps the generic solver detail when no specific line applies', () => {
+    const html = renderFireOutcome(fireResultFixture({ warnings: [solverWarning] }))
+    expect(html).toContain('A reliable retirement funding requirement could not be found for these inputs.')
+  })
+
+  it('explains each displayed capital row and the later-retirement funding position', () => {
+    const result = fireResultFixture()
+    result.capitalRequirementAtFire!.preSuperMortgageCapitalAtFireReal = 50_000
+    const html = renderFireOutcome(result)
+    const labels = ['Living costs before super is available', 'Mortgage costs before super is available', 'Extra capital needed after super access']
+    labels.forEach((label, index) => {
+      expect(html).toContain(`<dt>${label}<small class="detail-value-help">${capitalRowHelpers[index]}</small></dt>`)
+    })
+    expect(html).toContain(`<h3>Retirement funding after super becomes available</h3><p>${superPositionHelper}</p>`)
+  })
+
+  it('explains how an estimated later-retirement surplus affects the earlier requirement', () => {
+    const result = fireResultFixture()
+    result.capitalRequirementAtFire!.postSuperFundingGapAtFirstAccessReal = -65_000
+    result.capitalRequirementAtFire!.positivePostSuperGapCapitalAtFireReal = 0
+    const html = renderFireOutcome(result)
+    expect(html).toContain('<p>Projected funding exceeds the estimated later-retirement requirement.</p><p>It does not reduce the investments needed before super becomes available.</p>')
+  })
+
   it('shows the cumulative deductible-interest tax benefit only when the engine supplies it', () => {
     const withMetric = renderFireOutcome(fireResultFixture({
       estimatedDebtRecyclingTaxBenefitToFireReal: 12_345,
     }))
     expect(withMetric).toContain('Estimated tax benefit from deductible interest')
-    expect(withMetric).toContain('$12,345')
+    expect(withMetric).toContain('$12,300')
     expect(withMetric).not.toContain('Interest refunded')
 
     const withoutMetric = renderFireOutcome(fireResultFixture())
@@ -314,9 +489,19 @@ describe('reserve-aware retirement date presentation', () => {
     expect(html).toContain('<summary><span>Needs attention</span><strong>1</strong></summary>')
   })
 
+  it('shows the plan-through value as an age in Planning context', () => {
+    const html = renderFireOutcome(fireResultFixture())
+    expect(html).toContain('>Plan runs until age</span><strong>Age 95</strong>')
+    expect(html).not.toContain('>Plan runs until age</span><strong>95</strong>')
+  })
+
   it('orders planning context immediately before final disclosures and omits the standalone ending target', () => {
     const html = renderFireOutcome(fireResultFixture({
       fireAgeByPerson: { you: 58, partner: 56 },
+      superAccessByPerson: {
+        ...fireResultFixture().superAccessByPerson,
+        partner: { accessDate: '2049-01-01', projectedBalanceAtAccessReal: 500_000 },
+      },
       sequenceOfReturns: sequenceResult(),
       warnings: [{ code: 'UNSUPPORTED_RULE_INDEXATION', message: 'Diagnostic warning text.' }],
     }))
@@ -340,7 +525,7 @@ describe('reserve-aware retirement date presentation', () => {
     expect(html.match(/Investments needed to retire today/g)).toHaveLength(1)
     expect(html).not.toContain('Projection and tax adjustment')
     expect(html).toContain('Based on the full retirement projection, including progressive tax on investment income.')
-    expect(html).not.toContain('Target balance at the end of the plan')
+    expect(html).not.toContain('Amount to leave at the end')
     expect(html).toContain('Below ending-balance target')
   })
 
@@ -352,6 +537,7 @@ describe('reserve-aware retirement date presentation', () => {
     expect(html).toContain('No feasible retirement date was found before the target age.')
     expect(html).not.toContain('selected retirement cash reserve is not fully funded')
     expect(html).not.toContain('Your retirement strategy is ready from')
+    expectNoFirePlanningDetails(html)
   })
 
   it('distinguishes core FI from a reserve strategy that is not ready in the horizon', () => {
@@ -363,6 +549,7 @@ describe('reserve-aware retirement date presentation', () => {
     expect(html).toContain('Core financial independence is reached in 1 Jan 2040')
     expect(html).toContain('selected retirement cash reserve is not fully funded within the current plan horizon')
     expect(html).not.toContain('Retirement cash reserve at retirement')
+    expectNoFirePlanningDetails(html)
   })
 
   it('reports strategy readiness without blaming the reserve when final retirement is outside the horizon', () => {
@@ -371,9 +558,9 @@ describe('reserve-aware retirement date presentation', () => {
       strategyReadyDate: '2041-06-01',
       assumptionsSummary: { retirementCashReserveMonths: 48 },
     }))
-    expect(html).toContain('Your retirement strategy is ready from 1 June 2041')
-    expect(html).toContain('the planned retirement date is outside the current plan horizon')
+    expect(html).toContain('Your retirement strategy is ready from 1 June 2041, but no final planned retirement date is found within the current plan horizon.')
     expect(html).not.toContain('selected retirement cash reserve is not fully funded')
+    expectNoFirePlanningDetails(html)
   })
 
   it('uses the strategy-ready no-retirement wording when the selected reserve is zero', () => {
@@ -382,8 +569,21 @@ describe('reserve-aware retirement date presentation', () => {
       strategyReadyDate: '2040-01-01',
       assumptionsSummary: { retirementCashReserveMonths: 0 },
     }))
-    expect(html).toContain('Your retirement strategy is ready from 1 Jan 2040')
-    expect(html).toContain('the planned retirement date is outside the current plan horizon')
+    expect(html).toContain('Your retirement strategy is ready from 1 Jan 2040, but no final planned retirement date is found within the current plan horizon.')
     expect(html).not.toContain('selected retirement cash reserve is not fully funded')
+  })
+
+  it('shows the couple horizon even when there are no ages at FIRE', () => {
+    const result = noFireResultFixture()
+    result.superAccessByPerson.partner = { accessDate: '2049-01-01', projectedBalanceAtAccessReal: null }
+    expect(renderFireOutcome(result)).toContain('<span>Plan runs until the younger person reaches</span><strong>Age 95</strong>')
+  })
+
+  it('shows why the retire-today amount is unavailable in a no-FIRE result', () => {
+    const html = renderFireOutcome(noFireResultFixture({ warnings: [solverWarning], fireNumberTodayReal: null }))
+    expect(html).toContain(`<span>Investments needed to retire today<small>${planningHelper}</small></span><strong>Not available</strong>`)
+    expect(html).toContain('<summary><span>Needs attention</span><strong>1</strong></summary>')
+    expect(html).toContain('Investments needed to retire today couldn&#x27;t be calculated for these inputs.')
+    expect(html).not.toContain('A reliable retirement funding requirement could not be found for these inputs.')
   })
 })

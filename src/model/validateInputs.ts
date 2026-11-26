@@ -22,6 +22,7 @@ export type InputValidationErrorCode =
   | 'NEGATIVE_EMPLOYER_SUPER_RATE'
   | 'DUPLICATE_PERSON_ID'
   | 'DUPLICATE_MORTGAGE_ID'
+  | 'NON_HOMEOWNER_MORTGAGE'
   | 'INVALID_TARGET_AGE'
   | 'TARGET_AGE_BEFORE_PROJECTION_START'
   | 'INVALID_ADDITIONAL_WORK_AFTER_FIRE_MONTHS'
@@ -464,6 +465,14 @@ export function validateInputs(
   )
   inputs.debts.forEach((debt, index) => {
     const prefix = `debts[${index}]`
+    if (inputs.household.homeownership === 'nonHomeowner') {
+      addError(
+        errors,
+        'NON_HOMEOWNER_MORTGAGE',
+        prefix,
+        "A household that is not a homeowner can't have a mortgage.",
+      )
+    }
     if (seenMortgageIds.has(debt.id)) {
       addError(errors, 'DUPLICATE_MORTGAGE_ID', `${prefix}.id`, 'Mortgage IDs must be unique.')
     }

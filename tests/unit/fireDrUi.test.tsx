@@ -2,10 +2,12 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
+import { ExpensesSection } from '../../src/features/calculator/ExpensesSection'
 import { InvestmentsSection } from '../../src/features/calculator/InvestmentsSection'
 import { MortgageSection } from '../../src/features/calculator/MortgageSection'
+import { PeopleSection } from '../../src/features/calculator/PeopleSection'
 import { YourPlanSection } from '../../src/features/calculator/YourPlanSection'
-import { householdDraftFromInputs } from '../../src/features/calculator/householdDraft'
+import { householdDraftFromInputs, prepareFireInputs } from '../../src/features/calculator/householdDraft'
 
 const renderMortgage = (mutate?: (draft: ReturnType<typeof householdDraftFromInputs>) => void) => {
   const draft = householdDraftFromInputs(exampleInputs)
@@ -24,6 +26,26 @@ const renderPlan = (mutate?: (draft: ReturnType<typeof householdDraftFromInputs>
 }
 
 describe('FIRE debt-recycling controls', () => {
+  it.each(['renting', 'ownOutright', 'ownWithMortgage'] as const)(
+    'shows the mortgage strategies and debt-recycling help only when the home has a mortgage (%s)',
+    (yourHome) => {
+      const draft = householdDraftFromInputs(exampleInputs)
+      draft.yourHome = yourHome
+      draft.mortgage!.debtRecyclingEnabled = true
+      const props = { draft, onChange: () => undefined, validationErrors: [] }
+      const plan = renderToStaticMarkup(<YourPlanSection {...props} warnings={[]} />)
+      const people = renderToStaticMarkup(<PeopleSection {...props} />)
+      const modelsMortgage = yourHome === 'ownWithMortgage'
+
+      expect(plan.includes('<legend>While working</legend>')).toBe(modelsMortgage)
+      expect(plan.includes('<legend>At retirement</legend>')).toBe(modelsMortgage)
+      expect(people.includes('the calculator is modelling that debt-recycling deduction separately')).toBe(modelsMortgage)
+      expect(plan.includes('Emergency cash stays protected.')).toBe(modelsMortgage)
+      expect(renderToStaticMarkup(<InvestmentsSection {...props} />).includes('excluding offset cash and your Emergency cash kept aside')).toBe(modelsMortgage)
+      expect(renderToStaticMarkup(<ExpensesSection {...props} />).includes('Enter mortgage repayments separately under Mortgage.')).toBe(modelsMortgage)
+    },
+  )
+
   it('keeps Mortgage factual and places working and retirement choices in Your plan', () => {
     const mortgage = renderMortgage()
     expect(mortgage).toContain('Current mortgage balance')
@@ -60,6 +82,31 @@ describe('FIRE debt-recycling controls', () => {
     expect(html).toContain('Pay off')
   })
 
+  it.each([
+    ['currentDeductibleDebt', 'mortgage-deductible-debt', 'Current deductible debt'],
+    ['currentDebtRecycledInvestmentsBalance', 'mortgage-dr-investments', 'Current debt-recycled investments'],
+  ] as const)('shows the parse error inline for %s', (field, id, label) => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.mortgage!.debtRecyclingEnabled = true
+    draft.mortgage![field] = 'abc'
+    const prepared = prepareFireInputs(exampleInputs, draft)
+    expect(prepared.valid).toBe(false)
+    if (prepared.valid) return
+
+    const message = 'Enter a number.'
+    expect(prepared.errors).toEqual([{
+      code: 'NON_FINITE_NUMBER',
+      path: `debts[0].debtRecycling.${field}`,
+      message,
+    }])
+    const html = renderToStaticMarkup(
+      <YourPlanSection draft={draft} onChange={() => undefined} validationErrors={prepared.errors} warnings={[]} />,
+    )
+    expect(html).toContain(`<label for="${id}">${label}</label>`)
+    expect(html).toContain(`id="${id}" type="text" inputMode="decimal" aria-invalid="true" aria-describedby="${id}-help ${id}-error"`)
+    expect(html).toContain(`<p class="field-error" id="${id}-error">${message}</p>`)
+  })
+
   it('removes the ownership choice for a single household and makes offset priority unavailable when DR is on', () => {
     const html = renderPlan((draft) => {
       draft.relationshipStatus = 'single'
@@ -79,5 +126,37 @@ describe('FIRE debt-recycling controls', () => {
     expect(html).toContain('Current unrealised capital gain')
     expect(html).toContain('Approximate capital gain already included in your current investments. Leave blank if unknown.')
     expect(html).not.toContain('cost base')
+  })
+})
+
+describe('Investments ownership controls', () => {
+  it.each([false, true])('shows current and future ownership for a couple with debt recycling set to %s', (enabled) => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.mortgage!.debtRecyclingEnabled = enabled
+    const html = renderToStaticMarkup(
+      <InvestmentsSection draft={draft} onChange={() => undefined} validationErrors={[]} />,
+    )
+
+    expect(html).toContain('>How your current investments outside super are split today.</p>')
+    expect(html).toContain('>Used for new investments from here on. Debt-recycled investments use the separate owner in Your plan.</p>')
+    expect(html).not.toContain('Debt-recycled investments use the owner selected under Mortgage')
+    expect(html).toContain('<legend>Owner of future investments outside super</legend>')
+    const radios = html.match(/<input[^>]*type="radio"[^>]*>/g) ?? []
+    expect(radios).toHaveLength(3)
+    expect(radios.map((radio) => radio.match(/value="([^"]+)"/)?.[1])).toEqual(['primary', 'partner', 'joint'])
+    expect(radios.filter((radio) => radio.includes('checked=""'))).toEqual([radios[2]])
+  })
+
+  it('hides both ownership controls for a single household', () => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    draft.relationshipStatus = 'single'
+    const html = renderToStaticMarkup(
+      <InvestmentsSection draft={draft} onChange={() => undefined} validationErrors={[]} />,
+    )
+
+    expect(html).not.toContain('Your share of investments outside super')
+    expect(html).not.toContain('Investment ownership split')
+    expect(html).not.toContain('Owner of future investments outside super')
+    expect(html).not.toContain('type="radio"')
   })
 })

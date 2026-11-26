@@ -1,6 +1,7 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import type { FireResult } from '../../engine'
-import { buildSecondaryFireResultView, formatResultMoney, type ResultEvent } from './fireResultView'
+import { formatDetailMoney, formatMoney } from '../displayMoney'
+import { buildSecondaryFireResultView, type CapitalRequirementRow, type ResultEvent } from './fireResultView'
 import { SequenceRisk } from './SequenceRisk'
 
 function formatDate(value: string, includeDay = false): string {
@@ -34,19 +35,54 @@ function ResultsChart({ title, context, points, events, firstLabel, secondLabel,
       {eventPositions.map(({ event, index }) => <line key={`${event.label}-${event.date}`} className={`chart-event chart-event--${event.kind}`} x1={x(index)} x2={x(index)} y1={plot.top} y2={height - plot.bottom}><title>{`${event.label}: ${formatDate(event.date, true)}`}</title></line>)}
       <line className="chart-cursor" x1={x(selectedIndex)} x2={x(selectedIndex)} y1={plot.top} y2={height - plot.bottom} /><circle className="chart-dot chart-dot--primary" cx={x(selectedIndex)} cy={y(point.first)} r="4" /><circle className="chart-dot chart-dot--secondary" cx={x(selectedIndex)} cy={y(point.second)} r="4" />
       <text className="chart-axis" x={plot.left} y={height - 8}>{formatDate(points[0]!.date)}</text><text className="chart-axis chart-axis--end" x={width - plot.right} y={height - 8}>{formatDate(points.at(-1)!.date)}</text>
-    </svg><output className="chart-tooltip" aria-live="polite"><strong>{formatDate(point.date, true)}</strong><span>{firstLabel} <b>{formatResultMoney(point.first)}</b></span>{point.firstDetails?.filter(({ value }) => value !== 0).map((detail) => <span className="chart-tooltip__detail" key={detail.label}>{detail.label} <b>{formatResultMoney(detail.value)}</b></span>)}<span>{secondLabel} <b>{formatResultMoney(point.second)}</b></span>{thirdLabel && <><span>{thirdLabel} <b>{formatResultMoney(point.third ?? 0)}</b></span>{point.thirdDetails?.filter(({ value }) => value !== 0).map((detail) => <span className="chart-tooltip__detail" key={detail.label}>{detail.label} <b>{formatResultMoney(detail.value)}</b></span>)}</>}{eventPositions.filter(({ index }) => index === selectedIndex).map(({ event }) => <em key={event.label}>{event.label}</em>)}</output></div>
+    </svg><output className="chart-tooltip" aria-live="polite"><strong>{formatDate(point.date, true)}</strong><span>{firstLabel} <b>{formatDetailMoney(point.first)}</b></span>{point.firstDetails?.filter(({ value }) => value !== 0).map((detail) => <span className="chart-tooltip__detail" key={detail.label}>{detail.label} <b>{formatDetailMoney(detail.value)}</b></span>)}<span>{secondLabel} <b>{formatDetailMoney(point.second)}</b></span>{thirdLabel && <><span>{thirdLabel} <b>{formatDetailMoney(point.third ?? 0)}</b></span>{point.thirdDetails?.filter(({ value }) => value !== 0).map((detail) => <span className="chart-tooltip__detail" key={detail.label}>{detail.label} <b>{formatDetailMoney(detail.value)}</b></span>)}</>}{eventPositions.filter(({ index }) => index === selectedIndex).map(({ event }) => <em key={event.label}>{event.label}</em>)}</output></div>
     <label className="chart-inspector"><span>Inspect month</span><input type="range" min="0" max={points.length - 1} value={selectedIndex} onChange={(event) => setSelected(Number(event.target.value))} aria-describedby={summaryId} /></label>
-    <p id={summaryId} className="sr-only">Interactive line chart from {formatDate(points[0]!.date)} to {formatDate(points.at(-1)!.date)}. Use the Inspect month slider to hear exact values. Events: {events.map(({ label, date }) => `${label}, ${formatDate(date, true)}`).join('; ')}.</p>
+    <p id={summaryId} className="sr-only">Interactive line chart from {formatDate(points[0]!.date)} to {formatDate(points.at(-1)!.date)}. Use the Inspect month slider to hear projected amounts. Events: {events.map(({ label, date }) => `${label}, ${formatDate(date, true)}`).join('; ')}.</p>
   </section>
 }
 const DetailList = ({ children }: { children: ReactNode }) => <dl className="secondary-detail-list">{children}</dl>
 
+const capitalRowHelp: Record<CapitalRequirementRow['label'], string> = {
+  'Living costs before super is available': 'Estimated accessible investments needed before the first super balance becomes available, after allowing for the full retirement projection.',
+  'Mortgage costs before super is available': 'Accessible investments needed for mortgage costs before the first super balance becomes available.',
+  'Extra capital needed after super access': 'Extra capital needed at retirement for the later years as super becomes available for withdrawals.',
+}
+
 export function SecondaryFireResults({ result }: { result: FireResult }) {
   const view = buildSecondaryFireResultView(result)
   if (view === null) return null
+  const postSuperTopUp = view.rows.find(({ label }) => label === 'Extra capital needed after super access')
+
   return <div className="secondary-results">
-    <section className="capital-summary" aria-labelledby="capital-summary-heading"><h3 id="capital-summary-heading">Investments needed when you retire</h3><dl className="capital-breakdown">{view.rows.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{formatResultMoney(value)}</dd></div>)}<div className="capital-breakdown__total"><dt>Total investments needed at retirement</dt><dd>{formatResultMoney(view.totalRequiredAtFire)}</dd></div></dl><p className="result-note">Based on the full retirement projection, including progressive tax on investment income.</p>{view.rows.some(({ label }) => label === 'Extra capital needed after super access') && <p className="result-note">Extra capital is included to cover the later part of the retirement plan.</p>}{!view.capitalRowsReconcile && <p className="result-mapping-warning">The displayed capital components do not match the calculated total.</p>}{view.emergencyFund !== null && <div className="emergency-fund-result"><span>Emergency cash kept aside</span><strong>{formatResultMoney(view.emergencyFund)}</strong><p>This cash remains set aside throughout the calculation.</p></div>}{view.estimatedDebtRecyclingTaxBenefit !== null && <div className="dr-tax-benefit-result"><span>Estimated tax benefit from deductible interest</span><strong>{formatResultMoney(view.estimatedDebtRecyclingTaxBenefit)}</strong><p>Estimated reduction in household tax from modelled deductible mortgage interest between now and your retirement date.</p></div>}</section>
-    {(view.superFundingSurplus !== null || view.rows.some(({ label }) => label === 'Extra capital needed after super access')) && <section className="secondary-detail super-position"><h3>Retirement funding after super becomes available</h3>{view.superFundingSurplus !== null ? <><DetailList><div><dt>Estimated surplus</dt><dd>{formatResultMoney(view.superFundingSurplus)}</dd></div></DetailList><p>Projected funding exceeds the estimated later-retirement requirement.</p></> : <><DetailList><div><dt>Extra capital needed</dt><dd>{formatResultMoney(view.rows.find(({ label }) => label === 'Extra capital needed after super access')!.value)}</dd></div></DetailList><p>Included in Investments needed when you retire.</p></>}</section>}
+    {view.totalRequiredAtFire !== null && <section className="capital-summary" aria-labelledby="capital-summary-heading">
+      <h3 id="capital-summary-heading">Investments needed when you retire</h3>
+      <dl className="capital-breakdown">
+        {view.rows.map(({ label, value }) => (
+          <div key={label}>
+            <dt>{label}<small className="detail-value-help">{capitalRowHelp[label]}</small></dt>
+            <dd>{formatMoney(value)}</dd>
+          </div>
+        ))}
+        <div className="capital-breakdown__total"><dt>Total investments needed at retirement</dt><dd>{formatMoney(view.totalRequiredAtFire)}</dd></div>
+      </dl>
+      <p className="result-note">Based on the full retirement projection, including progressive tax on investment income.</p>
+      {postSuperTopUp !== undefined && <p className="result-note">Extra capital is included to cover the later part of the retirement plan.</p>}
+      {view.capitalRowsReconcile === false && <p className="result-mapping-warning">The displayed capital components do not match the calculated total.</p>}
+    </section>}
+    {view.emergencyFund !== null && <div className="emergency-fund-result"><span>Emergency cash kept aside</span><strong>{formatDetailMoney(view.emergencyFund)}</strong><p>This cash remains set aside throughout the calculation.</p></div>}
+    {view.estimatedDebtRecyclingTaxBenefit !== null && <div className="dr-tax-benefit-result"><span>Estimated tax benefit from deductible interest</span><strong>{formatDetailMoney(view.estimatedDebtRecyclingTaxBenefit)}</strong><p>Estimated reduction in household tax from modelled deductible mortgage interest between now and your retirement date.</p></div>}
+    {(view.superFundingSurplus !== null || postSuperTopUp !== undefined) && <section className="secondary-detail super-position">
+      <h3>Retirement funding after super becomes available</h3>
+      <p>Covers the later retirement years as each person's super becomes available and can be withdrawn.</p>
+      {view.superFundingSurplus !== null ? <>
+        <DetailList><div><dt>Estimated surplus</dt><dd>{formatDetailMoney(view.superFundingSurplus)}</dd></div></DetailList>
+        <p>Projected funding exceeds the estimated later-retirement requirement.</p>
+        <p>It does not reduce the investments needed before super becomes available.</p>
+      </> : postSuperTopUp !== undefined && <>
+        <DetailList><div><dt>Extra capital needed</dt><dd>{formatMoney(postSuperTopUp.value)}</dd></div></DetailList>
+        <p>Included in Investments needed when you retire.</p>
+      </>}
+    </section>}
     <ResultsChart title="Retirement assets" points={view.assets.map((point) => ({ date: point.date, first: point.accessible, second: point.nonSuper, third: point.cashReserves, thirdDetails: [{ label: 'Retirement cash reserve', value: point.retirementReserve }, { label: 'Emergency cash kept aside', value: point.emergencyFund }, { label: 'Excess offset', value: point.excessOffset }] }))} events={view.events} firstLabel="Assets available to spend" secondLabel="Investments outside super" thirdLabel="Cash reserves" />
     <ResultsChart title="Retirement funding" context="Annual amounts in today's dollars" points={view.funding.map((point) => ({ date: point.date, first: point.householdSpending, second: point.portfolioFunding, firstDetails: [{ label: 'Living expenses', value: point.livingExpenses }, { label: 'Mortgage', value: point.mortgage }] }))} events={view.events} firstLabel="Total household spending" secondLabel="Withdrawn from investments" />
     <SequenceRisk sequenceOfReturns={result.sequenceOfReturns} targetEndingBalanceReal={result.targetEndingBalanceReal} />
@@ -62,12 +98,12 @@ export function SecondaryFireResults({ result }: { result: FireResult }) {
             </div>
             <div>
               <dt>Estimated balance at access</dt>
-              <dd>{person.balance === null ? 'After plan end' : formatResultMoney(person.balance)}</dd>
+              <dd>{person.balance === null ? 'After plan end' : formatDetailMoney(person.balance)}</dd>
             </div>
           </DetailList>
         </div>
       ))}
     </section>
-    <section className="secondary-detail secondary-detail--tertiary"><h3>Later-life outlook</h3><DetailList><div><dt>Estimated first Age Pension payment</dt><dd>{view.agePensionStart === null ? 'Not projected' : view.agePensionStart.alreadyReceiving ? 'Already receiving' : formatDate(view.agePensionStart.date)}<small className="detail-value-help">Subject to eligibility and future rules.</small></dd></div>{view.endingBalance !== null && <div><dt>Estimated assets at plan end</dt><dd>{formatResultMoney(view.endingBalance)}</dd></div>}</DetailList></section>
+    <section className="secondary-detail secondary-detail--tertiary"><h3>Later-life outlook</h3><DetailList><div><dt>Estimated first Age Pension payment</dt><dd>{view.agePensionStart === null ? 'Not projected' : view.agePensionStart.alreadyReceiving ? 'Already receiving' : formatDate(view.agePensionStart.date)}<small className="detail-value-help">Subject to eligibility and future rules.</small></dd></div>{view.endingBalance !== null && <div><dt>Estimated assets at plan end</dt><dd>{formatDetailMoney(view.endingBalance)}</dd></div>}</DetailList></section>
   </div>
 }

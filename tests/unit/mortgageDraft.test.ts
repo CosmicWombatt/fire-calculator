@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
-import { householdDraftFromInputs, prepareFireInputs } from '../../src/features/calculator/householdDraft'
+import { householdDraftFromInputs, prepareFireInputs, withYourHome } from '../../src/features/calculator/householdDraft'
 
 describe('Mortgage calculator draft', () => {
   it('maps formatted mortgage drafts and fixed v1 fields to the domain', () => {
@@ -133,7 +133,7 @@ describe('Mortgage calculator draft', () => {
     })
   })
 
-  it('preserves and applies mortgage drafts across homeownership changes', () => {
+  it('excludes the mortgage while renting and restores the kept mortgage when switching back', () => {
     const draft = householdDraftFromInputs(exampleInputs)
     draft.mortgage = {
       ...draft.mortgage!,
@@ -141,18 +141,20 @@ describe('Mortgage calculator draft', () => {
       currentOffsetBalance: '75678',
       minimumRingfencedOffsetBalance: '45678',
     }
-    draft.homeownership = 'nonHomeowner'
-    const prepared = prepareFireInputs(exampleInputs, draft)
+    const renting = withYourHome(draft, 'renting')
+    const prepared = prepareFireInputs(exampleInputs, renting)
     expect(prepared.valid).toBe(true)
     if (!prepared.valid) return
     expect(prepared.inputs.household.homeownership).toBe('nonHomeowner')
-    expect(prepared.inputs.debts[0]!.currentPrincipalBalance).toBe(612_345)
-    expect(prepared.inputs.debts[0]!.currentOffsetBalance).toBe(75_678)
-    expect(prepared.inputs.debts[0]!.minimumRingfencedOffsetBalance).toBe(45_678)
+    expect(prepared.inputs.debts).toEqual([])
 
-    draft.homeownership = 'homeowner'
-    expect(draft.mortgage.currentPrincipalBalance).toBe('612345')
-    expect(draft.mortgage.minimumRingfencedOffsetBalance).toBe('45678')
+    const restored = prepareFireInputs(exampleInputs, withYourHome(renting, 'ownWithMortgage'))
+    expect(restored.valid).toBe(true)
+    if (!restored.valid) return
+    expect(restored.inputs.household.homeownership).toBe('homeowner')
+    expect(restored.inputs.debts[0]!.currentPrincipalBalance).toBe(612_345)
+    expect(restored.inputs.debts[0]!.currentOffsetBalance).toBe(75_678)
+    expect(restored.inputs.debts[0]!.minimumRingfencedOffsetBalance).toBe(45_678)
   })
 
   it('maps engine mortgage validation back to visible field paths', () => {

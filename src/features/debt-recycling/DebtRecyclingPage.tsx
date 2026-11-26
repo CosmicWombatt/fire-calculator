@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { DebtRecyclingWealthChart } from './DebtRecyclingWealthChart'
 import {
-  calculateDebtRecyclingScenarioMatrix,
   identifyHighestOutcomeIds,
   ownershipId,
   trancheStrategyId,
@@ -12,9 +11,17 @@ import type {
   DebtRecyclingScenarioMatrixResult,
   InvestmentOwnership,
 } from '../../types/debtRecycling'
-import type { CalculationPhase } from '../calculator/calculationLifecycle'
+import {
+  CalculationController,
+  effectivePhase,
+  emptyCalculationSnapshot,
+  pendingAnnouncement,
+  type CalculationPhase,
+} from '../calculator/calculationLifecycle'
+import { calculateDebtRecyclingInWorker } from './debtRecyclingCalculationClient'
 import { MoneyInput, PercentInput } from '../calculator/NumericInput'
 import { localTodayISODate } from '../calculator/sessionDate'
+import { formatDetailMoney, formatHeadlineMoney, formatSignedDetailMoney } from '../displayMoney'
 import {
   debtRecyclingInputFromDraft,
   defaultDebtRecyclingDraft,
@@ -30,11 +37,6 @@ import {
   saveDebtRecyclingDraft,
 } from './debtRecyclingPersistence'
 
-const money = new Intl.NumberFormat('en-AU', {
-  style: 'currency',
-  currency: 'AUD',
-  maximumFractionDigits: 0,
-})
 const month = new Intl.DateTimeFormat('en-AU', {
   month: 'long',
   year: 'numeric',
@@ -46,10 +48,6 @@ function formatMonth(date: string): string {
   return month.format(new Date(Date.UTC(year!, monthNumber! - 1, 1)))
 }
 
-function formatSignedMoney(value: number): string {
-  return `${value >= 0 ? '+' : '−'}${money.format(Math.abs(value))}`
-}
-
 function ownershipLabel(value: InvestmentOwnership): string {
   if (value.type === 'joint50') return 'Joint 50/50'
   return value.personId === 'you' ? 'You' : 'Partner'
@@ -59,59 +57,81 @@ function trancheLabel(value: { type: 'fixed'; trancheNominal: number } | { type:
   return value.type === 'ladder' ? 'Stepped' : `$${value.trancheNominal / 1_000}k splits`
 }
 
+interface CalculatedDebtRecyclingResult {
+  input: DebtRecyclingComparisonInput
+  result: DebtRecyclingScenarioMatrixResult
+}
+
 function useDebtRecyclingCalculation(draft: DebtRecyclingDraft) {
+  const draftKey = JSON.stringify(draft)
   const asOfDate = useMemo(() => localTodayISODate(), [])
-  const submission = useMemo(
-    () => debtRecyclingInputFromDraft(draft, asOfDate),
-    [asOfDate, draft],
+  const preparation = useMemo(() => debtRecyclingInputFromDraft(draft, asOfDate), [draft, asOfDate])
+  const [snapshot, setSnapshot] = useState(() =>
+    emptyCalculationSnapshot<CalculatedDebtRecyclingResult, DebtRecyclingDraftError>(
+      preparation.valid ? undefined : preparation.errors,
+    ),
   )
-  const [snapshot, setSnapshot] = useState<{
-    phase: CalculationPhase
-    result: DebtRecyclingScenarioMatrixResult | null
-    input: DebtRecyclingComparisonInput | null
-    errors: DebtRecyclingDraftError[]
-  }>(() => {
-    if (!submission.valid) return { phase: 'invalid', result: null, input: null, errors: submission.errors }
-    try {
-      return {
-        phase: 'current',
-        result: calculateDebtRecyclingScenarioMatrix(submission.input),
-        input: submission.input,
-        errors: [],
-      }
-    } catch {
-      return { phase: 'error', result: null, input: null, errors: [] }
-    }
-  })
-  const calculatedSubmission = useRef(submission)
+  const controllerRef = useRef<CalculationController<DebtRecyclingComparisonInput, CalculatedDebtRecyclingResult, DebtRecyclingDraftError> | null>(null)
+  const submitImmediately = useRef(true)
 
   useEffect(() => {
-    if (calculatedSubmission.current === submission) return
-    calculatedSubmission.current = submission
-    if (!submission.valid) {
-      setSnapshot((current) => ({ ...current, phase: 'invalid', errors: submission.errors }))
-      return
-    }
-    setSnapshot((current) => ({ ...current, phase: 'debouncing', errors: [] }))
-    let calculationTimer: number | undefined
-    const debounce = window.setTimeout(() => {
-      setSnapshot((current) => ({ ...current, phase: 'calculating' }))
-      calculationTimer = window.setTimeout(() => {
-        try {
-          const result = calculateDebtRecyclingScenarioMatrix(submission.input)
-          setSnapshot({ phase: 'current', result, input: submission.input, errors: [] })
-        } catch {
-          setSnapshot((current) => ({ ...current, phase: 'error', errors: [] }))
-        }
-      }, 0)
-    }, 220)
-    return () => {
-      window.clearTimeout(debounce)
-      if (calculationTimer !== undefined) window.clearTimeout(calculationTimer)
-    }
-  }, [submission])
+    const controller = new CalculationController<DebtRecyclingComparisonInput, CalculatedDebtRecyclingResult, DebtRecyclingDraftError>({
+      calculate: async (input) => ({ input, result: await calculateDebtRecyclingInWorker(input) }),
+      onChange: setSnapshot,
+      resultAnnouncement: () => 'Results updated.',
+    })
+    controllerRef.current = controller
+    submitImmediately.current = true
 
-  return { ...snapshot, submission, asOfDate }
+    return () => {
+      controller.destroy()
+      controllerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    const immediate = submitImmediately.current
+    submitImmediately.current = false
+    controllerRef.current?.submit(
+      preparation.valid ? { valid: true, inputs: preparation.input } : preparation,
+      draftKey,
+      { immediate },
+    )
+  }, [preparation, draftKey])
+
+  const discardResult = () => {
+    submitImmediately.current = true
+    controllerRef.current?.discardResult()
+  }
+
+  const phase = effectivePhase(snapshot, draftKey)
+  const hasResult = snapshot.result !== null
+  return {
+    ...snapshot,
+    phase,
+    isStale: hasResult && phase !== 'current',
+    announcement: phase === 'current' ? snapshot.announcement : pendingAnnouncement(phase, hasResult),
+    discardResult,
+  }
+}
+
+function ResultStatus({ phase, announcement, hasResult }: {
+  phase: CalculationPhase
+  announcement: string
+  hasResult: boolean
+}) {
+  const status = {
+    current: 'Results up to date',
+    debouncing: hasResult ? 'Update pending' : 'Calculating',
+    calculating: 'Calculating',
+    invalid: 'Check inputs',
+    error: 'Calculation error',
+  }[phase]
+  return <p className="calculation-status" data-phase={phase} role="status" aria-live="polite" aria-atomic="true">
+    <span className="calculation-status__dot" aria-hidden="true" />
+    <span aria-hidden="true">{status}</span>
+    <span className="sr-only">{phase === 'current' ? 'Results are up to date.' : announcement}</span>
+  </p>
 }
 
 function ChoiceGroup<Value extends string>({
@@ -173,7 +193,7 @@ function DraftField({
   </div>
 }
 
-function Results({ result, phase, input }: { result: DebtRecyclingScenarioMatrixResult; phase: CalculationPhase; input: DebtRecyclingComparisonInput }) {
+function Results({ result, input, phase, announcement }: CalculatedDebtRecyclingResult & { phase: CalculationPhase; announcement: string }) {
   const selectedDirect = result.directInvest.cases.find((item) => ownershipId(item.directOwnership) === ownershipId(input.ownership))!
   const selectedDr = result.debtRecycle.cases.find((item) => ownershipId(item.directOwnership) === ownershipId(input.ownership) && ownershipId(item.debtRecyclingOwnership) === ownershipId(input.debtRecyclingOwnership) && trancheStrategyId(item.trancheStrategy) === trancheStrategyId(input.recyclingTrancheStrategy))!
   const offset = result.offset.cases.find((item) => item.id === selectedDr.matchedOffsetCaseId)!
@@ -186,33 +206,35 @@ function Results({ result, phase, input }: { result: DebtRecyclingScenarioMatrix
   const winningIds = new Set(identifyHighestOutcomeIds(visibleOutcomes.map(({ id, wealth }) => ({ id, afterTaxStrategyWealthReal: wealth }))))
   const selectedApproach = trancheLabel(selectedDr.trancheStrategy)
   const chartSeries = result.selectedWealthSeries.map((series) => series.strategyId === 'offset' ? { ...series, label: 'Prioritise offset' } : series)
-  const status = phase === 'current' ? 'Results up to date' : phase === 'invalid' ? 'Check inputs' : phase === 'error' ? 'Calculation error' : phase === 'calculating' ? 'Calculating' : 'Update pending'
   return <section className="dr-results" aria-labelledby="dr-results-heading">
-    <header className="dr-results__header"><div><h2 id="dr-results-heading">Results</h2><p>Projected after-tax wealth in today&apos;s dollars.</p></div><p className="calculation-status" data-phase={phase} role="status" aria-live="polite"><span className="calculation-status__dot" aria-hidden="true" />{status}</p></header>
+    <header className="dr-results__header">
+      <div><h2 id="dr-results-heading">Results</h2><p>Projected after-tax wealth in today&apos;s dollars.</p></div>
+      <ResultStatus phase={phase} announcement={announcement} hasResult />
+    </header>
     {phase !== 'current' && <p className="result-freshness">Showing the previous valid result while inputs update.</p>}
     <div className="dr-outcome-grid">
-      <article className={winningIds.has('offset') ? 'dr-outcome-card--best' : undefined}><div className="dr-outcome-card__heading"><h3>Prioritise offset</h3>{winningIds.has('offset') && <span>Best projected</span>}</div><strong>{money.format(offset.result.afterTaxStrategyWealthReal)}</strong><dl className="dr-card-metadata"><div><dt>Excess investments owner</dt><dd>{ownershipLabel(offset.directOwnership)}</dd></div></dl></article>
-      <article className={winningIds.has('direct') ? 'dr-outcome-card--best' : undefined}><div className="dr-outcome-card__heading"><h3>Invest directly</h3>{winningIds.has('direct') && <span>Best projected</span>}</div><strong>{money.format(selectedDirect.result.afterTaxStrategyWealthReal)}</strong><p>{formatSignedMoney(selectedDirect.afterTaxWealthDifferenceVsOffsetReal)} vs Prioritise offset</p><small>Owner: {ownershipLabel(selectedDirect.directOwnership)}</small></article>
-      <article className={winningIds.has('debt-recycle') ? 'dr-outcome-card--best' : undefined}><div className="dr-outcome-card__heading"><h3>Debt recycle</h3>{winningIds.has('debt-recycle') && <span>Best projected</span>}</div><strong>{money.format(selectedDr.result.afterTaxStrategyWealthReal)}</strong><p>{formatSignedMoney(selectedDr.afterTaxWealthDifferenceVsOffsetReal)} vs Prioritise offset</p><dl className="dr-card-metadata"><div><dt>Loan split strategy</dt><dd>{selectedApproach}</dd></div><div><dt>Direct investments</dt><dd>{ownershipLabel(selectedDr.directOwnership)}</dd></div><div><dt>Debt-recycled investments</dt><dd>{ownershipLabel(selectedDr.debtRecyclingOwnership)}</dd></div></dl></article>
+      <article className={winningIds.has('offset') ? 'dr-outcome-card--best' : undefined}><div className="dr-outcome-card__heading"><h3>Prioritise offset</h3>{winningIds.has('offset') && <span>Highest projected</span>}</div><strong>{formatHeadlineMoney(offset.result.afterTaxStrategyWealthReal)}</strong><dl className="dr-card-metadata"><div><dt>Excess investments owner</dt><dd>{ownershipLabel(offset.directOwnership)}</dd></div></dl></article>
+      <article className={winningIds.has('direct') ? 'dr-outcome-card--best' : undefined}><div className="dr-outcome-card__heading"><h3>Invest directly</h3>{winningIds.has('direct') && <span>Highest projected</span>}</div><strong>{formatHeadlineMoney(selectedDirect.result.afterTaxStrategyWealthReal)}</strong><p>{formatSignedDetailMoney(selectedDirect.afterTaxWealthDifferenceVsOffsetReal)} vs Prioritise offset</p><small>Owner: {ownershipLabel(selectedDirect.directOwnership)}</small></article>
+      <article className={winningIds.has('debt-recycle') ? 'dr-outcome-card--best' : undefined}><div className="dr-outcome-card__heading"><h3>Debt recycle</h3>{winningIds.has('debt-recycle') && <span>Highest projected</span>}</div><strong>{formatHeadlineMoney(selectedDr.result.afterTaxStrategyWealthReal)}</strong><p>{formatSignedDetailMoney(selectedDr.afterTaxWealthDifferenceVsOffsetReal)} vs Prioritise offset</p><dl className="dr-card-metadata"><div><dt>Loan split strategy</dt><dd>{selectedApproach}</dd></div><div><dt>Direct investments</dt><dd>{ownershipLabel(selectedDr.directOwnership)}</dd></div><div><dt>Debt-recycled investments</dt><dd>{ownershipLabel(selectedDr.debtRecyclingOwnership)}</dd></div></dl></article>
     </div>
     <div className="dr-comparison-date"><span>Compared at</span><strong>{formatMonth(result.comparisonDate)}</strong><small>All three strategies use the same comparison date: the first 12-month anniversary on or after the baseline scheduled mortgage payoff month.</small></div>
     <DebtRecyclingWealthChart series={chartSeries} />
     <details className="dr-details">
       <summary><span>Details</span><span className="dr-disclosure-chevron" aria-hidden="true">⌄</span></summary>
       <div className="dr-details__content">
-        <section><h3>Outcome</h3><dl><div><dt>Projected investment balance <small>Gross before estimated CGT</small></dt><dd>{money.format(selectedDr.result.investmentMarketValueReal)}</dd></div><div><dt>Home-loan debt recycled</dt><dd>{money.format(selectedDr.result.totalRecycledReal)}</dd></div><div><dt>Loan splits required</dt><dd>{selectedDr.result.loanSplitsRequired}</dd></div></dl><p>A modelled loan-structure count only. Actual lender limits, minimum split sizes, fees and account administration vary.</p></section>
-        <section><h3>Tax effects</h3><dl><div><dt>Total deductible interest</dt><dd>{money.format(selectedDr.result.cumulativeDeductibleInterestReal)}</dd></div><div><dt>Total estimated tax benefit</dt><dd>{money.format(selectedDr.result.cumulativeDeductibleInterestTaxBenefitReal)}</dd></div><div><dt>Estimated CGT on investments still held</dt><dd>{money.format(selectedDr.result.terminalEmbeddedCgtTaxReal)}</dd></div></dl><p>Assumes these investments are eventually sold after employment income has ceased. This is an estimated liability, not tax already paid.</p></section>
+        <section><h3>Outcome</h3><dl><div><dt>Projected investment balance <small>Gross before estimated CGT</small></dt><dd>{formatDetailMoney(selectedDr.result.investmentMarketValueReal)}</dd></div><div><dt>Home-loan debt recycled</dt><dd>{formatDetailMoney(selectedDr.result.totalRecycledReal)}</dd></div><div><dt>Loan splits required</dt><dd>{selectedDr.result.loanSplitsRequired}</dd></div></dl><p>A modelled loan-structure count only. Actual lender limits, minimum split sizes, fees and account administration vary.</p></section>
+        <section><h3>Tax effects</h3><dl><div><dt>Total deductible interest</dt><dd>{formatDetailMoney(selectedDr.result.cumulativeDeductibleInterestReal)}</dd></div><div><dt>Total estimated tax benefit</dt><dd>{formatDetailMoney(selectedDr.result.cumulativeDeductibleInterestTaxBenefitReal)}</dd></div><div><dt>Estimated CGT on investments still held</dt><dd>{formatDetailMoney(selectedDr.result.terminalEmbeddedCgtTaxReal)}</dd></div></dl><p>Assumes these investments are eventually sold after employment income has ceased. This is an estimated liability, not tax already paid.</p></section>
         <details className="dr-split-comparison">
           <summary><span>Compare loan split strategies</span><span className="dr-disclosure-chevron" aria-hidden="true">⌄</span></summary>
           <div className="dr-split-comparison__content">
             <p>Smaller fixed splits can recycle cash sooner but may require many lender splits. Stepped uses one split at each standard rung and normally progresses with each additional $25k of fresh cash.</p>
             <div className="dr-split-table-wrap"><table><thead><tr><th>Loan split strategy</th><th>Projected after-tax wealth</th><th>Loan splits required</th></tr></thead><tbody>{split.entries.map((entry) => {
               const isSelected = trancheStrategyId(entry.trancheStrategy!) === trancheStrategyId(input.recyclingTrancheStrategy)
-              return <tr key={entry.scenarioId}><th scope="row"><span>{trancheLabel(entry.trancheStrategy!)}</span>{isSelected && <small>Selected</small>}</th><td>{money.format(entry.afterTaxStrategyWealthReal)}</td><td>{entry.loanSplitsRequired}</td></tr>
+              return <tr key={entry.scenarioId}><th scope="row"><span>{trancheLabel(entry.trancheStrategy!)}</span>{isSelected && <small>Selected</small>}</th><td>{formatDetailMoney(entry.afterTaxStrategyWealthReal)}</td><td>{entry.loanSplitsRequired}</td></tr>
             })}</tbody></table></div>
           </div>
         </details>
-        <section><h3>Assumptions and limitations</h3><ul><li>All three strategies start with the same allocatable cash and monthly excess cash and use the same comparison date.</li><li>Returns are deterministic assumptions, home value is excluded, and lender split fees, brokerage and administration are not modelled.</li><li>Debt recycling assumes separate investment-purpose loan splits. The calculator does not determine whether interest on your actual loan is legally deductible.</li><li>Fixed strategies use repeated equal-sized loan splits plus a final residual. Stepped uses at most one $25k, $50k, $100k, $200k, $400k and higher standard split, plus a final residual where required.</li><li>Normal Stepped progression uses another $25k of fresh cash plus eligible lower-rung sale proceeds to carry into the next higher planned split. Every carry holding must be more than 12 months old; otherwise, or when funding is insufficient, cash waits rather than creating a duplicate split.</li><li>The final remainder keeps the loan structure equal to the actual loan balance without duplicate split sizes. It may require more than $25k of fresh cash at the end.</li><li>CGT on investments still held assumes eventual sale after employment income has ceased. An actual Stepped sale uses the entered taxable income for that owner.</li><li>Loan splits required is a structural model indicator, not a guarantee of lender product limits, minimum split sizes or account administration.</li></ul></section>
+        <section><h3>Assumptions and limitations</h3><ul><li>All three strategies start with the same allocatable cash and monthly excess cash and use the same comparison date.</li><li>Returns are deterministic assumptions, home value is excluded, and lender split fees, brokerage and administration are not modelled.</li><li>The calculator assumes recycled borrowing is kept separate and used only for the modelled investments. It does not determine whether interest on your actual loan is tax deductible.</li><li>Fixed strategies use repeated equal-sized loan splits plus a final residual. Stepped uses at most one $25k, $50k, $100k, $200k, $400k and higher standard split, plus a final residual where required.</li><li>Normal Stepped progression uses another $25k of fresh cash plus eligible lower-rung sale proceeds to carry into the next higher planned split. Every carry holding must be more than 12 months old; otherwise, or when funding is insufficient, cash waits rather than creating a duplicate split.</li><li>The final remainder keeps the loan structure equal to the actual loan balance without duplicate split sizes. It may require more than $25k of fresh cash at the end.</li><li>CGT on investments still held assumes eventual sale after employment income has ceased. An actual Stepped sale uses the entered taxable income for that owner.</li><li>Loan splits required is a structural model indicator, not a guarantee of lender product limits, minimum split sizes or account administration.</li></ul></section>
       </div>
     </details>
   </section>
@@ -229,7 +251,7 @@ export function DebtRecyclingPage() {
   useEffect(() => {
     if (persistenceEnabled) saveDebtRecyclingDraft(draft)
   }, [draft, persistenceEnabled])
-  const errorFor = (field: keyof DebtRecyclingDraft) => calculation.errors.find((error) => error.field === field)
+  const errorFor = (field: keyof DebtRecyclingDraft) => calculation.validationErrors.find((error) => error.field === field)
   const changeDraft = (updater: (current: DebtRecyclingDraft) => DebtRecyclingDraft) => {
     setPersistenceEnabled(true)
     setDraft(updater)
@@ -254,9 +276,10 @@ export function DebtRecyclingPage() {
   }
   const reset = () => {
     if (!window.confirm('Reset the Debt Recycling calculator to the example figures?')) return
+    calculation.discardResult()
     clearDebtRecyclingDraft()
     setPersistenceEnabled(false)
-    setDraft(defaultDebtRecyclingDraft)
+    setDraft({ ...defaultDebtRecyclingDraft })
     setAmortisationTermMonths(
       deriveDebtRecyclingAmortisationTermMonths(defaultDebtRecyclingDraft),
     )
@@ -279,7 +302,17 @@ export function DebtRecyclingPage() {
           <fieldset className="dr-input-group"><legend>Strategy settings</legend>{draft.relationshipStatus === 'couple' && <><ChoiceGroup legend="Owner of direct investments" name="direct-owner" value={draft.directOwnership} options={ownershipOptions} onChange={(value) => setDraft((current) => ({ ...current, directOwnership: value }))} help="Used for direct and other non-borrowed investments." /><ChoiceGroup legend="Owner of debt-recycled investments" name="dr-owner" value={draft.debtRecyclingOwnership} options={ownershipOptions} onChange={(value) => setDraft((current) => ({ ...current, debtRecyclingOwnership: value }))} help="Used for investments bought with recycled borrowing and their deductible-interest tax effect." /></>}<ChoiceGroup legend="Loan split strategy" name="tranche" value={draft.trancheStrategy} options={[{ value: '25000', label: '$25k splits' }, { value: '50000', label: '$50k splits' }, { value: '100000', label: '$100k splits' }, { value: '200000', label: '$200k splits' }, { value: 'ladder', label: 'Stepped' }]} onChange={(value) => setDraft((current) => ({ ...current, trancheStrategy: value }))} help={approachHelp} /></fieldset>
         </form>
       </section>
-      {calculation.result && calculation.input ? <Results result={calculation.result} phase={calculation.phase} input={calculation.input} /> : <section className="dr-results dr-results--unavailable"><p className="eyebrow">Scenario results</p><h2>Results unavailable</h2><p>Correct the highlighted inputs to calculate this scenario.</p><p className="calculation-status" data-phase={calculation.phase} role="status">Check inputs</p></section>}
+      {calculation.result !== null
+        ? <Results {...calculation.result} phase={calculation.phase} announcement={calculation.announcement} />
+        : <section className="dr-results dr-results--unavailable" aria-labelledby="dr-results-heading">
+          <p className="eyebrow">Scenario results</p>
+          <h2 id="dr-results-heading">
+            {calculation.phase === 'invalid' || calculation.phase === 'error' ? 'Results unavailable' : 'Calculating results'}
+          </h2>
+          {calculation.phase === 'invalid' && <p>Correct the highlighted inputs to see results.</p>}
+          {calculation.phase === 'error' && <p>The calculation couldn't be completed. Check your inputs or reset to the example figures.</p>}
+          <ResultStatus phase={calculation.phase} announcement={calculation.announcement} hasResult={false} />
+        </section>}
     </main>
     <footer className="app-footer"><span>{persistenceEnabled ? 'Saved on this device' : 'Example figures'}</span><button type="button" className="text-action" onClick={reset}>Reset Debt Recycling calculator</button></footer>
   </>

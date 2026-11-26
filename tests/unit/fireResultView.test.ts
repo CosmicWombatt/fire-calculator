@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildSecondaryFireResultView } from '../../src/features/calculator/fireResultView'
+import { buildSecondaryFireResultView, capitalBreakdownUnavailable, solverFailureLines } from '../../src/features/calculator/fireResultView'
 import type { FireResult } from '../../src/types/result'
 import type { ProjectionMonth } from '../../src/types/projection'
 
@@ -44,6 +44,55 @@ function resultWithGap(signedGap: number, positiveAtFire: number): FireResult {
     validation: { authoritativeRetirementSimulationValidated: true }, ruleSetSummary: {}, assumptionsSummary: {}, warnings: [], projection: [],
   }
 }
+
+const solverWarning = { code: 'SOLVER_FAILED_TO_BRACKET', message: 'Solver diagnostic.' } as const
+const fundingFailureLine = 'A reliable retirement funding requirement could not be found for these inputs.'
+const breakdownFailureLine = "The breakdown of this amount couldn't be calculated. The total comes from the full retirement projection."
+const retireTodayFailureLine = "Investments needed to retire today couldn't be calculated for these inputs."
+
+function resultWithBreakdownFailure(): FireResult {
+  const result = resultWithGap(0, 0)
+  const requirement = result.capitalRequirementAtFire!
+  requirement.preSuperLivingCapitalAtFireReal = 0
+  requirement.preSuperMortgageCapitalAtFireReal = 0
+  requirement.analyticalTotalRequiredAccessibleCapitalAtFireReal = 0
+  requirement.simulationAdjustmentReal = requirement.totalRequiredAccessibleCapitalAtFireReal
+  result.warnings = [solverWarning]
+  return result
+}
+
+describe('solver failure details', () => {
+  it('reports an unavailable retirement funding requirement', () => {
+    const result = { ...resultWithGap(0, 0), warnings: [solverWarning], capitalRequirementAtFire: null }
+    expect(solverFailureLines(result)).toEqual([fundingFailureLine])
+    expect(capitalBreakdownUnavailable(result)).toBe(false)
+  })
+
+  it('reports a breakdown failure when the authoritative total is available', () => {
+    const result = resultWithBreakdownFailure()
+    expect(solverFailureLines(result)).toEqual([breakdownFailureLine])
+    expect(capitalBreakdownUnavailable(result)).toBe(true)
+  })
+
+  it('reports an unavailable retire-today amount without treating a populated breakdown as failed', () => {
+    const result = { ...resultWithGap(150_000, 140_000), warnings: [solverWarning], fireNumberTodayReal: null }
+    expect(solverFailureLines(result)).toEqual([retireTodayFailureLine])
+    expect(capitalBreakdownUnavailable(result)).toBe(false)
+  })
+
+  it('orders either retirement-date failure before the retire-today failure', () => {
+    const breakdownFailure = { ...resultWithBreakdownFailure(), fireNumberTodayReal: null }
+    const fundingFailure = { ...breakdownFailure, capitalRequirementAtFire: null }
+    expect(solverFailureLines(breakdownFailure)).toEqual([breakdownFailureLine, retireTodayFailureLine])
+    expect(solverFailureLines(fundingFailure)).toEqual([fundingFailureLine, retireTodayFailureLine])
+  })
+
+  it('requires a warning even when the breakdown is zero and the retire-today amount is unavailable', () => {
+    const result = { ...resultWithBreakdownFailure(), warnings: [], fireNumberTodayReal: null }
+    expect(solverFailureLines(result)).toEqual([])
+    expect(capitalBreakdownUnavailable(result)).toBe(false)
+  })
+})
 
 describe('secondary FIRE result mapping', () => {
   it('preserves a null super access balance after plan end', () => {
@@ -119,6 +168,45 @@ describe('secondary FIRE result mapping', () => {
     expect(view.capitalRowsReconcile).toBe(true)
   })
 
+  it('reconciles headline and detail precision in the displayed capital breakdown', () => {
+    const result = resultWithGap(150_000, 140_050)
+    result.capitalRequirementAtFire!.totalRequiredAccessibleCapitalAtFireReal = 1_234_567.89
+    result.capitalRequirementAtFire!.preSuperMortgageCapitalAtFireReal = 180_049.9
+
+    const view = buildSecondaryFireResultView(result)!
+    expect(view.rows).toEqual([
+      { label: 'Living costs before super is available', value: 909_900 },
+      { label: 'Mortgage costs before super is available', value: 180_000 },
+      { label: 'Extra capital needed after super access', value: 140_100 },
+    ])
+    expect(view.totalRequiredAtFire).toBe(1_230_000)
+    expect(view.capitalRowsReconcile).toBe(true)
+  })
+
+  it('reconciles a headline total below $10,000 without rounding the living row again', () => {
+    const result = resultWithGap(0, 0)
+    result.capitalRequirementAtFire!.totalRequiredAccessibleCapitalAtFireReal = 5_678.4
+    result.capitalRequirementAtFire!.preSuperMortgageCapitalAtFireReal = 1_234
+
+    const view = buildSecondaryFireResultView(result)!
+    expect(view.rows).toEqual([
+      { label: 'Living costs before super is available', value: 4_480 },
+      { label: 'Mortgage costs before super is available', value: 1_200 },
+    ])
+    expect(view.totalRequiredAtFire).toBe(5_680)
+    expect(view.rows.reduce((sum, row) => sum + row.value, 0)).toBe(view.totalRequiredAtFire)
+  })
+
+  it('omits a mortgage row that rounds to zero', () => {
+    const result = resultWithGap(0, 0)
+    result.capitalRequirementAtFire!.preSuperMortgageCapitalAtFireReal = 49.9
+
+    const view = buildSecondaryFireResultView(result)!
+    expect(view.rows).toEqual([
+      { label: 'Living costs before super is available', value: view.totalRequiredAtFire },
+    ])
+  })
+
   it('does not create a successful secondary summary for no-FIRE results', () => {
     const result = resultWithGap(0, 0)
     result.fireDate = null
@@ -180,5 +268,46 @@ describe('secondary FIRE result mapping', () => {
     const result = resultWithGap(0, 0)
     result.projection = [month(), month({ date: '2047-06-01', agePensionReal: 900 })]
     expect(buildSecondaryFireResultView(result)!.agePensionStart).toEqual({ date: '2047-06-01', alreadyReceiving: false })
+  })
+
+  it('marks a mortgage paid off through repayments in the first projected month', () => {
+    const result = resultWithGap(0, 0)
+    result.projection = [
+      month({ debtBalanceReal: 0 }),
+      month({ date: '2030-02-01', debtBalanceReal: 1 }),
+      month({ date: '2030-03-01', debtBalanceReal: 0 }),
+    ]
+    expect(buildSecondaryFireResultView(result)!.events.filter(({ kind }) => kind === 'mortgage'))
+      .toEqual([{ date: '2030-01-01', label: 'Mortgage paid off', kind: 'mortgage' }])
+  })
+
+  it('marks a payoff at FIRE in the first projected month without monthly repayments', () => {
+    const result = resultWithGap(0, 0)
+    result.fireDate = '2030-01-15'
+    result.projection = [month({ debtBalanceReal: 0, debtRepaymentsReal: 0 })]
+    result.mortgagesAtFire = [{
+      id: 'home', treatment: 'pay_off', projectedBalanceReal: 180_000,
+      mortgageOffsetBalanceReal: 0, ringfencedOffsetEmergencyCashReal: 0,
+      offsetAvailableForPayoffReal: 0, remainingPayoffFromAccessibleAssetsReal: 180_000,
+    }]
+    expect(buildSecondaryFireResultView(result)!.events.filter(({ kind }) => kind === 'mortgage'))
+      .toEqual([{ date: '2030-01-01', label: 'Mortgage paid off', kind: 'mortgage' }])
+  })
+
+  it('omits a payoff marker when there is no mortgage to pay off', () => {
+    const result = resultWithGap(0, 0)
+    result.projection = [month({ debtBalanceReal: 0, debtRepaymentsReal: 0 })]
+    expect(buildSecondaryFireResultView(result)!.events.filter(({ kind }) => kind === 'mortgage')).toEqual([])
+  })
+
+  it('marks the first later month in which a positive mortgage is paid off', () => {
+    const result = resultWithGap(0, 0)
+    result.projection = [
+      month(),
+      month({ date: '2030-02-01', debtBalanceReal: 0 }),
+      month({ date: '2030-03-01', debtBalanceReal: 0, debtRepaymentsReal: 0 }),
+    ]
+    expect(buildSecondaryFireResultView(result)!.events.filter(({ kind }) => kind === 'mortgage'))
+      .toEqual([{ date: '2030-02-01', label: 'Mortgage paid off', kind: 'mortgage' }])
   })
 })

@@ -5,10 +5,12 @@ export type CalculationPhase =
   | 'invalid'
   | 'error'
 
-export interface CalculationSnapshot<Result, ValidationError> {
+export interface CalculationSnapshot<Result, ValidationError, Input> {
   phase: CalculationPhase
   isStale: boolean
   result: Result | null
+  resultKey: string | null
+  resultInputs: Input | null
   validationErrors: readonly ValidationError[]
   calculationError: string | null
   lastCalculationDurationMs: number | null
@@ -20,128 +22,161 @@ export type CalculationSubmission<Input, ValidationError> =
   | { valid: false; errors: readonly ValidationError[] }
 
 export interface CalculationControllerOptions<Input, Result, ValidationError> {
-  initialResult: Result | null
   calculate: (inputs: Input) => Result | Promise<Result>
-  onChange: (snapshot: CalculationSnapshot<Result, ValidationError>) => void
+  onChange: (snapshot: CalculationSnapshot<Result, ValidationError, Input>) => void
   resultAnnouncement: (result: Result) => string
   debounceMs?: number
   now?: () => number
 }
 
+export function effectivePhase(
+  snapshot: Pick<CalculationSnapshot<unknown, unknown, unknown>, 'phase' | 'result' | 'resultKey'>,
+  currentKey: string,
+): CalculationPhase {
+  if (snapshot.phase !== 'current' || snapshot.resultKey === currentKey) {
+    return snapshot.phase
+  }
+
+  return snapshot.result === null ? 'calculating' : 'debouncing'
+}
+
+export function pendingAnnouncement(
+  phase: Exclude<CalculationPhase, 'current'>,
+  hasResult: boolean,
+): string {
+  switch (phase) {
+    case 'debouncing':
+      return hasResult ? 'Update pending. Previous results are shown.' : 'Calculating results.'
+    case 'calculating':
+      return hasResult ? 'Calculating. Previous results are shown.' : 'Calculating results.'
+    case 'invalid':
+      return hasResult ? 'Inputs need attention. Previous results are shown.' : 'Inputs need attention.'
+    case 'error':
+      return hasResult
+        ? 'Calculation failed. Previous results are still shown.'
+        : "The calculation couldn't be completed."
+  }
+}
+
+export function emptyCalculationSnapshot<Result, ValidationError, Input = unknown>(
+  validationErrors?: readonly ValidationError[],
+): CalculationSnapshot<Result, ValidationError, Input> {
+  const phase = validationErrors === undefined ? 'calculating' : 'invalid'
+  return {
+    phase,
+    isStale: false,
+    result: null,
+    resultKey: null,
+    resultInputs: null,
+    validationErrors: validationErrors ?? [],
+    calculationError: null,
+    lastCalculationDurationMs: null,
+    announcement: pendingAnnouncement(phase, false),
+  }
+}
+
 export class CalculationController<Input, Result, ValidationError> {
-  private readonly options: CalculationControllerOptions<
-    Input,
-    Result,
-    ValidationError
-  >
-  private snapshot: CalculationSnapshot<Result, ValidationError>
+  private readonly options: CalculationControllerOptions<Input, Result, ValidationError>
+  private snapshot = emptyCalculationSnapshot<Result, ValidationError, Input>()
   private requestId = 0
   private debounceTimer: ReturnType<typeof setTimeout> | undefined
-  private calculationTimer: ReturnType<typeof setTimeout> | undefined
   private readonly debounceMs: number
   private readonly now: () => number
 
-  constructor(
-    options: CalculationControllerOptions<Input, Result, ValidationError>,
-  ) {
+  constructor(options: CalculationControllerOptions<Input, Result, ValidationError>) {
     this.options = options
     this.debounceMs = options.debounceMs ?? 220
     this.now = options.now ?? (() => performance.now())
-    this.snapshot = {
-      phase: 'current',
-      isStale: false,
-      result: options.initialResult,
-      validationErrors: [],
-      calculationError: null,
-      lastCalculationDurationMs: null,
-      announcement: 'Results are up to date.',
-    }
   }
 
-  getSnapshot(): CalculationSnapshot<Result, ValidationError> {
+  getSnapshot(): CalculationSnapshot<Result, ValidationError, Input> {
     return this.snapshot
   }
 
-  submit(submission: CalculationSubmission<Input, ValidationError>): void {
-    const requestId = ++this.requestId
-    this.clearTimers()
+  submit(
+    submission: CalculationSubmission<Input, ValidationError>,
+    key: string,
+    { immediate = false } = {},
+  ): void {
+    this.destroy()
+    const requestId = this.requestId
 
     if (!submission.valid) {
-      this.publish({
-        phase: 'invalid',
+      this.publishPending('invalid', {
         validationErrors: submission.errors,
         calculationError: null,
-        announcement: 'Inputs need attention. Previous results are shown.',
       })
       return
     }
 
-    this.publish({
-      phase: 'debouncing',
+    const start = () => {
+      this.publishPending('calculating', { validationErrors: [], calculationError: null })
+      void this.calculate(submission.inputs, key, requestId)
+    }
+
+    if (immediate) {
+      start()
+    } else {
+      this.publishPending('debouncing', { validationErrors: [], calculationError: null })
+      this.debounceTimer = setTimeout(start, this.debounceMs)
+    }
+  }
+
+  discardResult(): void {
+    this.destroy()
+    this.publishPending('calculating', {
+      result: null,
+      resultKey: null,
+      resultInputs: null,
       validationErrors: [],
       calculationError: null,
-      announcement: 'Update pending. Previous results are shown.',
     })
-
-    this.debounceTimer = setTimeout(() => {
-      if (requestId !== this.requestId) return
-      this.publish({
-        phase: 'calculating',
-        announcement: 'Calculating. Previous results are shown.',
-      })
-
-      // A separate task gives the browser an opportunity to paint the
-      // calculating state before synchronous engine work begins.
-      this.calculationTimer = setTimeout(() => {
-        if (requestId !== this.requestId) return
-        const startedAt = this.now()
-
-        Promise.resolve()
-          .then(() => this.options.calculate(submission.inputs))
-          .then((result) => {
-            if (requestId !== this.requestId) return
-            this.snapshot = {
-              phase: 'current',
-              isStale: false,
-              result,
-              validationErrors: [],
-              calculationError: null,
-              lastCalculationDurationMs: this.now() - startedAt,
-              announcement: this.options.resultAnnouncement(result),
-            }
-            this.options.onChange(this.snapshot)
-          })
-          .catch((error: unknown) => {
-            if (requestId !== this.requestId) return
-            this.publish({
-              phase: 'error',
-              calculationError:
-                error instanceof Error ? error.message : 'Calculation failed.',
-              announcement:
-                'Calculation failed. Previous results are still shown.',
-            })
-          })
-      }, 0)
-    }, this.debounceMs)
   }
 
   destroy(): void {
     ++this.requestId
-    this.clearTimers()
-  }
-
-  private publish(
-    update: Partial<CalculationSnapshot<Result, ValidationError>> &
-      Pick<CalculationSnapshot<Result, ValidationError>, 'phase' | 'announcement'>,
-  ): void {
-    this.snapshot = { ...this.snapshot, ...update, isStale: true }
-    this.options.onChange(this.snapshot)
-  }
-
-  private clearTimers(): void {
-    if (this.debounceTimer !== undefined) clearTimeout(this.debounceTimer)
-    if (this.calculationTimer !== undefined) clearTimeout(this.calculationTimer)
+    clearTimeout(this.debounceTimer)
     this.debounceTimer = undefined
-    this.calculationTimer = undefined
+  }
+
+  private async calculate(inputs: Input, key: string, requestId: number): Promise<void> {
+    if (requestId !== this.requestId) return
+    const startedAt = this.now()
+    try {
+      const result = await this.options.calculate(inputs)
+      if (requestId !== this.requestId) return
+      this.snapshot = {
+        phase: 'current',
+        isStale: false,
+        result,
+        resultKey: key,
+        resultInputs: inputs,
+        validationErrors: [],
+        calculationError: null,
+        lastCalculationDurationMs: this.now() - startedAt,
+        announcement: this.options.resultAnnouncement(result),
+      }
+      this.options.onChange(this.snapshot)
+    } catch (error: unknown) {
+      if (requestId !== this.requestId) return
+      this.publishPending('error', {
+        calculationError: error instanceof Error ? error.message : 'Calculation failed.',
+      })
+    }
+  }
+
+  private publishPending(
+    phase: Exclude<CalculationPhase, 'current'>,
+    update: Partial<CalculationSnapshot<Result, ValidationError, Input>>,
+  ): void {
+    const next = { ...this.snapshot, ...update }
+    const hasResult = next.result !== null
+    this.snapshot = {
+      ...next,
+      phase,
+      isStale: hasResult,
+      announcement: pendingAnnouncement(phase, hasResult),
+    }
+    this.options.onChange(this.snapshot)
   }
 }

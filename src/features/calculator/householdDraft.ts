@@ -8,6 +8,7 @@ import {
   type PersonInputs,
   getMaximumModelledExtraContribution,
 } from '../../engine'
+import { exampleInputs } from './exampleInputs'
 import {
   editableNumber,
   editableMoney,
@@ -76,6 +77,8 @@ export interface ExpenseDraft {
 
 export type ExpenseFrequency = 'weekly' | 'fortnightly' | 'monthly' | 'annual'
 
+type InvestmentOwner = MortgageDraft['debtRecyclingOwner']
+
 const expenseFrequencyMultipliers: Record<ExpenseFrequency, number> = {
   weekly: 52,
   fortnightly: 26,
@@ -97,11 +100,12 @@ export function annualiseExpenseAmount(
 export interface HouseholdDraft {
   asOfDate: string
   relationshipStatus: HouseholdInputs['relationshipStatus']
-  homeownership: HouseholdInputs['homeownership']
+  yourHome: 'renting' | 'ownWithMortgage' | 'ownOutright'
   people: PersonDraft[]
   nonSuperBalance: string
   currentUnrealisedCapitalGain: string
   nonSuperOwnershipShareForPrimaryPerson: string
+  nonSuperFutureAdditionsOwner: InvestmentOwner
   expenses: ExpenseDraft[]
   assumptions: AssumptionsDraft
   mortgage: MortgageDraft | null
@@ -114,11 +118,58 @@ export type PreparedFireInputs =
   | { valid: true; inputs: FireInputs }
   | { valid: false; errors: InputValidationError[] }
 
+export function yourHomeFromHomeownership(
+  homeownership: HouseholdInputs['homeownership'],
+  hasMortgage: boolean,
+): HouseholdDraft['yourHome'] {
+  if (homeownership === 'nonHomeowner') return 'renting'
+  return hasMortgage ? 'ownWithMortgage' : 'ownOutright'
+}
+
+export function withYourHome(
+  draft: HouseholdDraft,
+  yourHome: HouseholdDraft['yourHome'],
+): HouseholdDraft {
+  if (yourHome !== 'ownWithMortgage' || draft.mortgage !== null) {
+    return { ...draft, yourHome }
+  }
+  const { id, name, mortgageAtRetirement } = exampleInputs.debts[0]!
+  return {
+    ...draft,
+    yourHome,
+    mortgage: {
+      id,
+      name,
+      currentPrincipalBalance: '',
+      scheduledMonthlyRepaymentExcludingFees: '',
+      annualInterestRate: '',
+      annualFees: '',
+      currentOffsetBalance: '',
+      minimumRingfencedOffsetBalance: '',
+      prioritiseOffsetDuringAccumulation: false,
+      debtRecyclingEnabled: false,
+      currentDeductibleDebt: '',
+      currentDebtRecycledInvestmentsBalance: '',
+      debtRecyclingOwner: 'primary',
+      mortgageAtRetirement,
+    },
+  }
+}
+
+function futureAdditionsOwnerFromInputs(inputs: FireInputs): InvestmentOwner {
+  const [primary, partner] = inputs.people
+  if (inputs.household.relationshipStatus === 'single' || !primary || !partner) return 'joint'
+  const shares = inputs.nonSuper.futureAdditionsOwnershipShareByPerson
+  if (shares[primary.id] === 1 && shares[partner.id] === 0) return 'primary'
+  if (shares[primary.id] === 0 && shares[partner.id] === 1) return 'partner'
+  return 'joint'
+}
+
 export function householdDraftFromInputs(inputs: FireInputs): HouseholdDraft {
   return {
     asOfDate: inputs.asOfDate,
     relationshipStatus: inputs.household.relationshipStatus,
-    homeownership: inputs.household.homeownership,
+    yourHome: yourHomeFromHomeownership(inputs.household.homeownership, inputs.debts.length > 0),
     people: inputs.people.map(personDraftFromInputs),
     nonSuperBalance: editableMoney(inputs.nonSuper.balance),
     currentUnrealisedCapitalGain:
@@ -128,6 +179,7 @@ export function householdDraftFromInputs(inputs: FireInputs): HouseholdDraft {
     nonSuperOwnershipShareForPrimaryPerson: editablePercent(
       inputs.nonSuper.ownershipShareByPerson[inputs.people[0]!.id] ?? 1,
     ),
+    nonSuperFutureAdditionsOwner: futureAdditionsOwnerFromInputs(inputs),
     expenses: inputs.expenses.map(expenseDraftFromInput),
     assumptions: {
       inflation: editablePercent(inputs.assumptions.inflation),
@@ -358,9 +410,9 @@ export function prepareFireInputs(
     0,
     draft.relationshipStatus === 'single' ? 1 : 2,
   )
-  const mortgage = draft.mortgage === null
-    ? null
-    : prepareMortgage(draft.mortgage, activePeople, requiredValue)
+  const mortgage = draft.yourHome === 'ownWithMortgage' && draft.mortgage !== null
+    ? prepareMortgage(draft.mortgage, activePeople, requiredValue)
+    : null
   const people = activePeople.map((person, index) =>
     preparePerson(
       person,
@@ -386,7 +438,7 @@ export function prepareFireInputs(
           draftErrors.push({
             code: 'CONCESSIONAL_CONTRIBUTION_EXCEEDS_MODELLED_MAXIMUM',
             path: `people[${index}].annualSalarySacrifice`,
-            message: `Enter up to ${formatWholeDollars(maximum)} per year. Carry-forward concessional cap amounts are not included.`,
+            message: `Enter up to ${formatContributionMaximum(maximum)} per year. Carry-forward concessional cap amounts are not included.`,
           })
         }
       } catch {
@@ -401,7 +453,7 @@ export function prepareFireInputs(
     asOfDate: draft.asOfDate,
     household: {
       relationshipStatus: draft.relationshipStatus,
-      homeownership: draft.homeownership,
+      homeownership: draft.yourHome === 'renting' ? 'nonHomeowner' : 'homeowner',
       assumeAgePensionResidenceEligible: true,
     },
     people,
@@ -419,8 +471,10 @@ export function prepareFireInputs(
               : 1 - primaryOwnershipShare,
         ]),
       ),
-      futureAdditionsOwnershipShareByPerson: Object.fromEntries(
-        people.map(({ id }) => [id, people.length === 1 ? 1 : 0.5]),
+      futureAdditionsOwnershipShareByPerson: ownershipSharesForChoice(
+        draft.nonSuperFutureAdditionsOwner,
+        people[0]?.id,
+        people[1]?.id,
       ),
     },
     expenses,
@@ -485,30 +539,37 @@ function prepareExpense(
   }
 }
 
+function ownershipSharesForChoice(
+  owner: InvestmentOwner,
+  primaryId: string | undefined,
+  partnerId: string | undefined,
+): Record<string, number> {
+  if (primaryId === undefined) return {}
+  if (partnerId === undefined) return { [primaryId]: 1 }
+  if (owner === 'joint') return { [primaryId]: 0.5, [partnerId]: 0.5 }
+  if (owner === 'partner') return { [primaryId]: 0, [partnerId]: 1 }
+  return { [primaryId]: 1, [partnerId]: 0 }
+}
+
 function prepareMortgage(
   draft: MortgageDraft,
   activePeople: readonly PersonDraft[],
   requiredValue: (draftValue: string, path: string, kind: 'money' | 'percent' | 'number') => number,
 ): MortgageInput {
-  const money = (field: keyof Pick<MortgageDraft, 'currentPrincipalBalance' | 'scheduledMonthlyRepaymentExcludingFees' | 'annualFees' | 'currentOffsetBalance' | 'minimumRingfencedOffsetBalance' | 'currentDeductibleDebt' | 'currentDebtRecycledInvestmentsBalance'>, blankIsZero: boolean) => {
+  const money = (
+    field: keyof Pick<MortgageDraft, 'currentPrincipalBalance' | 'scheduledMonthlyRepaymentExcludingFees' | 'annualFees' | 'currentOffsetBalance' | 'minimumRingfencedOffsetBalance' | 'currentDeductibleDebt' | 'currentDebtRecycledInvestmentsBalance'>,
+    blankIsZero: boolean,
+    path = `debts[0].${field}`,
+  ) => {
     const value = draft[field]
     if (blankIsZero && value.trim() === '') return 0
-    return requiredValue(value, `debts[0].${field}`, 'money')
+    return requiredValue(value, path, 'money')
   }
   const annualInterestRate = requiredValue(
     draft.annualInterestRate,
     'debts[0].annualInterestRate',
     'percent',
   )
-  const primaryId = activePeople[0]?.id ?? 'you'
-  const partnerId = activePeople[1]?.id
-  const debtRecyclingOwnership = partnerId === undefined
-    ? { [primaryId]: 1 }
-    : draft.debtRecyclingOwner === 'joint'
-      ? { [primaryId]: 0.5, [partnerId]: 0.5 }
-      : draft.debtRecyclingOwner === 'partner'
-        ? { [primaryId]: 0, [partnerId]: 1 }
-        : { [primaryId]: 1, [partnerId]: 0 }
   return {
     id: draft.id,
     name: draft.name,
@@ -526,12 +587,16 @@ function prepareMortgage(
     debtRecycling: {
       enabled: draft.debtRecyclingEnabled,
       currentDeductibleDebt: draft.debtRecyclingEnabled
-        ? money('currentDeductibleDebt', true)
+        ? money('currentDeductibleDebt', true, 'debts[0].debtRecycling.currentDeductibleDebt')
         : 0,
       currentDebtRecycledInvestmentsBalance: draft.debtRecyclingEnabled
-        ? money('currentDebtRecycledInvestmentsBalance', true)
+        ? money('currentDebtRecycledInvestmentsBalance', true, 'debts[0].debtRecycling.currentDebtRecycledInvestmentsBalance')
         : 0,
-      ownershipShareByPerson: debtRecyclingOwnership,
+      ownershipShareByPerson: ownershipSharesForChoice(
+        draft.debtRecyclingOwner,
+        activePeople[0]?.id ?? 'you',
+        activePeople[1]?.id,
+      ),
     },
   }
 }
@@ -628,6 +693,18 @@ export function maximumModelledExtraContributionForDraftPerson(
   } catch {
     return null
   }
+}
+
+/** The maximum rounded down to whole cents, as a draft string, so it never exceeds the limit. */
+export function contributionDraftAtMaximum(maximum: number): string {
+  // Round first (0.29 * 100 is 28.999...), then step down if that overshoots.
+  let cents = Math.round(maximum * 100)
+  if (cents / 100 > maximum) cents -= 1
+  return editableMoney(cents / 100)
+}
+
+export function formatContributionMaximum(value: number): string {
+  return formatWholeDollars(Math.floor(value))
 }
 
 function formatWholeDollars(value: number): string {

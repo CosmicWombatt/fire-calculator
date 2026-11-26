@@ -38,3 +38,16 @@ Write it the way you'd brief a colleague who knows the project. Use plain senten
 ## Review round
 
 When the review finds problems, send them back to the same Codex session rather than starting a new one. Number each finding and say what "fixed" looks like. Don't paste the brief again; the session still has it.
+
+## Notes for the brief writer
+
+For Claude when writing briefs, not for copying into one. These are lessons from M2a and M2b; the full handoffs are in `docs/ROADMAP_HISTORY.md`.
+
+- Engine briefs give hand-worked expected values. Spec gaps found while briefing go to the user, and the answer is written into the spec in the same commit.
+- Read official pages with `curl`; WebFetch gets 403 from the ATO, and the DSS Social Security Guide refuses both.
+- New goldens use their own files with file-local builders (zero returns, as-of 2026-08-01, target age 61), not the scenario registry. Keep horizons short (people near 56+), or a FIRE search can pass the 5 s test timeout under full-suite load.
+- Registry households nearly all reach FIRE in the first month, and one-year solver horizons put R at about a year's expenses. Direction and boundary tests need their own generators and an assertion that the boundary is reached.
+- MODEL §18 `projectedBalanceAtAccessReal` is after the access month's withdrawals. A working 60–64-year-old gets access at retirement (§10.2). Retirement opening-gain CGT has a 30% floor (§7.9.4A).
+- The $1,000 standard work deduction applies in 2026–27 too (§7.1), and 2027–28 adds WATO. Single Age Pension tapers are $0.50 and $3.00 (the rule file's per-person values are the couple ones).
+- Post-access solver trials start retirement phase with less super than the real plan, so commencement assertions use min(eligible, cap).
+- `accumulationPathOverride` is accepted only by `src/model/calculateFirePlan` (the `src/engine` wrapper drops options), and an overridden month needs `openingFireNonSuperState: undefined`, or the search reads the original balances.

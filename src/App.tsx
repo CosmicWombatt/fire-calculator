@@ -3,13 +3,16 @@ import './App.css'
 import { useEffect, useState } from 'react'
 
 import ockerCalcsLogo from './assets/brand/ocker-calcs-logo.png'
-import type { FireInputs, FireResult, ModelWarning } from './engine'
+import { calculateExactAge, type FireInputs, type FireResult, type ModelWarning } from './engine'
 import type { CalculationPhase } from './features/calculator/calculationLifecycle'
 import { exampleInputs } from './features/calculator/exampleInputs'
+import { buildGovernmentValuesView, type GovernmentValueSource } from './features/calculator/governmentValuesView'
 import {
   householdDraftFromInputs,
+  withYourHome,
   type HouseholdDraft,
 } from './features/calculator/householdDraft'
+import { importantAssumptionLines } from './features/calculator/resultAssumptions'
 import { useFireCalculation } from './features/calculator/useFireCalculation'
 import { PeopleSection } from './features/calculator/PeopleSection'
 import { InvestmentsSection } from './features/calculator/InvestmentsSection'
@@ -18,9 +21,11 @@ import { MortgageSection } from './features/calculator/MortgageSection'
 import { ExpensesSection } from './features/calculator/ExpensesSection'
 import { localTodayISODate } from './features/calculator/sessionDate'
 import { SecondaryFireResults } from './features/calculator/SecondaryFireResults'
+import { solverFailureLines } from './features/calculator/fireResultView'
 import { YourPlanSection } from './features/calculator/YourPlanSection'
 import { clearCalculatorDraft, hasSavedCalculatorDraft, loadCalculatorDraftState, saveCalculatorDraft } from './features/calculator/calculatorPersistence'
 import { DebtRecyclingPage } from './features/debt-recycling/DebtRecyclingPage'
+import { formatHeadlineMoney } from './features/displayMoney'
 const sectionGroups = [
   { label: 'Your situation', sections: [
     ['Household', 'Household'],
@@ -40,11 +45,12 @@ function viewFromPath(pathname: string): ProductView {
   return 'home'
 }
 
-function formatDate(value: string): string {
+function formatDate(value: string, includeDay = true): string {
   const [year, month, day] = value.split('-').map(Number)
-  return new Intl.DateTimeFormat('en-AU', {
-    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+  const formatted = new Intl.DateTimeFormat('en-AU', {
+    day: includeDay ? 'numeric' : undefined, month: 'short', year: 'numeric', timeZone: 'UTC',
   }).format(new Date(Date.UTC(year!, month! - 1, day!)))
+  return includeDay ? formatted : formatted.replace(/^Sept /, 'Sep ')
 }
 
 function formatTimeToFire(asOfDate: string, fireDate: string): string {
@@ -57,7 +63,11 @@ function formatTimeToFire(asOfDate: string, fireDate: string): string {
   return `Retire in ${parts.length > 0 ? parts.join(' ') : 'this month'}`
 }
 
-function InputNavigation({ active, onChange }: { active: ActiveSection; onChange: (section: ActiveSection) => void }) {
+function InputNavigation({ active, modelsMortgage, onChange }: {
+  active: ActiveSection
+  modelsMortgage: boolean
+  onChange: (section: ActiveSection) => void
+}) {
   let index = 0
   return (
     <nav className="section-nav" aria-label="Calculator sections">
@@ -65,6 +75,7 @@ function InputNavigation({ active, onChange }: { active: ActiveSection; onChange
         <p className="section-nav__label">{group.label}</p>
         <ol>
           {group.sections.map(([section, label]) => {
+            if (section === 'Mortgage' && !modelsMortgage) return null
             index += 1
             return <li key={section}>
             <button
@@ -85,13 +96,25 @@ function InputNavigation({ active, onChange }: { active: ActiveSection; onChange
   )
 }
 
-function HouseholdSection({
+export function HouseholdSection({
   draft,
   onChange,
+  projectionEndDate,
 }: {
   draft: HouseholdDraft
   onChange: (draft: HouseholdDraft) => void
+  projectionEndDate?: FireResult['projectionEndDate']
 }) {
+  const visiblePeople = draft.people.slice(0, draft.relationshipStatus === 'single' ? 1 : 2)
+  const ageLabel = (dateOfBirth: string) => {
+    try {
+      return `Age ${calculateExactAge(dateOfBirth, draft.asOfDate)}`
+    } catch (error) {
+      if (error instanceof RangeError) return 'Not available'
+      throw error
+    }
+  }
+
   return (
     <section className="input-panel" aria-labelledby="household-heading">
       <header className="input-panel__header">
@@ -109,14 +132,31 @@ function HouseholdSection({
           onChange={(relationshipStatus) => onChange({ ...draft, relationshipStatus })}
         />
         <ChoiceRow
-          legend="Home ownership"
-          name="homeownership"
-          options={[{ label: 'Homeowner', value: 'homeowner' }, { label: 'Not a homeowner', value: 'nonHomeowner' }]}
-          selected={draft.homeownership}
-          onChange={(homeownership) => onChange({ ...draft, homeownership })}
+          legend="Your home"
+          name="yourHome"
+          options={[
+            { label: 'Renting', value: 'renting' },
+            { label: 'Own with a mortgage', value: 'ownWithMortgage' },
+            { label: 'Own outright', value: 'ownOutright' },
+          ]}
+          selected={draft.yourHome}
+          onChange={(yourHome) => onChange(withYourHome(draft, yourHome))}
         />
-
       </form>
+      <dl className="secondary-detail-list" aria-label="Household details">
+        {visiblePeople.map((person, index) => (
+          <div key={person.id}>
+            <dt>{index === 0 ? 'You' : 'Partner'}</dt>
+            <dd>{ageLabel(person.dateOfBirth)}</dd>
+          </div>
+        ))}
+        {projectionEndDate !== undefined && (
+          <div>
+            <dt>Plan ends</dt>
+            <dd>{formatDate(projectionEndDate, false)}</dd>
+          </div>
+        )}
+      </dl>
     </section>
   )
 }
@@ -131,7 +171,7 @@ function ChoiceRow<Value extends string>({ legend, name, options, selected, onCh
   return (
     <fieldset className="field-row field-row--choice">
       <legend>{legend}</legend>
-      <div className="segmented-control">
+      <div className={options.length === 3 ? 'segmented-control segmented-control--three' : 'segmented-control'}>
         {options.map((option) => (
           <label key={option.value}>
             <input
@@ -149,9 +189,9 @@ function ChoiceRow<Value extends string>({ legend, name, options, selected, onCh
   )
 }
 
-function ResultMeta({ asOfDate, phase, statusLabel, announcement }: { asOfDate: string; phase: CalculationPhase; statusLabel: string; announcement: string }) {
+function ResultMeta({ asOfDate, phase, statusLabel, announcement }: { asOfDate?: string; phase: CalculationPhase; statusLabel: string; announcement: string }) {
   return <div className="result-meta">
-    <p>As at <strong>{formatDate(asOfDate)}</strong></p>
+    {asOfDate !== undefined && <p>As at <strong>{formatDate(asOfDate)}</strong></p>}
     <p className="calculation-status" data-phase={phase} role="status" aria-live="polite" aria-atomic="true">
       <span className="calculation-status__dot" aria-hidden="true" />
       <span aria-hidden="true">{statusLabel}</span>
@@ -160,7 +200,14 @@ function ResultMeta({ asOfDate, phase, statusLabel, announcement }: { asOfDate: 
   </div>
 }
 
-export function FireOutcome({ result, phase, exampleScenario, statusLabel, announcement }: { result: FireResult; phase: CalculationPhase; exampleScenario: boolean; statusLabel: string; announcement: string }) {
+export function FireOutcome({ result, assumptionLines, phase, exampleScenario, statusLabel, announcement }: {
+  result: FireResult
+  assumptionLines: readonly string[]
+  phase: CalculationPhase
+  exampleScenario: boolean
+  statusLabel: string
+  announcement: string
+}) {
   const previousResultMessage = {
     current: null,
     debouncing: 'Update pending — showing the previous result.',
@@ -175,13 +222,16 @@ export function FireOutcome({ result, phase, exampleScenario, statusLabel, annou
         <p className="eyebrow">Retirement outcome</p>
         <ResultMeta asOfDate={result.asOfDate} phase={phase} statusLabel={statusLabel} announcement={announcement} />
         <h2 id="result-heading">No FIRE date found</h2>
+        {previousResultMessage !== null && <p className="result-freshness">{previousResultMessage}</p>}
         {result.financialIndependenceDate === null ? (
           <p className="results-panel__context">No feasible retirement date was found before the target age.</p>
         ) : result.strategyReadyDate === null ? (
           <p className="results-panel__context">Core financial independence is reached in {formatDate(result.financialIndependenceDate!)}, but the selected retirement cash reserve is not fully funded within the current plan horizon.</p>
         ) : (
-          <p className="results-panel__context">Your retirement strategy is ready from {formatDate(result.strategyReadyDate)}, but the planned retirement date is outside the current plan horizon.</p>
+          <p className="results-panel__context">Your retirement strategy is ready from {formatDate(result.strategyReadyDate)}, but no final planned retirement date is found within the current plan horizon.</p>
         )}
+        <PlanningContext result={result} />
+        <ImportantAssumptions result={result} lines={assumptionLines} />
       </section>
     )
   }
@@ -227,51 +277,76 @@ export function FireOutcome({ result, phase, exampleScenario, statusLabel, annou
       </div>
 
       <SecondaryFireResults result={result} />
-      <section className="secondary-detail secondary-detail--tertiary planning-context" aria-labelledby="planning-context-heading">
-        <h3 id="planning-context-heading">Planning context</h3>
-        <div className="result-basis">
-          <span>Investments needed to retire today<small>Accessible investments required if retirement began today.</small></span><strong>{result.fireNumberTodayReal === null ? 'Not available' : new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', maximumFractionDigits: 0 }).format(result.fireNumberTodayReal)}</strong>
-          <span>{fireAgeByPerson.partner === undefined ? 'Plan runs until age' : 'Plan runs until the younger person reaches'}</span><strong>{result.targetAge}</strong>
-        </div>
-      </section>
-      <ImportantAssumptions result={result} />
+      <PlanningContext result={result} />
+      <ImportantAssumptions result={result} lines={assumptionLines} />
     </section>
   )
 }
 
-function ImportantAssumptions({ result }: { result: FireResult }) {
-  const summary = result.ruleSetSummary as {
-    projectionEnd?: Record<string, { metadata?: { sourceName?: string; effectiveFrom?: string; effectiveTo?: string }; appliedFuturePolicy?: string | null; projectedBeyondKnownHorizon?: boolean }>
-    methodology?: { cpiProxy?: number; nationalNominalWageGrowthProxy?: number }
-  }
-  const attentionCodes = new Set(['AUTHORITATIVE_SIMULATION_INCONSISTENCY', 'SOLVER_FAILED_TO_BRACKET', 'UNSUPPORTED_RULE_INDEXATION'])
+function PlanningContext({ result }: { result: FireResult }) {
+  const personCount = result.superAccessByPerson
+    ? Object.keys(result.superAccessByPerson).length
+    : result.projection[0]?.people.length ?? 0
+
+  return (
+    <section className="secondary-detail secondary-detail--tertiary planning-context" aria-labelledby="planning-context-heading">
+      <h3 id="planning-context-heading">Planning context</h3>
+      <div className="result-basis">
+        <span>Investments needed to retire today<small>Core accessible investments required if retirement began today, before any selected retirement cash reserve.</small></span>
+        <strong>{result.fireNumberTodayReal === null ? 'Not available' : formatHeadlineMoney(result.fireNumberTodayReal)}</strong>
+        <span>{personCount > 1 ? 'Plan runs until the younger person reaches' : 'Plan runs until age'}</span>
+        <strong>Age {result.targetAge}</strong>
+      </div>
+    </section>
+  )
+}
+
+function ImportantAssumptions({ result, lines }: { result: FireResult; lines: readonly string[] }) {
+  const governmentValues = buildGovernmentValuesView(result.ruleSetSummary, result.asOfDate, result.projectionEndDate)
+  const attentionCodes = new Set([
+    'AUTHORITATIVE_SIMULATION_INCONSISTENCY',
+    'SOLVER_FAILED_TO_BRACKET',
+    'UNSUPPORTED_RULE_INDEXATION',
+    'NEGATIVE_INVESTABLE_SURPLUS',
+  ])
   const displayWarnings = result.warnings.filter(({ code }, index, warnings) =>
     warnings.findIndex((warning) => warning.code === code) === index,
   )
   const attention = displayWarnings.filter(({ code }) => attentionCodes.has(code))
-  const notes = displayWarnings.filter(({ code }) => !attentionCodes.has(code) && !['NEGATIVE_INVESTABLE_SURPLUS', 'RULES_PROJECTED_BEYOND_KNOWN_HORIZON'].includes(code))
+  const notes = displayWarnings.filter(({ code }) => !attentionCodes.has(code) && code !== 'RULES_PROJECTED_BEYOND_KNOWN_HORIZON')
   return <div className="important-assumptions">
     {attention.length > 0 && <details className="attention-disclosure">
       <summary><span>Needs attention</span><strong>{attention.length}</strong></summary>
-      <ul className="model-warning-list">{attention.map((warning) => <li key={`${warning.code}-${warning.message}`}><strong>{warningTitle(warning.code)}</strong><span>{warningDetail(warning)}</span></li>)}</ul>
+      <ul className="model-warning-list">{attention.map((warning) => {
+        const lines = warning.code === 'SOLVER_FAILED_TO_BRACKET' ? solverFailureLines(result) : []
+        return <li key={warning.code}>
+          <strong>{warningTitle(warning.code)}</strong>
+          {lines.length > 0 ? lines.map((line) => <span key={line}>{line}</span>) : <span>{warningDetail(warning)}</span>}
+        </li>
+      })}</ul>
     </details>}
     <details>
       <summary><span>Important assumptions</span></summary>
       <div className="important-assumptions__body">
       {notes.length > 0 && <ul className="model-warning-list">{notes.map((warning) => <li key={`${warning.code}-${warning.message}`}><strong>{warningTitle(warning.code)}</strong><span>{warningDetail(warning)}</span></li>)}</ul>}
       <ul className="assumption-list">
-        <li>The main retirement estimate uses your return assumptions. Sequence risk uses fixed stress scenarios and is not a probability estimate.</li>
-        <li>Core financial independence is calculated separately from the selected retirement cash reserve. A reserve may delay the estimated retirement date, while Sequence risk outcomes do not move it.</li>
-        <li>Legislated values are used where known. CPI-linked values use Inflation; AWOTE-linked caps use a separate national wage-growth proxy.</li>
-        <li>Super access assumes retirement and the applicable condition of release. Age Pension residence requirements are assumed.</li>
-        <li>The deductible-expenses input uses the applicable minimum deduction where eligible.</li>
+        {lines.map((line) => <li key={line}>{line}</li>)}
       </ul>
-      <p className="reliance-note">This calculator does not recommend a financial product. Do not rely on it alone for a financial-product or tax decision; consider appropriately licensed professional advice.</p>
+      <p className="reliance-note">These results are estimates based on your inputs and assumptions. They can change if your circumstances, the assumptions or future government rules change. This calculator does not recommend any financial product. For personal tax or financial-product decisions, consider advice from an appropriately licensed professional.</p>
       </div>
     </details>
     <details className="rule-provenance"><summary>Government values used</summary>
-      <dl>{Object.entries(summary.projectionEnd ?? {}).map(([family, value]) => <div key={family}><dt>{ruleFamilyLabel(family)}</dt><dd>{value.projectedBeyondKnownHorizon ? futurePolicyLabel(value.appliedFuturePolicy) : 'Known legislated value'}{value.metadata?.effectiveTo ? ` after ${value.metadata.effectiveTo}` : ''}<small>{value.metadata?.sourceName}</small></dd></div>)}</dl>
-      {summary.methodology && <p>Inflation proxy {((summary.methodology.cpiProxy ?? 0) * 100).toFixed(1)}%; national wage-growth proxy {((summary.methodology.nationalNominalWageGrowthProxy ?? 0) * 100).toFixed(1)}%.</p>}
+      {governmentValues.families.map(({ label, asOf, projectionEnd, projectedValues }) => <section key={label}>
+        <h3>{label}</h3>
+        <dl>
+          <div><dt>As at {formatDate(governmentValues.asOfDate)}</dt><dd>{formatGovernmentValueSource(asOf)}</dd></div>
+          <div><dt>At plan end ({formatDate(governmentValues.projectionEndDate)})</dt><dd>{formatGovernmentValueSource(projectionEnd)}</dd></div>
+        </dl>
+        {projectedValues.length > 0 && <ul>{projectedValues.map(({ label, method, from, proxy, roundingMethod }, index) => <li key={index}>
+          {label}: {method}{from ? ` from ${formatDate(from)}` : ''}{proxy ? `, using ${proxy}` : ''}.{roundingMethod ? ` Rounding: ${roundingMethod}.` : ''}
+        </li>)}</ul>}
+      </section>)}
+      {governmentValues.methodology && <p>Inflation proxy {(governmentValues.methodology.cpiProxy * 100).toFixed(1)}%; national wage-growth proxy {(governmentValues.methodology.nationalNominalWageGrowthProxy * 100).toFixed(1)}%.</p>}
     </details>
   </div>
 }
@@ -313,16 +388,12 @@ function warningDetail(warning: ModelWarning): string {
   } as Record<string, string>)[code] ?? 'Part of this result could not be calculated reliably. Review the inputs before relying on this result.'
 }
 
-function ruleFamilyLabel(family: string): string {
-  return ({ tax: 'Income tax', medicare: 'Medicare levy', super: 'Super rules', pension: 'Age Pension' } as Record<string, string>)[family] ?? family
-}
-
-function futurePolicyLabel(policy?: string | null): string {
-  return ({
-    legislated_schedule: 'Known legislated value',
-    statutory_indexation: 'Projected using the applicable indexation method',
-    hold_nominal: 'Held at the current dollar value',
-  } as Record<string, string>)[policy ?? ''] ?? 'Projected using the documented method'
+function formatGovernmentValueSource(source: GovernmentValueSource): string {
+  if (!source.available) return 'Not available'
+  const from = formatDate(source.effectiveFrom)
+  return source.effectiveTo
+    ? `${source.sourceName}, effective ${from} to ${formatDate(source.effectiveTo)}`
+    : `${source.sourceName}, effective from ${from}`
 }
 
 function ProductHeader({ view, onNavigate }: { view: ProductView; onNavigate: (view: ProductView) => void }) {
@@ -362,10 +433,9 @@ function HomeView({ onOpenFire, onOpenDebtRecycling }: { onOpenFire: () => void;
     </section>
     <section className="fire-methodology" id="fire-methodology" aria-labelledby="fire-methodology-heading" tabIndex={-1}>
       <h2 id="fire-methodology-heading">How the FIRE calculation works</h2>
-      <p>FIRE Planner projects your household finances through the years before and after super becomes available. It includes income, spending, investments, super, mortgage, Australian income tax and Age Pension where relevant.</p>
-      <p>While you are working, any savings left after expenses, tax, super contributions and mortgage commitments are assumed to be invested in liquid, income-producing assets outside super.</p>
-      <p>The calculator tests when your projected assets can support retirement through to your chosen planning age and ending balance. It uses a cash-flow projection rather than a fixed safe-withdrawal-rate or 25× expenses calculation.</p>
-      <p>Results are estimates based on the figures and assumptions you enter.</p>
+      <p>The calculator projects your household month by month using the income, spending, investments, super, mortgage and assumptions you enter. It tracks the period before each person can access super, then continues through retirement to the plan-through age and ending balance you choose.</p>
+      <p>For each possible retirement month, it runs the retirement plan forward and checks whether accessible investments can cover every required month through the planning horizon, including Australian tax and Age Pension rules where relevant. The result comes from that projection, with no fixed safe-withdrawal-rate or 25× expenses shortcut.</p>
+      <p>Results are estimates and will change with the assumptions you use.</p>
     </section>
     <p className="local-data-note">Your calculator figures are processed and saved in this browser. No account is required.</p>
   </main>
@@ -379,6 +449,8 @@ function AboutView() {
     <p>Calculator drafts are stored in this browser. Results are estimates and should not be relied on alone for financial-product or tax decisions.</p>
   </main>
 }
+
+const preV6Notice = "Your saved scenario is from an earlier version of the calculator and can't be restored. The example scenario is shown instead."
 
 function App() {
   const [initialInputs] = useState<FireInputs>(() => ({
@@ -394,9 +466,16 @@ function App() {
   const [showInvestmentMigrationNotice, setShowInvestmentMigrationNotice] = useState(
     hydratedDraft.investmentReturnsMigrated,
   )
-  const [exampleScenario, setExampleScenario] = useState(() => !hasSavedCalculatorDraft())
+  const [showPreV6Notice, setShowPreV6Notice] = useState(hydratedDraft.fallbackReason === 'pre-v6')
+  const [exampleScenario, setExampleScenario] = useState(
+    () => hydratedDraft.fallbackReason !== undefined || !hasSavedCalculatorDraft(),
+  )
   const [activeSection, setActiveSection] = useState<ActiveSection>('Household')
   const [view, setView] = useState<ProductView>(() => viewFromPath(window.location.pathname))
+  const modelsMortgage = draft.yourHome === 'ownWithMortgage' && draft.mortgage !== null
+  if (activeSection === 'Mortgage' && !modelsMortgage) {
+    setActiveSection('Household')
+  }
   const calculation = useFireCalculation(initialInputs, draft)
   const updateDraft = (nextDraft: HouseholdDraft) => {
     setExampleScenario(false)
@@ -407,25 +486,31 @@ function App() {
   }, [draft, exampleScenario, showInvestmentMigrationNotice])
   const resetCalculator = () => {
     if (!window.confirm('Reset all calculator inputs to the example scenario?')) return
+    calculation.discardResult()
     clearCalculatorDraft()
     setDraft(householdDraftFromInputs(initialInputs))
     setExampleScenario(true)
     setShowInvestmentMigrationNotice(false)
+    setShowPreV6Notice(false)
     setActiveSection('Household')
   }
   const statusLabel = {
     current: 'Results up to date',
-    debouncing: 'Update pending',
+    debouncing: calculation.result === null ? 'Calculating' : 'Update pending',
     calculating: 'Calculating',
     invalid: 'Check inputs',
     error: 'Calculation error',
   }[calculation.phase]
   const inputSection = {
-    Household: <HouseholdSection draft={draft} onChange={updateDraft} />,
+    Household: <HouseholdSection
+      draft={draft}
+      onChange={updateDraft}
+      projectionEndDate={calculation.phase === 'current' ? calculation.result?.projectionEndDate : undefined}
+    />,
     People: <PeopleSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} />,
     Investments: <InvestmentsSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} />,
     Expenses: <ExpensesSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} />,
-    Mortgage: <MortgageSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} />,
+    Mortgage: modelsMortgage ? <MortgageSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} /> : null,
     Assumptions: <AssumptionsSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} />,
     Plan: <YourPlanSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} warnings={calculation.result?.warnings ?? []} />,
   }[activeSection]
@@ -463,14 +548,34 @@ function App() {
         </header>
         {exampleScenario && <aside className="example-scenario"><strong>Example figures are shown.</strong><span>Edit any field to start your plan.</span></aside>}
         {showInvestmentMigrationNotice && <aside className="migration-notice" aria-label="Investment return assumptions updated"><div><strong>Investment return assumptions updated</strong><span>Review Returns &amp; horizon. Investment tax is now estimated separately from the return you enter.</span></div><button type="button" className="text-action" onClick={() => setShowInvestmentMigrationNotice(false)}>Dismiss</button></aside>}
+        {showPreV6Notice && <aside className="migration-notice" aria-label={preV6Notice}>
+          <div><span>{preV6Notice}</span></div>
+          <button type="button" className="text-action" onClick={() => setShowPreV6Notice(false)}>Dismiss</button>
+        </aside>}
         <main className="workspace">
-          <InputNavigation active={activeSection} onChange={setActiveSection} />
+          <InputNavigation active={activeSection} modelsMortgage={modelsMortgage} onChange={setActiveSection} />
           {inputSection}
-          {calculation.hasModelledDraftResult && calculation.result !== null
-            ? <FireOutcome result={calculation.result} phase={calculation.phase} exampleScenario={exampleScenario} statusLabel={statusLabel} announcement={calculation.announcement} />
-            : <section className="results-panel results-panel--unavailable" aria-labelledby="result-heading"><p className="eyebrow">Retirement outcome</p><ResultMeta asOfDate={initialInputs.asOfDate} phase={calculation.phase} statusLabel={statusLabel} announcement={calculation.announcement} /><h2 id="result-heading">Results unavailable</h2><p className="results-panel__context">Correct the highlighted inputs to calculate this restored scenario.</p></section>}
+          {calculation.result !== null
+            ? <FireOutcome
+              result={calculation.result}
+              assumptionLines={importantAssumptionLines(calculation.resultInputs)}
+              phase={calculation.phase}
+              exampleScenario={exampleScenario}
+              statusLabel={statusLabel}
+              announcement={calculation.announcement}
+            />
+            : (
+              <section className="results-panel results-panel--unavailable" aria-labelledby="result-heading">
+                <ResultMeta phase={calculation.phase} statusLabel={statusLabel} announcement={calculation.announcement} />
+                <h2 id="result-heading">
+                  {calculation.phase === 'invalid' || calculation.phase === 'error' ? 'Results unavailable' : 'Calculating results'}
+                </h2>
+                {calculation.phase === 'invalid' && <p className="results-panel__context">Correct the highlighted inputs to see results.</p>}
+                {calculation.phase === 'error' && <p className="results-panel__context">The calculation couldn't be completed. Check your inputs or reset to the example figures.</p>}
+              </section>
+            )}
         </main>
-        <footer className="app-footer"><span>Saved on this device</span><button type="button" className="text-action" onClick={resetCalculator}>Reset calculator to example figures</button></footer>
+        <footer className="app-footer"><span>{exampleScenario ? 'Example figures' : 'Saved on this device'}</span><button type="button" className="text-action" onClick={resetCalculator}>Reset calculator to example figures</button></footer>
       </>}
     </div>
   )

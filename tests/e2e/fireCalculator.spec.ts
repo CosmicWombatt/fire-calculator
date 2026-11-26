@@ -1,5 +1,41 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { CALCULATOR_STORAGE_KEY, serializeCalculatorDraft } from '../../src/features/calculator/calculatorPersistence'
+import { exampleInputs } from '../../src/features/calculator/exampleInputs'
+import { householdDraftFromInputs } from '../../src/features/calculator/householdDraft'
+
+declare global {
+  interface Window {
+    fireWorkerRequests: Array<{ resolve: (result: object) => void; reject: (error: Error) => void }>
+  }
+}
+
+async function mockFireWorkerClient(page: Page): Promise<void> {
+  await page.route('**/src/features/calculator/fireCalculationClient.ts', (route) => route.fulfill({
+    contentType: 'application/javascript',
+    body: `
+      window.fireWorkerRequests = []
+      export function calculateFirePlanInWorker() {
+        return new Promise((resolve, reject) => window.fireWorkerRequests.push({ resolve, reject }))
+      }
+    `,
+  }))
+}
+
+async function resolveNoFireResult(page: Page): Promise<void> {
+  await page.evaluate(() => window.fireWorkerRequests.at(-1)!.resolve({
+    asOfDate: '2026-08-01',
+    projectionEndDate: '2082-04-01',
+    fireDate: null,
+    financialIndependenceDate: null,
+    fireNumberTodayReal: null,
+    targetAge: 95,
+    superAccessByPerson: {},
+    ruleSetSummary: {},
+    warnings: [],
+  }))
+}
+
 async function waitForRecalculation(page: Page): Promise<void> {
   await expect(page.locator('.calculation-status')).toHaveAttribute('data-phase', /debouncing|calculating/)
   await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
@@ -11,11 +47,186 @@ async function openFirePlanner(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'FIRE Planner', exact: true })).toBeVisible()
 }
 
+test('shows calculating on first load and the error copy if the worker fails', async ({ page }) => {
+  await mockFireWorkerClient(page)
+  await openFirePlanner(page)
+  await expect(page.getByRole('heading', { name: 'Calculating results' })).toBeVisible()
+  const status = page.locator('.results-panel').getByRole('status')
+  await expect(status.getByText('Calculating', { exact: true })).toBeVisible()
+  await expect(status.locator('.sr-only')).toHaveText('Calculating results.')
+  await expect(page.locator('.results-panel__context')).toHaveCount(0)
+  await page.evaluate(() => window.fireWorkerRequests.at(-1)!.reject(new Error('Worker failed')))
+  await expect(page.getByRole('heading', { name: 'Results unavailable' })).toBeVisible()
+  await expect(status.getByText('Calculation error', { exact: true })).toBeVisible()
+  await expect(status.locator('.sr-only')).toHaveText("The calculation couldn't be completed.")
+  await expect(page.locator('.results-panel__context')).toHaveText("The calculation couldn't be completed. Check your inputs or reset to the example figures.")
+})
+
+test('restores an invalid draft without submitting a fallback to the worker', async ({ page }) => {
+  await mockFireWorkerClient(page)
+  const draft = householdDraftFromInputs(exampleInputs)
+  draft.mortgage!.currentOffsetBalance = '1'
+  draft.mortgage!.minimumRingfencedOffsetBalance = '75000'
+  await page.addInitScript(({ key, saved }) => localStorage.setItem(key, saved), {
+    key: CALCULATOR_STORAGE_KEY,
+    saved: serializeCalculatorDraft(draft),
+  })
+
+  await openFirePlanner(page)
+  await expect(page.getByRole('heading', { name: 'Results unavailable' })).toBeVisible()
+  const status = page.locator('.results-panel').getByRole('status')
+  await expect(status.getByText('Check inputs', { exact: true })).toBeVisible()
+  await expect(status.locator('.sr-only')).toHaveText('Inputs need attention.')
+  await expect(page.getByText('Correct the highlighted inputs to see results.')).toBeVisible()
+  expect(await page.evaluate(() => window.fireWorkerRequests.length)).toBe(0)
+})
+
+test('marks a retained No FIRE result pending on edit and clears it on reset', async ({ page }) => {
+  await mockFireWorkerClient(page)
+  await openFirePlanner(page)
+  await expect(page.getByRole('heading', { name: 'Calculating results' })).toBeVisible()
+  await resolveNoFireResult(page)
+  const status = page.locator('.results-panel').getByRole('status')
+  await expect(status.getByText('Results up to date', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: /Investments/ }).click()
+  const investments = page.getByRole('textbox', { name: 'Investments outside super', exact: true })
+  await investments.focus()
+  const statusAfterEdit = await investments.evaluate((input) => {
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    setValue.call(input, '123456')
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    return {
+      status: document.querySelector('.calculation-status')?.textContent,
+      heading: document.querySelector('#result-heading')?.textContent,
+      freshness: document.querySelector('.result-freshness')?.textContent,
+      announcement: document.querySelector('.calculation-status .sr-only')?.textContent,
+    }
+  })
+  expect(statusAfterEdit.status).not.toContain('Results up to date')
+  expect(statusAfterEdit.heading).toBe('No FIRE date found')
+  expect(statusAfterEdit.freshness).toBe('Update pending — showing the previous result.')
+  expect(statusAfterEdit.announcement).toBe('Update pending. Previous results are shown.')
+
+  await expect(status).toHaveAttribute('data-phase', 'calculating')
+  const requestsBeforeReset = await page.evaluate(() => window.fireWorkerRequests.length)
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Reset calculator to example figures' }).click()
+  await expect(page.getByRole('heading', { name: 'Calculating results' })).toBeVisible()
+  await expect(status.getByText('Calculating', { exact: true })).toBeVisible()
+  await expect(page.locator('.result-freshness')).toHaveCount(0)
+  expect(await page.evaluate(() => window.fireWorkerRequests.length)).toBe(requestsBeforeReset + 1)
+  await page.evaluate(() => window.fireWorkerRequests.at(-2)!.resolve({}))
+  await expect(page.getByRole('heading', { name: 'Calculating results' })).toBeVisible()
+  await resolveNoFireResult(page)
+  await expect(status.getByText('Results up to date', { exact: true })).toBeVisible()
+})
+
+test('keeps mortgage assumptions tied to the retained result during a housing edit', async ({ page }) => {
+  await mockFireWorkerClient(page)
+  await openFirePlanner(page)
+  await resolveNoFireResult(page)
+  const status = page.locator('.calculation-status')
+  await expect(status).toHaveAttribute('data-phase', 'current')
+  const summary = page.locator('summary').filter({ hasText: 'Important assumptions' })
+  await summary.click()
+  const emergencyCash = page.locator('.assumption-list').getByText(
+    'Emergency cash is kept aside and is never used for retirement spending or the retirement cash reserve.',
+    { exact: true },
+  )
+  await expect(emergencyCash).toBeVisible()
+
+  await page.getByRole('radio', { name: 'Renting', exact: true }).check()
+  await expect(status).toHaveAttribute('data-phase', 'calculating')
+  await expect(emergencyCash).toBeVisible()
+
+  await resolveNoFireResult(page)
+  await expect(status).toHaveAttribute('data-phase', 'current')
+  await expect(emergencyCash).toHaveCount(0)
+})
+
+for (const width of [1440, 768]) {
+  test(`shows applicable mortgage and debt recycling assumptions at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await openFirePlanner(page)
+    const status = page.locator('.calculation-status')
+    await expect(status).toHaveAttribute('data-phase', 'current')
+    const summary = page.locator('summary').filter({ hasText: 'Important assumptions' })
+    const assumptions = page.locator('.assumption-list')
+    const emergencyCash = assumptions.getByText(
+      'Emergency cash is kept aside and is never used for retirement spending or the retirement cash reserve.',
+      { exact: true },
+    )
+    const debtRecycling = assumptions.getByText(
+      'Debt recycling assumes the recycled borrowing is kept in separate loan splits used only for the modelled investments. The offset reduces interest on private debt first, and on deductible debt only once private debt is fully offset.',
+      { exact: true },
+    )
+
+    await expect(assumptions).toBeHidden()
+    await summary.focus()
+    await expect(summary).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(emergencyCash).toBeVisible()
+    await expect(debtRecycling).toHaveCount(0)
+
+    await page.getByRole('button', { name: /Your plan/ }).click()
+    await page.getByRole('radiogroup', { name: 'Debt recycling', exact: true }).getByRole('radio', { name: 'On' }).check()
+    await waitForRecalculation(page)
+    await expect(emergencyCash).toBeVisible()
+    await expect(debtRecycling).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+
+    await page.getByRole('button', { name: /Household/ }).click()
+    await page.getByRole('radio', { name: 'Renting', exact: true }).check()
+    await waitForRecalculation(page)
+    await expect(assumptions).toBeVisible()
+    await expect(emergencyCash).toHaveCount(0)
+    await expect(debtRecycling).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  })
+}
+
+for (const width of [1440, 390]) {
+  test(`shows current ages and the plan end in Household at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.clock.setFixedTime(new Date('2026-08-01T12:00:00'))
+    await openFirePlanner(page)
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+
+    const details = page.locator('dl[aria-label="Household details"]')
+    await expect(details.locator('dt')).toHaveText(['You', 'Partner', 'Plan ends'])
+    await expect(details.locator('dd')).toHaveText(['Age 41', 'Age 39', 'Apr 2082'])
+    await expect(details).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+
+    const single = page.getByRole('radio', { name: 'Single', exact: true })
+    await page.getByRole('radio', { name: 'Couple', exact: true }).focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect(single).toBeFocused()
+    await expect(single).toBeChecked()
+    await expect(details.locator('dt')).toHaveText(['You', 'Plan ends'])
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+    await expect(details.locator('dd')).toHaveText(['Age 41', 'Nov 2079'])
+  })
+}
+
+test('hides the plan end in Household while the result is not current', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-08-01T12:00:00'))
+  await openFirePlanner(page)
+  await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /Income & super/ }).click()
+  await page.getByLabel('Date of birth').first().fill('2027-01-01')
+  await page.getByRole('button', { name: /Household/ }).click()
+  const details = page.locator('dl[aria-label="Household details"]')
+  await expect(details.locator('dt')).toHaveText(['You', 'Partner'])
+  await expect(details.locator('dd')).toHaveText(['Not available', 'Age 39'])
+})
+
 test('provides a restrained product Home and preserves the FIRE draft across navigation', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Available calculators' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'How the FIRE calculation works' })).toBeVisible()
-  await expect(page.getByText('While you are working, any savings left after expenses, tax, super contributions and mortgage commitments are assumed to be invested in liquid, income-producing assets outside super.')).toBeVisible()
+  await expect(page.getByText('The calculator projects your household month by month using the income, spending, investments, super, mortgage and assumptions you enter. It tracks the period before each person can access super, then continues through retirement to the plan-through age and ending balance you choose.', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Debt Recycling', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
   await expect(page.getByRole('heading', { name: 'How the FIRE calculation works' })).toHaveCount(0)
@@ -46,14 +257,19 @@ test('renders the approved result order and inspectable chart decompositions', a
     'Planning context',
     'Important assumptions',
     'Government values used',
+    'Income tax',
+    'Medicare levy',
+    'Super rules',
+    'Age Pension',
   ])
   const immediateRetirementContext = page.locator('.planning-context .result-basis > span').filter({ hasText: 'Investments needed to retire today' })
   await expect(immediateRetirementContext).toHaveCount(1)
   await expect(immediateRetirementContext).toBeVisible()
-  await expect(page.getByText('Accessible investments required if retirement began today.')).toBeVisible()
+  await expect(page.getByText('Core accessible investments required if retirement began today, before any selected retirement cash reserve.', { exact: true })).toBeVisible()
   await expect(page.getByText('This is not your current shortfall.')).toHaveCount(0)
-  await expect(page.getByText('Projected funding exceeds the estimated later-retirement requirement.')).toBeVisible()
-  await expect(page.locator('.results-panel')).not.toContainText('Target balance at the end of the plan')
+  await expect(page.getByText('Projected funding exceeds the estimated later-retirement requirement.', { exact: true })).toBeVisible()
+  await expect(page.getByText('It does not reduce the investments needed before super becomes available.', { exact: true })).toBeVisible()
+  await expect(page.locator('.results-panel')).not.toContainText('Amount to leave at the end')
 
   const hierarchy = await page.locator('.results-panel').evaluate((panel) => {
     const targets: Array<[string, string]> = [
@@ -81,7 +297,7 @@ test('renders the approved result order and inspectable chart decompositions', a
   expect(hierarchy).toEqual([...hierarchy].sort((a, b) => a - b))
 
   await page.getByRole('button', { name: /Returns & horizon/ }).click()
-  await expect(page.getByLabel('Target balance at the end of the plan')).toBeVisible()
+  await expect(page.getByLabel('Amount to leave at the end')).toBeVisible()
 
   const assets = page.locator('.result-chart').filter({ hasText: 'Retirement assets' })
   await assets.getByLabel('Inspect month').fill('0')
@@ -150,10 +366,27 @@ test('keeps routine mortgage inputs visible and segmented choices geometrically 
   expect(new Set(heights.map((height) => Math.round(height))).size).toBe(1)
   await householdSegments.last().click()
   await expect(householdSegments.last()).toHaveCSS('background-color', 'rgb(234, 240, 246)')
-  await page.getByLabel('Homeowner', { exact: true }).click()
-  await page.keyboard.press('ArrowRight')
-  await expect(page.getByLabel('Not a homeowner')).toBeFocused()
-  await expect(page.getByLabel('Not a homeowner').locator('xpath=following-sibling::span')).toHaveCSS('outline-style', 'solid')
+  const yourHome = page.getByRole('group', { name: 'Your home' })
+  for (const [width, height] of [[1440, 900], [768, 900]]) {
+    await page.setViewportSize({ width, height })
+    const homeSegments = await yourHome.locator('label > span').evaluateAll((segments) =>
+      segments.map((segment) => Math.round(segment.getBoundingClientRect().top)),
+    )
+    expect(new Set(homeSegments).size).toBe(1)
+    const withMortgage = yourHome.getByRole('radio', { name: 'Own with a mortgage' })
+    const renting = yourHome.getByRole('radio', { name: 'Renting' })
+    const outright = yourHome.getByRole('radio', { name: 'Own outright' })
+    await expect(withMortgage).toBeChecked()
+    await withMortgage.focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect(renting).toBeFocused()
+    await expect(renting).toBeChecked()
+    await expect(renting.locator('xpath=following-sibling::span')).toHaveCSS('outline-style', 'solid')
+    await outright.check()
+    await expect(outright).toBeChecked()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    await withMortgage.check()
+  }
 
   await page.getByRole('button', { name: /Mortgage/ }).click()
   await expect(page.getByLabel('Cash currently in offset')).toBeVisible()
@@ -162,6 +395,62 @@ test('keeps routine mortgage inputs visible and segmented choices geometrically 
   await page.locator('summary', { hasText: 'Advanced mortgage assumptions' }).click()
   await expect(page.getByLabel('Mortgage fees per year')).toBeVisible()
 })
+
+for (const width of [1440, 390]) {
+  test(`shows mortgage inputs only when Your home has a mortgage at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await openFirePlanner(page)
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+
+    const navigation = page.getByRole('navigation', { name: 'Calculator sections' })
+    const steps = navigation.locator('.section-nav__number')
+    const mortgage = navigation.getByRole('button', { name: 'Mortgage', exact: true })
+    const household = navigation.getByRole('button', { name: 'Household', exact: true })
+    const yourHome = page.getByRole('group', { name: 'Your home' })
+    const balance = page.getByLabel('Current mortgage balance')
+    const plan = navigation.getByRole('button', { name: 'Your plan', exact: true })
+    const checkNavigation = async (modelsMortgage: boolean) => {
+      if (modelsMortgage) {
+        await expect(mortgage).toBeVisible()
+      } else {
+        await expect(mortgage).toHaveCount(0)
+      }
+      await expect(steps).toHaveText(modelsMortgage
+        ? ['1', '2', '3', '4', '5', '6', '7']
+        : ['1', '2', '3', '4', '5', '6'])
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    }
+
+    await checkNavigation(true)
+    await yourHome.getByRole('radio', { name: 'Renting' }).check()
+    await waitForRecalculation(page)
+    await checkNavigation(false)
+    await plan.click()
+    await expect(page.getByRole('group', { name: 'While working' })).toHaveCount(0)
+    await expect(page.getByRole('group', { name: 'At retirement' })).toHaveCount(0)
+
+    await household.click()
+    await yourHome.getByRole('radio', { name: 'Own with a mortgage' }).check()
+    await checkNavigation(true)
+    await mortgage.click()
+    await expect(balance).toHaveValue('460000')
+
+    await household.click()
+    await yourHome.getByRole('radio', { name: 'Own outright' }).check()
+    await checkNavigation(false)
+    await expect(balance).toHaveCount(0)
+
+    await yourHome.getByRole('radio', { name: 'Own with a mortgage' }).check()
+    await mortgage.click()
+    await expect(balance).toHaveValue('460000')
+    await household.click()
+    await yourHome.getByRole('radio', { name: 'Renting' }).check()
+    await expect(household).toHaveAttribute('aria-current', 'step')
+    await checkNavigation(false)
+    await expect(balance).toHaveCount(0)
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
+  })
+}
 
 test('never calculates or presents a restored invalid draft as current', async ({ page }) => {
   await openFirePlanner(page)
@@ -178,6 +467,7 @@ test('never calculates or presents a restored invalid draft as current', async (
   await expect(page.getByLabel('Emergency cash kept aside')).toHaveValue('75000')
   await expect(page.getByText('Results up to date', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Results unavailable' })).toBeVisible()
+  await expect(page.getByText('Correct the highlighted inputs to see results.')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Financial independence' })).toHaveCount(0)
 })
 
@@ -281,8 +571,28 @@ test('integrates FIRE DR controls, opening gain, result metric, and exact displa
 })
 
 test('discloses active warnings and government-rule provenance without a compliance claim', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-08-01T12:00:00'))
+  await page.setViewportSize({ width: 1440, height: 900 })
   await openFirePlanner(page)
+  await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
   const assumptions = page.locator('.important-assumptions')
+  const provenance = assumptions.locator('.rule-provenance')
+  const summary = provenance.getByText('Government values used', { exact: true })
+  await summary.focus()
+  await summary.press('Enter')
+  const maximumRate = provenance.getByText('Maximum Age Pension rate: Estimated using an approximation from 20 Mar 2027, using your Inflation assumption. Rounding: unrounded.', { exact: true })
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(provenance.getByRole('heading', { name: 'Age Pension', exact: true })).toBeVisible()
+    await expect(provenance.getByText('As at 1 Aug 2026', { exact: true })).toHaveCount(4)
+    await expect(provenance.getByText(/^At plan end \(/)).toHaveCount(4)
+    await expect(maximumRate).toBeVisible()
+    await expect(provenance).not.toContainText('Known legislated value')
+    expect(await provenance.evaluate((detail) => detail.scrollWidth <= detail.clientWidth)).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await summary.click()
   await assumptions.locator('summary').first().click()
   await expect(assumptions).toContainText('Some minimum-rate CGT exemptions are not modelled')
   await page.getByRole('button', { name: /Income & super/ }).click()
@@ -291,9 +601,6 @@ test('discloses active warnings and government-rule provenance without a complia
 
   await expect(assumptions.locator('summary').first()).toContainText('Important assumptions')
   await expect(assumptions).toContainText('Tax on large super balances is not included')
-  await assumptions.locator('.rule-provenance > summary').click()
-  await expect(assumptions).toContainText('Government values used')
-  await expect(assumptions).toContainText(/Projected|Explicit rule/)
   await expect(page.locator('body')).not.toContainText(/ASIC (approved|approval|compliant|compliance)/i)
   await expect(page.locator('body')).not.toContainText(/DIV296_NOT_MODELLED|CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED|statutory_indexation|hold_nominal|legislated_schedule|\bv1\b|\bsolver\b|\bPV\b/i)
 })
@@ -324,6 +631,61 @@ test('edits one ownership share and exposes the revised return assumptions progr
   await expect(page.getByText(/Super return before retirement|Super return after retirement/)).toHaveCount(0)
 })
 
+for (const width of [1440, 390]) {
+  test(`recalculates and saves the future investments owner at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await openFirePlanner(page)
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+
+    const investments = page.getByRole('button', { name: 'Investments', exact: true })
+    await investments.click()
+    const owner = page.getByRole('group', { name: 'Owner of future investments outside super' })
+    const joint = owner.getByRole('radio', { name: 'Joint 50/50' })
+    const partner = owner.getByRole('radio', { name: 'Partner' })
+    await expect(owner).toHaveAccessibleDescription('Used for new investments from here on. Debt-recycled investments use the separate owner in Your plan.')
+    await expect(owner.getByRole('radio', { name: 'You' })).toBeVisible()
+    await expect(joint).toBeChecked()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+
+    await page.getByLabel('Your share of investments outside super').focus()
+    await page.keyboard.press('Tab')
+    await expect(joint).toBeFocused()
+    await page.keyboard.press('ArrowLeft')
+    await expect(partner).toBeChecked()
+    await waitForRecalculation(page)
+    await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible()
+
+    await page.reload()
+    await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
+    await investments.click()
+    await expect(partner).toBeChecked()
+  })
+}
+
+test('keeps a pre-v6 saved draft until the first edit and the notice until dismissed', async ({ page }) => {
+  const key = 'fire-calculator:scenario'
+  const savedDraft = '{"version":5,"draft":{"nonSuperBalance":"987654"}}'
+  const noticeText = "Your saved scenario is from an earlier version of the calculator and can't be restored. The example scenario is shown instead."
+  await page.addInitScript(({ key, savedDraft }) => localStorage.setItem(key, savedDraft), { key, savedDraft })
+
+  await openFirePlanner(page)
+  const notice = page.getByLabel(noticeText, { exact: true })
+  await expect(notice.getByText(noticeText, { exact: true })).toBeVisible()
+  await expect(page.getByText('Example figures', { exact: true })).toBeVisible()
+  await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+  expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(savedDraft)
+
+  await page.getByRole('button', { name: /Investments/ }).click()
+  const investments = page.getByRole('textbox', { name: 'Investments outside super', exact: true })
+  await expect(investments).toHaveValue('420000')
+  await investments.fill('123456')
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).version, key)).toBe(10)
+  await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible()
+  await expect(notice).toBeVisible()
+  await notice.getByRole('button', { name: 'Dismiss' }).click()
+  await expect(notice).toHaveCount(0)
+})
+
 test('keeps the investment-return migration notice until it is acknowledged', async ({ page }) => {
   await openFirePlanner(page)
   await page.getByRole('button', { name: /Investments/ }).click()
@@ -334,6 +696,9 @@ test('keeps the investment-return migration notice until it is acknowledged', as
     const current = JSON.parse(localStorage.getItem(key)!)
     const { nonSuperNominalReturnAfterFeesBeforeTax, superNominalReturnAfterFeesBeforeTax, incomeReturnShare: _incomeReturnShare, frankingCreditRate: _frankingCreditRate, ...other } = current.draft.assumptions
     current.version = 6
+    current.draft.homeownership = current.draft.yourHome === 'renting' ? 'nonHomeowner' : 'homeowner'
+    delete current.draft.yourHome
+    delete current.draft.nonSuperFutureAdditionsOwner
     current.draft.assumptions = { ...other, nonSuperNominalReturnAfterTaxFees: nonSuperNominalReturnAfterFeesBeforeTax, superAccumulationNominalReturnAfterTaxFees: superNominalReturnAfterFeesBeforeTax, superRetirementNominalReturnAfterTaxFees: superNominalReturnAfterFeesBeforeTax }
     delete current.uiMeta
     localStorage.setItem(key, JSON.stringify(current))
@@ -394,6 +759,73 @@ test('uses the bonus super choice for current-year contribution headroom', async
   await expect(page.getByText('Current-year concessional contributions exceed the cap')).toHaveCount(0)
   await expect(page.locator('body')).not.toContainText('CONCESSIONAL_CAP_EXCEEDED')
 })
+
+for (const { width, salary, maximum, filled } of [
+  { width: 1440, salary: '144804.53', maximum: '15,123', filled: '15123.45' },
+  { width: 768, salary: '144804.53', maximum: '15,123', filled: '15123.45' },
+  { width: 1440, salary: '140005.25', maximum: '15,699', filled: '15699.36' },
+]) {
+  test(`updates the maximum contribution for salary ${salary} without reloading at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.clock.setFixedTime(new Date('2026-08-01T12:00:00'))
+    await openFirePlanner(page)
+    await page.getByRole('button', { name: /Income & super/ }).click()
+    await page.getByLabel('Salary before tax, excluding super').first().fill(salary)
+    await page.getByRole('button', { name: /Your plan/ }).click()
+
+    const contribution = page.getByLabel('Extra pre-tax super contribution').first()
+    await contribution.fill('20000')
+    await expect(contribution).toHaveAttribute('aria-invalid', 'true')
+    const error = page.getByText(`Enter up to $${maximum} per year. Carry-forward concessional cap amounts are not included.`)
+    await expect(error).toBeVisible()
+    await expect(contribution).toHaveValue('20000')
+
+    const useMaximum = page.getByRole('button', { name: 'Use maximum included amount' })
+    if (width === 1440) {
+      await useMaximum.click()
+    } else {
+      await page.keyboard.press('Tab')
+      await expect(useMaximum).toBeFocused()
+      await page.keyboard.press('Enter')
+    }
+    await expect(contribution).toHaveValue(filled)
+    await expect(page.getByText(maximum, { exact: true })).toBeVisible()
+    await expect(error).toHaveCount(0)
+    await expect(contribution).not.toHaveAttribute('aria-invalid', 'true')
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  })
+}
+
+for (const width of [1440, 768]) {
+  test(`shows plan units and inline draft errors at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await openFirePlanner(page)
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: /Your plan/ }).click()
+
+    const workLonger = page.getByRole('group', { name: 'Work longer after reaching financial independence' })
+    await workLonger.getByRole('radio', { name: 'On' }).check()
+    await expect(workLonger.getByLabel('Extra time')).toBeVisible()
+    await expect(workLonger.getByText('months', { exact: true })).toBeVisible()
+
+    const reserve = page.getByLabel('Reserve duration')
+    await reserve.fill('1.5')
+    await reserve.press('Tab')
+    await expect(page.locator('.retirement-cash-reserve-input .numeric-control__display')).toHaveText('1.5')
+    await expect(reserve).toHaveAccessibleDescription(/Enter a whole number of months, from 0 upwards\./)
+    await reserve.fill('0')
+
+    await page.getByRole('radiogroup', { name: 'Debt recycling', exact: true }).getByRole('radio', { name: 'On' }).check()
+    for (const label of ['Current deductible debt', 'Current debt-recycled investments']) {
+      const field = page.getByLabel(label, { exact: true })
+      await field.fill('abc')
+      await expect(field).toHaveAccessibleDescription(/Enter a number\./)
+      await expect(field).toHaveAttribute('aria-invalid', 'true')
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  })
+}
 
 test('has no responsive overflow and keeps key results printable', async ({ page }) => {
   for (const [width, height] of [[1440, 900], [1280, 800], [1024, 800], [768, 900]] as const) {

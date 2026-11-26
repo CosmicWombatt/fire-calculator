@@ -14,6 +14,9 @@ export function PeopleSection({
   onChange,
   validationErrors,
 }: PeopleSectionProps) {
+  const { mortgage } = draft
+  const modelsMortgage = draft.yourHome === 'ownWithMortgage' && mortgage !== null
+  const debtRecyclingEnabled = modelsMortgage && mortgage.debtRecyclingEnabled
   const visiblePeople = draft.people.slice(
     0,
     draft.relationshipStatus === 'single' ? 1 : 2,
@@ -39,7 +42,7 @@ export function PeopleSection({
             index={index}
             person={person}
             inflationDraft={draft.assumptions.inflation}
-            debtRecyclingEnabled={draft.mortgage?.debtRecyclingEnabled === true}
+            debtRecyclingEnabled={debtRecyclingEnabled}
             onChange={(nextPerson) => updatePerson(index, nextPerson)}
             validationErrors={validationErrors}
           />
@@ -83,11 +86,11 @@ function PersonSection({
         error={errorFor('dateOfBirth')}
         onChange={(value) => set('dateOfBirth', value)}
       />
-      <NumericField id={id('super-balance')} label="Current super balance" error={errorFor('superBalance')}>
-        <MoneyInput id={id('super-balance')} value={person.superBalance} onChange={(value) => set('superBalance', value)} {...errorProps(id('super-balance'), errorFor('superBalance'))} />
+      <NumericField id={id('super-balance')} label="Current super balance" error={errorFor('superBalance')} help="Your current total balance across this person's super accounts.">
+        <MoneyInput id={id('super-balance')} value={person.superBalance} onChange={(value) => set('superBalance', value)} {...errorProps(id('super-balance'), errorFor('superBalance'), id('super-balance-help'))} />
       </NumericField>
-      <NumericField id={id('salary')} label="Salary before tax, excluding super" error={errorFor('annualSalaryExcludingSuper')}>
-        <MoneyInput id={id('salary')} value={person.annualSalaryExcludingSuper} onChange={(value) => set('annualSalaryExcludingSuper', value)} {...errorProps(id('salary'), errorFor('annualSalaryExcludingSuper'))} />
+      <NumericField id={id('salary')} label="Salary before tax, excluding super" error={errorFor('annualSalaryExcludingSuper')} help="Gross annual salary before tax, excluding employer super.">
+        <MoneyInput id={id('salary')} value={person.annualSalaryExcludingSuper} onChange={(value) => set('annualSalaryExcludingSuper', value)} {...errorProps(id('salary'), errorFor('annualSalaryExcludingSuper'), id('salary-help'))} />
       </NumericField>
       <NumericField id={id('bonus')} label="Expected annual bonus before tax" error={errorFor('annualBonus')} help="Enter 0 if you do not expect a regular bonus.">
         <MoneyInput id={id('bonus')} value={person.annualBonus} onChange={(value) => set('annualBonus', value)} {...errorProps(id('bonus'), errorFor('annualBonus'))} />
@@ -108,13 +111,33 @@ function PersonSection({
       <details className="advanced-disclosure">
         <summary>Advanced employment and super</summary>
         <div className="advanced-fields">
-          <NumericField id={id('tax-deductions')} label="Expected deductible expenses per year" error={errorFor('annualTaxDeductions')} help={debtRecyclingEnabled
-            ? 'Enter your expected total deductible expenses. Do not include mortgage interest here because the calculator models that debt-recycling deduction separately.'
-            : 'Enter your expected total deductible expenses. Do not enter tax withheld. The applicable minimum deduction is used where eligible.'}>
-            <MoneyInput id={id('tax-deductions')} value={person.annualTaxDeductions} onChange={(value) => set('annualTaxDeductions', value)} {...errorProps(id('tax-deductions'), errorFor('annualTaxDeductions'))} />
+          <NumericField
+            id={id('tax-deductions')}
+            label="Expected tax deductions per year"
+            error={errorFor('annualTaxDeductions')}
+            help="Expected total deductions for the year. The statutory minimum is applied where eligible."
+            detail={
+              <>
+                {debtRecyclingEnabled && (
+                  <p className="field-help" id={id('tax-deductions-interest-help')}>Do not include mortgage interest here when the calculator is modelling that debt-recycling deduction separately.</p>
+                )}
+                <details className="inline-detail">
+                  <summary>About deductions</summary>
+                  <p>Enter your expected total deductible expenses. From 2026–27 the calculation applies the available minimum work deduction where eligible. If your expected total is higher, enter that total.</p>
+                </details>
+              </>
+            }
+          >
+            <MoneyInput
+              id={id('tax-deductions')}
+              value={person.annualTaxDeductions}
+              onChange={(value) => set('annualTaxDeductions', value)}
+              {...errorProps(id('tax-deductions'), errorFor('annualTaxDeductions'),
+                id('tax-deductions-help'), debtRecyclingEnabled ? id('tax-deductions-interest-help') : undefined)}
+            />
           </NumericField>
-          <NumericField id={id('employer-super-rate')} label="Employer super rate" error={errorFor('employerSuperRate')} help="Leave blank to use the legislated Super Guarantee rate.">
-            <PercentInput id={id('employer-super-rate')} value={person.employerSuperRate} onChange={(value) => set('employerSuperRate', value)} {...errorProps(id('employer-super-rate'), errorFor('employerSuperRate'))} />
+          <NumericField id={id('employer-super-rate')} label="Employer super rate, if different" error={errorFor('employerSuperRate')} help="Leave blank to use the legislated super guarantee rate.">
+            <PercentInput id={id('employer-super-rate')} value={person.employerSuperRate} onChange={(value) => set('employerSuperRate', value)} {...errorProps(id('employer-super-rate'), errorFor('employerSuperRate'), id('employer-super-rate-help'))} />
           </NumericField>
           <NumericField id={id('salary-growth')} label="Pay growth above inflation" error={errorFor('realSalaryGrowth')} help={salaryGrowthContext(inflationDraft, person.realSalaryGrowth) ?? 'Use 0% if you expect pay to broadly keep pace with inflation.'}>
             <PercentInput id={id('salary-growth')} value={person.realSalaryGrowth} onChange={(value) => set('realSalaryGrowth', value)} {...errorProps(id('salary-growth'), errorFor('realSalaryGrowth'))} />
@@ -125,11 +148,12 @@ function PersonSection({
   )
 }
 
-function NumericField({ id, label, error, help, children }: {
+function NumericField({ id, label, error, help, detail, children }: {
   id: string
   label: string
   error?: InputValidationError
   help?: string
+  detail?: React.ReactNode
   children: React.ReactNode
 }) {
   return (
@@ -139,6 +163,7 @@ function NumericField({ id, label, error, help, children }: {
         {children}
         {help !== undefined && <p className="field-help" id={`${id}-help`}>{help}</p>}
         {error !== undefined && <p className="field-error" id={`${id}-error`}>{error.message}</p>}
+        {detail}
       </div>
     </div>
   )
@@ -162,10 +187,10 @@ function DateField({ id, label, value, error, onChange }: {
   )
 }
 
-function errorProps(id: string, error?: InputValidationError) {
+function errorProps(id: string, error?: InputValidationError, ...helpIds: (string | undefined)[]) {
   return {
     invalid: error !== undefined,
-    describedBy: [error === undefined ? undefined : `${id}-error`]
+    describedBy: [error === undefined ? undefined : `${id}-error`, ...helpIds]
       .filter(Boolean)
       .join(' ') || undefined,
   }

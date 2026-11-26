@@ -273,13 +273,13 @@ Use:
 
 > **How the FIRE calculation works**
 >
-> FIRE Planner projects your household finances through the years before and after super becomes available. It includes income, spending, investments, super, mortgage, Australian income tax and Age Pension where relevant.
+> The calculator projects your household month by month using the income, spending, investments, super, mortgage and assumptions you enter. It tracks the period before each person can access super, then continues through retirement to the plan-through age and ending balance you choose.
 >
-> While you are working, any savings left after expenses, tax, super contributions and mortgage commitments are assumed to be invested in liquid, income-producing assets outside super.
+> For each possible retirement month, it runs the retirement plan forward and checks whether accessible investments can cover every required month through the planning horizon, including Australian tax and Age Pension rules where relevant. The result comes from that projection, with no fixed safe-withdrawal-rate or 25× expenses shortcut.
 >
-> The calculator tests each possible retirement month by projecting the retirement plan forward through to your chosen planning age and ending balance. It uses a cash-flow projection rather than a fixed safe-withdrawal-rate or 25× expenses calculation.
->
-> Results are estimates based on the figures and assumptions you enter.
+> Results are estimates and will change with the assumptions you use.
+
+The body is the `MODEL.md` §26 product explanation; the heading names the FIRE Planner because Home lists more than one calculator.
 
 Provide a calculator-specific **Methodology and assumptions** link for users who want deeper detail.
 
@@ -594,7 +594,7 @@ If more detailed Stepped sale behaviour is explained, keep it inside **Details �
 
 Use the same current/debouncing/calculating/stale/invalid/error lifecycle as FIRE Planner.
 
-If the page already has a valid result for untouched example inputs, initial mount must remain current. Do not show **Showing the previous valid result while inputs update** merely because the component mounted.
+The calculation runs in a Web Worker, including the first calculation on load, as in §13. Before the first result the panel shows the §13 no-result states, so the untouched example shows **Calculating results** briefly and then its result (decided 26 November 2026). Do not show **Showing the previous valid result while inputs update** merely because the component mounted or before any result exists.
 
 Normal recalculation starts after a genuine input change or other real recalculation trigger.
 
@@ -921,6 +921,8 @@ Own with a mortgage   -> homeownership = 'homeowner', the Mortgage section's loa
 Own outright          -> homeownership = 'homeowner', no mortgage
 ```
 
+Choosing **Own with a mortgage** when the draft holds no mortgage creates a blank mortgage (decided 26 November 2026): the ID and name as in the example scenario; every number field blank (balance, repayment, interest rate, annual fees, Cash currently in offset, Emergency cash, Current deductible debt and Current debt-recycled investments); Prioritise offset and Debt recycling Off; the debt-recycling owner **You**; and **At retirement** as in the example scenario. The draft is then invalid until the required mortgage fields are filled.
+
 "No mortgage" means an empty `debts` list (`MODEL.md` §5.1). Switching away from **Own with a mortgage** keeps the mortgage fields in the draft, excluded from calculation, so switching back restores them.
 
 The normal UI quietly assumes Age Pension residence requirements are met. This
@@ -1022,7 +1024,9 @@ The primary helper stays concise:
 
 Provide the fuller rule detail through accessible help or methodology:
 
-**Enter your expected total deductible expenses. From 2026–27 the calculation applies the available $1,000 minimum deduction where eligible. If your expected total is higher, enter that total.**
+**Enter your expected total deductible expenses. From 2026–27 the calculation applies the available minimum work deduction where eligible. If your expected total is higher, enter that total.**
+
+The amount of the minimum deduction comes from the rule files (`MODEL.md` §7.1, §27) and is not written into this copy.
 
 The UI does not ask users to classify deductions for WATO. The engine uses the same effective deduction as a deliberate v1 approximation.
 
@@ -1043,7 +1047,7 @@ Do not add:
 ### Frequently used
 
 - **Investments outside super**
-  - Helper: **Current investable assets outside super, excluding offset cash and your Emergency cash kept aside.**
+  - Helper: **Current investable assets outside super, excluding offset cash and your Emergency cash kept aside.** Without **Own with a mortgage**, the helper ends after **super** (decided 26 November 2026).
 
 For couples also show:
 
@@ -1096,7 +1100,7 @@ The UI collects an expense amount at a user-selected frequency for convenience, 
 
 Show concise guidance near the top:
 
-**Enter your living costs in today's dollars. Enter mortgage repayments separately under Mortgage.**
+**Enter your living costs in today's dollars. Enter mortgage repayments separately under Mortgage.** Without **Own with a mortgage**, show only the first sentence (decided 26 November 2026).
 
 Do not broaden this statement to imply that every type of loan repayment is modelled elsewhere unless the engine actually supports that debt.
 
@@ -1573,7 +1577,7 @@ Provide the mechanics through one low-prominence disclosure rather than visible 
 
 **How the reserve works**
 
-**The full reserve is set aside at retirement once the remaining investments can still fund the plan. Emergency cash stays protected. Sequence-risk scenarios may draw on the reserve while the stressed market remains below its retirement starting level.**
+**The full reserve is set aside at retirement once the remaining investments can still fund the plan. Emergency cash stays protected. Sequence-risk scenarios may draw on the reserve while the stressed market remains below its retirement starting level.** Without **Own with a mortgage**, omit **Emergency cash stays protected.** (decided 26 November 2026).
 
 Do not repeat the candidate-search or reserve-readiness mechanics elsewhere in the active form.
 
@@ -1943,6 +1947,18 @@ On hydration:
 7. Replace the displayed result only when the latest relevant valid calculation completes.
 8. Older or superseded calculations must never overwrite a result from newer inputs.
 
+### With no result to show
+
+Before the first result, or after a reset, there is no retained result. Each calculator's Results panel then shows (decided 26 November 2026; with no retained result, debouncing shows **Calculating** instead of **Update pending**):
+
+```text
+debouncing or calculating   heading "Calculating results"; status Calculating
+invalid                     heading "Results unavailable"; status Check inputs; "Correct the highlighted inputs to see results."; the input errors are shown at the fields
+error                       heading "Results unavailable"; status Calculation error; "The calculation couldn't be completed. Check your inputs or reset to the example figures."
+```
+
+The previous-result messages and announcements (for example **Update pending — showing the previous result.**) appear only when a result is retained, and appear for a retained **No FIRE date found** result too. With no result they never mention one. The phase comes from comparing the current draft with the draft of the displayed result during render, so no frame shows **Results up to date** for inputs the result was not calculated from.
+
 Latest-result-wins: each calculation request has an identifier and responses from superseded requests are discarded; starting a new worker calculation terminates the previous worker. Outdated calculations never replace newer results.
 
 ### Recalculation timing
@@ -1980,6 +1996,16 @@ Use visibly different rhythm for those levels rather than giving every section t
 - **Tertiary** — Super access, later-life outlook, Planning context and final disclosures. Tighter spacing and quieter separators.
 
 Do not introduce a card around every tier. Use typography, whitespace and selective dividers. Avoid identical full-width top borders before every Results section.
+
+### Display precision of results
+
+`MODEL.md` §4.8 sets the precision; this list says which amounts are which (decided 26 November 2026).
+
+- **Headline, 3 significant figures:** **Total investments needed at retirement**, **Investments needed to retire today**, and each strategy card's **Projected after-tax wealth** in the standalone Debt Recycling calculator (§3A). A card's signed difference from **Prioritise offset** is detail: it is calculated from the unrounded values and shown to $100. The **Highest projected** badge follows the unrounded values, even when two cards display the same amount.
+- **Detail, nearest $100:** every other projected amount in the results, charts and tables of both calculators.
+- **Whole dollars:** inputs, current balances, and **Maximum extra contribution included** (§10A), which is shown rounded down so it never exceeds the limit.
+
+Rounding is half away from zero, and an amount that rounds to zero shows as $0 with no minus sign or plus sign. A headline amount under $100 shows to the nearest $1, because three significant figures never go finer than whole dollars. Rows that add to a headline total (§15) show the total at 3 significant figures and the other rows to $100; the first row is the displayed total less the other displayed rows, so the displayed rows add exactly. Rounded values are display only and never feed back into the calculation or the draft.
 
 ### Level 1 — Primary outcome
 
@@ -2131,6 +2157,14 @@ Show only items that require the user's attention or materially undermine the cu
 
 Use restrained but noticeable warning styling. The title is plain language, never the raw code.
 
+`SOLVER_FAILED_TO_BRACKET` takes its detail from the result (`MODEL.md` §14.7; decided 26 November 2026):
+
+- `fireDate` set and `capitalRequirementAtFire` null: **A reliable retirement funding requirement could not be found for these inputs.**
+- `capitalRequirementAtFire` set (only the breakdown failed): **The breakdown of this amount couldn't be calculated. The total comes from the full retirement projection.** The capital breakdown (§15) then shows only **Total investments needed at retirement**.
+- `fireNumberTodayReal` null: **Investments needed to retire today couldn't be calculated for these inputs.**
+
+When more than one applies, each line is shown.
+
 Input problems, such as an extra super contribution above the maximum included or a repayment that does not exceed the first month's interest, are validation errors shown at the input (§10A, §13), not Results warnings.
 
 ### Important assumptions
@@ -2156,6 +2190,28 @@ Show applicable limitations and assumptions in a compact, collapsed disclosure. 
 Use this return-language sentence:
 
 > The main retirement estimate uses your return assumptions. Sequence risk uses fixed stress scenarios and is not a probability estimate.
+
+#### Wording
+
+**Important assumptions** shows these lines after any warnings the result carries, including on a result with no FIRE date (decided 26 November 2026). Every line shows on every result except: line 3 only when a retirement cash reserve is selected, line 4 only for **Own with a mortgage**, and line 17 only when Debt recycling is on. A line stays even when a warning above covers the same topic in more detail, so that results without that warning still disclose it.
+
+1. The main retirement estimate uses your return assumptions. Sequence risk uses fixed stress scenarios and is not a probability estimate.
+2. Sequence risk scenarios keep the tax built into their returns and are not taxed again under the progressive retirement tax.
+3. Core financial independence is calculated separately from the selected retirement cash reserve. A reserve may delay the estimated retirement date, while Sequence risk outcomes do not move it. Once used, the reserve is not topped up again.
+4. Emergency cash is kept aside and is never used for retirement spending or the retirement cash reserve.
+5. Amounts are in today's dollars and rounded for display.
+6. Investment tax uses simplified franking and future capital gains estimates, not tax-lot accounting. Gains already in your current investments count only through Current unrealised capital gain, if entered, and the benefit of deferring capital gains tax is not captured.
+7. The first part-year of retirement counts only investment income earned after you retire. It does not rebuild tax on salary earned earlier that year.
+8. Your deductions are one yearly total. The minimum work deduction and the Working Australians Tax Offset (WATO) are applied to it as an approximation.
+9. Income tax covers the Low Income Tax Offset (LITO), WATO, the minimum work deduction and the ordinary Medicare levy. It does not cover Medicare dependant or special exemptions, SAPTO, private health adjustments, foreign, business or rental income, or other specialist offsets, so it is not a tax-return estimate.
+10. Division 293 tax uses an approximation of the income it applies to. Tax on large super balances (Division 296) is not calculated, so very large super balances may be overstated.
+11. The transfer balance cap assumes none of it has been used before.
+12. Minimum yearly pension drawdowns from super are not modelled. They can require withdrawals above your modelled spending.
+13. Legislated values are used where known. Later, CPI-linked values are projected with Inflation and wage-linked caps with a national wage-growth proxy; other values are held at their last known amount. Published future values may differ.
+14. Super access assumes retirement and the applicable condition of release. Age Pension residence requirements are assumed.
+15. Not modelled: HELP/HECS, Medicare Levy Surcharge, the private health insurance rebate, Family Tax Benefit and childcare subsidy, Rent Assistance, DVA pensions, the Home Equity Access Scheme, Age Pension transitional rates and overseas agreements, defined-benefit super, transition to retirement, one partner retiring before the other, early release of super, non-concessional, downsizer and carry-forward contributions, investment property, other debts, carrying forward capital losses, tax-loss harvesting, foreign tax offsets, estate outcomes, and spending cuts after market falls.
+16. Tax on Age Pension payments is simplified, and future maximum Age Pension rates are estimated using Inflation.
+17. Debt recycling assumes the recycled borrowing is kept in separate loan splits used only for the modelled investments. The offset reduces interest on private debt first, and on deductible debt only once private debt is fully offset.
 
 Do not repeat detailed reserve trigger, recovery, replenishment or candidate-search mechanics in **Important assumptions** when they are already available in **Your plan**, **Sequence risk** or Methodology.
 
@@ -2190,6 +2246,8 @@ Where relevant, say whether projection uses:
 
 Source names/dates and detailed rounding methodology belong in this expanded view.
 
+Layout (decided 26 November 2026; source links wait for M5): for each rule family, show its entry at the as-of date and at the projection end date, each with the source name and effective dates. Under it, one line for each value that is not a known legislated value at the projection end, read from that value's own status and `explicitHorizonEnd` in `ruleSetSummary` (`MODEL.md` §18): the value's name as in `MODEL.md` §27, how it is projected (the translations above, with `approximated` shown as **Estimated using an approximation**), **from** the day after its `explicitHorizonEnd`, the proxy used and the rounding method. A family with no entry at a date shows **Not available**, never **Known legislated value**.
+
 Raw internal identifiers such as `RULES_PROJECTED_BEYOND_KNOWN_HORIZON`, `DIV296_NOT_MODELLED`, `statutory_indexation` or repository family keys must not be the primary text shown to ordinary users.
 
 ### Purpose / reliance wording
@@ -2202,6 +2260,10 @@ The Results reliance wording must convey that:
 - outcomes can change when assumptions or future rules change,
 - no financial product is recommended,
 - professional advice can be appropriate for personal tax or financial-product decisions.
+
+Use this wording (decided 26 November 2026):
+
+> These results are estimates based on your inputs and assumptions. They can change if your circumstances, the assumptions or future government rules change. This calculator does not recommend any financial product. For personal tax or financial-product decisions, consider advice from an appropriately licensed professional.
 
 Do not rely on **Not financial advice** as the only disclosure.
 
@@ -2268,7 +2330,7 @@ displayedLivingCostsBeforeSuper =
 
 Do not clamp or separately expose the adjustment. It is not a tax bill and must not appear as one.
 
-At display precision (`MODEL.md` §4.8) the rendered rows must also add exactly: round the total, the mortgage row and the after-super row, then derive the displayed first row as the displayed total less the other displayed rows. A mortgage row or after-super row that rounds to zero is not shown.
+At display precision (§14 **Display precision of results**) the rendered rows must also add exactly: round the total to 3 significant figures and the mortgage and after-super rows to $100, then derive the displayed first row as the displayed total less the other displayed rows. A mortgage row or after-super row that rounds to zero is not shown. When only the breakdown failed, only the total row is shown (§14A).
 
 The protected Emergency fund / Emergency cash kept aside is shown separately and is not added to `totalRequiredAccessibleCapitalAtFireReal`.
 
@@ -2717,7 +2779,7 @@ Plan runs until the younger person reaches         Age X
 
 For a single-person household, use the equivalent single-person horizon wording.
 
-Do not show **Target balance at the end of the plan** as a standalone Results row. The target remains an input and part of FIRE and Sequence-risk feasibility, and appears in the detail of a **Below ending-balance target** scenario result.
+Do not show **Amount to leave at the end** as a standalone Results row. The target remains an input and part of FIRE and Sequence-risk feasibility, and appears in the detail of a **Below ending-balance target** scenario result.
 
 Do not duplicate either Planning-context value in the primary retirement outcome.
 
@@ -3027,7 +3089,7 @@ Each calculator saves its input draft automatically in browser `localStorage`, s
 
 | Calculator | `localStorage` key | Schema version written | Versions restored |
 | --- | --- | --- | --- |
-| FIRE Planner | `fire-calculator:scenario` | 9 | 6–9 |
+| FIRE Planner | `fire-calculator:scenario` | 10 | 6–10 |
 | Debt Recycling | `fire-calculator:debt-recycling-scenario` | 2 | 1–2 |
 
 Each key holds JSON `{ version, draft }`. The FIRE value also holds `uiMeta.investmentReturnMigrationAcknowledged` for the notice below. Nothing else is stored, and nothing is stored in `sessionStorage`, cookies or IndexedDB.
@@ -3066,14 +3128,18 @@ A full fallback is allowed only when the visible draft and the calculation state
 
 FIRE Planner versions:
 
-- **v9:** restored as saved.
-- **v7–v8:** restored. Fields added since then take their defaults: Prioritise offset and Debt recycling Off, Current deductible debt, Current debt-recycled investments and Current unrealised capital gain blank, and the DR owner Person A.
-- **v6:** the investment-return migration below.
-- **Before v6:** not migrated. The draft falls back in full to the example scenario, with a restrained notice:
+- **v10:** restored as saved. v10 adds **Your home** (`yourHome`: `renting`, `ownWithMortgage` or `ownOutright`) in place of Homeownership, and the owner of future investments outside super.
+- **v6–v9:** **Your home** is set from the saved Homeownership and mortgage: homeowner with a mortgage becomes **Own with a mortgage**; homeowner with no mortgage becomes **Own outright**; non-homeowner becomes **Renting**, with or without a saved mortgage (decided 26 November 2026). A saved mortgage is kept in the draft in every case, so choosing **Own with a mortgage** restores it. A non-homeowner draft that held a mortgage therefore no longer models it; no notice is shown. A missing future-investments owner becomes Joint 50/50, as below.
+- **v9:** otherwise restored as saved.
+- **v7–v8:** otherwise restored. Fields added since then take their defaults: Prioritise offset and Debt recycling Off, Current deductible debt, Current debt-recycled investments and Current unrealised capital gain blank, and the DR owner Person A.
+- **v6:** otherwise the investment-return migration below.
+- **Before v6:** not migrated. The draft falls back in full to the example scenario, labelled as **Example figures** (§12), with a restrained notice:
 
 **Your saved scenario is from an earlier version of the calculator and can't be restored. The example scenario is shown instead.**
 
-For any restored FIRE draft, a missing `retirementCashReserveMonths` becomes 0, a missing current ownership split takes the example's split, and a missing owner of future investments outside super becomes Joint 50/50 for a couple, whatever the current split (decided 25 November 2026). Until the control ships (M2c), the adapter passes Joint 50/50 for every couple. Zero is a compatibility default, not a recommendation; Emergency cash and other strategy values are left unchanged.
+The pre-v6 value stays in `localStorage` until the user edits a field or resets, as for any draft that can't be restored (below); nothing is saved before the first edit.
+
+For any restored FIRE draft, a missing `retirementCashReserveMonths` becomes 0, a missing current ownership split takes the example's split, and, in a v6–v9 draft, the missing owner of future investments outside super becomes Joint 50/50 for a couple, whatever the current split; a v10 draft without it can't be restored (decided 25 November 2026). Zero is a compatibility default, not a recommendation; Emergency cash and other strategy values are left unchanged.
 
 Debt Recycling versions: v1 and v2 are restored; v1's obsolete realisation-strategy field is dropped. A draft of any other version, or one that fails the field checks, falls back to the example.
 
@@ -3107,7 +3173,7 @@ Each calculator has a reset action: **Reset calculator to example figures** (FIR
 
 ### Tests
 
-Each rule in this section has a test: every FIRE version row (v9 as saved, v7–v8 with their defaults, the v6 return migration and its notice) and both Debt Recycling versions; the pre-v6 fallback and its notice; in each calculator, a corrupt, unknown-version or field-check-failing draft falling back with the notice above while the saved value is kept; no save before the first edit; unavailable or throwing storage; the as-of date never restored; and reset removing the saved draft. The browser network test is in `MODEL.md` §25.
+Each rule in this section has a test: every FIRE version row (v10 as saved, each v6–v9 **Your home** mapping, v9 as saved apart from that mapping, v7–v8 with their defaults, the v6 return migration and its notice) and both Debt Recycling versions; the pre-v6 fallback and its notice; in each calculator, a corrupt, unknown-version or field-check-failing draft falling back with the notice above while the saved value is kept; no save before the first edit; unavailable or throwing storage; the as-of date never restored; and reset removing the saved draft. The browser network test is in `MODEL.md` §25.
 
 ### Security posture
 
@@ -3239,6 +3305,9 @@ When implementing the UI:
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **26 November 2026 (M2c T11).** §3: the FIRE explanation on Home now uses the `MODEL.md` §26 product explanation, which wins over the earlier text that said working savings are always invested outside super and omitted the month-by-month check (roadmap defect 78).
+- **26 November 2026 (M2c, user decision).** §7, §8 and §10A: the Investments helper, the Spending intro and the reserve detail drop their offset, Emergency cash and Mortgage wording unless **Your home** is **Own with a mortgage**.
+- **26 November 2026 (M2c T0, user decisions).** §5: choosing **Own with a mortgage** with no saved mortgage creates a blank one. §13: Results with no retained result, and previous-result messages only when one exists. §14: which amounts are headlines and how rows that add to a total are rounded; §15 applies it to the capital breakdown. §14A: `SOLVER_FAILED_TO_BRACKET` detail chosen from the result; exact Important assumptions and reliance wording; Government values used layout. §23: schema v10 adds **Your home** and the future-investments owner; v6–v9 map to **Your home** (non-homeowner becomes Renting, mortgage kept but not modelled); a pre-v6 fallback is labelled **Example figures** and keeps the saved value until the first edit.
 - **25 November 2026 (M2a F1b, decided by the user).** §15: a person whose super was accessible before the plan starts shows **Already accessible** with the engine's first-projection-month balance.
 - **24 November 2026 (M1 G7: whole file).** Added the requirement-words convention to the header. The remaining "should", "prefer", "where practical" and possibility "may" in §2–3, §3A, §4, §6, §8–12, §14–15, §17, §20–22 and §25 became requirement words or *can*; optional items keep *may*. Quoted copy is unchanged. In §2 the warning fallback copy matches the code. In §12 the Example scenario context follows the saved-draft state and is removed at the first edit. §20 states that React and React DOM are the only runtime dependencies and that charts are SVG with no charting library, as `CLAUDE.md` rule 10 requires. §23 lists the persistence tests. The DHHF defaults in §10 and §12 cite `MODEL.md` §28, and the header points to its §30 Glossary.
 - **24 November 2026 (M1 G6: §23, §3A).** §23 now covers both calculators: storage keys and schema versions, save timing (only after the first edit), no tab synchronisation, behaviour when storage is unavailable, what each saves, the FIRE versions restored (v6–v9, with the defaults applied to v7–v8 and the v6 return migration) and the Debt Recycling v1–v2 restore. The retirement-reserve default and the v6 return migration are described by version; drafts before v6 are not migrated. **Saved on this device** shows only once a draft is saved, and **Example figures** before then. The reset actions are named as shipped and clear the saved draft. The security posture uses requirement words; the Content Security Policy is required. §3A's interest-rate anchor bullets are now a pointer to `DEBT_RECYCLING.md` §5.1, and its local-persistence note points to §23. Decided Q18: a saved draft that exists but can't be restored, other than a pre-v6 FIRE draft, shows the example, labelled as such, with the notice **Your saved scenario couldn't be restored. The example scenario is shown instead.**, and the unreadable value is kept until the user edits or resets.

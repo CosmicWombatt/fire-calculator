@@ -16,6 +16,7 @@ export function ExpensesSection({ draft, onChange, validationErrors }: {
   onChange: (draft: HouseholdDraft) => void
   validationErrors: readonly InputValidationError[]
 }) {
+  const modelsMortgage = draft.yourHome === 'ownWithMortgage' && draft.mortgage !== null
   const focusAfterAdd = useRef<string | null>(null)
 
   useEffect(() => {
@@ -45,7 +46,7 @@ export function ExpensesSection({ draft, onChange, validationErrors }: {
       <header className="input-panel__header">
         <p className="eyebrow">Your situation / Spending</p>
         <h2 id="expenses-heading">Spending</h2>
-        <p>Enter your living costs in today&apos;s dollars. Enter mortgage repayments separately under Mortgage.</p>
+        <p>Enter your living costs in today&apos;s dollars.{modelsMortgage && ' Enter mortgage repayments separately under Mortgage.'}</p>
       </header>
 
       {draft.expenses.length === 0 ? (
@@ -145,9 +146,9 @@ function ExpenseEditor({ expense, index, onChange, onRemove, validationErrors }:
             ))}
           </fieldset>
           {expense.inflationBehaviour === 'custom' && (
-            <ExpensePercentField id={id('inflation-percent')} label="Inflation applied" value={expense.customInflationPercent} onChange={(value) => set('customInflationPercent', value)} error={errorFor('inflationMultiplier')} help="100% follows inflation fully; 50% applies half of the inflation assumption." />
+            <ExpensePercentField id={id('inflation-percent')} label="Inflation applied" value={expense.customInflationPercent} onChange={(value) => set('customInflationPercent', value)} error={errorFor('inflationMultiplier')} help="100% follows inflation fully; 50% grows at about half the inflation rate." />
           )}
-          <ExpensePercentField id={id('retirement-percent')} label="Spending in retirement" value={expense.retirementPercent} onChange={(value) => set('retirementPercent', value)} error={errorFor('retirementMultiplier')} help="100% keeps this expense unchanged in real terms; 80% models 20% less in retirement." />
+          <ExpensePercentField id={id('retirement-percent')} label="Spending in retirement" value={expense.retirementPercent} onChange={(value) => set('retirementPercent', value)} error={errorFor('retirementMultiplier')} help="100% keeps this expense as it was before retirement; 80% models 20% less in retirement." />
           <ExpenseDateField id={id('start-date')} label="Starts" value={expense.startDate} onChange={(value) => set('startDate', value)} error={errorFor('startDate')} help="Leave blank if this expense applies from today." />
           <ExpenseDateField id={id('end-date')} label="Ends" value={expense.endDate} onChange={(value) => set('endDate', value)} error={errorFor('endDate')} help="Leave blank if this expense continues for the rest of the plan." />
         </div>

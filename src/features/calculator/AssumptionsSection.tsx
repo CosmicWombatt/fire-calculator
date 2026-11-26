@@ -45,12 +45,18 @@ export function AssumptionsSection({ draft, onChange, validationErrors }: {
             <AssumptionField field="frankingCreditRate" label="Franking credits relative to distributions" value={draft.assumptions.frankingCreditRate} error={errorFor('frankingCreditRate')} onChange={(value) => update('frankingCreditRate', value)} kind="percent" help="Estimated franking credits as a percentage of cash investment income." />
             <p className="field-help">Franking credits are modelled separately from the return above.</p>
           </details>
-          <details className="inline-detail returns-note"><summary>Return methodology</summary><p>The calculator estimates tax on investment income and future capital gains rather than asking you to guess an after-tax return. For couples, it uses your investment ownership split and each person&apos;s modelled tax bracket. Future CGT is simplified and does not track purchase parcels or capital gains already embedded in today&apos;s balance.</p><p>Return inputs are after investment fees and before investment tax. Franking credits are added separately. One future-CGT method applies to capital growth generated throughout the projection, using growth above inflation as an estimate and reserving the drag as returns accrue. Actual disposal timing, historical cost bases and existing gains are not modelled. Legal treatment before the future regime begins differs from this modelling assumption.</p></details>
+          <details className="inline-detail returns-note">
+            <summary>Return methodology</summary>
+            <p>The calculator estimates tax on investment income and future capital gains rather than asking you to guess an after-tax return. While you are working, ordinary non-super investment tax uses a simplified person-specific return adjustment. In the normal retirement projection, modelled investment income and franking are taxed progressively for each owner as the portfolio changes. Future CGT remains simplified and does not track purchase parcels. Capital gains already embedded in today&apos;s balance are included only through the optional Current unrealised capital gain estimate.</p>
+            <p>The first part-year after retirement includes only investment income and franking earned from the retirement date. Salary and tax earlier in that financial year are not reconstructed.</p>
+            <p>One future-CGT method applies to capital growth generated throughout the projection, using growth above inflation as an estimate and reserving the drag as returns accrue. Actual disposal timing and historical cost bases are not modelled. Legal treatment before the future regime begins differs from this modelling assumption.</p>
+            <p>Known legislated values are used where available. Some later government values are projected using your inflation assumption or a separate national wage-growth assumption.</p>
+          </details>
         </fieldset>
         <fieldset className="input-group">
           <legend>Retirement target</legend>
           <AssumptionField field="targetAge" label="Plan runs until age" value={draft.assumptions.targetAge} error={errorFor('targetAge')} onChange={(value) => update('targetAge', value)} kind="number" help="The calculation continues until the younger person reaches this age." />
-          <AssumptionField field="targetEndingBalanceReal" label="Target balance at the end of the plan" value={draft.assumptions.targetEndingBalanceReal} error={errorFor('targetEndingBalanceReal')} onChange={(value) => update('targetEndingBalanceReal', value)} kind="money" help="Assets you want remaining at the plan-through age, in today's dollars." />
+          <AssumptionField field="targetEndingBalanceReal" label="Amount to leave at the end" value={draft.assumptions.targetEndingBalanceReal} error={errorFor('targetEndingBalanceReal')} onChange={(value) => update('targetEndingBalanceReal', value)} kind="money" help="Assets you want remaining at the plan-through age, in today's dollars." />
         </fieldset>
       </form>
     </section>

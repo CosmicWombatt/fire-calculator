@@ -1,7 +1,8 @@
 import type { InputValidationError, ModelWarning } from '../../engine'
-import { editableMoney } from './numericDraft'
 import { MoneyInput, NumberInput } from './NumericInput'
 import {
+  contributionDraftAtMaximum,
+  formatContributionMaximum,
   maximumModelledExtraContributionForDraftPerson,
   type HouseholdDraft,
   type MortgageDraft,
@@ -19,6 +20,8 @@ export function YourPlanSection({
   validationErrors: readonly InputValidationError[]
   warnings: readonly ModelWarning[]
 }) {
+  const { mortgage } = draft
+  const modelsMortgage = draft.yourHome === 'ownWithMortgage' && mortgage !== null
   const visiblePeople = draft.people.slice(
     0,
     draft.relationshipStatus === 'single' ? 1 : 2,
@@ -40,7 +43,7 @@ export function YourPlanSection({
     value: MortgageDraft[K],
   ) => onChange({
     ...draft,
-    mortgage: { ...draft.mortgage!, [field]: value },
+    mortgage: { ...mortgage!, [field]: value },
   })
   const debtRecyclingErrorFor = (
     field: 'enabled' | 'currentDeductibleDebt' | 'currentDebtRecycledInvestmentsBalance',
@@ -82,7 +85,7 @@ export function YourPlanSection({
               <dl className="plan-derived-value">
                 <div>
                   <dt>Maximum extra contribution included</dt>
-                  <dd>{maximum === null ? 'Unavailable' : `${formatMoney(maximum)} / year`}</dd>
+                  <dd>{maximum === null ? 'Unavailable' : `${formatContributionMaximum(maximum)} / year`}</dd>
                 </div>
               </dl>
               <p className="field-help">Based on current earnings, employer super and the general concessional cap.</p>
@@ -92,11 +95,12 @@ export function YourPlanSection({
                   <MoneyInput
                     id={id}
                     value={person.annualSalarySacrifice}
+                    syncExternalValue
                     onChange={(annualSalarySacrifice) => updatePerson(index, { ...person, annualSalarySacrifice })}
                     invalid={error !== undefined}
                     describedBy={`${id}-help${error === undefined ? '' : ` ${id}-error`}`}
                   />
-                  <p className="field-help" id={`${id}-help`}>Annual contribution in addition to employer super.</p>
+                  <p className="field-help" id={`${id}-help`}>Annual pre-tax contribution in addition to employer super.</p>
                   {error !== undefined && (
                     <div className="field-error" id={`${id}-error`}>
                       <p>{error.message}</p>
@@ -106,7 +110,7 @@ export function YourPlanSection({
                           className="text-action"
                           onClick={() => updatePerson(index, {
                             ...person,
-                            annualSalarySacrifice: editableMoney(maximum),
+                            annualSalarySacrifice: contributionDraftAtMaximum(maximum),
                           })}
                         >
                           Use maximum included amount
@@ -127,14 +131,14 @@ export function YourPlanSection({
         )}
       </fieldset>
 
-      {draft.mortgage !== null && (
+      {modelsMortgage && (
         <fieldset className="input-group plan-group mortgage-strategy-group">
           <legend>While working</legend>
           <StrategyToggle
             name="prioritise-offset"
             label="Prioritise offset"
-            enabled={draft.mortgage.prioritiseOffsetDuringAccumulation}
-            disableOn={draft.mortgage.debtRecyclingEnabled}
+            enabled={mortgage.prioritiseOffsetDuringAccumulation}
+            disableOn={mortgage.debtRecyclingEnabled}
             onChange={(prioritiseOffsetDuringAccumulation) =>
               updateMortgage('prioritiseOffsetDuringAccumulation', prioritiseOffsetDuringAccumulation)
             }
@@ -143,19 +147,19 @@ export function YourPlanSection({
           <StrategyToggle
             name="fire-debt-recycling"
             label="Debt recycling"
-            enabled={draft.mortgage.debtRecyclingEnabled}
-            disableOn={draft.mortgage.prioritiseOffsetDuringAccumulation}
+            enabled={mortgage.debtRecyclingEnabled}
+            disableOn={mortgage.prioritiseOffsetDuringAccumulation}
             onChange={(debtRecyclingEnabled) =>
               updateMortgage('debtRecyclingEnabled', debtRecyclingEnabled)
             }
             help="Models cash that would otherwise be invested outside super as being recycled through the private part of your home loan first."
           />
-          {draft.mortgage.debtRecyclingEnabled && (
+          {mortgage.debtRecyclingEnabled && (
             <div className="dr-fire-fields">
               <PlanMortgageNumericField
                 id="mortgage-deductible-debt"
                 label="Current deductible debt"
-                value={draft.mortgage.currentDeductibleDebt}
+                value={mortgage.currentDeductibleDebt}
                 error={debtRecyclingErrorFor('currentDeductibleDebt')}
                 onChange={(value) => updateMortgage('currentDeductibleDebt', value)}
                 help="The deductible portion of your current home loan. It is not an additional loan."
@@ -163,7 +167,7 @@ export function YourPlanSection({
               <PlanMortgageNumericField
                 id="mortgage-dr-investments"
                 label="Current debt-recycled investments"
-                value={draft.mortgage.currentDebtRecycledInvestmentsBalance}
+                value={mortgage.currentDebtRecycledInvestmentsBalance}
                 error={debtRecyclingErrorFor('currentDebtRecycledInvestmentsBalance')}
                 onChange={(value) => updateMortgage('currentDebtRecycledInvestmentsBalance', value)}
                 help="Current market value linked to recycled debt. Include this amount within Investments outside super, not in addition to it."
@@ -189,7 +193,7 @@ export function YourPlanSection({
                             type="radio"
                             name="mortgage-dr-owner"
                             value={value}
-                            checked={draft.mortgage!.debtRecyclingOwner === value}
+                            checked={mortgage.debtRecyclingOwner === value}
                             onChange={() => updateMortgage('debtRecyclingOwner', value)}
                           />
                           <span>{label}</span>
@@ -210,7 +214,7 @@ export function YourPlanSection({
         </fieldset>
       )}
 
-      {draft.mortgage !== null && (
+      {modelsMortgage && (
         <fieldset className="input-group plan-group mortgage-retirement-group">
           <legend>At retirement</legend>
           <div className="segmented-control plan-toggle">
@@ -223,7 +227,7 @@ export function YourPlanSection({
                   type="radio"
                   name="mortgage-retirement-treatment"
                   value={value}
-                  checked={draft.mortgage!.mortgageAtRetirement === value}
+                  checked={mortgage.mortgageAtRetirement === value}
                   onChange={() => updateMortgage('mortgageAtRetirement', value)}
                 />
                 <span>{label}</span>
@@ -245,16 +249,19 @@ export function YourPlanSection({
           <div className="field-row">
             <label htmlFor="plan-additional-work">Extra time</label>
             <div className="field-control">
-              <NumberInput
-                id="plan-additional-work"
-                value={draft.assumptions.additionalWorkAfterFireMonths}
-                onChange={(additionalWorkAfterFireMonths) => onChange({
-                  ...draft,
-                  assumptions: { ...draft.assumptions, additionalWorkAfterFireMonths },
-                })}
-                invalid={additionalWorkError !== undefined}
-                describedBy={`plan-additional-work-help${additionalWorkError === undefined ? '' : ' plan-additional-work-error'}`}
-              />
+              <div className="field-control-with-unit">
+                <NumberInput
+                  id="plan-additional-work"
+                  value={draft.assumptions.additionalWorkAfterFireMonths}
+                  onChange={(additionalWorkAfterFireMonths) => onChange({
+                    ...draft,
+                    assumptions: { ...draft.assumptions, additionalWorkAfterFireMonths },
+                  })}
+                  invalid={additionalWorkError !== undefined}
+                  describedBy={`plan-additional-work-unit plan-additional-work-help${additionalWorkError === undefined ? '' : ' plan-additional-work-error'}`}
+                />
+                <span id="plan-additional-work-unit">months</span>
+              </div>
               <p className="field-help" id="plan-additional-work-help">Minimum extra time worked after the plan first reaches core financial independence.</p>
               <p className="field-help">If your selected retirement cash reserve takes longer to become fully funded, that later date may determine when you retire.</p>
               {additionalWorkError !== undefined && (
@@ -285,7 +292,7 @@ export function YourPlanSection({
                 })}
                 invalid={retirementCashReserveError !== undefined}
                 describedBy={`plan-retirement-cash-reserve-help${retirementCashReserveError === undefined ? '' : ' plan-retirement-cash-reserve-error'}`}
-                maximumFractionDigits={0}
+                maximumFractionDigits={2}
                 min={0}
                 step={1}
               />
@@ -296,7 +303,7 @@ export function YourPlanSection({
             </p>
             <details className="inline-detail">
               <summary>How the reserve works</summary>
-              <p>The full reserve is set aside at retirement once the remaining investments can still fund the plan. Emergency cash stays protected. Sequence-risk scenarios may draw on the reserve while the stressed market remains below its retirement starting level.</p>
+              <p>The full reserve is set aside at retirement once the remaining investments can still fund the plan.{modelsMortgage && ' Emergency cash stays protected.'} Sequence-risk scenarios may draw on the reserve while the stressed market remains below its retirement starting level.</p>
             </details>
             {retirementCashReserveError !== undefined && (
               <p className="field-error" id="plan-retirement-cash-reserve-error">
@@ -411,12 +418,4 @@ function PlanMortgageNumericField({ id, label, value, error, onChange, help }: {
       </div>
     </div>
   )
-}
-
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat('en-AU', {
-    style: 'currency',
-    currency: 'AUD',
-    maximumFractionDigits: 0,
-  }).format(value)
 }

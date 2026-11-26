@@ -69,12 +69,12 @@ These parts have no official, formula or reference check. Their tests assert inv
 - **The authoritative capital solver under progressive tax** (§14.8). The fine-scan check uses a simple boundary; under progressive tax the solver is checked only by monotonicity (T16a) and by the subtotal reconciliation in `unit/milestone2OutputAudit`.
 - **Continuous debt recycling after model start** (§13.1). H1 leaves it out, and the formula goldens check only the opening split and §13.5 reclassification events (23.3.76, 23.3.77, 23.3.83; `unit/retirementDebtRecycling` hand-works the release fractions).
 
-Not modelled, so checked only by their disclosures: the Medicare Levy Surcharge (§7.7), HELP (§7.8) and tax on the Age Pension (§16.9) by their warnings in `unit/warningCodes`. Minimum pension withdrawals (§15.4) have no warning code, and the results do not yet state the limitation §15.4 and §26 require (defect 106, M2c). Sequence-of-returns stress (§6.1) has formula goldens but no reference or direction test.
+Not modelled, so checked only by their disclosures: the Medicare Levy Surcharge (§7.7), HELP (§7.8) and tax on the Age Pension (§16.9) by their warnings in `unit/warningCodes`. Minimum pension withdrawals (§15.4) have no warning code; Important assumptions states the limitation (M2c T11). Sequence-of-returns stress (§6.1) has formula goldens but no reference or direction test.
 
 ## MODEL §29 checklist
 
 ROADMAP M2 item 5. The MODEL §29 section of `tests/golden/TRACEABILITY.md` names the tests for each item; this list gives the result (26 November 2026, branch `m2b/verification`).
 
-- **Met, with the tests named in TRACEABILITY**: items 1–29, 31–34 and 36–41, and the hardening conditions H1–H9. Item 15 was re-cited in T18: each mechanic is tested in the authoritative simulation, though no single fixture combines them all.
+- **Met, with the tests named in TRACEABILITY**: items 1–34 and 36–41, and the hardening conditions H1–H9. Item 15 was re-cited in T18: each mechanic is tested in the authoritative simulation, though no single fixture combines them all.
 - **Item 35, met by process.** The golden suite passes, and every golden or expected value changed in M2 is named with its reason in the commit and the pull request (CLAUDE.md rule 3). A test cannot show that a change was approved, so the row stays Partial.
-- **Item 30, gap (M2c).** Solvers and comparisons use unrounded values, and display rounding is tested separately, but no test shows that a rounded display value cannot feed back into the model. Follow-up: the display-rounding work in M2c, with MODEL §22 invariant 41.
+- **Item 30, met in M2c.** `unit/displayRoundingIsolation` formats every displayed FIRE and Debt Recycling amount and then checks that the inputs, the results and a repeated calculation are unchanged (MODEL §22 invariant 41).

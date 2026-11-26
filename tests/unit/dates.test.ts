@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
+import { calculateExactAge } from '../../src/engine'
 import {
   addCalendarMonths,
-  calculateExactAge,
   calendarMonthsBetween,
   compareISODates,
   firstDayOfMonth,
@@ -54,6 +54,14 @@ describe('date comparison', () => {
 })
 
 describe('age helpers', () => {
+  it.each([
+    ['2000-02-29', '2026-02-28', 26],
+    ['2000-02-29', '2026-02-27', 25],
+    ['1984-11-18', '2026-08-01', 41],
+  ] as const)('reports age for %s as at %s through the engine', (birth, asOf, age) => {
+    expect(calculateExactAge(birth, asOf)).toBe(age)
+  })
+
   it('calculates completed calendar years from the exact birth date', () => {
     expect(calculateExactAge('1990-08-18', '2026-08-17')).toBe(35)
     expect(calculateExactAge('1990-08-18', '2026-08-18')).toBe(36)
