@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import {
   debtRecyclingInputFromDraft,
   defaultDebtRecyclingDraft,
@@ -6,9 +6,56 @@ import {
   type DebtRecyclingDraft,
   updateDebtRecyclingMortgageDraft,
 } from '../../src/features/debt-recycling/debtRecyclingDraft'
+import {
+  DEBT_RECYCLING_STORAGE_KEY,
+  serializeDebtRecyclingDraft,
+} from '../../src/features/debt-recycling/debtRecyclingPersistence'
 import { localTodayISODate } from '../../src/features/calculator/sessionDate'
 import { formatDetailMoney, formatHeadlineMoney } from '../../src/features/displayMoney'
 import { calculateDebtRecyclingScenarioMatrix } from '../../src/model/debtRecyclingScenarioMatrix'
+import type { DebtRecyclingComparisonInput, DebtRecyclingScenarioMatrixResult } from '../../src/types/debtRecycling'
+
+declare global {
+  interface Window {
+    debtRecyclingWorkerRequests: Array<{
+      input: DebtRecyclingComparisonInput
+      resolve: (result: DebtRecyclingScenarioMatrixResult) => void
+      reject: (error: Error) => void
+    }>
+  }
+}
+
+const previousResultMessage = 'Showing the previous valid result while inputs update.'
+
+async function mockDebtRecyclingWorkerClient(page: Page): Promise<void> {
+  await page.route('**/src/features/debt-recycling/debtRecyclingCalculationClient.ts', (route) => route.fulfill({
+    contentType: 'application/javascript',
+    body: `
+      window.debtRecyclingWorkerRequests = []
+      export function calculateDebtRecyclingInWorker(input) {
+        return new Promise((resolve, reject) => window.debtRecyclingWorkerRequests.push({ input, resolve, reject }))
+      }
+    `,
+  }))
+}
+
+async function resolveWorkerRequest(page: Page, index = -1): Promise<void> {
+  await expect.poll(() => workerRequestCount(page)).toBeGreaterThan(Math.max(index, 0))
+  const input = await page.evaluate((index) => window.debtRecyclingWorkerRequests.at(index)!.input, index)
+  const result = calculateDebtRecyclingScenarioMatrix(input)
+  await page.evaluate(({ index, result }) => window.debtRecyclingWorkerRequests.at(index)!.resolve(result), { index, result })
+}
+
+function workerRequestCount(page: Page): Promise<number> {
+  return page.evaluate(() => window.debtRecyclingWorkerRequests.length)
+}
+
+async function restoreDebtRecyclingDraft(page: Page, draft: DebtRecyclingDraft): Promise<void> {
+  await page.addInitScript(({ key, saved }) => localStorage.setItem(key, saved), {
+    key: DEBT_RECYCLING_STORAGE_KEY,
+    saved: serializeDebtRecyclingDraft(draft),
+  })
+}
 
 const comparisonMonth = new Intl.DateTimeFormat('en-AU', {
   month: 'long', year: 'numeric', timeZone: 'UTC',
@@ -29,16 +76,140 @@ function selectedDrChartWealth(draft: DebtRecyclingDraft): string {
   return formatDetailMoney(matrixFor(draft).selected.debtRecycle.afterTaxStrategyWealthReal)
 }
 
-async function waitForCurrent(page: import('@playwright/test').Page): Promise<void> {
+async function waitForCurrent(page: Page): Promise<void> {
   await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
 }
 
-test.beforeEach(async ({ page }) => {
+async function openDebtRecycling(page: Page): Promise<void> {
   await page.goto('/debt-recycling')
   await expect(page.getByRole('heading', { name: 'Debt Recycling', exact: true })).toBeVisible()
+}
+
+for (const [width, saved] of [[1440, false], [768, true]] as const) {
+  test(`calculates the ${saved ? 'saved draft' : 'example'} on first load at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 })
+    await mockDebtRecyclingWorkerClient(page)
+    const draft = saved ? { ...defaultDebtRecyclingDraft, trancheStrategy: 'ladder' as const } : defaultDebtRecyclingDraft
+    if (saved) await restoreDebtRecyclingDraft(page, draft)
+    await openDebtRecycling(page)
+
+    const panel = page.getByRole('region', { name: 'Calculating results' })
+    await expect(panel).toBeVisible()
+    await expect(panel.getByText('Scenario results', { exact: true })).toBeVisible()
+    const status = panel.getByRole('status')
+    await expect(status.getByText('Calculating', { exact: true })).toBeVisible()
+    await expect(status).toHaveAttribute('aria-live', 'polite')
+    await expect(status).toHaveAttribute('aria-atomic', 'true')
+    await expect(status.locator('.sr-only')).toHaveText('Calculating results.')
+    await expect(page.getByText(previousResultMessage, { exact: true })).toHaveCount(0)
+    await expect(page.locator('.dr-outcome-grid article')).toHaveCount(0)
+    await page.getByText('Investment assumptions', { exact: true }).click()
+    await expect(page.getByLabel('Inflation')).toBeVisible()
+    await expect(panel).toBeVisible()
+
+    await resolveWorkerRequest(page)
+    await waitForCurrent(page)
+    await expect(page.locator('.calculation-status .sr-only')).toHaveText('Results are up to date.')
+    await expect(page.locator('.dr-outcome-grid h3')).toHaveText(['Prioritise offset', 'Invest directly', 'Debt recycle'])
+    await expect(page.locator('.dr-outcome-grid article').nth(2)).toContainText(saved ? 'Stepped' : '$50k splits')
+    await expect(page.getByText(previousResultMessage, { exact: true })).toHaveCount(0)
+  })
+}
+
+test('restores an invalid Debt Recycling draft without a worker request', async ({ page }) => {
+  await mockDebtRecyclingWorkerClient(page)
+  await restoreDebtRecyclingDraft(page, { ...defaultDebtRecyclingDraft, currentLoanBalance: '' })
+  await openDebtRecycling(page)
+
+  const panel = page.getByRole('region', { name: 'Results unavailable' })
+  await expect(panel.getByText('Correct the highlighted inputs to see results.', { exact: true })).toBeVisible()
+  await expect(panel.getByRole('status').getByText('Check inputs', { exact: true })).toBeVisible()
+  await expect(panel.locator('.sr-only')).toHaveText('Inputs need attention.')
+  await expect(page.getByLabel('Current home loan balance')).toHaveValue('')
+  await expect(page.getByText('Home loan balance must be greater than zero.')).toBeVisible()
+  await expect(page.getByText(previousResultMessage, { exact: true })).toHaveCount(0)
+  expect(await workerRequestCount(page)).toBe(0)
+})
+
+test('shows the Debt Recycling calculation error if the first worker fails', async ({ page }) => {
+  await mockDebtRecyclingWorkerClient(page)
+  await openDebtRecycling(page)
+  await expect(page.getByRole('heading', { name: 'Calculating results' })).toBeVisible()
+  await expect.poll(() => workerRequestCount(page)).toBeGreaterThan(0)
+  await page.evaluate(() => window.debtRecyclingWorkerRequests.at(-1)!.reject(new Error('Worker failed')))
+
+  const panel = page.getByRole('region', { name: 'Results unavailable' })
+  await expect(panel.getByText("The calculation couldn't be completed. Check your inputs or reset to the example figures.", { exact: true })).toBeVisible()
+  await expect(panel.getByRole('status').getByText('Calculation error', { exact: true })).toBeVisible()
+  await expect(panel.locator('.sr-only')).toHaveText("The calculation couldn't be completed.")
+  await expect(page.getByText(previousResultMessage, { exact: true })).toHaveCount(0)
+})
+
+test('marks the retained Debt Recycling result pending and keeps its original input', async ({ page }) => {
+  await mockDebtRecyclingWorkerClient(page)
+  await openDebtRecycling(page)
+  await resolveWorkerRequest(page)
+  await waitForCurrent(page)
+  const initialRequests = await workerRequestCount(page)
+
+  const afterEdit = await page.getByLabel('Stepped', { exact: true }).evaluate((choice) => {
+    (choice as HTMLInputElement).click()
+    return {
+      status: document.querySelector('.calculation-status span[aria-hidden="true"]:nth-child(2)')?.textContent,
+      phase: document.querySelector('.calculation-status')?.getAttribute('data-phase'),
+      freshness: document.querySelector('.result-freshness')?.textContent,
+      announcement: document.querySelector('.calculation-status .sr-only')?.textContent,
+      card: document.querySelector('.dr-outcome-grid article:last-child')?.textContent,
+    }
+  })
+  expect(afterEdit.phase).toBe('debouncing')
+  expect(afterEdit.status).toBe('Update pending')
+  expect(afterEdit.freshness).toBe(previousResultMessage)
+  expect(afterEdit.announcement).toBe('Update pending. Previous results are shown.')
+  expect(afterEdit.card).toContain('$50k splits')
+
+  await expect(page.locator('.calculation-status')).toHaveAttribute('data-phase', 'calculating')
+  await expect(page.getByText(previousResultMessage, { exact: true })).toBeVisible()
+  await resolveWorkerRequest(page, initialRequests)
+  await waitForCurrent(page)
+  await expect(page.locator('.dr-outcome-grid article').nth(2)).toContainText('Stepped')
+  await expect(page.getByText(previousResultMessage, { exact: true })).toHaveCount(0)
+})
+
+test('discards the Debt Recycling result on reset and ignores the superseded response', async ({ page }) => {
+  await mockDebtRecyclingWorkerClient(page)
+  await openDebtRecycling(page)
+  await resolveWorkerRequest(page)
+  await waitForCurrent(page)
+  const initialRequests = await workerRequestCount(page)
+
+  await page.getByLabel('Stepped', { exact: true }).check()
+  await expect.poll(() => workerRequestCount(page)).toBe(initialRequests + 1)
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Reset Debt Recycling calculator' }).click()
+  const panel = page.getByRole('region', { name: 'Calculating results' })
+  await expect(panel.getByRole('status').getByText('Calculating', { exact: true })).toBeVisible()
+  await expect(page.getByText(previousResultMessage, { exact: true })).toHaveCount(0)
+  await expect(page.locator('.dr-outcome-grid article')).toHaveCount(0)
+  await expect.poll(() => workerRequestCount(page)).toBe(initialRequests + 2)
+
+  await resolveWorkerRequest(page, initialRequests)
+  await expect(panel).toBeVisible()
+  await expect(page.getByText(previousResultMessage, { exact: true })).toHaveCount(0)
+  await resolveWorkerRequest(page, initialRequests + 1)
+  await waitForCurrent(page)
+  await expect(page.locator('.dr-outcome-grid article').nth(2)).toContainText('$50k splits')
+
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Reset Debt Recycling calculator' }).click()
+  await expect(panel).toBeVisible()
+  await resolveWorkerRequest(page, initialRequests + 2)
+  await waitForCurrent(page)
 })
 
 test('renders the agreed primary hierarchy and revised input copy', async ({ page }) => {
+  await openDebtRecycling(page)
+  await waitForCurrent(page)
   await expect(page.getByRole('heading', { name: 'Results', exact: true })).toBeVisible()
   await expect(page.getByText('Example figures', { exact: true }).first()).toBeVisible()
   await expect(page.getByLabel('Annual mortgage interest rate')).toBeVisible()
@@ -81,6 +252,8 @@ test('renders the agreed primary hierarchy and revised input copy', async ({ pag
 })
 
 test('chooses the best projected result from only the three visible selected cases', async ({ page }) => {
+  await openDebtRecycling(page)
+  await waitForCurrent(page)
   const matrix = matrixFor(defaultDebtRecyclingDraft)
   const selectedWealth = matrix.selected.debtRecycle.afterTaxStrategyWealthReal
   const hiddenGlobalWealth = matrix.overall.highestProjectedOutcomes[0]!.afterTaxStrategyWealthReal
@@ -99,6 +272,8 @@ test('chooses the best projected result from only the three visible selected cas
 })
 
 test('renders and reselects exactly three accessible current-strategy wealth series', async ({ page }) => {
+  await openDebtRecycling(page)
+  await waitForCurrent(page)
   const chart = page.locator('.dr-wealth-chart')
   await expect(chart.locator('.dr-wealth-chart__legend li')).toHaveText([
     'Prioritise offset', 'Invest directly', 'Debt recycle',
@@ -142,6 +317,8 @@ test('renders and reselects exactly three accessible current-strategy wealth ser
 })
 
 test('shows the selected outcome, cumulative tax labels and focused split comparison', async ({ page }) => {
+  await openDebtRecycling(page)
+  await waitForCurrent(page)
   const matrix = matrixFor(defaultDebtRecyclingDraft)
   const details = page.locator('.dr-details')
   await details.locator('summary').first().click()
@@ -193,6 +370,7 @@ test('shows the selected outcome, cumulative tax labels and focused split compar
 })
 
 test('presents a tie between visible scenarios truthfully', async ({ page }) => {
+  await openDebtRecycling(page)
   await page.getByLabel('Annual mortgage interest rate').fill('0')
   await page.getByText('Investment assumptions', { exact: true }).click()
   await page.getByLabel('Expected annual investment return').fill('0')
@@ -203,6 +381,7 @@ test('presents a tie between visible scenarios truthfully', async ({ page }) => 
 })
 
 test('migrates obsolete saved state and uses context-sensitive approach help', async ({ page }) => {
+  await openDebtRecycling(page)
   const legacy = { ...defaultDebtRecyclingDraft, currentLoanBalance: '777000', realisationStrategy: 'annual_sell_rebuy' }
   await page.evaluate((draft) => localStorage.setItem('fire-calculator:debt-recycling-scenario', JSON.stringify({ version: 1, draft })), legacy)
   await page.reload()
@@ -221,6 +400,8 @@ test('migrates obsolete saved state and uses context-sensitive approach help', a
 })
 
 test('uses final loan split terminology and aligned result-card metadata', async ({ page }) => {
+  await openDebtRecycling(page)
+  await waitForCurrent(page)
   await expect(page.getByRole('group', { name: 'Loan split strategy' })).toBeVisible()
   for (const label of ['$25k splits', '$50k splits', '$100k splits', '$200k splits', 'Stepped']) {
     await expect(page.getByLabel(label, { exact: true })).toBeVisible()
@@ -236,12 +417,9 @@ test('uses final loan split terminology and aligned result-card metadata', async
   await expect(debtMetadata.locator('dd')).toHaveCount(3)
 })
 
-test('keeps the untouched example result current on initial load', async ({ page }) => {
-  await expect(page.locator('.calculation-status')).toHaveAttribute('data-phase', 'current')
-  await expect(page.getByText('Showing the previous valid result while inputs update.')).toHaveCount(0)
-})
-
 test('updates repayment atomically while preserving payoff horizon and excess cash', async ({ page }) => {
+  await openDebtRecycling(page)
+  await waitForCurrent(page)
   const repayment = page.getByLabel('Required monthly mortgage repayment')
   const rate = page.getByLabel('Annual mortgage interest rate')
   const excessCash = page.getByLabel('Monthly excess cash')
@@ -278,6 +456,7 @@ test('updates repayment atomically while preserving payoff horizon and excess ca
 })
 
 test('manual repayment and balance edits establish new rate-sensitivity anchors', async ({ page }) => {
+  await openDebtRecycling(page)
   const repayment = page.getByLabel('Required monthly mortgage repayment')
   const rate = page.getByLabel('Annual mortgage interest rate')
   const balance = page.getByLabel('Current home loan balance')
@@ -325,6 +504,7 @@ test('manual repayment and balance edits establish new rate-sensitivity anchors'
 })
 
 test('shows inline validation while retaining the previous valid result', async ({ page }) => {
+  await openDebtRecycling(page)
   const loan = page.getByLabel('Current home loan balance')
   await waitForCurrent(page)
   await loan.fill('')
@@ -335,9 +515,11 @@ test('shows inline validation while retaining the previous valid result', async 
 })
 
 test('uses comprehensible desktop, tablet and mobile layouts without overflow', async ({ page }) => {
+  await openDebtRecycling(page)
   for (const [width, height, expectedDisplay] of [[1440, 1000, 'grid'], [900, 900, 'block'], [390, 844, 'block']] as const) {
     await page.setViewportSize({ width, height })
     await page.reload()
+    await waitForCurrent(page)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
     await expect(page.locator('.dr-inputs')).toBeVisible()
     await expect(page.locator('.dr-results')).toBeVisible()

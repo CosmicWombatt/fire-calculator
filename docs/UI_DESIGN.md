@@ -594,7 +594,7 @@ If more detailed Stepped sale behaviour is explained, keep it inside **Details �
 
 Use the same current/debouncing/calculating/stale/invalid/error lifecycle as FIRE Planner.
 
-If the page already has a valid result for untouched example inputs, initial mount must remain current. Do not show **Showing the previous valid result while inputs update** merely because the component mounted.
+The calculation runs in a Web Worker, including the first calculation on load, as in §13. Before the first result the panel shows the §13 no-result states, so the untouched example shows **Calculating results** briefly and then its result (decided 26 November 2026). Do not show **Showing the previous valid result while inputs update** merely because the component mounted or before any result exists.
 
 Normal recalculation starts after a genuine input change or other real recalculation trigger.
 

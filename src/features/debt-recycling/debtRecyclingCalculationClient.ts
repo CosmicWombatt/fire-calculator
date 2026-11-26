@@ -1,0 +1,49 @@
+import type { DebtRecyclingComparisonInput, DebtRecyclingScenarioMatrixResult } from '../../types/debtRecycling'
+
+export type DebtRecyclingWorkerResponse =
+  | { ok: true; result: DebtRecyclingScenarioMatrixResult }
+  | { ok: false; error: string }
+
+let supersedeActiveWorker: (() => void) | undefined
+
+export async function calculateDebtRecyclingInWorker(inputs: DebtRecyclingComparisonInput): Promise<DebtRecyclingScenarioMatrixResult> {
+  supersedeActiveWorker?.()
+
+  const worker = new Worker(
+    new URL('./debtRecyclingCalculation.worker.ts', import.meta.url),
+    { type: 'module' },
+  )
+
+  return new Promise((resolve, reject) => {
+    const finish = () => {
+      worker.terminate()
+      if (supersedeActiveWorker === supersede) supersedeActiveWorker = undefined
+    }
+    const supersede = () => {
+      finish()
+      reject(new Error('Calculation superseded.'))
+    }
+    supersedeActiveWorker = supersede
+
+    worker.onmessage = ({ data }: MessageEvent<DebtRecyclingWorkerResponse>) => {
+      finish()
+      if (data.ok) resolve(data.result)
+      else reject(new Error(data.error))
+    }
+    worker.onerror = (event) => {
+      finish()
+      reject(new Error(event.message || 'Calculation worker failed.'))
+    }
+    worker.onmessageerror = () => {
+      finish()
+      reject(new Error('Calculation worker response could not be read.'))
+    }
+
+    try {
+      worker.postMessage({ inputs })
+    } catch (error) {
+      finish()
+      reject(error)
+    }
+  })
+}

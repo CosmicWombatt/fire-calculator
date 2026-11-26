@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { DebtRecyclingWealthChart } from './DebtRecyclingWealthChart'
 import {
-  calculateDebtRecyclingScenarioMatrix,
   identifyHighestOutcomeIds,
   ownershipId,
   trancheStrategyId,
@@ -12,7 +11,14 @@ import type {
   DebtRecyclingScenarioMatrixResult,
   InvestmentOwnership,
 } from '../../types/debtRecycling'
-import type { CalculationPhase } from '../calculator/calculationLifecycle'
+import {
+  CalculationController,
+  effectivePhase,
+  emptyCalculationSnapshot,
+  pendingAnnouncement,
+  type CalculationPhase,
+} from '../calculator/calculationLifecycle'
+import { calculateDebtRecyclingInWorker } from './debtRecyclingCalculationClient'
 import { MoneyInput, PercentInput } from '../calculator/NumericInput'
 import { localTodayISODate } from '../calculator/sessionDate'
 import { formatDetailMoney, formatHeadlineMoney, formatSignedDetailMoney } from '../displayMoney'
@@ -51,59 +57,81 @@ function trancheLabel(value: { type: 'fixed'; trancheNominal: number } | { type:
   return value.type === 'ladder' ? 'Stepped' : `$${value.trancheNominal / 1_000}k splits`
 }
 
+interface CalculatedDebtRecyclingResult {
+  input: DebtRecyclingComparisonInput
+  result: DebtRecyclingScenarioMatrixResult
+}
+
 function useDebtRecyclingCalculation(draft: DebtRecyclingDraft) {
+  const draftKey = JSON.stringify(draft)
   const asOfDate = useMemo(() => localTodayISODate(), [])
-  const submission = useMemo(
-    () => debtRecyclingInputFromDraft(draft, asOfDate),
-    [asOfDate, draft],
+  const preparation = useMemo(() => debtRecyclingInputFromDraft(draft, asOfDate), [draft, asOfDate])
+  const [snapshot, setSnapshot] = useState(() =>
+    emptyCalculationSnapshot<CalculatedDebtRecyclingResult, DebtRecyclingDraftError>(
+      preparation.valid ? undefined : preparation.errors,
+    ),
   )
-  const [snapshot, setSnapshot] = useState<{
-    phase: CalculationPhase
-    result: DebtRecyclingScenarioMatrixResult | null
-    input: DebtRecyclingComparisonInput | null
-    errors: DebtRecyclingDraftError[]
-  }>(() => {
-    if (!submission.valid) return { phase: 'invalid', result: null, input: null, errors: submission.errors }
-    try {
-      return {
-        phase: 'current',
-        result: calculateDebtRecyclingScenarioMatrix(submission.input),
-        input: submission.input,
-        errors: [],
-      }
-    } catch {
-      return { phase: 'error', result: null, input: null, errors: [] }
-    }
-  })
-  const calculatedSubmission = useRef(submission)
+  const controllerRef = useRef<CalculationController<DebtRecyclingComparisonInput, CalculatedDebtRecyclingResult, DebtRecyclingDraftError> | null>(null)
+  const submitImmediately = useRef(true)
 
   useEffect(() => {
-    if (calculatedSubmission.current === submission) return
-    calculatedSubmission.current = submission
-    if (!submission.valid) {
-      setSnapshot((current) => ({ ...current, phase: 'invalid', errors: submission.errors }))
-      return
-    }
-    setSnapshot((current) => ({ ...current, phase: 'debouncing', errors: [] }))
-    let calculationTimer: number | undefined
-    const debounce = window.setTimeout(() => {
-      setSnapshot((current) => ({ ...current, phase: 'calculating' }))
-      calculationTimer = window.setTimeout(() => {
-        try {
-          const result = calculateDebtRecyclingScenarioMatrix(submission.input)
-          setSnapshot({ phase: 'current', result, input: submission.input, errors: [] })
-        } catch {
-          setSnapshot((current) => ({ ...current, phase: 'error', errors: [] }))
-        }
-      }, 0)
-    }, 220)
-    return () => {
-      window.clearTimeout(debounce)
-      if (calculationTimer !== undefined) window.clearTimeout(calculationTimer)
-    }
-  }, [submission])
+    const controller = new CalculationController<DebtRecyclingComparisonInput, CalculatedDebtRecyclingResult, DebtRecyclingDraftError>({
+      calculate: async (input) => ({ input, result: await calculateDebtRecyclingInWorker(input) }),
+      onChange: setSnapshot,
+      resultAnnouncement: () => 'Results updated.',
+    })
+    controllerRef.current = controller
+    submitImmediately.current = true
 
-  return { ...snapshot, submission, asOfDate }
+    return () => {
+      controller.destroy()
+      controllerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    const immediate = submitImmediately.current
+    submitImmediately.current = false
+    controllerRef.current?.submit(
+      preparation.valid ? { valid: true, inputs: preparation.input } : preparation,
+      draftKey,
+      { immediate },
+    )
+  }, [preparation, draftKey])
+
+  const discardResult = () => {
+    submitImmediately.current = true
+    controllerRef.current?.discardResult()
+  }
+
+  const phase = effectivePhase(snapshot, draftKey)
+  const hasResult = snapshot.result !== null
+  return {
+    ...snapshot,
+    phase,
+    isStale: hasResult && phase !== 'current',
+    announcement: phase === 'current' ? snapshot.announcement : pendingAnnouncement(phase, hasResult),
+    discardResult,
+  }
+}
+
+function ResultStatus({ phase, announcement, hasResult }: {
+  phase: CalculationPhase
+  announcement: string
+  hasResult: boolean
+}) {
+  const status = {
+    current: 'Results up to date',
+    debouncing: hasResult ? 'Update pending' : 'Calculating',
+    calculating: 'Calculating',
+    invalid: 'Check inputs',
+    error: 'Calculation error',
+  }[phase]
+  return <p className="calculation-status" data-phase={phase} role="status" aria-live="polite" aria-atomic="true">
+    <span className="calculation-status__dot" aria-hidden="true" />
+    <span aria-hidden="true">{status}</span>
+    <span className="sr-only">{phase === 'current' ? 'Results are up to date.' : announcement}</span>
+  </p>
 }
 
 function ChoiceGroup<Value extends string>({
@@ -165,7 +193,7 @@ function DraftField({
   </div>
 }
 
-function Results({ result, phase, input }: { result: DebtRecyclingScenarioMatrixResult; phase: CalculationPhase; input: DebtRecyclingComparisonInput }) {
+function Results({ result, input, phase, announcement }: CalculatedDebtRecyclingResult & { phase: CalculationPhase; announcement: string }) {
   const selectedDirect = result.directInvest.cases.find((item) => ownershipId(item.directOwnership) === ownershipId(input.ownership))!
   const selectedDr = result.debtRecycle.cases.find((item) => ownershipId(item.directOwnership) === ownershipId(input.ownership) && ownershipId(item.debtRecyclingOwnership) === ownershipId(input.debtRecyclingOwnership) && trancheStrategyId(item.trancheStrategy) === trancheStrategyId(input.recyclingTrancheStrategy))!
   const offset = result.offset.cases.find((item) => item.id === selectedDr.matchedOffsetCaseId)!
@@ -178,9 +206,11 @@ function Results({ result, phase, input }: { result: DebtRecyclingScenarioMatrix
   const winningIds = new Set(identifyHighestOutcomeIds(visibleOutcomes.map(({ id, wealth }) => ({ id, afterTaxStrategyWealthReal: wealth }))))
   const selectedApproach = trancheLabel(selectedDr.trancheStrategy)
   const chartSeries = result.selectedWealthSeries.map((series) => series.strategyId === 'offset' ? { ...series, label: 'Prioritise offset' } : series)
-  const status = phase === 'current' ? 'Results up to date' : phase === 'invalid' ? 'Check inputs' : phase === 'error' ? 'Calculation error' : phase === 'calculating' ? 'Calculating' : 'Update pending'
   return <section className="dr-results" aria-labelledby="dr-results-heading">
-    <header className="dr-results__header"><div><h2 id="dr-results-heading">Results</h2><p>Projected after-tax wealth in today&apos;s dollars.</p></div><p className="calculation-status" data-phase={phase} role="status" aria-live="polite"><span className="calculation-status__dot" aria-hidden="true" />{status}</p></header>
+    <header className="dr-results__header">
+      <div><h2 id="dr-results-heading">Results</h2><p>Projected after-tax wealth in today&apos;s dollars.</p></div>
+      <ResultStatus phase={phase} announcement={announcement} hasResult />
+    </header>
     {phase !== 'current' && <p className="result-freshness">Showing the previous valid result while inputs update.</p>}
     <div className="dr-outcome-grid">
       <article className={winningIds.has('offset') ? 'dr-outcome-card--best' : undefined}><div className="dr-outcome-card__heading"><h3>Prioritise offset</h3>{winningIds.has('offset') && <span>Best projected</span>}</div><strong>{formatHeadlineMoney(offset.result.afterTaxStrategyWealthReal)}</strong><dl className="dr-card-metadata"><div><dt>Excess investments owner</dt><dd>{ownershipLabel(offset.directOwnership)}</dd></div></dl></article>
@@ -221,7 +251,7 @@ export function DebtRecyclingPage() {
   useEffect(() => {
     if (persistenceEnabled) saveDebtRecyclingDraft(draft)
   }, [draft, persistenceEnabled])
-  const errorFor = (field: keyof DebtRecyclingDraft) => calculation.errors.find((error) => error.field === field)
+  const errorFor = (field: keyof DebtRecyclingDraft) => calculation.validationErrors.find((error) => error.field === field)
   const changeDraft = (updater: (current: DebtRecyclingDraft) => DebtRecyclingDraft) => {
     setPersistenceEnabled(true)
     setDraft(updater)
@@ -246,9 +276,10 @@ export function DebtRecyclingPage() {
   }
   const reset = () => {
     if (!window.confirm('Reset the Debt Recycling calculator to the example figures?')) return
+    calculation.discardResult()
     clearDebtRecyclingDraft()
     setPersistenceEnabled(false)
-    setDraft(defaultDebtRecyclingDraft)
+    setDraft({ ...defaultDebtRecyclingDraft })
     setAmortisationTermMonths(
       deriveDebtRecyclingAmortisationTermMonths(defaultDebtRecyclingDraft),
     )
@@ -271,7 +302,17 @@ export function DebtRecyclingPage() {
           <fieldset className="dr-input-group"><legend>Strategy settings</legend>{draft.relationshipStatus === 'couple' && <><ChoiceGroup legend="Owner of direct investments" name="direct-owner" value={draft.directOwnership} options={ownershipOptions} onChange={(value) => setDraft((current) => ({ ...current, directOwnership: value }))} help="Used for direct and other non-borrowed investments." /><ChoiceGroup legend="Owner of debt-recycled investments" name="dr-owner" value={draft.debtRecyclingOwnership} options={ownershipOptions} onChange={(value) => setDraft((current) => ({ ...current, debtRecyclingOwnership: value }))} help="Used for investments bought with recycled borrowing and their deductible-interest tax effect." /></>}<ChoiceGroup legend="Loan split strategy" name="tranche" value={draft.trancheStrategy} options={[{ value: '25000', label: '$25k splits' }, { value: '50000', label: '$50k splits' }, { value: '100000', label: '$100k splits' }, { value: '200000', label: '$200k splits' }, { value: 'ladder', label: 'Stepped' }]} onChange={(value) => setDraft((current) => ({ ...current, trancheStrategy: value }))} help={approachHelp} /></fieldset>
         </form>
       </section>
-      {calculation.result && calculation.input ? <Results result={calculation.result} phase={calculation.phase} input={calculation.input} /> : <section className="dr-results dr-results--unavailable"><p className="eyebrow">Scenario results</p><h2>Results unavailable</h2><p>Correct the highlighted inputs to calculate this scenario.</p><p className="calculation-status" data-phase={calculation.phase} role="status">Check inputs</p></section>}
+      {calculation.result !== null
+        ? <Results {...calculation.result} phase={calculation.phase} announcement={calculation.announcement} />
+        : <section className="dr-results dr-results--unavailable" aria-labelledby="dr-results-heading">
+          <p className="eyebrow">Scenario results</p>
+          <h2 id="dr-results-heading">
+            {calculation.phase === 'invalid' || calculation.phase === 'error' ? 'Results unavailable' : 'Calculating results'}
+          </h2>
+          {calculation.phase === 'invalid' && <p>Correct the highlighted inputs to see results.</p>}
+          {calculation.phase === 'error' && <p>The calculation couldn't be completed. Check your inputs or reset to the example figures.</p>}
+          <ResultStatus phase={calculation.phase} announcement={calculation.announcement} hasResult={false} />
+        </section>}
     </main>
     <footer className="app-footer"><span>{persistenceEnabled ? 'Saved on this device' : 'Example figures'}</span><button type="button" className="text-action" onClick={reset}>Reset Debt Recycling calculator</button></footer>
   </>
