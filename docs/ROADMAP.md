@@ -27,7 +27,7 @@ Follow the default unless a different call is recorded here.
 
 | # | Decision | Default |
 | --- | --- | --- |
-| D1 | The Cloudflare Web Analytics script in `index.html` breaks UI_DESIGN §23, because a third-party script on the page can read `localStorage`. | Keep it until M4 replaces it, so visit data isn't interrupted. M3's network test treats it as the one known exception. M4 removes it. |
+| D1 | The Cloudflare Web Analytics script in `index.html` breaks UI_DESIGN §23, because a third-party script on the page can read `localStorage`. | Keep it until M4 replaces it, so visit data isn't interrupted. M3's network test treats it as the one known exception. M4 removes it. `CLAUDE.md` rule 8 and `AGENTS.md` ("no third-party scripts") are not changed to list this exception (decided 26 November 2026): the exception lives in UI_DESIGN §23 and here, and Codex briefs that touch `index.html` or the CSP state it. M4's removal of the beacon brings them back into line. |
 | D2 | Analytics provider for M4. | Claude compares cookieless providers with an HTTP events API that our own code can call, for example Plausible, Umami or GoatCounter, against the M4 rules. You choose one at the start of M4. |
 | D3 | Which events analytics may record. | Feature use only: page and calculator opened, results section opened, export, reset, errors (by code). No input values, no ranges or bands of values, and no household or strategy choices such as couple versus single or debt recycling on or off. |
 | D4 | How to check accuracy when no hand-worked full-household examples exist. | Use the layered approach in M2 item 3, and record plainly which parts are checked independently and which only by internal consistency. |
