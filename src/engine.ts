@@ -8,6 +8,8 @@ import type { FireResult } from './types/result'
 export { getMaximumModelledExtraContribution } from './super/maximumModelledExtraContribution'
 export { calculateExactAge } from './model/dates'
 export { MODEL_VERSION } from './model/modelVersion'
+export { buildProjectionExport, buildProjectionYears } from './model/projectionYears'
+export type { LedgerAccountYear, ProjectionExportRow, ProjectionYear } from './model/projectionYears'
 export type { MaximumModelledExtraContributionInput } from './super/maximumModelledExtraContribution'
 
 /** Primary UI-facing calculation boundary. */

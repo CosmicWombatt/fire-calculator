@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  buildProjectionYears,
   calculateFirePlan,
   type FireInputs,
   type FireResult,
@@ -8,9 +9,11 @@ import {
   type LedgerFlow,
   type ProjectionLedgerMonth,
   type ProjectionMonth,
+  type ProjectionYear,
 } from '../../src/engine'
 import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
 import { toRetirementOpeningState } from '../../src/model/candidateFireSearch'
+import { addCalendarMonths, calendarMonthsBetween } from '../../src/model/dates'
 import { simulateRetirement } from '../../src/model/retirementSimulation'
 import { createProjectedAustralianRuleRepository } from '../../src/rules/continuation'
 import { goldenFireScenarios, inputs, mortgage, person, rng } from '../helpers/fireScenarioRegistry'
@@ -113,6 +116,47 @@ function checkFireOpenings(result: FireResult, month: ProjectionMonth, context: 
   expectClose(real(ledger.mortgageExcessOffset.openingNominal), balances.mortgageExcessOffsetReal, `${context} opening excess offset at FIRE`)
   expectClose(real(ledger.emergencyFund.openingNominal + ledger.mortgageExcessOffset.openingNominal), balances.mortgageOffsetBalanceReal, `${context} opening total offset at FIRE`)
   expectClose(real(ledger.privateDebt.openingNominal + ledger.deductibleDebt.openingNominal), balances.debtReal, `${context} opening debt at FIRE`)
+}
+
+function yearAccounts({ accounts }: ProjectionYear) {
+  const { nonSuperByPerson, superAccumulationByPerson, superRetirementByPerson, ...household } = accounts
+  return new Map([
+    ...Object.entries(household),
+    ...Object.entries(nonSuperByPerson).map(([id, account]) => [`nonSuper.${id}`, account] as const),
+    ...Object.entries(superAccumulationByPerson).map(([id, account]) => [`superAccumulation.${id}`, account] as const),
+    ...Object.entries(superRetirementByPerson).map(([id, account]) => [`superRetirement.${id}`, account] as const),
+  ])
+}
+
+function checkProjectionYears(id: string, result: FireResult) {
+  for (const basis of ['today', 'future'] as const) {
+    const rows = buildProjectionYears(result, basis)
+    let previous: ReturnType<typeof yearAccounts> | undefined
+    for (const row of rows) {
+      const context = `${id} FY ${row.financialYearEnding} ${basis}`
+      const employmentIncome = Object.values(row.people).reduce(
+        (sum, person) => sum + person.netEmploymentIncome + person.deductibleInterestTaxBenefit, 0,
+      )
+      expectClose(employmentIncome, row.household.employmentIncome,
+        `${context} sum of netEmploymentIncome + deductibleInterestTaxBenefit vs household.employmentIncome`)
+
+      const accounts = yearAccounts(row)
+      for (const [name, { opening, flows, inflationAdjustment, closing }] of accounts) {
+        const totalFlows = Object.values(flows).reduce((sum, flow) => sum + flow, 0)
+        expectClose(opening + totalFlows + inflationAdjustment, closing, `${context} ${name} identity`)
+        if (previous !== undefined) {
+          expectClose(opening, previous.get(name)!.closing, `${context} ${name} continuity`)
+        }
+        if (basis === 'future') expect(inflationAdjustment, `${context} ${name}`).toBe(0)
+      }
+      previous = accounts
+    }
+    const coveredMonths = rows.flatMap(({ firstMonth, lastMonth }) => Array.from(
+      { length: calendarMonthsBetween(firstMonth, lastMonth) + 1 },
+      (_, index) => addCalendarMonths(firstMonth, index),
+    ))
+    expect(coveredMonths, `${id} ${basis} projection coverage`).toEqual(result.projection.map(({ date }) => date))
+  }
 }
 
 function checkProjection(id: string, inputs: FireInputs, result: FireResult) {
@@ -307,7 +351,9 @@ function generatedScenarios() {
 describe('MODEL §17.1 projection ledger (invariants 92–93)', () => {
   it.each(goldenFireScenarios)('reconciles every projection month of $id', ({ id, build }) => {
     const model = build()
-    checkProjection(id, model, calculateFirePlan(model))
+    const result = calculateFirePlan(model)
+    checkProjection(id, model, result)
+    checkProjectionYears(id, result)
   })
 
   it('reconciles generated projections and exercises working and retirement paths', () => {
@@ -322,6 +368,7 @@ describe('MODEL §17.1 projection ledger (invariants 92–93)', () => {
       const result = calculateFirePlan(model)
       const { projection } = result
       const workingPath = checkProjection(id, model, result)
+      checkProjectionYears(id, result)
       retired.push(...projection.filter(({ hasRetired }) => hasRetired))
       hasWorkingToRetiredTransition ||= result.fireDate !== null && workingPath.length > 0
       const fireMonth = projection.find(({ date }) => date === result.fireDate)
