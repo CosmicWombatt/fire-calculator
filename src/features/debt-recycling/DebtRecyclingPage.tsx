@@ -32,8 +32,7 @@ import {
 } from './debtRecyclingDraft'
 import {
   clearDebtRecyclingDraft,
-  hasSavedDebtRecyclingDraft,
-  loadDebtRecyclingDraft,
+  loadDebtRecyclingDraftLoadState,
   saveDebtRecyclingDraft,
 } from './debtRecyclingPersistence'
 
@@ -240,21 +239,32 @@ function Results({ result, input, phase, announcement }: CalculatedDebtRecycling
   </section>
 }
 
+const unreadableDraftNotice = "Your saved scenario couldn't be restored. The example scenario is shown instead."
+
+const draftStorageLabels = {
+  example: 'Example figures',
+  saved: 'Saved on this device',
+  unsaved: 'Not saved on this device',
+}
+
 export function DebtRecyclingPage() {
-  const [draft, setDraft] = useState(loadDebtRecyclingDraft)
+  const [hydratedDraft] = useState(loadDebtRecyclingDraftLoadState)
+  const [draft, setDraft] = useState(hydratedDraft.draft)
   const [amortisationTermMonths, setAmortisationTermMonths] = useState(() =>
     deriveDebtRecyclingAmortisationTermMonths(draft),
   )
   const [formVersion, setFormVersion] = useState(0)
-  const [persistenceEnabled, setPersistenceEnabled] = useState(hasSavedDebtRecyclingDraft)
+  const [storageNotice, setStorageNotice] = useState(
+    hydratedDraft.fallbackReason === 'unreadable' ? unreadableDraftNotice : undefined,
+  )
+  const [draftStorageStatus, setDraftStorageStatus] = useState<keyof typeof draftStorageLabels>(
+    hydratedDraft.saved && hydratedDraft.fallbackReason === undefined ? 'saved' : 'example',
+  )
   const calculation = useDebtRecyclingCalculation(draft)
-  useEffect(() => {
-    if (persistenceEnabled) saveDebtRecyclingDraft(draft)
-  }, [draft, persistenceEnabled])
   const errorFor = (field: keyof DebtRecyclingDraft) => calculation.validationErrors.find((error) => error.field === field)
-  const changeDraft = (updater: (current: DebtRecyclingDraft) => DebtRecyclingDraft) => {
-    setPersistenceEnabled(true)
-    setDraft(updater)
+  const changeDraft = (nextDraft: DebtRecyclingDraft) => {
+    setDraft(nextDraft)
+    setDraftStorageStatus(saveDebtRecyclingDraft(nextDraft) ? 'saved' : 'unsaved')
   }
   const update = (field: keyof DebtRecyclingDraft, value: string) => {
     if (
@@ -269,16 +279,17 @@ export function DebtRecyclingPage() {
         value,
       )
       setAmortisationTermMonths(updated.amortisationTermMonths)
-      changeDraft(() => updated.draft)
+      changeDraft(updated.draft)
       return
     }
-    changeDraft((current) => ({ ...current, [field]: value }))
+    changeDraft({ ...draft, [field]: value })
   }
   const reset = () => {
-    if (!window.confirm('Reset the Debt Recycling calculator to the example figures?')) return
+    if (!window.confirm('Reset the Debt Recycling calculator to the example figures? This deletes the Debt Recycling scenario saved on this device.')) return
     calculation.discardResult()
-    clearDebtRecyclingDraft()
-    setPersistenceEnabled(false)
+    const cleared = clearDebtRecyclingDraft()
+    setDraftStorageStatus('example')
+    setStorageNotice(cleared ? undefined : "Your saved scenario couldn't be deleted from this device.")
     setDraft({ ...defaultDebtRecyclingDraft })
     setAmortisationTermMonths(
       deriveDebtRecyclingAmortisationTermMonths(defaultDebtRecyclingDraft),
@@ -292,14 +303,18 @@ export function DebtRecyclingPage() {
 
   return <>
     <header className="calculator-header" id="main-content" tabIndex={-1}><div><h1>Debt Recycling</h1><p>Compare prioritising your offset, investing directly, and debt recycling using cash available now and each month.</p></div></header>
+    {storageNotice !== undefined && <aside className="migration-notice" aria-label={storageNotice}>
+      <div><span>{storageNotice}</span></div>
+      <button type="button" className="text-action" onClick={() => setStorageNotice(undefined)}>Dismiss</button>
+    </aside>}
     <main className="dr-workspace">
       <section className="dr-inputs" aria-labelledby="dr-input-heading" key={formVersion}>
-        <header><div className="dr-inputs__title"><div><h2 id="dr-input-heading">Inputs and strategy settings</h2></div>{!persistenceEnabled && <span className="dr-example-label">Example figures</span>}</div></header>
-        <form onChange={() => setPersistenceEnabled(true)}>
-          <fieldset className="dr-input-group"><legend>Household</legend><ChoiceGroup legend="Household type" name="dr-household" value={draft.relationshipStatus} options={[{ value: 'single', label: 'Single' }, { value: 'couple', label: 'Couple' }]} onChange={(value) => setDraft((current) => ({ ...current, relationshipStatus: value }))} /><DraftField field="yourTaxableIncome" label="Your annual taxable income" draft={draft} error={errorFor('yourTaxableIncome')} onChange={update} help="Excludes income from the investments modelled here." />{draft.relationshipStatus === 'couple' && <DraftField field="partnerTaxableIncome" label="Partner annual taxable income" draft={draft} error={errorFor('partnerTaxableIncome')} onChange={update} help="Excludes income from the investments modelled here." />}</fieldset>
+        <header><div className="dr-inputs__title"><div><h2 id="dr-input-heading">Inputs and strategy settings</h2></div>{draftStorageStatus === 'example' && <span className="dr-example-label">Example figures</span>}</div></header>
+        <form>
+          <fieldset className="dr-input-group"><legend>Household</legend><ChoiceGroup legend="Household type" name="dr-household" value={draft.relationshipStatus} options={[{ value: 'single', label: 'Single' }, { value: 'couple', label: 'Couple' }]} onChange={(value) => changeDraft({ ...draft, relationshipStatus: value })} /><DraftField field="yourTaxableIncome" label="Your annual taxable income" draft={draft} error={errorFor('yourTaxableIncome')} onChange={update} help="Excludes income from the investments modelled here." />{draft.relationshipStatus === 'couple' && <DraftField field="partnerTaxableIncome" label="Partner annual taxable income" draft={draft} error={errorFor('partnerTaxableIncome')} onChange={update} help="Excludes income from the investments modelled here." />}</fieldset>
           <fieldset className="dr-input-group"><legend>Mortgage and cash available now</legend><DraftField field="currentLoanBalance" label="Current home loan balance" draft={draft} error={errorFor('currentLoanBalance')} onChange={update} /><DraftField field="annualInterestRatePercent" label="Annual mortgage interest rate" kind="percent" draft={draft} error={errorFor('annualInterestRatePercent')} onChange={update} /><DraftField field="monthlyRepayment" label="Required monthly mortgage repayment" draft={draft} error={errorFor('monthlyRepayment')} onChange={update} help="Changing the interest rate updates this repayment to keep the scheduled loan end month the same. Editing the repayment sets a new end month." syncExternalValue /><DraftField field="currentOffsetBalance" label="Offset cash available to allocate" draft={draft} error={errorFor('currentOffsetBalance')} onChange={update} help="Cash in your offset that you are willing to use in this comparison. Exclude cash you want to keep aside." /><DraftField field="monthlyExcessCash" label="Monthly excess cash" draft={draft} error={errorFor('monthlyExcessCash')} onChange={update} help="What you can consistently allocate each month after normal spending and your required mortgage repayment." /></fieldset>
           <details className="dr-input-group dr-input-disclosure"><summary>Investment assumptions</summary><DraftField field="expectedInvestmentReturnPercent" label="Expected annual investment return" kind="percent" draft={draft} error={errorFor('expectedInvestmentReturnPercent')} onChange={update} help="After investment fees and before personal tax." /><DraftField field="incomeReturnSharePercent" label="Return paid as income" kind="percent" draft={draft} error={errorFor('incomeReturnSharePercent')} onChange={update} /><DraftField field="frankingCreditRatePercent" label="Franking credits as a percentage of distributions" kind="percent" draft={draft} error={errorFor('frankingCreditRatePercent')} onChange={update} /><DraftField field="inflationPercent" label="Inflation" kind="percent" draft={draft} error={errorFor('inflationPercent')} onChange={update} /></details>
-          <fieldset className="dr-input-group"><legend>Strategy settings</legend>{draft.relationshipStatus === 'couple' && <><ChoiceGroup legend="Owner of direct investments" name="direct-owner" value={draft.directOwnership} options={ownershipOptions} onChange={(value) => setDraft((current) => ({ ...current, directOwnership: value }))} help="Used for direct and other non-borrowed investments." /><ChoiceGroup legend="Owner of debt-recycled investments" name="dr-owner" value={draft.debtRecyclingOwnership} options={ownershipOptions} onChange={(value) => setDraft((current) => ({ ...current, debtRecyclingOwnership: value }))} help="Used for investments bought with recycled borrowing and their deductible-interest tax effect." /></>}<ChoiceGroup legend="Loan split strategy" name="tranche" value={draft.trancheStrategy} options={[{ value: '25000', label: '$25k splits' }, { value: '50000', label: '$50k splits' }, { value: '100000', label: '$100k splits' }, { value: '200000', label: '$200k splits' }, { value: 'ladder', label: 'Stepped' }]} onChange={(value) => setDraft((current) => ({ ...current, trancheStrategy: value }))} help={approachHelp} /></fieldset>
+          <fieldset className="dr-input-group"><legend>Strategy settings</legend>{draft.relationshipStatus === 'couple' && <><ChoiceGroup legend="Owner of direct investments" name="direct-owner" value={draft.directOwnership} options={ownershipOptions} onChange={(value) => changeDraft({ ...draft, directOwnership: value })} help="Used for direct and other non-borrowed investments." /><ChoiceGroup legend="Owner of debt-recycled investments" name="dr-owner" value={draft.debtRecyclingOwnership} options={ownershipOptions} onChange={(value) => changeDraft({ ...draft, debtRecyclingOwnership: value })} help="Used for investments bought with recycled borrowing and their deductible-interest tax effect." /></>}<ChoiceGroup legend="Loan split strategy" name="tranche" value={draft.trancheStrategy} options={[{ value: '25000', label: '$25k splits' }, { value: '50000', label: '$50k splits' }, { value: '100000', label: '$100k splits' }, { value: '200000', label: '$200k splits' }, { value: 'ladder', label: 'Stepped' }]} onChange={(value) => changeDraft({ ...draft, trancheStrategy: value })} help={approachHelp} /></fieldset>
         </form>
       </section>
       {calculation.result !== null
@@ -314,6 +329,6 @@ export function DebtRecyclingPage() {
           <ResultStatus phase={calculation.phase} announcement={calculation.announcement} hasResult={false} />
         </section>}
     </main>
-    <footer className="app-footer"><span>{persistenceEnabled ? 'Saved on this device' : 'Example figures'}</span><button type="button" className="text-action" onClick={reset}>Reset Debt Recycling calculator</button></footer>
+    <footer className="app-footer"><span>{draftStorageLabels[draftStorageStatus]}</span><button type="button" className="text-action" onClick={reset}>Reset Debt Recycling calculator</button></footer>
   </>
 }
