@@ -58,7 +58,11 @@ function formatTimeToFire(asOfDate: string, fireDate: string): string {
   return `Retire in ${parts.length > 0 ? parts.join(' ') : 'this month'}`
 }
 
-function InputNavigation({ active, onChange }: { active: ActiveSection; onChange: (section: ActiveSection) => void }) {
+function InputNavigation({ active, modelsMortgage, onChange }: {
+  active: ActiveSection
+  modelsMortgage: boolean
+  onChange: (section: ActiveSection) => void
+}) {
   let index = 0
   return (
     <nav className="section-nav" aria-label="Calculator sections">
@@ -66,6 +70,7 @@ function InputNavigation({ active, onChange }: { active: ActiveSection; onChange
         <p className="section-nav__label">{group.label}</p>
         <ol>
           {group.sections.map(([section, label]) => {
+            if (section === 'Mortgage' && !modelsMortgage) return null
             index += 1
             return <li key={section}>
             <button
@@ -407,6 +412,10 @@ function App() {
   )
   const [activeSection, setActiveSection] = useState<ActiveSection>('Household')
   const [view, setView] = useState<ProductView>(() => viewFromPath(window.location.pathname))
+  const modelsMortgage = draft.yourHome === 'ownWithMortgage' && draft.mortgage !== null
+  if (activeSection === 'Mortgage' && !modelsMortgage) {
+    setActiveSection('Household')
+  }
   const calculation = useFireCalculation(initialInputs, draft)
   const updateDraft = (nextDraft: HouseholdDraft) => {
     setExampleScenario(false)
@@ -436,7 +445,7 @@ function App() {
     People: <PeopleSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} />,
     Investments: <InvestmentsSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} />,
     Expenses: <ExpensesSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} />,
-    Mortgage: <MortgageSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} />,
+    Mortgage: modelsMortgage ? <MortgageSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} /> : null,
     Assumptions: <AssumptionsSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} />,
     Plan: <YourPlanSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} warnings={calculation.result?.warnings ?? []} />,
   }[activeSection]
@@ -479,7 +488,7 @@ function App() {
           <button type="button" className="text-action" onClick={() => setShowPreV6Notice(false)}>Dismiss</button>
         </aside>}
         <main className="workspace">
-          <InputNavigation active={activeSection} onChange={setActiveSection} />
+          <InputNavigation active={activeSection} modelsMortgage={modelsMortgage} onChange={setActiveSection} />
           {inputSection}
           {calculation.hasModelledDraftResult && calculation.result !== null
             ? <FireOutcome result={calculation.result} phase={calculation.phase} exampleScenario={exampleScenario} statusLabel={statusLabel} announcement={calculation.announcement} />

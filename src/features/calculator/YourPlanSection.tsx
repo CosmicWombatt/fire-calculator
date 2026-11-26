@@ -19,6 +19,8 @@ export function YourPlanSection({
   validationErrors: readonly InputValidationError[]
   warnings: readonly ModelWarning[]
 }) {
+  const { mortgage } = draft
+  const modelsMortgage = draft.yourHome === 'ownWithMortgage' && mortgage !== null
   const visiblePeople = draft.people.slice(
     0,
     draft.relationshipStatus === 'single' ? 1 : 2,
@@ -40,7 +42,7 @@ export function YourPlanSection({
     value: MortgageDraft[K],
   ) => onChange({
     ...draft,
-    mortgage: { ...draft.mortgage!, [field]: value },
+    mortgage: { ...mortgage!, [field]: value },
   })
   const debtRecyclingErrorFor = (
     field: 'enabled' | 'currentDeductibleDebt' | 'currentDebtRecycledInvestmentsBalance',
@@ -127,14 +129,14 @@ export function YourPlanSection({
         )}
       </fieldset>
 
-      {draft.mortgage !== null && (
+      {modelsMortgage && (
         <fieldset className="input-group plan-group mortgage-strategy-group">
           <legend>While working</legend>
           <StrategyToggle
             name="prioritise-offset"
             label="Prioritise offset"
-            enabled={draft.mortgage.prioritiseOffsetDuringAccumulation}
-            disableOn={draft.mortgage.debtRecyclingEnabled}
+            enabled={mortgage.prioritiseOffsetDuringAccumulation}
+            disableOn={mortgage.debtRecyclingEnabled}
             onChange={(prioritiseOffsetDuringAccumulation) =>
               updateMortgage('prioritiseOffsetDuringAccumulation', prioritiseOffsetDuringAccumulation)
             }
@@ -143,19 +145,19 @@ export function YourPlanSection({
           <StrategyToggle
             name="fire-debt-recycling"
             label="Debt recycling"
-            enabled={draft.mortgage.debtRecyclingEnabled}
-            disableOn={draft.mortgage.prioritiseOffsetDuringAccumulation}
+            enabled={mortgage.debtRecyclingEnabled}
+            disableOn={mortgage.prioritiseOffsetDuringAccumulation}
             onChange={(debtRecyclingEnabled) =>
               updateMortgage('debtRecyclingEnabled', debtRecyclingEnabled)
             }
             help="Models cash that would otherwise be invested outside super as being recycled through the private part of your home loan first."
           />
-          {draft.mortgage.debtRecyclingEnabled && (
+          {mortgage.debtRecyclingEnabled && (
             <div className="dr-fire-fields">
               <PlanMortgageNumericField
                 id="mortgage-deductible-debt"
                 label="Current deductible debt"
-                value={draft.mortgage.currentDeductibleDebt}
+                value={mortgage.currentDeductibleDebt}
                 error={debtRecyclingErrorFor('currentDeductibleDebt')}
                 onChange={(value) => updateMortgage('currentDeductibleDebt', value)}
                 help="The deductible portion of your current home loan. It is not an additional loan."
@@ -163,7 +165,7 @@ export function YourPlanSection({
               <PlanMortgageNumericField
                 id="mortgage-dr-investments"
                 label="Current debt-recycled investments"
-                value={draft.mortgage.currentDebtRecycledInvestmentsBalance}
+                value={mortgage.currentDebtRecycledInvestmentsBalance}
                 error={debtRecyclingErrorFor('currentDebtRecycledInvestmentsBalance')}
                 onChange={(value) => updateMortgage('currentDebtRecycledInvestmentsBalance', value)}
                 help="Current market value linked to recycled debt. Include this amount within Investments outside super, not in addition to it."
@@ -189,7 +191,7 @@ export function YourPlanSection({
                             type="radio"
                             name="mortgage-dr-owner"
                             value={value}
-                            checked={draft.mortgage!.debtRecyclingOwner === value}
+                            checked={mortgage.debtRecyclingOwner === value}
                             onChange={() => updateMortgage('debtRecyclingOwner', value)}
                           />
                           <span>{label}</span>
@@ -210,7 +212,7 @@ export function YourPlanSection({
         </fieldset>
       )}
 
-      {draft.mortgage !== null && (
+      {modelsMortgage && (
         <fieldset className="input-group plan-group mortgage-retirement-group">
           <legend>At retirement</legend>
           <div className="segmented-control plan-toggle">
@@ -223,7 +225,7 @@ export function YourPlanSection({
                   type="radio"
                   name="mortgage-retirement-treatment"
                   value={value}
-                  checked={draft.mortgage!.mortgageAtRetirement === value}
+                  checked={mortgage.mortgageAtRetirement === value}
                   onChange={() => updateMortgage('mortgageAtRetirement', value)}
                 />
                 <span>{label}</span>

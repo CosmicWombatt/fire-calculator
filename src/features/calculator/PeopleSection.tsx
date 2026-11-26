@@ -14,6 +14,9 @@ export function PeopleSection({
   onChange,
   validationErrors,
 }: PeopleSectionProps) {
+  const { mortgage } = draft
+  const modelsMortgage = draft.yourHome === 'ownWithMortgage' && mortgage !== null
+  const debtRecyclingEnabled = modelsMortgage && mortgage.debtRecyclingEnabled
   const visiblePeople = draft.people.slice(
     0,
     draft.relationshipStatus === 'single' ? 1 : 2,
@@ -39,7 +42,7 @@ export function PeopleSection({
             index={index}
             person={person}
             inflationDraft={draft.assumptions.inflation}
-            debtRecyclingEnabled={draft.mortgage?.debtRecyclingEnabled === true}
+            debtRecyclingEnabled={debtRecyclingEnabled}
             onChange={(nextPerson) => updatePerson(index, nextPerson)}
             validationErrors={validationErrors}
           />

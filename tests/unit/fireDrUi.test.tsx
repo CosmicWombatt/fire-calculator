@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import { InvestmentsSection } from '../../src/features/calculator/InvestmentsSection'
 import { MortgageSection } from '../../src/features/calculator/MortgageSection'
+import { PeopleSection } from '../../src/features/calculator/PeopleSection'
 import { YourPlanSection } from '../../src/features/calculator/YourPlanSection'
 import { householdDraftFromInputs } from '../../src/features/calculator/householdDraft'
 
@@ -24,6 +25,25 @@ const renderPlan = (mutate?: (draft: ReturnType<typeof householdDraftFromInputs>
 }
 
 describe('FIRE debt-recycling controls', () => {
+  it.each(['renting', 'ownOutright', 'ownWithMortgage'] as const)(
+    'shows the mortgage strategies and debt-recycling help only when the home has a mortgage (%s)',
+    (yourHome) => {
+      const draft = householdDraftFromInputs(exampleInputs)
+      draft.yourHome = yourHome
+      draft.mortgage!.debtRecyclingEnabled = true
+      const props = { draft, onChange: () => undefined, validationErrors: [] }
+      const plan = renderToStaticMarkup(<YourPlanSection {...props} warnings={[]} />)
+      const people = renderToStaticMarkup(<PeopleSection {...props} />)
+      const investments = renderToStaticMarkup(<InvestmentsSection {...props} />)
+      const modelsMortgage = yourHome === 'ownWithMortgage'
+
+      expect(plan.includes('<legend>While working</legend>')).toBe(modelsMortgage)
+      expect(plan.includes('<legend>At retirement</legend>')).toBe(modelsMortgage)
+      expect(people.includes('the calculator models that debt-recycling deduction separately')).toBe(modelsMortgage)
+      expect(investments.includes('Debt-recycled investments use the owner selected')).toBe(modelsMortgage)
+    },
+  )
+
   it('keeps Mortgage factual and places working and retirement choices in Your plan', () => {
     const mortgage = renderMortgage()
     expect(mortgage).toContain('Current mortgage balance')

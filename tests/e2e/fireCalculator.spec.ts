@@ -180,6 +180,62 @@ test('keeps routine mortgage inputs visible and segmented choices geometrically 
   await expect(page.getByLabel('Mortgage fees per year')).toBeVisible()
 })
 
+for (const width of [1440, 390]) {
+  test(`shows mortgage inputs only when Your home has a mortgage at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await openFirePlanner(page)
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
+
+    const navigation = page.getByRole('navigation', { name: 'Calculator sections' })
+    const steps = navigation.locator('.section-nav__number')
+    const mortgage = navigation.getByRole('button', { name: 'Mortgage', exact: true })
+    const household = navigation.getByRole('button', { name: 'Household', exact: true })
+    const yourHome = page.getByRole('group', { name: 'Your home' })
+    const balance = page.getByLabel('Current mortgage balance')
+    const plan = navigation.getByRole('button', { name: 'Your plan', exact: true })
+    const checkNavigation = async (modelsMortgage: boolean) => {
+      if (modelsMortgage) {
+        await expect(mortgage).toBeVisible()
+      } else {
+        await expect(mortgage).toHaveCount(0)
+      }
+      await expect(steps).toHaveText(modelsMortgage
+        ? ['1', '2', '3', '4', '5', '6', '7']
+        : ['1', '2', '3', '4', '5', '6'])
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    }
+
+    await checkNavigation(true)
+    await yourHome.getByRole('radio', { name: 'Renting' }).check()
+    await waitForRecalculation(page)
+    await checkNavigation(false)
+    await plan.click()
+    await expect(page.getByRole('group', { name: 'While working' })).toHaveCount(0)
+    await expect(page.getByRole('group', { name: 'At retirement' })).toHaveCount(0)
+
+    await household.click()
+    await yourHome.getByRole('radio', { name: 'Own with a mortgage' }).check()
+    await checkNavigation(true)
+    await mortgage.click()
+    await expect(balance).toHaveValue('460000')
+
+    await household.click()
+    await yourHome.getByRole('radio', { name: 'Own outright' }).check()
+    await checkNavigation(false)
+    await expect(balance).toHaveCount(0)
+
+    await yourHome.getByRole('radio', { name: 'Own with a mortgage' }).check()
+    await mortgage.click()
+    await expect(balance).toHaveValue('460000')
+    await household.click()
+    await yourHome.getByRole('radio', { name: 'Renting' }).check()
+    await expect(household).toHaveAttribute('aria-current', 'step')
+    await checkNavigation(false)
+    await expect(balance).toHaveCount(0)
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
+  })
+}
+
 test('never calculates or presents a restored invalid draft as current', async ({ page }) => {
   await openFirePlanner(page)
   await page.getByRole('button', { name: /Mortgage/ }).click()

@@ -23,8 +23,9 @@ export function InvestmentsSection({ draft, onChange, validationErrors }: {
   const openingGainError = validationErrors.find(
     ({ path }) => path === 'nonSuper.currentUnrealisedCapitalGain',
   )
-  const debtRecyclingEnabled =
-    draft.mortgage?.debtRecyclingEnabled === true
+  const { mortgage } = draft
+  const modelsMortgage = draft.yourHome === 'ownWithMortgage' && mortgage !== null
+  const debtRecyclingEnabled = modelsMortgage && mortgage.debtRecyclingEnabled
   return (
     <section className="input-panel" aria-labelledby="investments-heading">
       <header className="input-panel__header">
