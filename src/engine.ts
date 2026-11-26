@@ -7,6 +7,7 @@ import type { FireInputs } from './types/inputs'
 import type { FireResult } from './types/result'
 export { getMaximumModelledExtraContribution } from './super/maximumModelledExtraContribution'
 export { calculateExactAge } from './model/dates'
+export { MODEL_VERSION } from './model/modelVersion'
 export type { MaximumModelledExtraContributionInput } from './super/maximumModelledExtraContribution'
 
 /** Primary UI-facing calculation boundary. */

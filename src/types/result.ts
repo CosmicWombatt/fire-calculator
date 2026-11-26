@@ -51,6 +51,7 @@ export interface FireCapitalRequirement {
 }
 
 export interface FireResult {
+  modelVersion: string
   asOfDate: ISODate
   projectionStartDate: ISODate
   projectionEndDate: ISODate

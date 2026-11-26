@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { MODEL_VERSION } from '../../src/engine'
 import { buildSecondaryFireResultView, capitalBreakdownUnavailable, solverFailureLines } from '../../src/features/calculator/fireResultView'
 import type { FireResult } from '../../src/types/result'
 import type { ProjectionMonth } from '../../src/types/projection'
@@ -19,6 +20,7 @@ function month(overrides: Partial<ProjectionMonth> = {}): ProjectionMonth {
 
 function resultWithGap(signedGap: number, positiveAtFire: number): FireResult {
   return {
+    modelVersion: MODEL_VERSION,
     asOfDate: '2026-01-01', projectionStartDate: '2026-01-01', projectionEndDate: '2060-01-01',
     financialIndependenceDate: '2030-01-01', strategyReadyDate: '2030-01-01', fireDate: '2030-01-01', fireAgeByPerson: { you: 50 }, yearsToFire: 4, fireNumberTodayReal: 900_000,
     capitalRequirementAtFire: {

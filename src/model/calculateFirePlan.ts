@@ -14,6 +14,7 @@ import { addCalendarMonths, calculateExactAge, calendarMonthsBetween, compareISO
 import type { FireCapitalRequirementCalculation } from './fireCapitalRequirement'
 import { solveAuthoritativeCapitalRequirement, type AuthoritativeCapitalRequirementResult } from './authoritativeCapitalRequirement'
 import { toAsOfReal } from './money'
+import { MODEL_VERSION } from './modelVersion'
 import { type RetirementSimulationResult, type RetirementStartingState } from './retirementSimulation'
 import { sumNonSuperLedger } from './nonSuperLedger'
 import { runSequenceOfReturns } from './runSequenceOfReturns'
@@ -127,6 +128,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     const immediate = calculateImmediateRequirement()
     const projection = buildWorkingProjection(inputs, accumulationPath.months, rules)
     return {
+      modelVersion: MODEL_VERSION,
       asOfDate: inputs.asOfDate,
       projectionStartDate,
       projectionEndDate,
@@ -389,6 +391,7 @@ export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlan
     reserveAwareCandidateMonthsExamined.length
   const projection = buildCombinedProjection(inputs, accumulationPath, rules, fireDate, validation.retirementSimulation!)
   return {
+    modelVersion: MODEL_VERSION,
     asOfDate: inputs.asOfDate,
     projectionStartDate,
     projectionEndDate,
@@ -489,6 +492,7 @@ function buildNoStrategyReadyResult(input: {
   ])
   const projection = buildWorkingProjection(input.inputs, input.accumulationPath.months, input.rules)
   return {
+    modelVersion: MODEL_VERSION,
     asOfDate: input.inputs.asOfDate,
     projectionStartDate: input.projectionStartDate,
     projectionEndDate: input.projectionEndDate,

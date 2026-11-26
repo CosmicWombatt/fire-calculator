@@ -299,6 +299,8 @@ export interface HighestFamilyOutcome {
 }
 
 export interface DebtRecyclingScenarioMatrixResult {
+  modelVersion: string
+  asOfDate: ISODate
   comparisonDate: ISODate
   selected: DebtRecyclingComparisonResult
   selectedWealthSeries: DebtRecyclingStrategyWealthSeries[]

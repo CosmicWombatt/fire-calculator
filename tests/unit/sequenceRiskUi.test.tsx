@@ -6,7 +6,7 @@ import { YourPlanSection } from '../../src/features/calculator/YourPlanSection'
 import { FireOutcome } from '../../src/App'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import { householdDraftFromInputs, prepareFireInputs } from '../../src/features/calculator/householdDraft'
-import { calculateFirePlan } from '../../src/engine'
+import { calculateFirePlan, MODEL_VERSION } from '../../src/engine'
 import type {
   FireResult,
   ProjectionMonth,
@@ -25,6 +25,7 @@ const superPositionHelper = 'Covers the later retirement years as each person&#x
 
 function fireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
   return {
+    modelVersion: MODEL_VERSION,
     asOfDate: '2026-01-01',
     projectionStartDate: '2026-01-01',
     projectionEndDate: '2080-01-01',
