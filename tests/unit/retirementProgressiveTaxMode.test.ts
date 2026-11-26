@@ -257,8 +257,8 @@ describe('active person-progressive retirement taxation', () => {
     expect(result.feasible).toBe(false)
   })
 
-  // The first progressive-tax funding loop drops the fallback's updated non-super balances.
-  it.fails('reconciles non-super when the first progressive-tax loop takes a non-super fallback', () => {
+  // Defect found in M5 T3b and fixed: the first progressive-tax loop now keeps a non-super fallback draw.
+  it('reconciles non-super when the first progressive-tax loop takes a non-super fallback', () => {
     const plan = retirementSale.planFireRetirementNonSuperSale
     // Force the sale planner to leave the bill to the withdrawal fallback.
     // The original planner still creates the valid zero-sale plan and state.

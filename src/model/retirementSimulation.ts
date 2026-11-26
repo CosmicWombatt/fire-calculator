@@ -531,6 +531,14 @@ export function simulateRetirement(
         nonSuperWithdrawnByPerson,
       )
       applyWithdrawalState(fallback.updatedBalances, people)
+      // A fallback can draw non-super; every caller must see that balance
+      // (MODEL §17.1 invariant 92), not only those that copy it back.
+      nonSuperBalanceNominal = fallback.updatedBalances.nonSuperInvestmentsBalance
+      if (fallback.updatedBalances.nonSuperBalanceByPersonNominal !== undefined) {
+        nonSuperBalanceByPersonNominal = cloneNonSuperLedger(
+          fallback.updatedBalances.nonSuperBalanceByPersonNominal,
+        )
+      }
       if (projectionFlows !== undefined) {
         recordRetirementFallback(projectionFlows, fallback.withdrawals, nonSuperWithdrawnByPerson!, saleTaxRequired, purpose)
       }

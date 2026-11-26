@@ -2961,7 +2961,7 @@ An **Export** group at the foot of Results holds two buttons and one line of tex
 **Monthly projection CSV.** RFC 4180: comma-separated, CRLF line endings, UTF-8 without a byte-order mark, fields quoted only when they contain a comma, quote or line break. One header row, then one row per `buildProjectionExport` row (`MODEL.md` §17.2), in future dollars. Amounts are to the cent with a `.` decimal point, no thousands separator and no currency sign; decreases are negative. Columns, in order:
 
 1. **Month** (`YYYY-MM`), **Retired** (`yes` or `no`, from `hasRetired`), **Today's-dollar factor** (to 10 decimal places);
-2. for each person in `inputs.people` order, **<Person>: age** (years to 2 decimal places);
+2. for each person in `inputs.people` order, **<Person>: age** (completed years at the month's transaction date, as the engine's `exactAge`);
 3. for each person, **<Person>: gross employment income**, **income tax**, **Medicare levy**, **net employment income**, **contributions**, **contributions tax**, **Division 293 tax**;
 4. for each ledger account in the order of the balance tables above (each person's three accounts together, You then Partner, then the household accounts), **<Account>: opening**, one column per ledger line it uses in the order of the line-label table, and **<Account>: closing**. Person accounts are headed **<Person>: <Account>**, for example `You: Investments outside super: investment return`;
 5. **Household: employment income** (net employment income plus the deductible-interest tax benefit, so it can exceed the people's total), **tax**, **investment tax in retirement**, **living expenses**, **mortgage**, **Age Pension**, **total household spending**, **withdrawn from investments and super**, **unfunded**.
