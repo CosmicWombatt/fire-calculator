@@ -349,16 +349,18 @@ Future calculators use their own local navigation while the global product heade
 
 ### Result/status metadata
 
-The calculation date and freshness state are FIRE-result metadata, not global product navigation.
+The calculation date, calculator version and freshness state are result metadata, not global product navigation.
 
 Do not place these in the global product header.
 
 Show them in or immediately above the Results region:
 
 ```text
-As at 20 Aug 2026
+As at 20 Aug 2026 · Calculator version 2026.12.0
 ● Results up to date
 ```
+
+**Calculator version** shows the result's `modelVersion` (`MODEL.md` §18.1). Both calculators show it next to the as-of date (Debt Recycling: directly under the Results subtitle), read from the result, never from a UI constant. Before the first result there is no version, as §13 **With no result to show**. The Results foot (§3, Results foot links) carries its helper: **The same inputs give the same results in the same browser, on the same calculator version and as-at date.**
 
 The as-of date is established once from the user's local calendar date when a calculator session begins. It is not a routine editable input.
 
@@ -386,9 +388,25 @@ Use **About** for product-level information such as:
 
 - what the product is;
 - privacy/local-processing posture, including the **Privacy and usage counts** section and its switch (§23, Usage counts);
-- general reliance/disclaimer information.
+- general reliance/disclaimer information;
+- **How the calculators have been checked** (below).
 
 Keep calculator methodology calculator-specific.
+
+#### How the calculators have been checked
+
+A plain summary of `docs/CONFIDENCE.md`. Links to it move to About and put focus on this section, with no URL fragment, in the same way as the **Privacy and usage counts** link (§23). It says, in a few short lists:
+
+- which parts are checked against worked examples or formulas from the ATO, Services Australia and the legislation (tax, Medicare, super contributions, Division 293, Age Pension);
+- which parts are checked against separately written reference code;
+- which parts are checked only for internal consistency: the FIRE search and retirement simulation as a whole, and all of the standalone Debt Recycling calculator;
+- when the government values were last checked, from the confidence record's rule checks.
+
+It describes the checks, not their outcome for any household, and uses no wording that implies approval or a guarantee (`MODEL.md` §26). Whenever `docs/CONFIDENCE.md` changes, this copy is updated in the same pull request.
+
+#### Results foot links
+
+The foot of FIRE Results, after the disclosure group (§15 order), shows two low-prominence links: **How this is calculated** (to **How the FIRE calculation works** on Home, sending `methodology`, `MODEL.md` §25.1) and **How the calculators have been checked** (to About). The Debt Recycling Results show the second link last in **Details**, after **Export**. Export sits inside **Details** in Debt Recycling deliberately, to keep its Results short.
 
 FIRE Planner must expose a low-prominence **Methodology** or **Methodology and assumptions** link from the calculator heading/Results assumptions area.
 
@@ -443,7 +461,10 @@ Results
     Outcome
     Tax effects
     Compare loan split strategies ▸
+    Year by year ▸
+    Government values used ▸
     Assumptions and limitations
+    Export
 ```
 
 On wide desktop, inputs and Results sit side by side. At narrower widths, stack inputs above Results.
@@ -822,6 +843,18 @@ A concise set must cover:
 
 Do not repeat the exact target sequence in multiple places if it is already clear from the input/strategy comparison.
 
+#### Year by year
+
+A collapsed **Year by year** disclosure inside **Details** (`yearly_breakdown`, `MODEL.md` §25.1). It shows one table for each strategy shown (Prioritise offset, Invest directly and the selected Debt recycle), from `buildDebtRecyclingYears` in today's dollars (`DEBT_RECYCLING.md` §21.3). Each row is a 12-month period, labelled by the month of `periodEnd`, in the same format as **Compared at** (**Year to March 2028**). Columns, in order: **Opening wealth**, **Cash put in**, **Investment return before tax**, **Investment income tax**, **Interest tax benefit**, **Interest charged**, **CGT on sales**, **Change in estimated CGT on investments still held**, **Inflation adjustment**, **Closing wealth**, then the closing balances **Cash in offset** (Debt recycle: **Recycling cash**), **Investments**, **Estimated CGT on investments still held**, **Mortgage** (`closing.privateDebt`; Debt recycle: **Private debt** and **Deductible debt**). Flows are signed by their effect on wealth (`DEBT_RECYCLING.md` §24), and decreases show with a minus sign; **Investment income tax** is after franking credits and shows as an increase when franking exceeds the tax. A column that is zero in every row is left out. Amounts are whole dollars. Helper: **Each row adds up: opening wealth plus the flows equals closing wealth. Cash put in is the scheduled mortgage repayments plus monthly excess cash. Inflation adjustment shows the effect of valuing each month in today's dollars. Home value is excluded.**
+
+#### Government values used
+
+The same layout as FIRE (§14A), for tax and Medicare, from the result's `ruleSetSummary`.
+
+#### Export
+
+The same controls and enabled state as FIRE (§16 **Export**): **Download yearly breakdown (CSV)** and **Download scenario summary**, with the line **These files contain the figures you entered, including taxable income. They're created on this device and aren't sent anywhere.** The CSV has one row per period per strategy, in future dollars, in the FIRE CSV's format (§16), with columns **Strategy**, **Period start**, **Period end** (`YYYY-MM-DD`), the table's columns in the order above (without **Inflation adjustment**), then **Investment purchases**, **Deductible interest**, **Franking credits** and **Today's-dollar factor at period end**. Rows are grouped by strategy in card order, then by period. **Strategy** is the card name, with the loan-split name for Debt recycle (**Debt recycle ($25k splits)**). The factor converts the closing balances only, because each month's flow converts at its own month (`DEBT_RECYCLING.md` §21.3). File names: `ocker-calcs-debt-recycling-yearly-<asOf>-v<version>.csv` and `ocker-calcs-debt-recycling-summary-<asOf>-v<version>.json`.
+
 ### Breakeven
 
 Do not show **Breakeven investment return** anywhere in the standalone Debt Recycling UI.
@@ -859,7 +892,7 @@ Debt Recycling has its own versioned browser-local draft, separate from FIRE Pla
 
 Use the shared breakpoints and visual language.
 
-At wide desktop, inputs and Results remain visible together. At compact desktop/tablet, stack rather than squeeze. At narrow mobile widths use one vertical flow with no document-level horizontal overflow.
+At wide desktop, inputs and Results remain visible together. At compact desktop/tablet, stack rather than squeeze. At narrow mobile widths use one vertical flow with no document-level horizontal overflow. The **Year by year** tables scroll sideways inside their own region, as in §17.
 
 The standalone Debt Recycling calculator does not require a calculator-local horizontal section navigator.
 
@@ -2004,8 +2037,9 @@ Do not introduce a card around every tier. Use typography, whitespace and select
 - **Headline, 3 significant figures:** **Total investments needed at retirement**, **Investments needed to retire today**, and each strategy card's **Projected after-tax wealth** in the standalone Debt Recycling calculator (§3A). A card's signed difference from **Prioritise offset** is detail: it is calculated from the unrounded values and shown to $100. The **Highest projected** badge follows the unrounded values, even when two cards display the same amount.
 - **Detail, nearest $100:** every other projected amount in the results, charts and tables of both calculators.
 - **Whole dollars:** inputs, current balances, and **Maximum extra contribution included** (§10A), which is shown rounded down so it never exceeds the limit.
+- **Reconciliation tables, whole dollars:** **Projection by year** (§16) and the Debt Recycling **Year by year** (§3A), so a user can add up each row. The CSV exports are to the cent (§16).
 
-Rounding is half away from zero, and an amount that rounds to zero shows as $0 with no minus sign or plus sign. A headline amount under $100 shows to the nearest $1, because three significant figures never go finer than whole dollars. Rows that add to a headline total (§15) show the total at 3 significant figures and the other rows to $100; the first row is the displayed total less the other displayed rows, so the displayed rows add exactly. Rounded values are display only and never feed back into the calculation or the draft.
+Rounding is half away from zero, and an amount that rounds to zero shows as $0 with no minus sign or plus sign. A headline amount under $100 shows to the nearest $1, because three significant figures never go finer than whole dollars. Rows that add to a headline total (§15) show the total at 3 significant figures and the other rows to $100; the derived row (the first row of the main breakdown, the adjustment in **How this total adds up**) is the displayed total less the other displayed rows, so the displayed rows add exactly. Rounded values are display only and never feed back into the calculation or the draft.
 
 ### Level 1 — Primary outcome
 
@@ -2244,9 +2278,9 @@ Where relevant, say whether projection uses:
 - the internal national wage-growth assumption,
 - a known legislated future value.
 
-Source names/dates and detailed rounding methodology belong in this expanded view.
+Source names, links, dates, values and detailed rounding methodology belong in this expanded view.
 
-Layout (decided 26 November 2026; source links wait for M5): for each rule family, show its entry at the as-of date and at the projection end date, each with the source name and effective dates. Under it, one line for each value that is not a known legislated value at the projection end, read from that value's own status and `explicitHorizonEnd` in `ruleSetSummary` (`MODEL.md` §18): the value's name as in `MODEL.md` §27, how it is projected (the translations above, with `approximated` shown as **Estimated using an approximation**), **from** the day after its `explicitHorizonEnd`, the proxy used and the rounding method. A family with no entry at a date shows **Not available**, never **Known legislated value**.
+Layout: for each rule family, list every version in its `versionsUsed` (`MODEL.md` §18), in date order. For each version show its source name as a **Source** link to `sourceUrl` (new tab, `rel="noopener noreferrer"`), its effective dates, **Source checked** with its `retrievedAt` date, and when the projection uses it (**Used from Jul 2027 to Jun 2028**). Under the version in force at the as-of date, list each value with its name as in `MODEL.md` §27 and its `value` in the units of its rule file: dollar amounts to the cent with their period (**$1,178.70 a fortnight**), rates as percentages at the stored precision, ages in years and months, and a schedule such as tax brackets or pension thresholds by relationship as a small table. Each later version shows its own `values` (`MODEL.md` §18) under a collapsed **Show values**. Values are formatted only; nothing is converted, indexed or totalled in the UI (§25). Under the versions, one line for each value that is not a known legislated value at the projection end, read from that value's own status and `explicitHorizonEnd` in `ruleSetSummary` (`MODEL.md` §18): the value's name as in `MODEL.md` §27, how it is projected (the translations above, with `approximated` shown as **Estimated using an approximation**), **from** the day after its `explicitHorizonEnd`, the proxy used and the rounding method. A family with no version in force at the as-of date shows **Not available** in place of its values, never **Known legislated value**.
 
 Raw internal identifiers such as `RULES_PROJECTED_BEYOND_KNOWN_HORIZON`, `DIV296_NOT_MODELLED`, `statutory_indexation` or repository family keys must not be the primary text shown to ordinary users.
 
@@ -2273,7 +2307,7 @@ Do not state or imply ASIC approval or formal compliance with a relief instrumen
 
 The normal browser print flow must remain usable and produce an intelligible result/assumptions summary.
 
-There is no dedicated PDF export or compliance-retention store.
+There is no dedicated PDF export or compliance-retention store. The CSV and JSON exports (§16) are the way to keep a result outside the browser. In print, an expanded **Projection by year** shows its tables at full width with no scrolling region; a table wider than the page continues on the next page with the year column repeated.
 
 Do not introduce server-side storage of user financial data to support printing/version retention.
 
@@ -2294,7 +2328,7 @@ Use:
 - **Extra capital needed after super access**
 - **Total investments needed at retirement**
 
-Do **not** show `Projection and tax adjustment` as a user-facing row.
+Do **not** show `Projection and tax adjustment` as a row of this breakdown. The adjustment appears only in **How this total adds up**, below.
 
 Representative structure:
 
@@ -2328,7 +2362,20 @@ displayedLivingCostsBeforeSuper =
   - positivePostSuperGapCapitalAtFireReal
 ```
 
-Do not clamp or separately expose the adjustment. It is not a tax bill and must not appear as one.
+Do not clamp the adjustment or show it in the main breakdown. It is not a tax bill and must not appear as one.
+
+**How this total adds up.** A collapsed disclosure at the foot of the breakdown, shown whenever the breakdown is shown, except when only the breakdown failed (§14A). It is sent no analytics event (`MODEL.md` §25.1). Its helper: **The quick estimate adds up three parts. The full month-by-month retirement projection then corrects it for what the quick estimate leaves out, such as progressive tax, timing, Age Pension and the balance you want left at the end. The adjustment is that correction. It is not a tax or a fee.** Rows:
+
+```text
+Living costs before super is available (quick estimate)    $598,000
+Mortgage costs before super is available                    $180,000
+Extra capital needed after super access                     $140,000
+Adjustment from the full retirement projection              +$44,000
+                                                           ─────────
+Total investments needed at retirement                      $962,000
+```
+
+The first row is `preSuperLivingCapitalAtFireReal`. When the post-super gap is negative, the third row is not shown, as in the main breakdown, and a mortgage or after-super row that rounds to $0 is not shown. The adjustment is signed (**+$44,000** or **−$12,000**) and is shown even when it rounds to $0, as **$0** with no sign (§14). At display precision the rows add exactly: the total, mortgage and after-super rows are rounded as in the main breakdown, the first row is rounded to $100, and the displayed adjustment is the displayed total less the other displayed rows. The UI derives these displayed rows only by this display rule, from engine fields (§25).
 
 At display precision (§14 **Display precision of results**) the rendered rows must also add exactly: round the total to 3 significant figures and the mortgage and after-super rows to $100, then derive the displayed first row as the displayed total less the other displayed rows. A mortgage row or after-super row that rounds to zero is not shown. When only the breakdown failed, only the total row is shown (§14A).
 
@@ -2531,7 +2578,10 @@ Later-life outlook / Age Pension
 Planning context
   Investments needed to retire today
   Plan runs until the younger person reaches [age]
+Projection by year
 Assumptions / warnings / government-rule detail
+Export
+Results foot links (§3)
 ```
 
 The final disclosure group contains **Needs attention** (where a current valid result still exists), **Important assumptions** and **Government values used**. Hard invalid-input and calculation-error states remain surfaced through the calculation-status/error treatment and are not deferred merely because routine result disclosures sit at the bottom.
@@ -2848,7 +2898,92 @@ Detail is progressively disclosed and never competes visually with the primary o
 - the expandable Sequence risk rows (§15);
 - **Needs attention**, **Important assumptions** and **Government values used** (§14A).
 
-There is no monthly projection table or developer diagnostics view in Results. The engine's other returned detail (`projection` person-level fields, `assumptionsSummary`, `ruleSetSummary` beyond §14A, `validation`, search and performance diagnostics) is not shown.
+- **Projection by year** and **Export** (below).
+There is no developer diagnostics view in Results. The engine's other returned detail (other `PersonProjection` fields such as concessional headroom, `ruleSetSummary` beyond §14A, `assumptionsSummary`, `validation`, search and performance diagnostics) is not shown.
+
+### Projection by year
+
+One collapsed **Projection by year** disclosure (`projection_by_year`, `MODEL.md` §25.1), shown for every result, including a result with no FIRE date. It displays the rows of `buildProjectionYears` (`MODEL.md` §17.2) and does no arithmetic (§25).
+
+At its top, a two-option segmented control, a labelled radio group, **Today's dollars** (default) and **Future dollars**, chooses the basis. The choice is not saved. Switching changes the amounts but never the rows. Helper text:
+
+> **Each row is a financial year, July to June, and balances are at its end. In each balance table, the opening balance plus the changes equals the closing balance. Investment return is after any tax taken from returns; in retirement, tax on investments outside super is shown separately. In today's dollars, Inflation adjustment shows the effect of valuing each month in today's dollars. Future dollars are the amounts in the year they happen, which is how tax thresholds are set.**
+
+Each row is labelled by financial year (**2026–27**). A partial first or last row adds its months (**2026–27 (from Dec 2026)**, **2089–90 (to Aug 2089)**). The row with `retiredFromMonth` shows **Estimated retirement: Mar 2041**. The row with `firstUnfundedMonth` is marked **First unfunded month: Aug 2058**, with the helper **From this month, the projection can't fund every cost. Later rows assume the shortfall stays unpaid.** Each row shows each person's age at its end in whole completed years, from `exactAgeAtEndByPerson`. Under the first row: **Opening balances are after any offset cash above the useful amount is moved to investments, as the projection starts, so they can differ from what you entered.**
+
+The disclosure holds these tables, each one row per financial year, in this order:
+
+1. **Income and tax**: for each person, **Gross employment income**, **Income tax**, **Medicare levy**, **Division 293 tax**, **Net employment income**; then the household **Age Pension** and **Investment tax in retirement**.
+2. **Spending**: **Living expenses**, **Mortgage**, **Total household spending**, **Withdrawn from investments and super**, **Unfunded**. These match the retirement graphs' **Inspect month** labels (§15).
+3. One balance table for each ledger account that is non-zero in any row (its opening, closing or any line): for each person in `inputs.people` order (**You**, then **Partner**), **Investments outside super**, **Super (accumulation)** and **Super (retirement phase)**; then **Emergency cash kept aside**, **Excess offset**, **Retirement cash reserve**, **Mortgage: private debt** and **Mortgage: deductible debt**. Person tables are headed with the person's label.
+
+A balance table's columns are **Opening**, each ledger line that is non-zero in any row, **Inflation adjustment** (today's dollars only), and **Closing**. Line labels:
+
+| Ledger line (`MODEL.md` §17.1) | Label |
+| --- | --- |
+| `investmentReturn` | Investment return |
+| `surplusInvested` | Savings invested |
+| `excessOffsetReleased` | Released from offset |
+| `investmentTax` | Investment tax or refund |
+| `soldForSpending` | Sold to fund spending |
+| `soldForMortgagePayoff` | Sold to pay off mortgage |
+| `soldForReserve` | Moved to retirement cash reserve |
+| `contributions` | Contributions |
+| `contributionsTax` | Contributions tax |
+| `division293` | Division 293 tax paid from super |
+| `withdrawnForSpending` | Withdrawn for spending |
+| `withdrawnForMortgagePayoff` | Withdrawn to pay off mortgage |
+| `withdrawnForTax` | Withdrawn to pay tax |
+| `phaseTransfer` | Moved to retirement phase (accumulation) / Moved from accumulation (retirement phase) |
+| `surplusRetained` | Savings kept in offset |
+| `released` | Released to investments |
+| `usedForMortgagePayoff` | Used to pay off mortgage |
+| `carved` | Set aside from investments |
+| `interest` | Interest charged |
+| `repayment` | Repayments |
+| `recycled` | Converted to deductible (private) / Converted from private (deductible) |
+| `reclassified` | Converted from deductible (private) / Converted back to private (deductible) |
+| `paidOffFromOffset` | Paid off from offset |
+| `paidOffFromAssets` | Paid off from investments and super |
+
+Amounts are whole dollars, an exception to the $100 detail rounding (§14, `MODEL.md` §26), so a user can check each row; a row can differ by a few dollars from rounding. Decreases show with a minus sign. Tables use `<th scope>` headers. Each table scrolls sideways inside its own region when it is wider than the screen, with the year column fixed (§17); the region is focusable (`tabindex="0"`) and named after its table so a keyboard user can scroll it. The disclosure follows the calculation phase like the rest of Results (§13).
+
+### Export
+
+An **Export** group at the foot of Results holds two buttons and one line of text:
+
+- **Download monthly projection (CSV)** saves `ocker-calcs-fire-projection-<asOf>-v<version>.csv`;
+- **Download scenario summary** saves `ocker-calcs-fire-summary-<asOf>-v<version>.json`;
+- **These files contain the figures you entered, including dates of birth. They're created on this device and aren't sent anywhere.**
+
+`<asOf>` is the as-of date as `YYYY-MM-DD` and `<version>` is `modelVersion`. The buttons are enabled only while Results are up to date (§13), including a result with no FIRE date; otherwise they are disabled, with the visible text **Available when results are up to date.** tied to them by `aria-describedby`. Each click makes the file in the page, saves it through an object URL that is revoked after the click handler returns, and then sends one `export` event (`MODEL.md` §25, §25.1). Nothing else is sent, and nothing about the export is saved.
+
+**Monthly projection CSV.** RFC 4180: comma-separated, CRLF line endings, UTF-8 without a byte-order mark, fields quoted only when they contain a comma, quote or line break. One header row, then one row per `buildProjectionExport` row (`MODEL.md` §17.2), in future dollars. Amounts are to the cent with a `.` decimal point, no thousands separator and no currency sign; decreases are negative. Columns, in order:
+
+1. **Month** (`YYYY-MM`), **Retired** (`yes` or `no`, from `hasRetired`), **Today's-dollar factor** (to 10 decimal places);
+2. for each person in `inputs.people` order, **<Person>: age** (years to 2 decimal places);
+3. for each person, **<Person>: gross employment income**, **income tax**, **Medicare levy**, **net employment income**, **contributions**, **contributions tax**, **Division 293 tax**;
+4. for each ledger account in the order of the balance tables above (each person's three accounts together, You then Partner, then the household accounts), **<Account>: opening**, one column per ledger line it uses in the order of the line-label table, and **<Account>: closing**. Person accounts are headed **<Person>: <Account>**, for example `You: Investments outside super: investment return`;
+5. **Household: employment income** (net employment income plus the deductible-interest tax benefit, so it can exceed the people's total), **tax**, **investment tax in retirement**, **living expenses**, **mortgage**, **Age Pension**, **total household spending**, **withdrawn from investments and super**, **unfunded**.
+
+Labels are those of the table, in sentence case after the first word. An account or line column is included only when it is present with a value other than 0 in some engine row. A spreadsheet total of a row's flows can differ from the closing balance by a few cents from rounding.
+
+**Scenario summary JSON.** `JSON.stringify(summary, null, 2)` of an object built with keys in this order, with no trailing newline; dates are the engine's ISO date strings and absent optional fields are left out:
+
+```json
+{
+  "format": "ocker-calcs-scenario-summary",
+  "formatVersion": 1,
+  "calculator": "fire",
+  "modelVersion": "2026.12.0",
+  "asOfDate": "2026-11-27",
+  "ruleVersions": { "tax": [], "medicare": [], "super": [], "pension": [] },
+  "inputs": {},
+  "results": {}
+}
+```
+
+`ruleVersions` is each family's `versionsUsed`. `inputs` is the engine input exactly as it was calculated, not the draft. `results` holds the unrounded headline fields: `financialIndependenceDate`, `strategyReadyDate`, `fireDate`, `fireAgeByPerson`, `fireNumberTodayReal`, `capitalRequirementAtFire`, `projectedEndingBalanceAtFireReal`, `firstUnfundedMonthInProjection`. There is no export timestamp, so the same result always gives the same file. The Debt Recycling summary has the same shape with `"calculator": "debt_recycling"`, its tax and Medicare versions, and `results` holding `comparisonDate`, the selected loan-split strategy, and for each card its projected after-tax wealth (nominal and today's dollars) and its difference from Prioritise offset, using the result's field names (`DEBT_RECYCLING.md` §21.1). Import is a later milestone (`ROADMAP.md` D8).
 
 Warnings must be rendered, not merely returned by the engine, through the §14A levels. Raw warning codes are never primary user-facing copy. A material correctness warning (`AUTHORITATIVE_SIMULATION_INCONSISTENCY`, `SOLVER_FAILED_TO_BRACKET`, `UNSUPPORTED_RULE_INDEXATION`) is always shown under **Needs attention** when a result is displayed.
 
@@ -2897,7 +3032,7 @@ Use:
 - one active input section at a time;
 - Results stacked below inputs;
 - calculation status in the Results region rather than the product header;
-- vertically structured projections rather than compressed desktop tables.
+- vertically structured projections rather than compressed desktop tables; the reconciliation tables (**Projection by year**, §16, and Debt Recycling **Year by year**, §3A) are the exception: each scrolls sideways inside its own region with the year column fixed, and the page itself never scrolls sideways.
 
 The application remains desktop-first. Narrow layouts must remain understandable and operable, not merely free of document-level overflow.
 
@@ -3019,6 +3154,8 @@ The UI must support:
 - responsive layouts without loss of critical information
 - sufficiently large effective hit areas for text actions and disclosure summaries, especially on touch layouts
 - WCAG 2.2 AA contrast targets defined in the visual system
+- table headers with `scope`, and a focusable, named region for any table that scrolls sideways (§16)
+- a disabled control's reason given as visible text tied to it with `aria-describedby`, not a tooltip
 
 ### Live recalculation and assistive technology
 
@@ -3203,7 +3340,7 @@ Home's local-data note reads **Your calculator figures are processed and saved i
 
 Each rule in this section has a test: every FIRE version row (v10 as saved, each v6–v9 **Your home** mapping, v9 as saved apart from that mapping, v7–v8 with their defaults, the v6 return migration and its notice) and both Debt Recycling versions; the pre-v6 fallback and its notice; in each calculator, a corrupt, unknown-version or field-check-failing draft falling back with the notice above while the saved value is kept; no save before the first edit; unavailable or throwing storage, including the **Not saved on this device** label and the notice when reset can't delete; the as-of date never restored; and reset leaving `localStorage` without that calculator's key. The browser network test is in `MODEL.md` §25.
 
-The privacy browser tests (the network test, the Content Security Policy check and the console, URL and title checks) run against the production build served by `vite preview`, in their own Playwright project with its own web server, because the development server serves no Content Security Policy. Every production-build test answers requests to the analytics endpoint locally, with status 200 and an empty body, and records them for the wire-format check. Nothing reaches the provider from a test run. Any other cross-origin request is recorded and aborted. A lint rule rejects `console` in `src`, and a source scan rejects URL query and fragment access, `document.title` writes, other browser storage and network APIs in UI code. The only exceptions are the two analytics files named in `MODEL.md` §25.1 (Tests).
+The privacy browser tests (the network test, the Content Security Policy check and the console, URL and title checks) run against the production build served by `vite preview`, in their own Playwright project with its own web server, because the development server serves no Content Security Policy. Every production-build test answers requests to the analytics endpoint locally, with status 200 and an empty body, and records them for the wire-format check. Nothing reaches the provider from a test run. Any other cross-origin request is recorded and aborted. A lint rule rejects `console` in `src`, and a source scan rejects URL query and fragment access, `document.title` writes, other browser storage and network APIs in UI code. The only exceptions are the two analytics files named in `MODEL.md` §25.1 (Tests), and the export download module, `src/features/calculator/downloadFile.ts`, which alone may use `Blob`, `URL.createObjectURL` and `URL.revokeObjectURL` (§16).
 
 ### Security posture
 
@@ -3336,10 +3473,13 @@ When implementing the UI:
 
 ---
 
+React does no arithmetic on engine values except the §15 display derivations (the displayed total less the other displayed rows) and choosing which columns or tables to show. A column or table is shown when an engine row has that line with a value other than 0; the engine leaves out lines that are exactly 0 (`MODEL.md` §17.1), so React applies no tolerance.
+
 ## 26. Change log
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **27 November 2026 (M5 T0, user decisions D24).** §3: **Calculator version** next to the as-of date; **How the calculators have been checked** on About; the Results foot links. §3A: Debt Recycling **Year by year**, **Government values used** and **Export** inside **Details**. §14A: Government values list every version used with **Source** links, checked dates, use dates and values; Printing mentions the exports. §15: the **How this total adds up** disclosure shows the simulation adjustment; the order adds **Projection by year**, **Export** and the foot links. §16: **Projection by year** (financial-year tables with a today's or future dollars switch, whole dollars) and **Export** (monthly CSV and JSON scenario summary), replacing "no monthly projection table".
 - **26 November 2026 (M4 T5).** §23 Usage counts: the checkbox shows the user's choice and the browser's signal, not whether this build sends counts. Checking it after an unreadable load turns usage counts on for that page load.
 - **26 November 2026 (M4 T0, user decisions D2 and D23).** §23: the Cloudflare beacon is gone. Usage analytics is the page's own code (`MODEL.md` §25.1). The Content Security Policy drops the Cloudflare origins and allows connections to `https://ockercalcs.goatcounter.com/count`. New **Usage counts** subsection: the About page's **Privacy and usage counts** note and its **Send usage counts** checkbox, the `fire-calculator:analytics` key, the Global Privacy Control and Do Not Track notice, the couldn't-save and couldn't-read behaviour, and the added Home note and link (with no URL fragment). The production-build tests answer analytics requests locally. §3: About holds the usage-counts section.
 - **26 November 2026 (M3 T5).** §23 Security posture: the development server also removes the analytics beacon, so local runs and development-server tests never report to Cloudflare.

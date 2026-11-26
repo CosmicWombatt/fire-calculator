@@ -351,7 +351,7 @@ Do **not** approximate investment returns as `annualReturn / 12`.
 
 Mortgage interest uses the separate loan convention in Section 12: `annualInterestRate / 12`.
 
-All normal forecast outputs are converted to as-of-date real dollars before display. This follows the useful presentation principle in ASIC RG 276 that future retirement estimates should be understandable in today's dollars; this specification uses RG 276 as a design benchmark and does not claim that the application falls within or complies with that relief framework.
+All normal forecast outputs are converted to as-of-date real dollars before display. The exceptions are labelled nominal (§2.5): the **Future dollars** basis of **Projection by year** and the CSV exports (`UI_DESIGN.md` §16, §3A). This follows the useful presentation principle in ASIC RG 276 that future retirement estimates should be understandable in today's dollars; this specification uses RG 276 as a design benchmark and does not claim that the application falls within or complies with that relief framework.
 
 ### 4.5 Salary, bonus, deductions, and contribution annualisation
 
@@ -572,6 +572,8 @@ Required conventions (display precision applies only to what the UI shows):
 solver monetary tolerance              $1
 headline projected monetary values     nearest 3 significant figures
 detailed future projected values       nearest $100 for display
+reconciliation tables                   nearest $1 for display (UI_DESIGN §16, §3A)
+CSV exports                             nearest cent
 current balances / user inputs          nearest $1 for display/input
 statutory thresholds                    display exact rule value
 percentage inputs                       up to 2 decimal places (e.g. 5.84%)
@@ -3406,6 +3408,19 @@ export interface ProjectionMonth {
   // It does not look ahead to later months or the ending-balance target.
   retirementFeasibleFromHere?: boolean;
 
+  // The month's cash need that no accessible asset could fund: the working
+  // unfunded amount (§13.4), or in retirement any unfunded amount listed in
+  // §14.10. 0 when fully funded, which every returned retired month is (§17.1).
+  unfundedCashFlowReal: number;
+
+  // Multiplier from this month's nominal dollars to as-of-date dollars (§4.4):
+  // xReal = xNominal * todayDollarFactor. 1 when the projection month is
+  // the asOfDate month.
+  todayDollarFactor: number;
+
+  // Per-account monthly ledger in nominal dollars (§17.1).
+  ledger: ProjectionLedgerMonth;
+
   warnings: ModelWarning[];
 }
 
@@ -3426,10 +3441,170 @@ export interface PersonProjection {
   additionalConcessionalContributionHeadroomReal: number;
   contributionsTaxReal: number;
   division293TaxReal: number;
+
+  // Working months: this person's employment figures for the month (§4.5, §8).
+  // 0 once the person has retired.
+  grossEmploymentIncomeReal: number;
+  // Income tax after offsets, excluding the Medicare levy.
+  incomeTaxReal: number;
+  medicareLevyReal: number;
+  netEmploymentIncomeReal: number;
+  // This person's share of the working deductible-interest tax benefit (§7.10).
+  deductibleInterestTaxBenefitReal: number;
+  // Division 293 paid from household cash; division293TaxReal is the total.
+  division293PaidFromCashReal: number;
 }
 ```
 
-Internal calculations remain nominal. Every returned `...Real` field is the nominal value converted to as-of-date dollars at its own month (§4.4); no field carries both nominal and real meaning. Balances in a `ProjectionMonth` are closing balances for that month.
+Internal calculations remain nominal. Every returned `...Real` field is the nominal value converted to as-of-date dollars at its own month (§4.4); no field carries both nominal and real meaning. Balances in a `ProjectionMonth` are closing balances for that month. The ledger (§17.1) is the one exception: it is nominal, named `...Nominal`, and the month's `todayDollarFactor` converts it.
+
+### 17.1 Projection ledger
+
+Each `ProjectionMonth` carries a ledger that shows how every balance moved during the month. It exists so a user can reconcile the projection (`UI_DESIGN.md` §16) and so a test can assert that nothing is created or lost.
+
+```ts
+export type LedgerFlow =
+  // Non-super (each person)
+  | 'investmentReturn'        // return credited to the balance (§7.9, §13.1)
+  | 'surplusInvested'         // working surplus invested, directly or recycled (§13.1, §13.4); retirement surplus (§15.1)
+  | 'excessOffsetReleased'    // released excess offset (§12.2)
+  | 'investmentTax'           // progressive investment tax refund (+) or the sale that pays it (−), and the opening-gain CGT on any sale (−) (§7.9.4A, §7.9.6, §6.2.3)
+  | 'soldForSpending'         // (−) working shortfall sale (§13.4) and retirement withdrawals (§15.2), net of their CGT
+  | 'soldForMortgagePayoff'   // (−) retirement-date payoff from assets (§12.3), net of its CGT
+  | 'soldForReserve'          // (−) retirement cash reserve carve, net of its CGT (§6.2.3)
+  // Super (each person, each phase)
+  //   also uses 'investmentReturn', after its investment-tax drag
+  | 'contributions'           // gross concessional contributions (§9)
+  | 'contributionsTax'        // (−) standard contributions tax
+  | 'division293'             // (−) Division 293 paid from super (§9.4)
+  | 'withdrawnForSpending'    // (−) retirement withdrawals (§15.2)
+  | 'withdrawnForMortgagePayoff' // (−) (§12.3)
+  | 'withdrawnForTax'         // (−) fallback that pays progressive investment tax, the CGT on a sale, or the tax on the reserve sale (§7.9.6, §6.2.3)
+  | 'phaseTransfer'           // accumulation (−) to retirement phase (+) (§11)
+  // Excess offset (household)
+  | 'surplusRetained'         // working surplus kept in offset (§13.4)
+  | 'released'                // (−) released to non-super (§12.2)
+  | 'usedForMortgagePayoff'   // (−) (§12.3)
+  // Retirement cash reserve (household)
+  | 'carved'                  // (+) (§6.2.3)
+  // Mortgage debt (household, by character)
+  | 'interest'                // (+) this character's interest (§12.1)
+  | 'repayment'               // (−) this character's interest plus its principal paid, excluding fees
+  | 'recycled'                // private (−), deductible (+) (§13.1)
+  | 'reclassified'            // deductible (−), private (+) (§13.5)
+  | 'paidOffFromOffset'       // (−) (§12.3)
+  | 'paidOffFromAssets';      // (−) (§12.3)
+
+export interface LedgerAccountMonth {
+  openingNominal: number;
+  // Signed: positive increases the balance. A line that is exactly 0 this
+  // month is omitted and counts as 0.
+  flowsNominal: Partial<Record<LedgerFlow, number>>;
+  closingNominal: number;
+}
+
+export interface ProjectionLedgerMonth {
+  nonSuperByPerson: Record<string, LedgerAccountMonth>;
+  superAccumulationByPerson: Record<string, LedgerAccountMonth>;
+  superRetirementByPerson: Record<string, LedgerAccountMonth>;
+  emergencyFund: LedgerAccountMonth;
+  mortgageExcessOffset: LedgerAccountMonth;
+  retirementCashReserve: LedgerAccountMonth;
+  // With debt recycling disabled, all mortgage debt is private.
+  privateDebt: LedgerAccountMonth;
+  deductibleDebt: LedgerAccountMonth;
+}
+```
+
+Each account uses only the lines listed against it above. The Emergency fund has no lines in v1, because it is held at its entered amount (§12.2); a change in it would be a defect. The retirement cash reserve has only `carved`, because it is spent only on SOR paths (§6.2.4, §6.2.5), which are never in `projection`. Mortgage fees are a cash outflow, not a change in principal, so they appear in `debtRepaymentsReal` and not in the ledger.
+
+**Sale purposes are net.** A sale's purpose line (`soldFor…`, `withdrawnFor…`) holds the cash it delivers to that purpose. The tax on any opening embedded gain the sale realises is in `investmentTax` for non-super, and in `withdrawnForTax` when accessible super paid it. `retirementPortfolioWithdrawalsReal` keeps its meaning (§15.2): it is the gross amount, including that tax, so it is not the sum of the spending lines.
+
+**Debt by character.** `interest` is the character's own interest (§12.1). `repayment` is the character's interest plus the principal paid on it that month (the baseline share, offset acceleration and any final residual), so summed over both characters it equals the scheduled repayment excluding fees. Under `pay_off`, `paidOffFromOffset` reduces private debt first and then deductible debt, and `paidOffFromAssets` pays the rest of each; together they clear both characters (§12.3).
+
+**First month.** The first month's openings are the state after the model-start allocation of current excess offset (§12.2, §12.5): non-super includes the excess offset invested or recycled, excess offset holds only the retained amount, and private and deductible debt are after any opening recycling. They can therefore differ from the entered balances, and the UI says so (`UI_DESIGN.md` §16).
+
+The ledger is built only for the returned `projection` (the working path and the final authoritative retirement simulation), never for candidate, solver or SOR runs (§24).
+
+The ledger must satisfy, for every month and every account, each to the tolerance of invariant 92:
+
+- **Balance identity:** `openingNominal + Σ flowsNominal = closingNominal` (§22 invariant 92).
+- **Continuity:** each month's `openingNominal` equals the previous month's `closingNominal`, including across `fireDate` (invariant 93).
+- **Transfers match:** within a month, summed across people and debt characters: `excessOffsetReleased` equals minus `released`; `soldForReserve` equals minus `carved`; the `phaseTransfer` lines sum to zero for each person; the `recycled` lines sum to zero, and so do the `reclassified` lines; `usedForMortgagePayoff` equals `paidOffFromOffset`; and `soldForMortgagePayoff + withdrawnForMortgagePayoff` equals `paidOffFromAssets` (invariant 93).
+- **Tie-back:** `closingNominal × todayDollarFactor` equals the month's `...Real` field: `nonSuperByPerson` ↔ `nonSuperBalanceRealByPerson` (their sum ↔ `nonSuperBalanceReal`); super by phase ↔ `PersonProjection.superAccumulationBalanceReal` and `superRetirementBalanceReal`; `emergencyFund` ↔ `ringfencedOffsetEmergencyCashReal`; `mortgageExcessOffset` ↔ `mortgageExcessOffsetReal`; `retirementCashReserve` ↔ `retirementCashReserveReal`; private plus deductible debt ↔ `debtBalanceReal`.
+
+**Unfunded months.** The returned retirement months come only from a feasible `fireDate` simulation, which funds every month (§14.10), so `firstUnfundedMonthInProjection` (§18) is always a working month or null. It is the first month whose `unfundedCashFlowReal` is above zero. Later months continue on the assumption that the shortfall stays unpaid: nothing is borrowed, and no balance goes below zero to fund it.
+
+### 17.2 Financial-year rows
+
+The engine exports `buildProjectionYears(result: FireResult, basis: 'today' | 'future'): ProjectionYear[]`. The UI calls it to display the projection by year (`UI_DESIGN.md` §16), and does no arithmetic of its own (`UI_DESIGN.md` §25).
+
+```ts
+export interface LedgerAccountYear {
+  opening: number;
+  flows: Partial<Record<LedgerFlow, number>>;
+  // Today's dollars only: closing - opening - Σ flows. Set to 0 in future dollars.
+  inflationAdjustment: number;
+  closing: number;
+}
+
+export interface ProjectionYear {
+  financialYearEnding: number;   // 2027 for July 2026 – June 2027
+  firstMonth: ISODate;
+  lastMonth: ISODate;
+  partial: boolean;              // fewer than 12 projection months
+  basis: 'today' | 'future';
+  exactAgeAtEndByPerson: Record<string, number>;
+  retiredFromMonth: ISODate | null; // fireDate, set only on the row that holds it
+  firstUnfundedMonth: ISODate | null; // set only on the row holding firstUnfundedMonthInProjection
+
+  accounts: {
+    nonSuperByPerson: Record<string, LedgerAccountYear>;
+    superAccumulationByPerson: Record<string, LedgerAccountYear>;
+    superRetirementByPerson: Record<string, LedgerAccountYear>;
+    emergencyFund: LedgerAccountYear;
+    mortgageExcessOffset: LedgerAccountYear;
+    retirementCashReserve: LedgerAccountYear;
+    privateDebt: LedgerAccountYear;
+    deductibleDebt: LedgerAccountYear;
+  };
+
+  people: Record<string, {
+    grossEmploymentIncome: number;
+    incomeTax: number;
+    medicareLevy: number;
+    netEmploymentIncome: number;
+    grossConcessionalContributions: number;
+    contributionsTax: number;
+    division293Tax: number;
+    division293PaidFromCash: number;
+    deductibleInterestTaxBenefit: number;
+    retirementOrdinaryInvestmentTax: number;
+  }>;
+
+  household: {
+    employmentIncome: number;          // householdEmploymentIncomeReal
+    tax: number;                       // householdTaxReal
+    nonSuperOrdinaryInvestmentTax: number;
+    expenses: number;
+    mortgagePayments: number;          // debtRepaymentsReal, including fees
+    agePension: number;
+    householdSpending: number;
+    retirementPortfolioWithdrawals: number;
+    unfundedCashFlow: number;
+  };
+}
+```
+
+Rows follow the Australian financial year, July to June. The first and last rows are partial when the projection starts or ends inside a year. A row's flows and cash fields are the sums of its months. Its opening is its first month's opening and its closing is its last month's closing. A line absent from every month of the row is absent from the row.
+
+In future dollars every amount is the nominal amount and `inflationAdjustment` is set to 0. In today's dollars each monthly amount is converted at its own month's `todayDollarFactor` before summing; a row's closing is the last month's closing at that month's factor; a row's opening is the previous row's closing, and the first row's opening is the first month's opening at factor 1, because the model-start balances are as-of-date amounts. The `inflationAdjustment` line takes up the difference, so every row satisfies `opening + Σ flows + inflationAdjustment = closing` on both bases, to the tolerance of invariant 92.
+
+In every row, the sum over people of `netEmploymentIncome + deductibleInterestTaxBenefit` equals `household.employmentIncome`.
+
+`ProjectionYear` is not part of `FireResult`. Its amounts are nominal or real according to its `basis` field, the one place a field's meaning follows a tag (§17).
+
+The engine also exports `buildProjectionExport(result: FireResult): ProjectionExportRow[]`, one row per projection month in nominal dollars. `ProjectionExportRow` mirrors one `ProjectionMonth` with every `...Real` amount replaced by its nominal value and the ledger copied as it is. Each row holds the month, `hasRetired`, each person's exact age, `todayDollarFactor`, every ledger account's opening, lines and closing, each person's employment and super fields, and the household cash fields of §17.2, converted to nominal by dividing by `todayDollarFactor`. The column order and headings are in `UI_DESIGN.md` §16.
 
 ## 18. Result model
 
@@ -3493,6 +3668,8 @@ export interface SequenceOfReturnsResult {
 }
 
 export interface FireResult {
+  // MODEL_VERSION of the engine that produced this result (§18.1).
+  modelVersion: string;
   asOfDate: ISODate;
   projectionStartDate: ISODate;
   projectionEndDate: ISODate;
@@ -3580,6 +3757,11 @@ export interface FireResult {
     solverError?: string;
   };
 
+  // First month of `projection` with unfundedCashFlowReal > 0, working or
+  // retired (§17.1). null when every month is funded. Separate from
+  // validation.firstUnfundedMonth, which keeps its meaning.
+  firstUnfundedMonthInProjection: ISODate | null;
+
   ruleSetSummary: RuleSetSummary;
   assumptionsSummary: AssumptionsSummary;
 
@@ -3592,7 +3774,7 @@ When `fireDate` is null, `ringfencedOffsetEmergencyCashAtFireReal` and `mortgage
 
 `projectedEndingBalanceAtFireReal` is the ending investable assets of the final `fireDate` simulation at `projectionEndDate`, including any unused retirement cash reserve, in as-of-date dollars. `additionalProjectedLegacyFromAdditionalWorkReal` is that amount less the ending investable assets of the `financialIndependenceDate` simulation. It therefore includes the effect of waiting for strategy readiness as well as the selected extra work. Both are `null` when `fireDate` is null.
 
-`ruleSetSummary` gives, for each rule family (tax, Medicare, super, Age Pension), the resolved rule version and continuation policy at `asOfDate` and at `projectionEndDate`, with source metadata, plus the CPI and wage-growth proxies (§4.7). For each value it also gives its provenance: status (explicit, indexed, held or approximated), whether its indexation is unsupported, the source metadata of the explicit value, the configured and applied policy, its explicit horizon (`explicitHorizonEnd`), the number of adjustments applied, the proxy used and the rounding method. `assumptionsSummary` echoes the model assumptions and ownership inputs and names the investment-tax method. It also holds `searchDiagnostics` and `performanceDiagnostics` (candidate months examined and simulation and solver counts, §24), which are diagnostic and never user copy.
+`ruleSetSummary` gives, for each rule family (tax, Medicare, super, Age Pension), the resolved rule version and continuation policy at `asOfDate` and at `projectionEndDate`, with source metadata, plus the CPI and wage-growth proxies (§4.7). For each value it also gives its provenance: status (explicit, indexed, held or approximated), whether its indexation is unsupported, the source metadata of the explicit value, the configured and applied policy, its explicit horizon (`explicitHorizonEnd`), the number of adjustments applied, the proxy used and the rounding method. Each value entry also carries `value`: the resolved value at that date in the units stored in its rule file (per fortnight stays per fortnight; a schedule such as tax brackets is the stored structure). The families are keyed `tax`, `medicare`, `super` and `pension`. Each family also has `versionsUsed`: every rule version (explicit rule file) the returned `projection` resolves in any month, in date order, each with its `effectiveFrom`, `effectiveTo`, `sourceName`, `sourceUrl`, `retrievedAt`, the first and last projection months that use it, and its own explicit `values` (name and stored value). A value projected beyond its explicit horizon gives, in `projectedFromEffectiveFrom`, the `effectiveFrom` of the version it is projected from. `RuleSetSummary` is a typed interface, not an open record. `assumptionsSummary` echoes the model assumptions and ownership inputs and names the investment-tax method. It also holds `searchDiagnostics` and `performanceDiagnostics` (candidate months examined and simulation and solver counts, §24), which are diagnostic and never user copy.
 
 If no candidate passes the authoritative normal retirement simulation before `projectionEndDate`, `financialIndependenceDate`, `strategyReadyDate` and `fireDate` are all `null`.
 
@@ -3603,6 +3785,14 @@ If strategy readiness exists but no final planned retirement candidate qualifies
 If `fireDate` is null, `sequenceOfReturns` is null.
 
 An analytical capital estimate differing from the authoritative total is expected and is represented by `simulationAdjustmentReal`. A deterministic rerun failure of the authoritative candidate is a genuine consistency error and must be surfaced.
+
+### 18.1 Calculator version and reproducibility
+
+`MODEL_VERSION` is a single string constant in the engine, in the form `YYYY.MM.N` (for example `2026.12.0`). It is returned as `modelVersion` on `FireResult` and on the Debt Recycling result (`DEBT_RECYCLING.md` §21), and the UI shows it as **Calculator version** (`UI_DESIGN.md` §3).
+
+It is bumped in the same pull request as any change that can alter a result for the same inputs and `asOfDate`, including a rule-file refresh, a model correction and a changed default that feeds the engine. A wording, layout or performance change that cannot alter a result does not bump it.
+
+The same inputs, `MODEL_VERSION` and `asOfDate` give an identical result in the same browser (§22 invariant 94). Results across browsers can differ in the last binary digit, because `Math.pow` and `Math.exp` are approximated by each JavaScript engine. Such a difference is expected to be far below display precision, but a result exactly on a feasibility boundary can differ. A test stores a fingerprint of the example scenario's result next to `MODEL_VERSION` and fails when the result changes without a version bump (§23.1). The fingerprint leaves out `assumptionsSummary.searchDiagnostics` and `performanceDiagnostics`, which change with performance work.
 
 ## 19. Warnings and validation
 
@@ -3766,7 +3956,7 @@ The SOR scenario constants (§6.1) are product methodology, not government rule 
 
 ## 21. Calculation architecture
 
-The engine is plain TypeScript with one public entry point, `src/engine.ts`, which exports `calculateFirePlan`, `validateInputs`, `FireInputValidationError`, `getMaximumModelledExtraContribution` and the input and result types. The UI calls it from a Web Worker (`UI_DESIGN.md` section 13) and never does financial maths itself.
+The engine is plain TypeScript with one public entry point, `src/engine.ts`, which exports `calculateFirePlan`, `validateInputs`, `FireInputValidationError`, `getMaximumModelledExtraContribution`, `buildProjectionYears`, `buildProjectionExport`, `MODEL_VERSION` and the input and result types. The UI calls it from a Web Worker (`UI_DESIGN.md` section 13) and never does financial maths itself.
 
 Source layout:
 
@@ -3938,6 +4128,9 @@ The following must hold for every valid projection. Each invariant restates a ru
 89. cash-funded Stepped actions follow deterministic ladder order; the next private planned split is recycled directly without a sale/holding-age test when the pool can fully fund it, and full-opening cash equal to the loan recycles the entire planned structure immediately (`DEBT_RECYCLING.md` §14.6).
 90. standalone embedded CGT used for buy-and-hold wealth reporting assumes zero employment/baseline labour income for hypothetical eventual disposal, while actual Stepped carry sales use entered accumulation-period taxable income (`DEBT_RECYCLING.md` §15.4).
 91. the standalone V1 scenario matrix has no generic investment-realisation dimension; voluntary sales occur only through Stepped carry/consolidation mechanics (`DEBT_RECYCLING.md` §2.4, §19).
+92. for every month of `projection` and every ledger account, `openingNominal + Σ flowsNominal = closingNominal` to a tolerance of `1e-6 × max(1, |closingNominal|)` (§17.1).
+93. to the tolerance of invariant 92: ledger continuity holds (each month's opening equals the previous month's closing, including across `fireDate`); the first month's openings are the state after the model-start allocation of §12.2; the `fireDate` month's openings, times that month's `todayDollarFactor`, equal `balancesAtFire` for the accounts it reports; the transfer pairs of §17.1 match each month; and each closing times `todayDollarFactor` equals the `...Real` field §17.1 maps it to. For every row of `buildProjectionYears` on both bases, `opening + Σ flows + inflationAdjustment = closing`, each row's opening equals the previous row's closing, and `inflationAdjustment` is 0 in future dollars (§17.2).
+94. the same inputs, `MODEL_VERSION` and `asOfDate` give a deep-equal `FireResult` and Debt Recycling result on repeated runs, and after a structured clone through the worker boundary (§18.1).
 
 ## 23. Testing requirements
 
@@ -4108,6 +4301,17 @@ Required dedicated tests:
 - first-unfunded-month failure versus ending-balance-only failure (§14.10),
 - no aggregate probability/pass-rate output (§6.1),
 - an integrated 96-month-reserve `calculateFirePlan` result confirming reserve use is governed by cumulative recovery rather than the sign of one year (§6.2.5).
+
+Projection ledger and reproducibility (§17.1, §17.2, §18.1):
+
+- the balance identity, continuity, net-zero transfers and tie-back of invariants 92 and 93, as a property test over the golden scenario registry and generated inputs, covering a couple, `pay_off` and `continue_repayments`, a retirement cash reserve, FIRE debt recycling, prioritised offset and a scenario with an unfunded month,
+- a pinned working-month formula case with zero returns and zero inflation whose ledger lines are worked by hand,
+- `firstUnfundedMonthInProjection` in a working month, later months assuming the shortfall stays unpaid, and null whenever a `fireDate` exists and every working month is funded,
+- `buildProjectionYears` on a hand-built ledger that starts mid-year: partial first and last rows, summed flows, opening and closing, the today's-dollar `inflationAdjustment`, and the unfunded-month marker on the right row,
+- repeated runs and a structured-clone round trip giving deep-equal results (invariant 94),
+- a stored fingerprint of the example scenario's result that fails when the result changes without a `MODEL_VERSION` bump,
+- `ruleSetSummary.versionsUsed` listing the tax versions resolved across the projection with their source URLs, and each value's `value` equal to its rule file,
+- the returned result's structured-clone size for the performance suite's worst-case scenario staying under the budget of §24.
 
 ### 23.2 Boundary tests
 
@@ -4314,6 +4518,8 @@ No wall-clock time budget is set. `pnpm test:performance` runs `tests/performanc
 - SOR runs;
 - working accumulation path builds (always 1).
 
+The projection ledger (§17.1) is built once, for the returned `projection`; candidate, solver and SOR simulations do not build it. The performance suite also records the structured-clone size of the returned `FireResult` for its worst-case scenario. The §23.1 size test holds it under a budget set when the ledger is built, from the measured size with headroom, and never above 4 MB.
+
 ## 25. Privacy requirements
 
 §2.2 states the principle; this section lists the testable requirements. Browser persistence is in `UI_DESIGN.md` section 23. They apply to both calculators.
@@ -4331,9 +4537,9 @@ The production app must satisfy all of the following:
 - the UI states that the scenario is saved on the device and provides a reset that clears it;
 - the session as-of date is derived locally and is not restored from saved state;
 - sensitive state never appears in a URL, query string, fragment or page title;
-- any scenario export is generated locally, and any import is parsed locally. Neither exists in v1.
+- any scenario export is generated locally, and any import is parsed locally. Import doesn't exist in v1. Export makes no network request other than the `export` event of §25.1. It builds each file in the page from the current result, as a `Blob` saved through an object URL that is revoked afterwards, and a file name carries only fixed text, the as-of date and `MODEL_VERSION`. The screens are in `UI_DESIGN.md` §16.
 
-Automated browser tests run against the production build. They must record every request while each calculator loads and while financial inputs change, and assert three things. First, the only request to another origin is an allowed §25.1 event to the analytics endpoint, and it matches the §25.1 wire format. Second, changing an input makes only the worker-script requests above. Third, with analytics off (§25.1, Off), nothing is requested from another origin. They also assert that no entered value appears in a request, the URL or the page title, and that nothing is written to the console. `DEBT_RECYCLING.md` §26.22 states the standalone case.
+Automated browser tests run against the production build. They must record every request while each calculator loads and while financial inputs change, and assert three things. First, the only request to another origin is an allowed §25.1 event to the analytics endpoint, and it matches the §25.1 wire format. Second, changing an input makes only the worker-script requests above, and exporting a file makes only its `export` event. Third, with analytics off (§25.1, Off), nothing is requested from another origin. They also assert that no entered value appears in a request, the URL or the page title, and that nothing is written to the console. `DEBT_RECYCLING.md` §26.22 states the standalone case.
 
 ### 25.1 Usage analytics
 
@@ -4349,15 +4555,17 @@ Usage analytics counts how the calculators are used: visits, which calculator is
 | --- | --- | --- |
 | `page_view` | once when the page loads, and each time the view shown changes, including with the browser's Back and Forward buttons | `page`: the view shown (not `location.pathname`): `home`, `fire`, `debt_recycling`, `about` |
 | `section_opened` | the user opens one of the sections below. At most once per section per page view; closing a section sends nothing | `section`: see below |
-| `export` | the user exports a file (none exists until roadmap milestone M5) | `calculator`: `fire`, `debt_recycling`; `format`: `csv`, `summary` |
+| `export` | the user downloads an export file (`UI_DESIGN.md` §16, §3A), once per click, after the file is made | `calculator`: `fire`, `debt_recycling`; `format`: `csv` (the projection CSV), `summary` (the JSON scenario summary) |
 | `reset` | the user confirms a reset. Cancelling sends nothing | `calculator`: `fire`, `debt_recycling` |
 | `error` | see **When events are sent** | `code`: see below; `page`, as for `page_view` |
 
 Sections:
 
-- FIRE Planner results: `important_assumptions` (**Important assumptions**) and `government_values` (**Government values used**).
-- FIRE Planner methodology: `methodology`, when the user follows either methodology link (the Home calculator card's, or **Methodology and assumptions** in the FIRE header). It shows **How the FIRE calculation works** on Home. The header link also changes the view, so it sends a `page_view` of `home` too.
-- Debt Recycling results: `details` (**Details**) and `loan_split_comparison` (**Compare loan split strategies**, inside **Details**). Each counts when it is opened, so opening both sends both.
+- FIRE Planner results: `important_assumptions` (**Important assumptions**), `government_values` (**Government values used**) and `projection_by_year` (**Projection by year**).
+- FIRE Planner methodology: `methodology`, when the user follows any methodology link (the Home calculator card's, **Methodology and assumptions** in the FIRE header, or **How this is calculated** at the foot of FIRE Results). It shows **How the FIRE calculation works** on Home. The header and Results-foot links also change the view, so they send a `page_view` of `home` too.
+- Debt Recycling results: `details` (**Details**), `loan_split_comparison` (**Compare loan split strategies**, inside **Details**) and `yearly_breakdown` (**Year by year**, inside **Details**). Each counts when it is opened, so opening more than one sends each.
+
+**How this total adds up** and **How the calculators have been checked** send nothing: the first is shown only when a FIRE date exists, and the second is a part of About, which sends its own `page_view`.
 
 A result section counts only if it is shown for every calculated result. Input sections never send an event. Nor do **Needs attention** and the sequence-risk disclosures, because whether they appear depends on the result.
 
@@ -4377,7 +4585,7 @@ A superseded calculation is not an error.
 | Event | `<name>` |
 | --- | --- |
 | `page_view` | `/`, `/fire`, `/debt-recycling`, `/about` |
-| `section_opened` | `fire-section-important-assumptions`, `fire-section-government-values`, `fire-section-methodology`, `dr-section-details`, `dr-section-loan-split-comparison` |
+| `section_opened` | `fire-section-important-assumptions`, `fire-section-government-values`, `fire-section-projection-by-year`, `fire-section-methodology`, `dr-section-details`, `dr-section-loan-split-comparison`, `dr-section-yearly-breakdown` |
 | `reset` | `fire-reset`, `dr-reset` |
 | `export` | `fire-export-csv`, `fire-export-summary`, `dr-export-csv`, `dr-export-summary` |
 | `error` | `error-<code>-<page>`: the code in kebab case, and the page as `home`, `fire`, `dr` or `about`. For example, `error-calculation-failed-fire` |
@@ -4504,7 +4712,7 @@ simulationAdjustmentReal                      D
 totalRequiredAccessibleCapitalAtFireReal     A+B+C+D
 ```
 
-`A+B+C` is the analytical estimate. `D` is the signed reconciliation to the authoritative full-simulation capital requirement and is positive or negative. The UI never shows `D` as its own row and never presents the analytical subtotal as a competing FIRE number: **Living costs before super is available** shows `A + D`, so the displayed rows add to the authoritative total (`UI_DESIGN.md` §15 defines the rows and their rounding).
+`A+B+C` is the analytical estimate. `D` is the signed reconciliation to the authoritative full-simulation capital requirement and is positive or negative. The main breakdown never shows `D` as its own row and never presents the analytical subtotal as a competing FIRE number: **Living costs before super is available** shows `A + D`, so the displayed rows add to the authoritative total. A collapsed **How this total adds up** disclosure inside the breakdown shows `A`, `B` and `C` (`C` is left out when the post-super gap is negative), then `D` as **Adjustment from the full retirement projection**, then the total, with a helper saying that the adjustment is the difference between the quick estimate and the full month-by-month retirement projection, and is not a tax or a fee (`UI_DESIGN.md` §15 defines both sets of rows and their rounding).
 
 The Emergency fund is shown separately as **Emergency cash kept aside**. It is not part of `totalRequiredAccessibleCapitalAtFireReal`.
 
@@ -4547,11 +4755,13 @@ Where relevant, the results must make these available:
 - each person's expected super-access date,
 - each person's projected super balance at access.
 
-Forecast values are displayed in as-of-date today's dollars. Display rounding follows §4.8: headline projected amounts to 3 significant figures and detailed amounts to the nearest $100. Rounding never changes the underlying calculation.
+Forecast values are displayed in as-of-date today's dollars. Display rounding follows §4.8: headline projected amounts to 3 significant figures and detailed amounts to the nearest $100. The exceptions are the reconciliation tables, which a user checks by adding up: **Projection by year** and the Debt Recycling **Year by year** show whole dollars, and the CSV exports show cents (`UI_DESIGN.md` §16, §3A). Rounding never changes the underlying calculation.
 
 ASIC RG 276 and the superannuation-calculator framework are used only as a presentation benchmark: clear purpose, explained assumptions, today's-dollar values, material limitations, product-neutral outputs and no false precision. The regulatory position, including the status of Instrument 2022/603, is in §2.7; v1 claims neither ASIC approval nor reliance on that instrument.
 
-Normal browser printing must remain usable. There is no dedicated export or compliance-retention store, and user financial data is never stored server-side (§25).
+Normal browser printing must remain usable. So that a result can be reproduced (§18.1), Results offer a local export of the projection and a scenario summary, each showing `MODEL_VERSION` and the as-of date (`UI_DESIGN.md` §16). There is no compliance-retention store, and user financial data is never stored server-side (§25).
+
+FIRE Results link to **How this is calculated** (the explanation above) and both calculators to **How the calculators have been checked** (`UI_DESIGN.md` §3), a plain summary of `docs/CONFIDENCE.md` that says which parts are checked against official material and which only for internal consistency.
 
 ## 27. Current rule snapshot used to bootstrap implementation
 
@@ -4745,7 +4955,7 @@ The calculation-engine milestone is complete when:
 
 1. a valid `FireInputs` object can be passed to `calculateFirePlan`,
 2. the engine begins on the defined projection start month and applies one deterministic month event order,
-3. all internal projection cash flows/balances use nominal dollars and user-facing forecast outputs are explicitly converted to as-of real dollars,
+3. all internal projection cash flows/balances use nominal dollars and user-facing forecast outputs are explicitly converted to as-of real dollars, except the labelled future-dollar table basis and the CSV exports (§4.4),
 4. annual salary, bonus, deductions, tax, super contributions, Division 293, and concessional-cap headroom use the documented full-financial-year scenario conventions,
 5. investment returns are supplied after fees and before investment tax; negative normal returns never fabricate negative ordinary distributions or franking,
 6. working accumulation retains the balance-independent person-specific investment-tax return approximation while non-super balances are stored by person,
@@ -4898,6 +5108,9 @@ This section defines each engine term once. Other sections use the term and link
 | Comparison date | Standalone: the common date all strategies are measured at, the first 12-month anniversary of the model start on or after the baseline scheduled payoff. | Compared at | `DEBT_RECYCLING.md` §6.2 |
 | Breakeven investment return | Standalone: the investment return at which a strategy and its matched Offset comparison give the same projected after-tax wealth. | — (not shown) | `DEBT_RECYCLING.md` §20 |
 | `ProjectionMonth` | One returned row of `FireResult.projection`: closing balances and the month's flows in as-of-date dollars, for each month from `projectionStartDate` to `projectionEndDate`. | — (used by the retirement graphs) | §17 |
+| Projection ledger | Each `ProjectionMonth`'s nominal record of every account's opening balance, signed flow lines and closing balance, so the projection can be reconciled. | Projection by year (the yearly view) | §17.1 |
+| `todayDollarFactor` | A month's multiplier from nominal to as-of-date dollars. | Today's-dollar factor (CSV only) | §4.4, §17 |
+| `MODEL_VERSION` | The engine's version, bumped whenever a result for the same inputs and as-of date can change. | Calculator version | §18.1 |
 | Headline result (FIRE) | `fireDate` with each person's age and the time to retirement, followed by the authoritative capital requirement at `fireDate`. | Estimated retirement date; Investments needed when you retire | §18, §26 |
 | Model warning | A `ModelWarning` returned with a result: a coded limitation or problem that does not stop the calculation. It has no severity field; the UI places each code at one result level. | Needs attention; Important assumptions; Government values used (the levels) | §19 |
 | Validation error | An input error from `validateInputs`, with a code, input path and message. Any error blocks the calculation; it is never a warning. | Shown at the input; status **Check inputs** | §19 |
@@ -4921,6 +5134,8 @@ This section defines each engine term once. Other sections use the term and link
 ## 31. Change log
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
+
+- **27 November 2026 (M5 T0, user decisions D24).** Added §17.1 Projection ledger: each `ProjectionMonth` carries a nominal per-account ledger (opening, signed flow lines from a closed list, closing), `todayDollarFactor` and `unfundedCashFlowReal`; `PersonProjection` gains gross employment income, income tax, Medicare levy and net employment income. Added §17.2: the engine's `buildProjectionYears` (financial-year rows on a today's-dollar or future-dollar basis, with an engine-computed inflation adjustment) and `buildProjectionExport` (monthly nominal export rows). §18: `modelVersion`, `firstUnfundedMonthInProjection`, `value` and `versionsUsed` in `ruleSetSummary`, and new §18.1 Calculator version and reproducibility. §22: invariants 92–94. §23.1: ledger, year-row, reproducibility, rule-summary and result-size tests. §24: the ledger is built only for the returned projection, with a 4 MB result budget. §25: export is now in v1, generated locally as a `Blob`; the network test covers exporting. §25.1: `export` is wired; new sections `projection_by_year` and `yearly_breakdown`; the Results method link sends `methodology`. §26: the collapsed **How this total adds up** disclosure shows the simulation adjustment; Results link to the method and to **How the calculators have been checked**; the "no dedicated export" sentence is replaced.
 
 - **26 November 2026 (M4 T4).** §25.1: `render_failed` takes its page from the URL path.
 - **26 November 2026 (M4 T0, user decisions D2 and D23).** Added §25.1 Usage analytics: GoatCounter with sessions on, sent by the page's own code with no provider script. It covers the fixed event list, the request format, what is never sent, when events are sent (errors after an edit are held in memory), the **Off** conditions, failures and tests. The load's page view carries only the referring site's origin, and only when it is another site. §2.2 and §25 point to it. The §25 network-test assertions now allow only §25.1 events to another origin, and nothing at all while analytics is off.
