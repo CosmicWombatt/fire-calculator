@@ -4320,10 +4320,10 @@ The production app must satisfy all of the following:
 
 - no account is required;
 - no backend database is required;
-- no financial input or result is transmitted during calculation, and changing an input makes no network request;
+- no financial input or result is transmitted during calculation, and changing an input makes no network request other than same-origin `GET`s of the app's own calculation worker script and any same-origin module it imports, with no query string and no body (each calculation starts a fresh worker);
 - no session-replay software runs on calculator pages;
 - analytics events contain no financial values;
-- error reporting excludes calculator inputs and state;
+- error reporting excludes calculator inputs and state: the calculation workers and their clients pass on only fixed failure messages, never an engine error message (which can contain input dates, identifiers or amounts), and the page gives `createRoot` `onUncaughtError`, `onCaughtError` and `onRecoverableError` handlers and adds `window` `error` and `unhandledrejection` listeners that call `preventDefault()`, none of which writes to the console (React's defaults do);
 - inputs and results are never written to the console or any log;
 - calculator drafts are saved automatically in versioned, validated browser-local storage;
 - the UI states that the scenario is saved on the device and provides a reset that clears it;
@@ -4331,7 +4331,7 @@ The production app must satisfy all of the following:
 - sensitive state never appears in a URL, query string, fragment or page title;
 - any scenario export is generated locally, and any import is parsed locally. Neither exists in v1.
 
-Automated browser tests must record every request while each calculator loads and while financial inputs change, and assert that changing an input creates no outbound request. `DEBT_RECYCLING.md` §26.22 states the standalone case.
+Automated browser tests run against the production build. They must record every request while each calculator loads and while financial inputs change, and assert that loading requests nothing from another origin except what `UI_DESIGN.md` §23 (Security posture) allows, and that changing an input makes only the worker-script requests above. They also assert that no entered value appears in a request, the URL or the page title, and that nothing is written to the console. `DEBT_RECYCLING.md` §26.22 states the standalone case.
 
 ---
 
@@ -4825,6 +4825,7 @@ This section defines each engine term once. Other sections use the term and link
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **26 November 2026 (M3 T0, user decisions).** §25: an input change may make a same-origin `GET` of the app's own calculation worker script, with no query string or body, because each calculation starts a fresh worker; any other request still fails. Error text leaving the workers is a fixed message, and the root and window error handlers log nothing. The browser network test runs against the production build, allows only the cross-origin loads `UI_DESIGN.md` §23 lists, and also checks URLs, the title and the console.
 - **26 November 2026 (M2c T0, user decisions).** §19: a mortgage in a `nonHomeowner` household is `NON_HOMEOWNER_MORTGAGE` at `debts[i]`. §26: the results list now includes the §15.4 minimum-drawdown limitation.
 - **25 November 2026 (M2b A2, user decisions).** §10.1: the access month is the first month whose month-end finds the person at or above the age in the rule version in force then; the access date is the exact date in that month the age is reached (the first of the month if a later version lowered the age, the date reached if before the projection), and a first-of-month date gives access from the start of the month (§14.1) (matches §15.2, §23.2 and the engine). §4.3: a 29 February birthday reaches every model age (preservation, unrestricted access, Age Pension, `targetAge`) on 28 February in a non-leap year. §12.1 and §12.3: no mortgage fee in the month a start-of-month `pay_off` clears the principal. §7.9.4: the retirement future-CGT drag uses the marginal rates at the zero non-investment income context (30% floor, 0% Medicare under current rules), as the engine does. §7.9.10: annual drag rates are subtracted before the monthly conversion (clarification, matches the engine). §12.1 DR split: the baseline is capped at the principal paid every month, and when the offset savings exceed the principal paid (baseline zero), the private saving is applied before the deductible saving, as the engine does; the capped reductions sum to the principal paid. No engine or expected value changed.
 - **25 November 2026 (M2b, Medicare shade-out).** §7.6: the individual shade-in applies to every income above the threshold, so income exactly at the published upper threshold ($35,013 for 2025–26 figures) takes the shade-in amount ($700.20), matching the ATO and the Act; `individualPhaseInLimit` no longer enters the formula. User decision.

@@ -11,8 +11,8 @@ Each milestone is one branch and one pull request. Start each by checking the cu
 | M1. Spec pass | Done (PR #2) |
 | M2a. Accuracy pass: engine and rule fixes | Done (PR #3) |
 | M2b. Accuracy pass: verification | Done (PR #4) |
-| M2c. Accuracy pass: UI and saved drafts | In progress (branch `m2c/ui-drafts`) |
-| M3. Privacy pass | Not started |
+| M2c. Accuracy pass: UI and saved drafts | Done (PR #5) |
+| M3. Privacy pass | In progress (branch `m3/privacy`) |
 | M4. Ethical analytics | Not started (needs spec additions first) |
 | M5. Verifiable output pass | Not started (needs spec additions first) |
 | M6. Accessibility and responsive check | Proposed |
@@ -31,7 +31,7 @@ Follow the default unless a different call is recorded here.
 | D2 | Analytics provider for M4. | Claude compares cookieless providers with an HTTP events API that our own code can call, for example Plausible, Umami or GoatCounter, against the M4 rules. You choose one at the start of M4. |
 | D3 | Which events analytics may record. | Feature use only: page and calculator opened, results section opened, export, reset, errors (by code). No input values, no ranges or bands of values, and no household or strategy choices such as couple versus single or debt recycling on or off. |
 | D4 | How to check accuracy when no hand-worked full-household examples exist. | Use the layered approach in M2 item 3, and record plainly which parts are checked independently and which only by internal consistency. |
-| D5 | How far the Content Security Policy can go. This depends on whether the host lets us set response headers. | A `<meta>` Content Security Policy in `index.html` allowing only same-origin scripts, styles and connections. M4 adds the analytics endpoint to the allowed connections. |
+| D5 | How far the Content Security Policy can go. This depends on whether the host lets us set response headers. | A `<meta>` Content Security Policy in `index.html` allowing only same-origin scripts, styles and connections. Until M4, it also allows the D1 Cloudflare origins (D21); M4 removes them and adds its analytics endpoint to the allowed connections. |
 | D6 | Whether to split the large spec files in M1. | Don't split them, and don't renumber sections, because code, tests and `tests/golden/TRACEABILITY.md` cite section numbers. Improve structure within each file. |
 | D7 | Detail level of the projection table in M5. | One row per financial year in the UI. The CSV export has one row per month. |
 | D8 | Scenario import in M5. | Export only. Import (MODEL §25: parsed locally) waits for a later milestone. |
@@ -47,6 +47,7 @@ Follow the default unless a different call is recorded here.
 | D18 | Rule-continuation questions raised while briefing defects 6, 32, 44, 60 and 87 (Q1–Q15). | Decided: the recommended defaults. No indexed value decreases under negative inflation (including the maximum-rate approximation); each value projects from after its own explicit `effectiveTo`; the maximum contribution base is derived as cap × 100 ÷ SG rate rounded down to $10; an optional unrounded statutory base is allowed, and the cap and transfer balance cap use the rounded figure until the index numbers are researched (a known limitation in `docs/CONFIDENCE.md`); current pension rounding increments stay until defect 45 is researched (researched in M2a: the Social Security Act s1191 bases now apply); a value held past its horizon still counts as projected; per-value provenance is added to `ruleSetSummary` alongside the family fields; moved goldens are listed with their cause. The spec text lands with the B3 and B4 commits. |
 | D19 | How M2b runs its independent checks (asked while planning, 25 November 2026). | Decided: (a) A2 reference helpers are written by a subagent that reads only `docs/` and `tests/helpers`; its tool calls are audited for reads under `src/`; helpers may import `src/types` interfaces and rule-file data, never `src` functions; a separate spec-only review checks them. (b) A3 official cases use published worked examples (ATO, Services Australia, explanatory memoranda, DSS Social Security Guide) and formula cases from official pages, labelled by source type in `docs/CONFIDENCE.md`; the user can run the ATO or Services Australia calculators by hand where an example is missing. (c) Item 4's exhaustive reference search checks the core FI date only (MODEL §29 item 34). (d) A direction-test counterexample stops the work and goes to the user, with whether it is an engine bug or a real non-monotonic effect. |
 | D20 | M2c questions raised while planning (26 November 2026). | Decided: the defaults. `NON_HOMEOWNER_MORTGAGE`; v6–v9 non-homeowner drafts with a mortgage become Renting with the mortgage kept but not modelled, with no notice; Own with a mortgage with no saved mortgage starts blank; the headline list, no-result copy, `SOLVER_FAILED_TO_BRACKET` details and Government values layout as written into UI_DESIGN §13, §14, §14A and §23; Claude drafts the assumption and reliance wording into UI_DESIGN §14A for the user's approval. |
+| D21 | M3 questions raised while planning (26 November 2026). | Decided: the recommended defaults. The CSP allows `static.cloudflareinsights.com` (script) and `cloudflareinsights.com` (connect) until M4 (exact string in UI_DESIGN §23). An input change may make same-origin `GET`s of the app's own worker scripts, with no query or body (MODEL §25); the workers are not made persistent. An edited draft that can't be saved says **Not saved on this device**. Reset is the clear-saved-data action, with a confirmation that says it deletes that calculator's saved scenario (UI_DESIGN §23). |
 
 ## M1. Spec pass
 
@@ -137,15 +138,15 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a (PR #3) covered item 1 and the en
 **Spec.** MODEL §2.2 and §25 (privacy requirements), UI_DESIGN §23 (local persistence and data privacy).
 
 **Done means**
-1. **Network test.** A Playwright test records every browser request. It shows that loading the app and changing financial inputs in both calculators makes no request to another origin, apart from the analytics script D1 allows until M4, and no request at all when an input changes.
+1. **Network test.** A Playwright test against the production build records every browser request. It shows that loading the app and changing financial inputs in both calculators makes no request to another origin, apart from the D1 analytics script and its reporting endpoint (D21) until M4, and that an input change makes only same-origin `GET`s of the app's own worker scripts, with no query or body (D21, MODEL §25).
 2. **Same-origin build.** Apart from that script, the production build (`dist/index.html` and its assets) loads only same-origin resources.
 3. **Content Security Policy.** A policy is in place (D5), and a test confirms it is present in the build.
 4. **No leaks.** Inputs and results never appear in URLs, console output, analytics or error reports. A test or a lint rule enforces this.
-5. **Saved drafts.** Saved drafts for both calculators are versioned and validated on load. Every supported schema version (FIRE v6–v9, Debt Recycling v1–v2) has a migration test, and pre-v6 FIRE drafts have a fallback test (Q4). An invalid saved draft never shows a fallback result labelled as current (UI_DESIGN §23).
+5. **Saved drafts.** Saved drafts for both calculators are versioned and validated on load. Every supported schema version (FIRE v6–v10, Debt Recycling v1–v2) has a migration test, and pre-v6 FIRE drafts have a fallback test (Q4). An invalid saved draft never shows a fallback result labelled as current (UI_DESIGN §23).
 6. **As-of date.** The session as-of date is never restored from saved data (test).
-7. **Clear saved data.** Both calculators say "Saved on this device" and offer an action that clears the saved data, not only resets the inputs. A test confirms `localStorage` is empty afterwards.
+7. **Clear saved data.** Both calculators say "Saved on this device" and offer an action that clears the saved data, not only resets the inputs. Reset is that action, and its confirmation says so (D21). A test confirms `localStorage` is empty afterwards.
 
-**How to check.** Open the browser's network panel, change inputs in both calculators and see that no requests appear. Clear saved data and reload, and see that the example figures return.
+**How to check.** Open the browser's network panel on the production build, change inputs in both calculators and see that the only requests are same-origin GETs of the worker scripts, with no query string. Clear saved data and reload, and see that the example figures return.
 
 **Defects carried from M1 (D14).** Fix each under the Done means item it belongs to.
 
