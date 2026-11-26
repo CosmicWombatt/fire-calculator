@@ -13,7 +13,7 @@ Each milestone is one branch and one pull request. Start each by checking the cu
 | M2b. Accuracy pass: verification | Done (PR #4) |
 | M2c. Accuracy pass: UI and saved drafts | Done (PR #5) |
 | M3. Privacy pass | Done (PR #6) |
-| M4. Ethical analytics | In progress (branch `m4/analytics`) |
+| M4. Ethical analytics | Done (PR #7) |
 | M5. Verifiable output pass | Not started (needs spec additions first) |
 | M6. Accessibility and responsive check | Proposed |
 | M7. Release readiness | Not started (legal self-assessment, D9, starts now) |
@@ -189,7 +189,7 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a (PR #3) covered item 1 and the en
 **M4 progress (handoff, 26 November 2026).** Branch `m4/analytics`. One commit per task; messages name the items, tier and review result.
 
 - Done: T0 spec (MODEL §25.1, UI_DESIGN §23 Usage counts, D1, D2, D5, D21, D23), T1 beacon removed and CSP tightened, T2 `src/analytics` module, T3 page-view, section and reset events, T4 error events, T5 About switch and privacy note. Items 1–7 are met and tested.
-- Item 8 (dashboard) is the user's check: run `pnpm build && pnpm preview`, use both calculators, and confirm visits and events appear in GoatCounter. After deploy, repeat on the live site, remove the Cloudflare Web Analytics site, confirm Pages automatic injection is off, and check that the page source has no `cloudflareinsights`.
+- Item 8 (dashboard): confirmed by the user on 26 November 2026 in Chrome. Firefox showed nothing, because its Global Privacy Control or tracking protection stops the counts, as intended. The check is run `pnpm build && pnpm preview`, use both calculators, and confirm visits and events appear in GoatCounter. After deploy, repeat on the live site, remove the Cloudflare Web Analytics site, confirm Pages automatic injection is off, and check that the page source has no `cloudflareinsights`.
 - Decisions made while building: `render_failed` takes its page from the URL path (MODEL §25.1); the checkbox shows the user's choice and the browser signal, and an explicit opt-in after an unreadable load turns counts on (UI_DESIGN §23); `/about` is now restored on load (Later updated).
 - Tiers: T1 and T0 by Claude; T2–T5 on Sol Medium. Review fixes: T2's three referrer and test fixes by Claude; T4's two review rounds by Codex and Claude, with no jsdom added.
 
