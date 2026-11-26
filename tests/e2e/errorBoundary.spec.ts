@@ -17,6 +17,7 @@ test('replaces a crashed page with a fixed message and logs nothing', async ({ p
 
   await expect(page.getByRole('alert')).toHaveText('Something went wrong. Reload the page to try again.')
   await expect(page.getByText(/987654/)).toHaveCount(0)
-  expect(consoleMessages.filter((text) => /987654|mortgage-1/.test(text))).toEqual([])
+  expect(consoleMessages).toEqual([])
+  expect(await page.evaluate(() => localStorage.length)).toBe(0)
   expect(pageErrors).toEqual([])
 })
