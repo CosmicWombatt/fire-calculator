@@ -186,6 +186,13 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a (PR #3) covered item 1 and the en
 
 **M4 tasks** (planned 26 November 2026). T0 spec edits (Claude): MODEL §2.2, §25, §25.1; UI_DESIGN §3, §23; D1, D2, D5, D21, D23. T1 remove the beacon and tighten the CSP (items 1, 7). T2 the `src/analytics` module and its unit tests and source scan (items 2–4). T3 page-view, section and reset events, and the event-sequence network tests (items 3, 6). T4 error events (item 2). T5 the About switch, the privacy note, and the Global Privacy Control, Do Not Track and switch-off network runs (items 5, 6). T6 records, full checks and the pull request (Claude). Item 8 is the user's check in the GoatCounter dashboard before merging.
 
+**M4 progress (handoff, 26 November 2026).** Branch `m4/analytics`. One commit per task; messages name the items, tier and review result.
+
+- Done: T0 spec (MODEL §25.1, UI_DESIGN §23 Usage counts, D1, D2, D5, D21, D23), T1 beacon removed and CSP tightened, T2 `src/analytics` module, T3 page-view, section and reset events, T4 error events, T5 About switch and privacy note. Items 1–7 are met and tested.
+- Item 8 (dashboard) is the user's check: run `pnpm build && pnpm preview`, use both calculators, and confirm visits and events appear in GoatCounter. After deploy, repeat on the live site, remove the Cloudflare Web Analytics site, confirm Pages automatic injection is off, and check that the page source has no `cloudflareinsights`.
+- Decisions made while building: `render_failed` takes its page from the URL path (MODEL §25.1); the checkbox shows the user's choice and the browser signal, and an explicit opt-in after an unreadable load turns counts on (UI_DESIGN §23); `/about` is now restored on load (Later updated).
+- Tiers: T1 and T0 by Claude; T2–T5 on Sol Medium. Review fixes: T2's three referrer and test fixes by Claude; T4's two review rounds by Codex and Claude, with no jsdom added.
+
 **How to check.** Use both calculators with the network panel open and see only the expected events, with no financial values in them. Switch analytics off and see nothing sent. Then check that the events appear in the dashboard. After deploy, check that the live page source has no `cloudflareinsights` script, in case Cloudflare Pages adds it automatically.
 
 ## M5. Verifiable output pass
