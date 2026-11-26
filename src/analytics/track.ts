@@ -28,7 +28,7 @@ export function createAnalytics({ send, enabled, browserOptOut, choice, referrer
   const heldErrors = new Set<string>()
 
   function isOn(): boolean {
-    return enabled && !browserOptOut && choice !== 'unreadable' && usageCountsOn
+    return enabled && !browserOptOut && usageCountsOn
   }
 
   function sendError(url: string): void {
@@ -84,6 +84,10 @@ export function createAnalytics({ send, enabled, browserOptOut, choice, referrer
     setUsageCounts(on: boolean): void {
       usageCountsOn = on
       if (!on) heldErrors.clear()
+    },
+
+    usageCountsStatus(): { browserOptOut: boolean; checked: boolean } {
+      return { browserOptOut, checked: usageCountsOn }
     },
 
     isOn,

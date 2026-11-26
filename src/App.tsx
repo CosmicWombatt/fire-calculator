@@ -2,7 +2,7 @@ import './App.css'
 
 import { useEffect, useLayoutEffect, useState } from 'react'
 
-import { analytics } from './analytics'
+import { analytics, changeUsageCounts, usageCountsStatus } from './analytics'
 import ockerCalcsLogo from './assets/brand/ocker-calcs-logo.png'
 import { calculateExactAge, type FireInputs, type FireResult, type ModelWarning } from './engine'
 import type { CalculationPhase } from './features/calculator/calculationLifecycle'
@@ -43,6 +43,7 @@ type ProductView = 'home' | 'fire' | 'debt-recycling' | 'about'
 
 function viewFromPath(pathname: string): ProductView {
   if (pathname === '/debt-recycling') return 'debt-recycling'
+  if (pathname === '/about') return 'about'
   return 'home'
 }
 
@@ -418,7 +419,11 @@ function ProductHeader({ view, onNavigate }: { view: ProductView; onNavigate: (v
   </header>
 }
 
-function HomeView({ onOpenFire, onOpenDebtRecycling }: { onOpenFire: () => void; onOpenDebtRecycling: () => void }) {
+function HomeView({ onOpenFire, onOpenDebtRecycling, onOpenPrivacy }: {
+  onOpenFire: () => void
+  onOpenDebtRecycling: () => void
+  onOpenPrivacy: () => void
+}) {
   return <main className="landing-page" id="main-content" tabIndex={-1}>
     <header className="landing-page__intro">
       <p className="eyebrow">Australian retirement modelling</p>
@@ -442,16 +447,34 @@ function HomeView({ onOpenFire, onOpenDebtRecycling }: { onOpenFire: () => void;
       <p>For each possible retirement month, it runs the retirement plan forward and checks whether accessible investments can cover every required month through the planning horizon, including Australian tax and Age Pension rules where relevant. The result comes from that projection, with no fixed safe-withdrawal-rate or 25× expenses shortcut.</p>
       <p>Results are estimates and will change with the assumptions you use.</p>
     </section>
-    <p className="local-data-note">Your calculator figures are processed and saved in this browser. No account is required.</p>
+    <div className="local-data">
+      <p className="local-data-note">Your calculator figures are processed and saved in this browser. No account is required. Usage counts never include your figures.</p>
+      <button type="button" className="text-action" onClick={onOpenPrivacy}>Privacy and usage counts</button>
+    </div>
   </main>
 }
 
-function AboutView() {
+function AboutView({ browserOptOut, checked, saved, onUsageCountsChange }: {
+  browserOptOut: boolean
+  checked: boolean
+  saved: boolean
+  onUsageCountsChange: (on: boolean) => void
+}) {
   return <main className="about-page" id="main-content" tabIndex={-1}>
     <p className="eyebrow">About</p>
     <h1>About these calculators</h1>
     <p>This site provides Australian financial planning calculators for exploring possible outcomes using your own figures and assumptions.</p>
     <p>Calculator drafts are stored in this browser. Results are estimates and should not be relied on alone for financial-product or tax decisions.</p>
+    <section className="privacy-usage-counts" id="privacy-usage-counts" aria-labelledby="privacy-usage-counts-heading" tabIndex={-1}>
+      <h2 id="privacy-usage-counts-heading">Privacy and usage counts</h2>
+      <p>This site counts page visits, the website that linked to it (if any), which result sections are opened, exports, resets and errors, to see how the calculators are used. The figures you enter, your results and your household details are never sent. No cookies are used, and nothing that identifies you is stored on this device. The counts go to GoatCounter, which stores them in Finland and Germany. GoatCounter records the visitor's country, but doesn't store IP addresses, and it forgets which browser sent a count after 8 hours.</p>
+      <label className="checkbox-control">
+        <input type="checkbox" checked={checked && !browserOptOut} disabled={browserOptOut} onChange={(event) => onUsageCountsChange(event.currentTarget.checked)} />
+        Send usage counts
+      </label>
+      {browserOptOut && <p>Usage counts are off because your browser asks sites not to track you.</p>}
+      <div role="status">{!saved && <p>This choice couldn't be saved on this device.</p>}</div>
+    </section>
   </main>
 }
 
@@ -489,6 +512,11 @@ function App() {
   const exampleScenario = draftStorageStatus === 'example'
   const [activeSection, setActiveSection] = useState<ActiveSection>('Household')
   const [view, setView] = useState<ProductView>(() => viewFromPath(window.location.pathname))
+  const [usageCounts, setUsageCounts] = useState(() => ({ ...usageCountsStatus(), saved: true }))
+  const updateUsageCounts = (on: boolean) => {
+    const saved = changeUsageCounts(on)
+    setUsageCounts({ ...usageCountsStatus(), saved })
+  }
   const modelsMortgage = draft.yourHome === 'ownWithMortgage' && draft.mortgage !== null
   if (activeSection === 'Mortgage' && !modelsMortgage) {
     setActiveSection('Household')
@@ -540,11 +568,11 @@ function App() {
     Plan: <YourPlanSection draft={draft} onChange={updateDraft} validationErrors={calculation.validationErrors} warnings={calculation.result?.warnings ?? []} />,
   }[activeSection]
 
-  const navigate = (nextView: ProductView) => {
+  const navigate = (nextView: ProductView, focusTarget = 'main-content') => {
     const path = ({ home: '/', fire: '/fire', 'debt-recycling': '/debt-recycling', about: '/about' } as const)[nextView]
     if (window.location.pathname !== path) window.history.pushState({}, '', path)
     setView(nextView)
-    requestAnimationFrame(() => document.getElementById('main-content')?.focus())
+    requestAnimationFrame(() => document.getElementById(focusTarget)?.focus())
   }
   useEffect(() => {
     const handlePopState = () => setView(viewFromPath(window.location.pathname))
@@ -570,8 +598,12 @@ function App() {
   return (
     <div className="app-shell">
       <ProductHeader view={view} onNavigate={navigate} />
-      {view === 'home' && <HomeView onOpenFire={() => navigate('fire')} onOpenDebtRecycling={() => navigate('debt-recycling')} />}
-      {view === 'about' && <AboutView />}
+      {view === 'home' && <HomeView
+        onOpenFire={() => navigate('fire')}
+        onOpenDebtRecycling={() => navigate('debt-recycling')}
+        onOpenPrivacy={() => navigate('about', 'privacy-usage-counts')}
+      />}
+      {view === 'about' && <AboutView {...usageCounts} onUsageCountsChange={updateUsageCounts} />}
       {view === 'debt-recycling' && <DebtRecyclingPage />}
       {view === 'fire' && <>
         <header className="calculator-header" id="main-content" tabIndex={-1}>

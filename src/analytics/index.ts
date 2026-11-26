@@ -1,4 +1,4 @@
-import { browserOptsOut, readUsageCountsChoice } from './consent'
+import { browserOptsOut, readUsageCountsChoice, saveUsageCountsChoice } from './consent'
 import { createAnalytics } from './track'
 import { sendRequest } from './transport'
 
@@ -20,7 +20,7 @@ function getAnalytics(): Analytics {
   })
 }
 
-export const analytics: Analytics = {
+export const analytics: Omit<Analytics, 'usageCountsStatus'> = {
   pageView: (page) => getAnalytics().pageView(page),
   sectionOpened: (section) => getAnalytics().sectionOpened(section),
   reset: (calculator) => getAnalytics().reset(calculator),
@@ -30,6 +30,15 @@ export const analytics: Analytics = {
   flush: () => getAnalytics().flush(),
   setUsageCounts: (on) => getAnalytics().setUsageCounts(on),
   isOn: () => getAnalytics().isOn(),
+}
+
+export function usageCountsStatus(): { browserOptOut: boolean; checked: boolean } {
+  return getAnalytics().usageCountsStatus()
+}
+
+export function changeUsageCounts(on: boolean): boolean {
+  analytics.setUsageCounts(on)
+  return saveUsageCountsChoice(on)
 }
 
 export function installFlushOnHide(target: EventTarget = window): void {

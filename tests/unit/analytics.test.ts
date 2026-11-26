@@ -279,7 +279,6 @@ describe('analytics tracking', () => {
   it.each<Partial<Parameters<typeof createAnalytics>[0]>>([
     { enabled: false },
     { browserOptOut: true },
-    { choice: 'unreadable' },
   ])('stays off for a load with %j after changing the user choice', (options) => {
     const { analytics, send } = recordAnalytics(options)
 
@@ -287,6 +286,20 @@ describe('analytics tracking', () => {
     expect(analytics.isOn()).toBe(false)
     analytics.pageView('home')
     expect(send).not.toHaveBeenCalled()
+  })
+
+  it('accepts a new choice to turn usage counts on after an unreadable load', () => {
+    const { analytics, send } = recordAnalytics({ choice: 'unreadable' })
+
+    analytics.pageView('about')
+    expect(analytics.isOn()).toBe(false)
+    expect(send).not.toHaveBeenCalled()
+
+    analytics.setUsageCounts(true)
+    expect(analytics.isOn()).toBe(true)
+    expect(send).not.toHaveBeenCalled()
+    analytics.pageView('home')
+    expect(send).toHaveBeenCalledExactlyOnceWith(endpoint + '?p=/')
   })
 
   it('sends only the external referrer origin and only on the first page view', () => {

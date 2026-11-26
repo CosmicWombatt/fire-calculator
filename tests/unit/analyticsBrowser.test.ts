@@ -10,6 +10,23 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+it.each([false, true])('applies choice %s even when saving it fails', async (on) => {
+  const fail = () => { throw new DOMException('Storage is blocked', 'SecurityError') }
+  vi.stubGlobal('localStorage', {
+    getItem: () => on ? 'off' : null,
+    setItem: fail,
+    removeItem: fail,
+  })
+  vi.stubGlobal('navigator', {})
+  vi.stubGlobal('document', { referrer: '' })
+  vi.stubGlobal('location', { origin: 'https://ockercalcs.pages.dev' })
+  const { changeUsageCounts, usageCountsStatus } = await import('../../src/analytics')
+
+  expect(usageCountsStatus()).toEqual({ browserOptOut: false, checked: !on })
+  expect(changeUsageCounts(on)).toBe(false)
+  expect(usageCountsStatus()).toEqual({ browserOptOut: false, checked: on })
+})
+
 it('flushes once on pagehide on the supplied target', async () => {
   const { analytics, installFlushOnHide } = await import('../../src/analytics')
   const target = new EventTarget()
