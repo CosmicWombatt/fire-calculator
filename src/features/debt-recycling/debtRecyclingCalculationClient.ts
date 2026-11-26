@@ -31,8 +31,9 @@ export async function calculateDebtRecyclingInWorker(inputs: DebtRecyclingCompar
       else reject(new Error(data.error))
     }
     worker.onerror = (event) => {
+      event.preventDefault?.()
       finish()
-      reject(new Error(event.message || 'Calculation worker failed.'))
+      reject(new Error('Calculation worker failed.'))
     }
     worker.onmessageerror = () => {
       finish()
@@ -41,9 +42,9 @@ export async function calculateDebtRecyclingInWorker(inputs: DebtRecyclingCompar
 
     try {
       worker.postMessage({ inputs })
-    } catch (error) {
+    } catch {
       finish()
-      reject(error)
+      reject(new Error('Calculation worker failed.'))
     }
   })
 }

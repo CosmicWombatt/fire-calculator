@@ -16,10 +16,7 @@ const workerScope = globalThis as unknown as {
 workerScope.onmessage = ({ data }) => {
   try {
     workerScope.postMessage({ ok: true, result: calculateFirePlan(data.inputs) })
-  } catch (error: unknown) {
-    workerScope.postMessage({
-      ok: false,
-      error: error instanceof Error ? error.message : 'Calculation failed.',
-    })
+  } catch {
+    workerScope.postMessage({ ok: false, error: 'Calculation failed.' })
   }
 }

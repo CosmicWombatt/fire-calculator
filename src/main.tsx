@@ -3,7 +3,14 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 
-createRoot(document.getElementById('root')!).render(
+window.addEventListener('error', (event) => event.preventDefault())
+window.addEventListener('unhandledrejection', (event) => event.preventDefault())
+
+createRoot(document.getElementById('root')!, {
+  onUncaughtError: () => {},
+  onCaughtError: () => {},
+  onRecoverableError: () => {},
+}).render(
   <StrictMode>
     <App />
   </StrictMode>,
