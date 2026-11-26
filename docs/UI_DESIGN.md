@@ -3200,6 +3200,7 @@ Therefore:
   The two Cloudflare origins are removed when M4 removes the beacon. A Vite plugin (`transformIndexHtml`, `apply: 'serve'`) removes the element in development, because Vite's development client needs inline scripts and styles. `frame-ancestors` has no effect in a `<meta>` policy and waits until response headers can be set;
 - runtime dependencies follow §20;
 - calculator inputs and results must never be logged;
+- a top-level error boundary catches any render error and shows, in place of the page, the fixed text **Something went wrong. Reload the page to try again.** with no error details; it writes nothing to the console or storage;
 - persisted financial inputs must never be sent to telemetry;
 - the UI must not claim that local data is encrypted or inaccessible to other users of the device.
 
@@ -3320,6 +3321,7 @@ When implementing the UI:
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **26 November 2026 (M3, user decision).** §23 Security posture: a top-level error boundary shows a fixed message in place of a blank page after a render error, with no details and no logging.
 - **26 November 2026 (M3 T0, user decisions).** §23: every storage access is guarded, and a reset whose removal throws still restores the example. An edited draft that can't be saved says **Not saved on this device**. In every FIRE version, `nonSuperOwnershipShareForPrimaryPerson` and `retirementCashReserveMonths` must be strings when present (both have been typed as strings since they were added, so no saved draft changes meaning). A reset that can't delete shows a notice. Debt Recycling restores only current draft fields, so a saved `asOfDate` is dropped. Placement and lifetime of the pre-v6 and couldn't-be-restored notices. Reset is the clear-saved-data action, and its confirmation says it deletes that calculator's saved scenario. **Saved on this device** covers a draft restored on load. The privacy browser tests run against the production build and stub the analytics script; a lint rule and a source scan enforce no leaks. Security posture: the Cloudflare beacon is the known exception until M4, and the exact `<meta>` Content Security Policy is given, stripped by the development server.
 - **26 November 2026 (M2c T11).** §3: the FIRE explanation on Home now uses the `MODEL.md` §26 product explanation, which wins over the earlier text that said working savings are always invested outside super and omitted the month-by-month check (roadmap defect 78).
 - **26 November 2026 (M2c, user decision).** §7, §8 and §10A: the Investments helper, the Spending intro and the reserve detail drop their offset, Emergency cash and Mortgage wording unless **Your home** is **Own with a mortgage**.
