@@ -6,6 +6,9 @@ import { addCalendarMonths, getProjectionStartMonth, lastDayOfMonth } from './da
 import { calculateDebtRecyclingBaselineComparison, simulateBaselineScenario, simulateDebtRecycleScenario, type DebtRecyclingComparisonRuleResolver } from './debtRecyclingComparison'
 import { MODEL_VERSION } from './modelVersion'
 
+export { buildDebtRecyclingYears } from './debtRecyclingYears'
+export type { DebtRecyclingYearFlows, DebtRecyclingYearRow } from '../types/debtRecycling'
+
 export const STRATEGY_WEALTH_TIE_TOLERANCE_REAL = 0.005
 export const DEBT_RECYCLING_APPROACHES: readonly RecyclingTrancheStrategy[] = [
   { type: 'fixed', trancheNominal: 25_000 }, { type: 'fixed', trancheNominal: 50_000 },
@@ -74,17 +77,18 @@ export function calculateDebtRecyclingScenarioMatrix(input: DebtRecyclingCompari
   const selected = calculateDebtRecyclingBaselineComparison(input, rules)
   const supported = ownerships(input); const date = selected.comparisonDate; const months = selected.offset.monthsSimulated
   const offsetCases: OffsetScenarioCase[] = []; const directCases: DirectInvestScenarioCase[] = []; const debtCases: DebtRecycleScenarioCase[] = []
+  const unselectedOptions = { recordYearlyFlows: false }
   for (const directOwnership of supported) {
     const scenarioInput = { ...input, ownership: directOwnership }
     const selectedDirect = ownershipId(directOwnership) === ownershipId(input.ownership)
-    const offsetResult = selectedDirect ? selected.offset : simulateBaselineScenario(scenarioInput, 'offset', date, months, rules)
-    const directResult = selectedDirect ? selected.directInvest : simulateBaselineScenario(scenarioInput, 'direct_invest', date, months, rules)
+    const offsetResult = selectedDirect ? selected.offset : simulateBaselineScenario(scenarioInput, 'offset', date, months, rules, unselectedOptions)
+    const directResult = selectedDirect ? selected.directInvest : simulateBaselineScenario(scenarioInput, 'direct_invest', date, months, rules, unselectedOptions)
     const offsetId = `offset|direct:${ownershipId(directOwnership)}`; const directId = `direct_invest|direct:${ownershipId(directOwnership)}`
     offsetCases.push({ id: offsetId, directOwnership, result: offsetResult, isTiedHighestOutcome: false })
     directCases.push({ id: directId, directOwnership, result: directResult, matchedOffsetCaseId: offsetId, afterTaxWealthDifferenceVsOffsetReal: directResult.afterTaxStrategyWealthReal - offsetResult.afterTaxStrategyWealthReal, isTiedHighestOutcome: false })
     for (const debtRecyclingOwnership of supported) for (const trancheStrategy of DEBT_RECYCLING_APPROACHES) {
       const isSelected = selectedDirect && ownershipId(debtRecyclingOwnership) === ownershipId(input.debtRecyclingOwnership) && trancheStrategyId(trancheStrategy) === trancheStrategyId(input.recyclingTrancheStrategy)
-      const result = isSelected ? selected.debtRecycle : simulateDebtRecycleScenario({ ...scenarioInput, debtRecyclingOwnership, recyclingTrancheStrategy: trancheStrategy }, date, months, rules)
+      const result = isSelected ? selected.debtRecycle : simulateDebtRecycleScenario({ ...scenarioInput, debtRecyclingOwnership, recyclingTrancheStrategy: trancheStrategy }, date, months, rules, unselectedOptions)
       debtCases.push({ id: `debt_recycle|direct:${ownershipId(directOwnership)}|recycled:${ownershipId(debtRecyclingOwnership)}|${trancheStrategyId(trancheStrategy)}`, directOwnership, debtRecyclingOwnership, trancheStrategy, result, matchedOffsetCaseId: offsetId, matchedDirectInvestCaseId: directId, afterTaxWealthDifferenceVsOffsetReal: result.afterTaxStrategyWealthReal - offsetResult.afterTaxStrategyWealthReal, afterTaxWealthDifferenceVsMatchedDirectInvestReal: result.afterTaxStrategyWealthReal - directResult.afterTaxStrategyWealthReal, isTiedHighestOutcome: false })
     }
   }

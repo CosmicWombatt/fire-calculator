@@ -59,6 +59,45 @@ export interface DebtRecyclingComparisonInput {
 
 export type DebtRecyclingBaselineStrategy = 'offset' | 'direct_invest'
 
+/** Each identity flow is signed by its effect on wealth (§21.3). */
+export interface DebtRecyclingYearFlows {
+  cashPutIn: number
+  investmentReturnBeforeTax: number
+  investmentIncomeTax: number
+  deductibleInterestTaxBenefit: number
+  interestCharged: number
+  realisedCgt: number
+  changeInEmbeddedCgt: number
+  // Context only, not in the identity.
+  investmentPurchases: number
+  deductibleInterest: number
+  frankingCredits: number
+}
+
+/** One row per 12-month period, per strategy series. */
+export interface DebtRecyclingYearRow {
+  periodStart: ISODate
+  /** The anniversary, the first day after the period. */
+  periodEnd: ISODate
+  basis: 'today' | 'future'
+  openingAfterTaxWealth: number
+  flows: DebtRecyclingYearFlows
+  /** Zero in future dollars. */
+  inflationAdjustment: number
+  closing: {
+    /** The recycling pool for Debt recycle. */
+    cashOffset: number
+    investmentMarketValue: number
+    embeddedCgt: number
+    /** All mortgage debt for the two baselines. */
+    privateDebt: number
+    /** Zero for the two baselines. */
+    deductibleDebt: number
+    afterTaxWealth: number
+  }
+  todayDollarFactorAtPeriodEnd: number
+}
+
 export interface DebtRecyclingWealthSnapshot {
   date: ISODate
   afterTaxWealthNominal: number
@@ -77,6 +116,15 @@ export interface DebtRecyclingWealthSnapshot {
   activeLadderHoldingCount?: number
   ladderCycleNumber?: number
   nextLadderTargetNominal?: number
+  /** Yearly flows and real closing components at the period-end anniversary. */
+  flowsNominal?: DebtRecyclingYearFlows
+  flowsReal?: DebtRecyclingYearFlows
+  cashOffsetReal?: number
+  investmentMarketValueReal?: number
+  embeddedCgtTaxReal?: number
+  privateDebtReal?: number
+  deductibleDebtReal?: number
+  todayDollarFactorAtPeriodEnd?: number
 }
 
 export interface DebtRecyclingStrategyWealthSeries {
