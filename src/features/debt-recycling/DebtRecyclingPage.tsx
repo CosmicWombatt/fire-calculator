@@ -196,7 +196,11 @@ function DraftField({
   </div>
 }
 
-export function DebtRecyclingResults({ result, input, phase, announcement }: CalculatedDebtRecyclingResult & { phase: CalculationPhase; announcement: string }) {
+export function DebtRecyclingResults({ result, input, phase, announcement, onOpenChecks }: CalculatedDebtRecyclingResult & {
+  phase: CalculationPhase
+  announcement: string
+  onOpenChecks: () => void
+}) {
   const { offset, direct: selectedDirect, debtRecycle: selectedDr } = selectedDebtRecyclingCases(result, input)
   const split = result.debtRecycle.trancheComparisons.find((group) => group.id === `debt_tranche|direct:${ownershipId(input.ownership)}|recycled:${ownershipId(input.debtRecyclingOwnership)}`)!
   const visibleOutcomes = [
@@ -247,6 +251,7 @@ export function DebtRecyclingResults({ result, input, phase, announcement }: Cal
         <GovernmentValuesUsed summary={result.ruleSetSummary} />
         <section><h3>Assumptions and limitations</h3><ul><li>All three strategies start with the same allocatable cash and monthly excess cash and use the same comparison date.</li><li>Returns are deterministic assumptions, home value is excluded, and lender split fees, brokerage and administration are not modelled.</li><li>The calculator assumes recycled borrowing is kept separate and used only for the modelled investments. It does not determine whether interest on your actual loan is tax deductible.</li><li>Fixed strategies use repeated equal-sized loan splits plus a final residual. Stepped uses at most one $25k, $50k, $100k, $200k, $400k and higher standard split, plus a final residual where required.</li><li>Normal Stepped progression uses another $25k of fresh cash plus eligible lower-rung sale proceeds to carry into the next higher planned split. Every carry holding must be more than 12 months old; otherwise, or when funding is insufficient, cash waits rather than creating a duplicate split.</li><li>The final remainder keeps the loan structure equal to the actual loan balance without duplicate split sizes. It may require more than $25k of fresh cash at the end.</li><li>CGT on investments still held assumes eventual sale after employment income has ceased. An actual Stepped sale uses the entered taxable income for that owner.</li><li>Loan splits required is a structural model indicator, not a guarantee of lender product limits, minimum split sizes or account administration.</li></ul></section>
         <DebtRecyclingExport result={result} input={input} phase={phase} />
+        <button type="button" className="text-action" onClick={onOpenChecks}>How the calculators have been checked</button>
       </div>
     </details>
   </section>
@@ -285,7 +290,7 @@ const draftStorageLabels = {
   unsaved: 'Not saved on this device',
 }
 
-export function DebtRecyclingPage() {
+export function DebtRecyclingPage({ onOpenChecks }: { onOpenChecks: () => void }) {
   const [hydratedDraft] = useState(loadDebtRecyclingDraftLoadState)
   const [draft, setDraft] = useState(hydratedDraft.draft)
   const [amortisationTermMonths, setAmortisationTermMonths] = useState(() =>
@@ -365,7 +370,7 @@ export function DebtRecyclingPage() {
         </form>
       </section>
       {calculation.result !== null
-        ? <DebtRecyclingResults {...calculation.result} phase={calculation.phase} announcement={calculation.announcement} />
+        ? <DebtRecyclingResults {...calculation.result} phase={calculation.phase} announcement={calculation.announcement} onOpenChecks={onOpenChecks} />
         : <section className="dr-results dr-results--unavailable" aria-labelledby="dr-results-heading">
           <p className="eyebrow">Scenario results</p>
           <h2 id="dr-results-heading">

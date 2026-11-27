@@ -88,7 +88,7 @@ function noFireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
 
 function renderFireOutcome(result: FireResult, assumptionLines: readonly string[] = []): string {
   return renderToStaticMarkup(
-    <FireOutcome result={result} resultInputs={exampleInputs} assumptionLines={assumptionLines} phase="current" exampleScenario={false} statusLabel="Results up to date" announcement="Results updated." onOpenMethodology={() => undefined} />,
+    <FireOutcome result={result} resultInputs={exampleInputs} assumptionLines={assumptionLines} phase="current" exampleScenario={false} statusLabel="Results up to date" announcement="Results updated." onOpenMethodology={() => undefined} onOpenChecks={() => undefined} />,
   )
 }
 

@@ -56,9 +56,12 @@
 .calculator-header p { margin-top: 4px; color: var(--color-text-muted); font-size: 14px; }
 .landing-page, .about-page { max-width: 960px; min-height: calc(100vh - 89px); padding: 48px 32px 64px; margin: 0 auto; }
 .landing-page__intro h1, .about-page h1 { margin-top: 6px; color: var(--brand-navy); font-size: 28px; line-height: 1.2; }
-.landing-page__intro > p:last-child, .about-page > p, .privacy-usage-counts p { max-width: 720px; margin-top: 10px; color: var(--color-text-muted); font-size: 16px; line-height: 1.55; }
-.calculator-directory, .fire-methodology, .privacy-usage-counts { margin-top: 40px; }
-.calculator-directory > h2, .fire-methodology h2, .privacy-usage-counts h2 { color: var(--brand-navy); font-size: 18px; }
+.landing-page__intro > p:last-child, .about-page > p, .privacy-usage-counts p, .calculator-checks :is(p, ul) { max-width: 720px; margin-top: 10px; color: var(--color-text-muted); font-size: 16px; line-height: 1.55; }
+.calculator-directory, .fire-methodology, .privacy-usage-counts, .calculator-checks { margin-top: 40px; }
+.calculator-directory > h2, .fire-methodology h2, .privacy-usage-counts h2, .calculator-checks h2 { color: var(--brand-navy); font-size: 18px; }
+.calculator-checks h3 { margin-top: 18px; color: var(--brand-navy); font-size: 16px; }
+.calculator-checks ul { padding-inline-start: 20px; }
+.calculator-checks li + li { margin-top: 4px; }
 .privacy-usage-counts .checkbox-control { width: fit-content; margin-top: 10px; }
 .privacy-usage-counts .checkbox-control:has(input:disabled) { cursor: default; }
 .calculator-entry {
@@ -428,7 +431,8 @@ div.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 
 :is(.fire-export__actions, .dr-export__actions) button:enabled:hover { background: var(--color-accent-subtle); }
 :is(.fire-export__actions, .dr-export__actions) button:disabled { color: var(--color-text-muted); cursor: default; }
 :is(.fire-export, .dr-export) > p { margin-top: 8px; color: var(--color-text-muted); font-size: 12px; line-height: 1.45; }
-.results-foot .text-action { padding-inline: 0; }
+.results-foot .text-action, .dr-details__content > .text-action { width: fit-content; padding-inline: 0; text-align: start; }
+.results-foot .text-action { display: flex; }
 .result-mapping-warning { color: var(--color-error); font-weight: 650; }
 .result-chart, .secondary-detail { margin-top: 34px; padding-top: 18px; }
 .secondary-detail:not(.secondary-detail--tertiary) { border-top: 1px solid var(--color-border); }

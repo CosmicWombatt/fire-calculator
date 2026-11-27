@@ -404,6 +404,33 @@ A plain summary of `docs/CONFIDENCE.md`. Links to it move to About and put focus
 
 It describes the checks, not their outcome for any household, and uses no wording that implies approval or a guarantee (`MODEL.md` §26). Whenever `docs/CONFIDENCE.md` changes, this copy is updated in the same pull request.
 
+> **Checked against official examples and formulas**
+>
+> - ATO and legislation examples and formulas for income tax, tax offsets, the standard work deduction and Medicare levy reductions.
+> - ATO examples and figures for employer super contributions, contribution limits and contributions tax, plus a worked Division 293 example.
+> - Services Australia figures for the Age Pension income and assets tests and deeming, and legislated rounding rules for Age Pension indexation.
+> - Official rules for super preservation age and the Division 296 warning threshold.
+>
+> **Checked against separately written reference code**
+>
+> - A single mortgage with an offset, and the opening debt recycling split inside FIRE.
+> - Super access dates and the funding needed before super is available.
+> - Retirement cash flows and withdrawal order in selected cases, including when retirement phase starts, how the cash reserve is held and the effect of future capital gains tax at zero-income tax rates.
+> - The order in which FIRE checks possible retirement months.
+> - Staggered fixed and Stepped loan split cases in standalone Debt Recycling.
+>
+> **Checked only for internal consistency**
+>
+> - The FIRE search and retirement simulation as a whole, and the standalone Debt Recycling calculator as a whole.
+> - Retirement allocations between partners with unequal investment shares, and how their individual amounts add up to the household total.
+> - Multiple mortgages tracked over many months, the amount needed at retirement under progressive tax, and ongoing debt recycling after the FIRE projection starts.
+>
+> **Government values last checked**
+>
+> 25 November 2026
+>
+> These checks describe how the calculators are tested. They don't confirm the result for any household.
+
 #### Results foot links
 
 The foot of FIRE Results, after the disclosure group (§15 order), shows two low-prominence links: **How this is calculated** (to **How the FIRE calculation works** on Home, sending `methodology`, `MODEL.md` §25.1) and **How the calculators have been checked** (to About). The Debt Recycling Results show the second link last in **Details**, after **Export**. Export sits inside **Details** in Debt Recycling deliberately, to keep its Results short.

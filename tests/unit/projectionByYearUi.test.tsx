@@ -33,7 +33,7 @@ it('renders a collapsed disclosure with a labelled basis control and accessible 
 it.each([false, true])('places the disclosure between Planning context and assumptions (no FIRE date: %s)', (noFireDate) => {
   const html = renderToStaticMarkup(<FireOutcome
     result={noFireDate ? { ...result, fireDate: null } : result}
-    resultInputs={exampleInputs} assumptionLines={[]} phase="current" exampleScenario statusLabel="" announcement="" onOpenMethodology={() => {}}
+    resultInputs={exampleInputs} assumptionLines={[]} phase="current" exampleScenario statusLabel="" announcement="" onOpenMethodology={() => {}} onOpenChecks={() => undefined}
   />)
   const index = html.indexOf('<summary>Projection by year</summary>')
   expect(html.indexOf('Planning context</h3>')).toBeGreaterThan(-1)
@@ -46,7 +46,7 @@ it.each([false, true])('renders export controls for all result phases (no FIRE d
     const html = renderToStaticMarkup(<FireOutcome
       result={noFireDate ? { ...result, fireDate: null } : result}
       resultInputs={exampleInputs}
-      assumptionLines={[]} phase={phase} exampleScenario statusLabel="" announcement="" onOpenMethodology={() => {}}
+      assumptionLines={[]} phase={phase} exampleScenario statusLabel="" announcement="" onOpenMethodology={() => {}} onOpenChecks={() => undefined}
     />).replaceAll('&#x27;', "'")
     const exportHeading = html.indexOf('>Export</h3>')
     expect(exportHeading).toBeGreaterThan(html.indexOf('Important assumptions</span>'))

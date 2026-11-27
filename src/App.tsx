@@ -228,14 +228,18 @@ function FireExport({ result, inputs, phase }: { result: FireResult; inputs: Fir
   </section>
 }
 
-function ResultsFoot({ onOpenMethodology }: { onOpenMethodology: () => void }) {
+function ResultsFoot({ onOpenMethodology, onOpenChecks }: {
+  onOpenMethodology: () => void
+  onOpenChecks: () => void
+}) {
   return <footer className="results-foot">
     <button type="button" className="text-action" onClick={onOpenMethodology}>How this is calculated</button>
+    <button type="button" className="text-action" onClick={onOpenChecks}>How the calculators have been checked</button>
     <p>The same inputs give the same results in the same browser, on the same calculator version and as-at date.</p>
   </footer>
 }
 
-export function FireOutcome({ result, resultInputs, assumptionLines, phase, exampleScenario, statusLabel, announcement, onOpenMethodology }: {
+export function FireOutcome({ result, resultInputs, assumptionLines, phase, exampleScenario, statusLabel, announcement, onOpenMethodology, onOpenChecks }: {
   result: FireResult
   resultInputs: FireInputs | null
   assumptionLines: readonly string[]
@@ -244,6 +248,7 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
   statusLabel: string
   announcement: string
   onOpenMethodology: () => void
+  onOpenChecks: () => void
 }) {
   const previousResultMessage = {
     current: null,
@@ -271,7 +276,7 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
         <ProjectionByYear result={result} />
         <ImportantAssumptions result={result} lines={assumptionLines} />
         <FireExport result={result} inputs={resultInputs} phase={phase} />
-        <ResultsFoot onOpenMethodology={onOpenMethodology} />
+        <ResultsFoot onOpenMethodology={onOpenMethodology} onOpenChecks={onOpenChecks} />
       </section>
     )
   }
@@ -321,7 +326,7 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
       <ProjectionByYear result={result} />
       <ImportantAssumptions result={result} lines={assumptionLines} />
       <FireExport result={result} inputs={resultInputs} phase={phase} />
-      <ResultsFoot onOpenMethodology={onOpenMethodology} />
+      <ResultsFoot onOpenMethodology={onOpenMethodology} onOpenChecks={onOpenChecks} />
     </section>
   )
 }
@@ -472,7 +477,7 @@ function HomeView({ onOpenFire, onOpenDebtRecycling, onOpenPrivacy }: {
   </main>
 }
 
-function AboutView({ browserOptOut, checked, saved, onUsageCountsChange }: {
+export function AboutView({ browserOptOut, checked, saved, onUsageCountsChange }: {
   browserOptOut: boolean
   checked: boolean
   saved: boolean
@@ -492,6 +497,33 @@ function AboutView({ browserOptOut, checked, saved, onUsageCountsChange }: {
       </label>
       {browserOptOut && <p>Usage counts are off because your browser asks sites not to track you.</p>}
       <div role="status">{!saved && <p>This choice couldn't be saved on this device.</p>}</div>
+    </section>
+    <section className="calculator-checks" id="calculator-checks" aria-labelledby="calculator-checks-heading" tabIndex={-1}>
+      <h2 id="calculator-checks-heading">How the calculators have been checked</h2>
+      <h3>Checked against official examples and formulas</h3>
+      <ul>
+        <li>ATO and legislation examples and formulas for income tax, tax offsets, the standard work deduction and Medicare levy reductions.</li>
+        <li>ATO examples and figures for employer super contributions, contribution limits and contributions tax, plus a worked Division 293 example.</li>
+        <li>Services Australia figures for the Age Pension income and assets tests and deeming, and legislated rounding rules for Age Pension indexation.</li>
+        <li>Official rules for super preservation age and the Division 296 warning threshold.</li>
+      </ul>
+      <h3>Checked against separately written reference code</h3>
+      <ul>
+        <li>A single mortgage with an offset, and the opening debt recycling split inside FIRE.</li>
+        <li>Super access dates and the funding needed before super is available.</li>
+        <li>Retirement cash flows and withdrawal order in selected cases, including when retirement phase starts, how the cash reserve is held and the effect of future capital gains tax at zero-income tax rates.</li>
+        <li>The order in which FIRE checks possible retirement months.</li>
+        <li>Staggered fixed and Stepped loan split cases in standalone Debt Recycling.</li>
+      </ul>
+      <h3>Checked only for internal consistency</h3>
+      <ul>
+        <li>The FIRE search and retirement simulation as a whole, and the standalone Debt Recycling calculator as a whole.</li>
+        <li>Retirement allocations between partners with unequal investment shares, and how their individual amounts add up to the household total.</li>
+        <li>Multiple mortgages tracked over many months, the amount needed at retirement under progressive tax, and ongoing debt recycling after the FIRE projection starts.</li>
+      </ul>
+      <h3>Government values last checked</h3>
+      <p><time dateTime="2026-11-25">25 November 2026</time></p>
+      <p>These checks describe how the calculators are tested. They don't confirm the result for any household.</p>
     </section>
   </main>
 }
@@ -613,6 +645,8 @@ function App() {
     })
   }
 
+  const openChecks = () => navigate('about', 'calculator-checks')
+
   return (
     <div className="app-shell">
       <ProductHeader view={view} onNavigate={navigate} />
@@ -622,7 +656,7 @@ function App() {
         onOpenPrivacy={() => navigate('about', 'privacy-usage-counts')}
       />}
       {view === 'about' && <AboutView {...usageCounts} onUsageCountsChange={updateUsageCounts} />}
-      {view === 'debt-recycling' && <DebtRecyclingPage />}
+      {view === 'debt-recycling' && <DebtRecyclingPage onOpenChecks={openChecks} />}
       {view === 'fire' && <>
         <header className="calculator-header" id="main-content" tabIndex={-1}>
           <div><h1>FIRE Planner</h1><p>Estimate when your household could retire.</p></div>
@@ -647,6 +681,7 @@ function App() {
               statusLabel={statusLabel}
               announcement={calculation.announcement}
               onOpenMethodology={() => openMethodology('fire-methodology-heading')}
+              onOpenChecks={openChecks}
             />
             : (
               <section className="results-panel results-panel--unavailable" aria-labelledby="result-heading">
