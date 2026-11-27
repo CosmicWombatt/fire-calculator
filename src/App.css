@@ -418,6 +418,16 @@ div.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 
   margin: 0 0 8px; color: var(--color-text-muted); font-size: 12px; line-height: 1.45;
 }
 .capital-reconciliation > p { margin-top: 8px; }
+.fire-export { margin-bottom: 16px; }
+.fire-export > h3 { margin: 0 0 10px; color: var(--brand-navy); font-size: 15px; font-weight: 650; }
+.fire-export__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.fire-export__actions button {
+  min-height: 44px; padding: 6px 12px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-control);
+  background: var(--color-surface); color: var(--brand-navy); cursor: pointer; font-size: 13px; font-weight: 650;
+}
+.fire-export__actions button:enabled:hover { background: var(--color-accent-subtle); }
+.fire-export__actions button:disabled { color: var(--color-text-muted); cursor: default; }
+.fire-export > p { margin-top: 8px; color: var(--color-text-muted); font-size: 12px; line-height: 1.45; }
 .results-foot .text-action { padding-inline: 0; }
 .result-mapping-warning { color: var(--color-error); font-weight: 650; }
 .result-chart, .secondary-detail { margin-top: 34px; padding-top: 18px; }

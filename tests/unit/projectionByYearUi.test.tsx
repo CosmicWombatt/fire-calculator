@@ -33,10 +33,37 @@ it('renders a collapsed disclosure with a labelled basis control and accessible 
 it.each([false, true])('places the disclosure between Planning context and assumptions (no FIRE date: %s)', (noFireDate) => {
   const html = renderToStaticMarkup(<FireOutcome
     result={noFireDate ? { ...result, fireDate: null } : result}
-    assumptionLines={[]} phase="current" exampleScenario statusLabel="" announcement="" onOpenMethodology={() => {}}
+    resultInputs={exampleInputs} assumptionLines={[]} phase="current" exampleScenario statusLabel="" announcement="" onOpenMethodology={() => {}}
   />)
   const index = html.indexOf('<summary>Projection by year</summary>')
   expect(html.indexOf('Planning context</h3>')).toBeGreaterThan(-1)
   expect(index).toBeGreaterThan(html.indexOf('Planning context</h3>'))
   expect(html.indexOf('Important assumptions</span>')).toBeGreaterThan(index)
+})
+
+it.each([false, true])('renders export controls for all result phases (no FIRE date: %s)', (noFireDate) => {
+  for (const phase of ['current', 'debouncing', 'calculating', 'invalid', 'error'] as const) {
+    const html = renderToStaticMarkup(<FireOutcome
+      result={noFireDate ? { ...result, fireDate: null } : result}
+      resultInputs={exampleInputs}
+      assumptionLines={[]} phase={phase} exampleScenario statusLabel="" announcement="" onOpenMethodology={() => {}}
+    />).replaceAll('&#x27;', "'")
+    const exportHeading = html.indexOf('>Export</h3>')
+    expect(exportHeading).toBeGreaterThan(html.indexOf('Important assumptions</span>'))
+    expect(html.indexOf('How this is calculated</button>')).toBeGreaterThan(exportHeading)
+    expect(html).toContain("These files contain the figures you entered, including dates of birth. They're created on this device and aren't sent anywhere.")
+    for (const label of ['Download monthly projection (CSV)', 'Download scenario summary']) {
+      const button = [...html.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].find((match) => match[2] === label)?.[1]
+      expect(button).toBeDefined()
+      if (phase === 'current') {
+        expect(button).not.toMatch(/disabled|aria-describedby/)
+        expect(html).not.toContain('Available when results are up to date.')
+      } else {
+        expect(button).toContain('disabled=""')
+        const descriptionId = button?.match(/aria-describedby="([^"]+)"/)?.[1]
+        expect(descriptionId).toBeTruthy()
+        expect(html).toContain(`id="${descriptionId}">Available when results are up to date.</p>`)
+      }
+    }
+  }
 })

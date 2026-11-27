@@ -7,6 +7,8 @@ import ockerCalcsLogo from './assets/brand/ocker-calcs-logo.png'
 import { calculateExactAge, type FireInputs, type FireResult, type ModelWarning } from './engine'
 import type { CalculationPhase } from './features/calculator/calculationLifecycle'
 import { exampleInputs } from './features/calculator/exampleInputs'
+import { buildFireProjectionCsv, buildFireScenarioSummary, fireExportFileName, type FireExportKind } from './features/calculator/fireExport'
+import { downloadFile } from './features/downloadFile'
 import { GovernmentValuesUsed } from './features/calculator/GovernmentValuesUsed'
 import {
   householdDraftFromInputs,
@@ -203,6 +205,29 @@ function ResultMeta({ result, phase, statusLabel, announcement }: { result?: Pic
   </div>
 }
 
+function FireExport({ result, inputs, phase }: { result: FireResult; inputs: FireInputs | null; phase: CalculationPhase }) {
+  const disabled = phase !== 'current' || inputs === null
+  const description = disabled ? 'fire-export-availability' : undefined
+
+  function save(kind: FireExportKind) {
+    if (disabled) return
+    const content = kind === 'csv' ? buildFireProjectionCsv(result, inputs) : buildFireScenarioSummary(result, inputs)
+    const mimeType = kind === 'csv' ? 'text/csv;charset=utf-8' : 'application/json'
+    downloadFile(content, fireExportFileName(kind, result), mimeType)
+    analytics.exportFile('fire', kind)
+  }
+
+  return <section className="fire-export" aria-labelledby="fire-export-heading">
+    <h3 id="fire-export-heading">Export</h3>
+    <div className="fire-export__actions">
+      <button type="button" disabled={disabled} aria-describedby={description} onClick={() => save('csv')}>Download monthly projection (CSV)</button>
+      <button type="button" disabled={disabled} aria-describedby={description} onClick={() => save('summary')}>Download scenario summary</button>
+    </div>
+    {disabled && <p id={description}>Available when results are up to date.</p>}
+    <p>These files contain the figures you entered, including dates of birth. They're created on this device and aren't sent anywhere.</p>
+  </section>
+}
+
 function ResultsFoot({ onOpenMethodology }: { onOpenMethodology: () => void }) {
   return <footer className="results-foot">
     <button type="button" className="text-action" onClick={onOpenMethodology}>How this is calculated</button>
@@ -210,8 +235,9 @@ function ResultsFoot({ onOpenMethodology }: { onOpenMethodology: () => void }) {
   </footer>
 }
 
-export function FireOutcome({ result, assumptionLines, phase, exampleScenario, statusLabel, announcement, onOpenMethodology }: {
+export function FireOutcome({ result, resultInputs, assumptionLines, phase, exampleScenario, statusLabel, announcement, onOpenMethodology }: {
   result: FireResult
+  resultInputs: FireInputs | null
   assumptionLines: readonly string[]
   phase: CalculationPhase
   exampleScenario: boolean
@@ -244,6 +270,7 @@ export function FireOutcome({ result, assumptionLines, phase, exampleScenario, s
         <PlanningContext result={result} />
         <ProjectionByYear result={result} />
         <ImportantAssumptions result={result} lines={assumptionLines} />
+        <FireExport result={result} inputs={resultInputs} phase={phase} />
         <ResultsFoot onOpenMethodology={onOpenMethodology} />
       </section>
     )
@@ -293,6 +320,7 @@ export function FireOutcome({ result, assumptionLines, phase, exampleScenario, s
       <PlanningContext result={result} />
       <ProjectionByYear result={result} />
       <ImportantAssumptions result={result} lines={assumptionLines} />
+      <FireExport result={result} inputs={resultInputs} phase={phase} />
       <ResultsFoot onOpenMethodology={onOpenMethodology} />
     </section>
   )
@@ -612,6 +640,7 @@ function App() {
           {calculation.result !== null
             ? <FireOutcome
               result={calculation.result}
+              resultInputs={calculation.resultInputs}
               assumptionLines={importantAssumptionLines(calculation.resultInputs)}
               phase={calculation.phase}
               exampleScenario={exampleScenario}

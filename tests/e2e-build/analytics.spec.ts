@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { editDebtRecyclingInputs, editFireInputs, waitForCurrent } from './calculatorActions'
-import { isAnalyticsRequest, test, type RecordedRequest } from './network'
+import { isAnalyticsRequest, sentinels, test, type RecordedRequest } from './network'
 
 function expectSequence(requests: RecordedRequest[], expected: string[]) {
   return expect.poll(() => requests
@@ -264,4 +264,41 @@ test('counts a failed FIRE deletion immediately after reset', async ({ page, req
   await expectSequence(requests, expected)
   await goHome(page)
   await expectSequence(requests, [...expected, '?p=/'])
+})
+
+test('FIRE downloads send exactly one event per click without transmitting entered values', async ({ page, requests }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
+  await waitForCurrent(page)
+  await expectSequence(requests, ['?p=/', '?p=/fire'])
+
+  await editFireInputs(page)
+  await page.locator(':focus').blur()
+  await waitForCurrent(page)
+  const beforeExport = requests.length
+  const expected: string[] = []
+
+  for (const [label, format] of [
+    ['Download monthly projection (CSV)', 'csv'],
+    ['Download scenario summary', 'summary'],
+    ['Download monthly projection (CSV)', 'csv'],
+  ] as const) {
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: label, exact: true }).click(),
+    ])
+    expect(await download.failure()).toBeNull()
+    expected.push(`?p=fire-export-${format}&e=true`)
+    await expect.poll(() => requests.slice(beforeExport).map(({ url }) => new URL(url).search)).toEqual(expected)
+  }
+
+  const exports = requests.slice(beforeExport)
+  expect(exports).toHaveLength(expected.length)
+  expect(exports.map(({ url }) => new URL(url).search)).toEqual(expected)
+  for (const { url, method, postData } of exports) {
+    expect(isAnalyticsRequest(new URL(url))).toBe(true)
+    expect(method).toBe('POST')
+    expect(postData).toBeNull()
+    for (const sentinel of sentinels) expect(decodeURIComponent(url)).not.toContain(sentinel)
+  }
 })

@@ -24,20 +24,22 @@ function formatMonth(date: string): string {
   return monthFormatter.format(new Date(date)).replace(/^Sept /, 'Sep ')
 }
 
-const personIncomeColumns = [
-  ['grossEmploymentIncome', 'Gross employment income'],
-  ['incomeTax', 'Income tax'],
-  ['medicareLevy', 'Medicare levy'],
-  ['division293Tax', 'Division 293 tax'],
-  ['netEmploymentIncome', 'Net employment income'],
-] as const
+export const personIncomeLabels = {
+  grossEmploymentIncome: 'Gross employment income',
+  incomeTax: 'Income tax',
+  medicareLevy: 'Medicare levy',
+  division293Tax: 'Division 293 tax',
+  netEmploymentIncome: 'Net employment income',
+} as const
 
-const householdIncomeColumns = [
+const personIncomeColumns = Object.entries(personIncomeLabels) as [keyof typeof personIncomeLabels, string][]
+
+export const householdIncomeColumns = [
   ['agePension', 'Age Pension'],
   ['nonSuperOrdinaryInvestmentTax', 'Investment tax in retirement'],
 ] as const
 
-const spendingColumns = [
+export const spendingColumns = [
   ['expenses', 'Living expenses'],
   ['mortgagePayments', 'Mortgage'],
   ['householdSpending', 'Total household spending'],
@@ -72,6 +74,38 @@ const flowLabels = {
   paidOffFromOffset: 'Paid off from offset',
   paidOffFromAssets: 'Paid off from investments and super',
 } satisfies Record<LedgerFlow, string>
+
+export const ledgerFlows = Object.keys(flowLabels) as LedgerFlow[]
+export const balanceLabels = { opening: 'Opening', closing: 'Closing' } as const
+
+interface BalanceAccount<Key> {
+  key: Key
+  label: string
+  labels?: Partial<Record<LedgerFlow, string>>
+}
+
+export const personBalanceAccounts: readonly BalanceAccount<
+  'nonSuperByPerson' | 'superAccumulationByPerson' | 'superRetirementByPerson'
+>[] = [
+  { key: 'nonSuperByPerson', label: 'Investments outside super' },
+  { key: 'superAccumulationByPerson', label: 'Super (accumulation)' },
+  { key: 'superRetirementByPerson', label: 'Super (retirement phase)', labels: { phaseTransfer: 'Moved from accumulation' } },
+]
+
+export const householdBalanceAccounts: readonly BalanceAccount<
+  'emergencyFund' | 'mortgageExcessOffset' | 'retirementCashReserve' | 'privateDebt' | 'deductibleDebt'
+>[] = [
+  { key: 'emergencyFund', label: 'Emergency cash kept aside' },
+  { key: 'mortgageExcessOffset', label: 'Excess offset' },
+  { key: 'retirementCashReserve', label: 'Retirement cash reserve' },
+  { key: 'privateDebt', label: 'Mortgage: private debt' },
+  { key: 'deductibleDebt', label: 'Mortgage: deductible debt',
+    labels: { recycled: 'Converted from private', reclassified: 'Converted back to private' } },
+]
+
+export function ledgerFlowLabel(flow: LedgerFlow, labels?: Partial<Record<LedgerFlow, string>>): string {
+  return labels?.[flow] ?? flowLabels[flow]
+}
 
 export function buildProjectionByYearView(years: readonly ProjectionYear[], peopleInOrder: readonly { id: string }[]) {
   const people = peopleInOrder.map(({ id }, index) => ({ id, label: personLabel(id, index) }))
@@ -117,15 +151,15 @@ export function buildProjectionByYearView(years: readonly ProjectionYear[], peop
   const accountYears = years.map(({ accounts }) => accounts)
   const showInflation = years[0]?.basis === 'today'
 
-  function addBalanceTable(caption: string, accounts: LedgerAccountYear[], labels: Partial<Record<LedgerFlow, string>> = {}) {
-    const flows = (Object.keys(flowLabels) as LedgerFlow[]).filter((flow) =>
+  function addBalanceTable(caption: string, accounts: LedgerAccountYear[], labels?: Partial<Record<LedgerFlow, string>>) {
+    const flows = ledgerFlows.filter((flow) =>
       accounts.some((account) => (account.flows[flow] ?? 0) !== 0))
     if (!flows.length && !accounts.some(({ opening, closing }) => opening !== 0 || closing !== 0)) return
 
     tables.push({
       caption,
-      columns: ['Opening', ...flows.map((flow) => labels[flow] ?? flowLabels[flow]),
-        ...(showInflation ? ['Inflation adjustment'] : []), 'Closing'],
+      columns: [balanceLabels.opening, ...flows.map((flow) => ledgerFlowLabel(flow, labels)),
+        ...(showInflation ? ['Inflation adjustment'] : []), balanceLabels.closing],
       rows: accounts.map((account, index) => ({
         ...headings[index]!,
         cells: [
@@ -136,18 +170,14 @@ export function buildProjectionByYearView(years: readonly ProjectionYear[], peop
     })
   }
 
-  for (const { id, label } of people) {
-    addBalanceTable(`${label}: Investments outside super`, accountYears.map((accounts) => accounts.nonSuperByPerson[id]!))
-    addBalanceTable(`${label}: Super (accumulation)`, accountYears.map((accounts) => accounts.superAccumulationByPerson[id]!))
-    addBalanceTable(`${label}: Super (retirement phase)`, accountYears.map((accounts) => accounts.superRetirementByPerson[id]!),
-      { phaseTransfer: 'Moved from accumulation' })
+  for (const { id, label: person } of people) {
+    for (const { key, label, labels } of personBalanceAccounts) {
+      addBalanceTable(`${person}: ${label}`, accountYears.map((accounts) => accounts[key][id]!), labels)
+    }
   }
-  addBalanceTable('Emergency cash kept aside', accountYears.map(({ emergencyFund }) => emergencyFund))
-  addBalanceTable('Excess offset', accountYears.map(({ mortgageExcessOffset }) => mortgageExcessOffset))
-  addBalanceTable('Retirement cash reserve', accountYears.map(({ retirementCashReserve }) => retirementCashReserve))
-  addBalanceTable('Mortgage: private debt', accountYears.map(({ privateDebt }) => privateDebt))
-  addBalanceTable('Mortgage: deductible debt', accountYears.map(({ deductibleDebt }) => deductibleDebt),
-    { recycled: 'Converted from private', reclassified: 'Converted back to private' })
+  for (const { key, label, labels } of householdBalanceAccounts) {
+    addBalanceTable(label, accountYears.map((accounts) => accounts[key]), labels)
+  }
 
   return {
     tables,

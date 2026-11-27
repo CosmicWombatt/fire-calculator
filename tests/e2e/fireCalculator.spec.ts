@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
 import { CALCULATOR_STORAGE_KEY, serializeCalculatorDraft } from '../../src/features/calculator/calculatorPersistence'
@@ -292,6 +293,7 @@ test('renders the approved result order and inspectable chart decompositions', a
     'Medicare levy',
     'Super rules',
     'Age Pension',
+    'Export',
   ])
   const immediateRetirementContext = page.locator('.planning-context .result-basis > span').filter({ hasText: 'Investments needed to retire today' })
   await expect(immediateRetirementContext).toHaveCount(1)
@@ -317,6 +319,8 @@ test('renders the approved result order and inspectable chart decompositions', a
       ['.result-basis > span', 'Plan runs until the younger person reaches'],
       ['.important-assumptions summary', 'Important assumptions'],
       ['.important-assumptions summary', 'Government values used'],
+      ['h3', 'Export'],
+      ['.results-foot button', 'How this is calculated'],
     ]
     const descendants = Array.from(panel.querySelectorAll('*'))
     return targets.map(([selector, label]) => descendants.findIndex((element) => {
@@ -1115,5 +1119,35 @@ for (const width of [1440, 390]) {
     expect(await region.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(
       await region.evaluate((element) => element.clientWidth),
     )
+  })
+}
+
+for (const width of [1440, 768]) {
+  test(`downloads the current FIRE result at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.clock.setFixedTime(new Date('2026-08-01T12:00:00'))
+    await openFirePlanner(page)
+    const group = page.getByRole('region', { name: 'Export', exact: true })
+    const csv = group.getByRole('button', { name: 'Download monthly projection (CSV)', exact: true })
+    const summary = group.getByRole('button', { name: 'Download scenario summary', exact: true })
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(csv).toBeEnabled()
+    await expect(summary).toBeEnabled()
+    await csv.focus()
+    await expect(csv).toBeFocused()
+    const [projectionFile] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')])
+    expect(projectionFile.suggestedFilename()).toBe('ocker-calcs-fire-projection-2026-08-01-v2026.11.0.csv')
+    expect(await readFile(await projectionFile.path(), 'utf8')).toMatch(/^Month,Retired,Today's-dollar factor,You: age,/)
+    const [summaryFile] = await Promise.all([page.waitForEvent('download'), summary.click()])
+    expect(summaryFile.suggestedFilename()).toBe('ocker-calcs-fire-summary-2026-08-01-v2026.11.0.json')
+    expect(JSON.parse(await readFile(await summaryFile.path(), 'utf8'))).toMatchObject({ calculator: 'fire', formatVersion: 1 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+
+    await page.getByRole('button', { name: /Investments/ }).click()
+    await page.getByRole('textbox', { name: 'Investments outside super', exact: true }).fill('invalid')
+    for (const button of [csv, summary]) {
+      await expect(button).toBeDisabled()
+      await expect(button).toHaveAccessibleDescription('Available when results are up to date.')
+    }
   })
 }
