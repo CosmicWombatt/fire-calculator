@@ -1589,7 +1589,7 @@ The period's flows, each a sum over the period's months:
 - `realisedCgt`: the CGT on Stepped carry sales (§14.4). A row with realised CGT shows that a sale happened in that year; that is intended, though sale counts and dates are still not shown;
 - `changeInEmbeddedCgt`: opening embedded CGT less closing embedded CGT (opening is the previous row's closing; 0 for the first row).
 
-Shown for context and not part of the identity: `investmentPurchases` (the period's change in `totalInvestmentContributionsNominal`: cash contributions, offset releases, recycles and the full Stepped carry rebuy, not netted against sale proceeds; it excludes reinvested after-tax distributions), `deductibleInterest` (the deductible part of `interestCharged`) and `frankingCredits`. The standalone mortgage has no fees (§10), so there is no fee line.
+Shown for context and not part of the identity: `investmentPurchases` (the period's change in `totalInvestmentContributionsNominal`: cash contributions, offset releases, recycles and the full Stepped carry rebuy, not netted against sale proceeds; it excludes reinvested after-tax distributions, except Debt recycle's strategy cash invested directly once private debt is zero, §13 step 13), `deductibleInterest` (the deductible part of `interestCharged`) and `frankingCredits`. The standalone mortgage has no fees (§10), so there is no fee line.
 
 Each flow is returned signed by its effect on wealth: positive increases wealth. So `interestCharged`, `realisedCgt` are negative or 0, `investmentIncomeTax` is negative when tax is payable and positive when franking exceeds it, and `changeInEmbeddedCgt` is minus the increase in embedded CGT. For every row, in nominal dollars and within $0.01:
 
@@ -2225,6 +2225,7 @@ Tax-return reconstruction, audit tracing and lender-specific implementation deta
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **27 November 2026 (M5 T5, user decision).** §21.3: `investmentPurchases` counts Debt recycle's strategy cash invested directly once private debt is zero (§13 step 13); wording only, matching the engine.
 - **27 November 2026 (M5 T0, user decisions D24).** §21.3: a yearly breakdown for each strategy shown, on the wealth-chart anniversaries, with closing balances, period flows and a wealth identity; the result carries `modelVersion`, `asOfDate` and a tax and Medicare `ruleSetSummary`; a local CSV and JSON summary export. §24: `DebtRecyclingYearRow`, the matrix result additions and `buildDebtRecyclingYears`. §17.1: the yearly CSV is the one nominal output. §26.23: yearly wealth identity tests.
 - **25 November 2026 (M2b, user decision).** §6.3: the unused part of the final scheduled repayment is invested before the payoff month's investment return and earns that month's return.
 - **25 November 2026 (M2a, defect 101).** §8: the zero-debt tolerance also applies to the FIRE mortgage month (`MODEL.md` §12.1).
