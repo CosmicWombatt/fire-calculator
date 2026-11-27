@@ -191,9 +191,9 @@ function ChoiceRow<Value extends string>({ legend, name, options, selected, onCh
   )
 }
 
-function ResultMeta({ asOfDate, phase, statusLabel, announcement }: { asOfDate?: string; phase: CalculationPhase; statusLabel: string; announcement: string }) {
+function ResultMeta({ result, phase, statusLabel, announcement }: { result?: Pick<FireResult, 'asOfDate' | 'modelVersion'>; phase: CalculationPhase; statusLabel: string; announcement: string }) {
   return <div className="result-meta">
-    {asOfDate !== undefined && <p>As at <strong>{formatDate(asOfDate)}</strong></p>}
+    {result !== undefined && <p>As at <strong>{formatDate(result.asOfDate)}</strong> · Calculator version <strong>{result.modelVersion}</strong></p>}
     <p className="calculation-status" data-phase={phase} role="status" aria-live="polite" aria-atomic="true">
       <span className="calculation-status__dot" aria-hidden="true" />
       <span aria-hidden="true">{statusLabel}</span>
@@ -202,13 +202,21 @@ function ResultMeta({ asOfDate, phase, statusLabel, announcement }: { asOfDate?:
   </div>
 }
 
-export function FireOutcome({ result, assumptionLines, phase, exampleScenario, statusLabel, announcement }: {
+function ResultsFoot({ onOpenMethodology }: { onOpenMethodology: () => void }) {
+  return <footer className="results-foot">
+    <button type="button" className="text-action" onClick={onOpenMethodology}>How this is calculated</button>
+    <p>The same inputs give the same results in the same browser, on the same calculator version and as-at date.</p>
+  </footer>
+}
+
+export function FireOutcome({ result, assumptionLines, phase, exampleScenario, statusLabel, announcement, onOpenMethodology }: {
   result: FireResult
   assumptionLines: readonly string[]
   phase: CalculationPhase
   exampleScenario: boolean
   statusLabel: string
   announcement: string
+  onOpenMethodology: () => void
 }) {
   const previousResultMessage = {
     current: null,
@@ -222,7 +230,7 @@ export function FireOutcome({ result, assumptionLines, phase, exampleScenario, s
     return (
       <section className="results-panel" aria-labelledby="result-heading">
         <p className="eyebrow">Retirement outcome</p>
-        <ResultMeta asOfDate={result.asOfDate} phase={phase} statusLabel={statusLabel} announcement={announcement} />
+        <ResultMeta result={result} phase={phase} statusLabel={statusLabel} announcement={announcement} />
         <h2 id="result-heading">No FIRE date found</h2>
         {previousResultMessage !== null && <p className="result-freshness">{previousResultMessage}</p>}
         {result.financialIndependenceDate === null ? (
@@ -234,6 +242,7 @@ export function FireOutcome({ result, assumptionLines, phase, exampleScenario, s
         )}
         <PlanningContext result={result} />
         <ImportantAssumptions result={result} lines={assumptionLines} />
+        <ResultsFoot onOpenMethodology={onOpenMethodology} />
       </section>
     )
   }
@@ -246,7 +255,7 @@ export function FireOutcome({ result, assumptionLines, phase, exampleScenario, s
     <section className="results-panel" aria-labelledby="result-heading">
       <header className="results-panel__header">
         <p className="eyebrow">Retirement outcome</p>
-        <ResultMeta asOfDate={result.asOfDate} phase={phase} statusLabel={statusLabel} announcement={announcement} />
+        <ResultMeta result={result} phase={phase} statusLabel={statusLabel} announcement={announcement} />
         <h2 id="result-heading">Financial independence</h2>
         {exampleScenario && <p className="results-panel__context">Showing the pre-filled example scenario.</p>}
         {previousResultMessage !== null && <p className="result-freshness">{previousResultMessage}</p>}
@@ -281,6 +290,7 @@ export function FireOutcome({ result, assumptionLines, phase, exampleScenario, s
       <SecondaryFireResults result={result} />
       <PlanningContext result={result} />
       <ImportantAssumptions result={result} lines={assumptionLines} />
+      <ResultsFoot onOpenMethodology={onOpenMethodology} />
     </section>
   )
 }
@@ -419,7 +429,7 @@ function HomeView({ onOpenFire, onOpenDebtRecycling, onOpenPrivacy }: {
       </article>
     </section>
     <section className="fire-methodology" id="fire-methodology" aria-labelledby="fire-methodology-heading" tabIndex={-1}>
-      <h2 id="fire-methodology-heading">How the FIRE calculation works</h2>
+      <h2 id="fire-methodology-heading" tabIndex={-1}>How the FIRE calculation works</h2>
       <p>The calculator projects your household month by month using the income, spending, investments, super, mortgage and assumptions you enter. It tracks the period before each person can access super, then continues through retirement to the plan-through age and ending balance you choose.</p>
       <p>For each possible retirement month, it runs the retirement plan forward and checks whether accessible investments can cover every required month through the planning horizon, including Australian tax and Age Pension rules where relevant. The result comes from that projection, with no fixed safe-withdrawal-rate or 25× expenses shortcut.</p>
       <p>Results are estimates and will change with the assumptions you use.</p>
@@ -562,12 +572,12 @@ function App() {
       analytics.error('saved_draft_unreadable', 'fire')
     }
   }, [view, hydratedDraft.fallbackReason])
-  const openMethodology = () => {
+  const openMethodology = (focusId: 'fire-methodology' | 'fire-methodology-heading') => {
     analytics.sectionOpened('methodology')
     setView('home')
     requestAnimationFrame(() => {
       const methodology = document.getElementById('fire-methodology')
-      methodology?.focus()
+      document.getElementById(focusId)?.focus({ preventScroll: true })
       methodology?.scrollIntoView({ block: 'start' })
     })
   }
@@ -585,7 +595,7 @@ function App() {
       {view === 'fire' && <>
         <header className="calculator-header" id="main-content" tabIndex={-1}>
           <div><h1>FIRE Planner</h1><p>Estimate when your household could retire.</p></div>
-          <button type="button" className="text-action" onClick={openMethodology}>Methodology and assumptions</button>
+          <button type="button" className="text-action" onClick={() => openMethodology('fire-methodology')}>Methodology and assumptions</button>
         </header>
         {exampleScenario && <aside className="example-scenario"><strong>Example figures are shown.</strong><span>Edit any field to start your plan.</span></aside>}
         {showInvestmentMigrationNotice && <aside className="migration-notice" aria-label="Investment return assumptions updated"><div><strong>Investment return assumptions updated</strong><span>Review Returns &amp; horizon. Investment tax is now estimated separately from the return you enter.</span></div><button type="button" className="text-action" onClick={dismissInvestmentMigrationNotice}>Dismiss</button></aside>}
@@ -604,6 +614,7 @@ function App() {
               exampleScenario={exampleScenario}
               statusLabel={statusLabel}
               announcement={calculation.announcement}
+              onOpenMethodology={() => openMethodology('fire-methodology-heading')}
             />
             : (
               <section className="results-panel results-panel--unavailable" aria-labelledby="result-heading">

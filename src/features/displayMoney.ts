@@ -43,8 +43,11 @@ export function formatDetailMoney(value: number): string {
   return formatMoney(roundDetailAmount(value))
 }
 
+export function formatSignedMoney(value: number): string {
+  if (value === 0 || !Number.isFinite(value)) return formatMoney(value)
+  return `${value > 0 ? '+' : '−'}${formatMoney(Math.abs(value))}`
+}
+
 export function formatSignedDetailMoney(value: number): string {
-  const rounded = roundDetailAmount(value)
-  if (rounded === 0 || !Number.isFinite(rounded)) return formatMoney(rounded)
-  return `${rounded > 0 ? '+' : '−'}${formatMoney(Math.abs(rounded))}`
+  return formatSignedMoney(roundDetailAmount(value))
 }

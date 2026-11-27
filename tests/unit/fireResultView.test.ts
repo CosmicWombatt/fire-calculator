@@ -82,6 +82,66 @@ function resultWithBreakdownFailure(): FireResult {
   return result
 }
 
+function resultWithCapital(living: number, mortgage: number, afterSuper: number, total: number): FireResult {
+  const result = resultWithGap(afterSuper, afterSuper)
+  const analyticalTotal = living + mortgage + afterSuper
+  result.capitalRequirementAtFire = {
+    preSuperLivingCapitalAtFireReal: living,
+    preSuperMortgageCapitalAtFireReal: mortgage,
+    postSuperFundingGapAtFirstAccessReal: afterSuper,
+    positivePostSuperGapCapitalAtFireReal: afterSuper,
+    analyticalTotalRequiredAccessibleCapitalAtFireReal: analyticalTotal,
+    simulationAdjustmentReal: total - analyticalTotal,
+    totalRequiredAccessibleCapitalAtFireReal: total,
+  }
+  return result
+}
+
+describe('capital reconciliation disclosure rows', () => {
+  it('reconciles the rounded quick estimate and a positive adjustment to the rounded total', () => {
+    const view = buildSecondaryFireResultView(resultWithCapital(598_040, 180_030, 139_960, 962_345))!
+    expect(view.reconciliationRows).toEqual([
+      { label: 'Living costs before super is available (quick estimate)', value: 598_000 },
+      { label: 'Mortgage costs before super is available', value: 180_000 },
+      { label: 'Extra capital needed after super access', value: 140_000 },
+      { label: 'Adjustment from the full retirement projection', value: 44_000 },
+      { label: 'Total investments needed at retirement', value: 962_000 },
+    ])
+    expect(view.reconciliationRows.slice(0, 4).reduce((sum, row) => sum + row.value, 0)).toBe(962_000)
+  })
+
+  it.each([
+    [650_049, 0, 637_900, 650_000, -12_000, 638_000],
+    [500_020, 0, 500_000, 500_000, 0, 500_000],
+    [500_020, 40, 500_000, 500_000, 0, 500_000],
+    [5_649, 0, 5_678.4, 5_600, 80, 5_680],
+  ])('reconciles living costs of %i and mortgage costs of %i to a total of %s', (living, mortgage, total, displayedLiving, adjustment, displayedTotal) => {
+    const view = buildSecondaryFireResultView(resultWithCapital(living, mortgage, 0, total))!
+    expect(view.rows).toEqual([{ label: 'Living costs before super is available', value: displayedTotal }])
+    expect(view.reconciliationRows).toEqual([
+      { label: 'Living costs before super is available (quick estimate)', value: displayedLiving },
+      { label: 'Adjustment from the full retirement projection', value: adjustment },
+      { label: 'Total investments needed at retirement', value: displayedTotal },
+    ])
+  })
+
+  it('omits the disclosure rows when the breakdown or requirement is unavailable', () => {
+    expect(buildSecondaryFireResultView(resultWithBreakdownFailure())!.reconciliationRows).toEqual([])
+    const result = { ...resultWithGap(0, 0), capitalRequirementAtFire: null }
+    expect(buildSecondaryFireResultView(result)!.reconciliationRows).toEqual([])
+  })
+
+  it('always adds to the main displayed total across rounding boundaries', () => {
+    for (let seed = 0; seed < 300; seed += 1) {
+      const result = resultWithCapital(seed * 3_271.75, seed % 83, seed % 107, seed * 3_117.5 + 17.5)
+      const view = buildSecondaryFireResultView(result)!
+      const total = view.reconciliationRows.at(-1)?.value
+      expect(total).toBe(view.totalRequiredAtFire)
+      expect(view.reconciliationRows.slice(0, -1).reduce((sum, row) => sum + row.value, 0)).toBe(total)
+    }
+  })
+})
+
 describe('solver failure details', () => {
   it('reports an unavailable retirement funding requirement', () => {
     const result = { ...resultWithGap(0, 0), warnings: [solverWarning], capitalRequirementAtFire: null }

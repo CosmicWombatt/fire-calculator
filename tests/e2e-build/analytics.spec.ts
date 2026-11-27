@@ -61,6 +61,20 @@ test('FIRE sends page views, result section opens and confirmed resets in order'
   expected.push('?p=/fire')
   await expectSequence(requests, expected)
 
+  await waitForCurrent(page)
+  const reconciliation = page.locator('summary').filter({ hasText: /^How this total adds up$/ })
+  await expect(reconciliation.locator('..')).toHaveJSProperty('open', false)
+  await reconciliation.focus()
+  await page.keyboard.press('Enter')
+  await expect(reconciliation.locator('..')).toHaveJSProperty('open', true)
+  await page.getByRole('button', { name: 'How this is calculated', exact: true }).click()
+  expected.push('?p=fire-section-methodology&e=true', '?p=/')
+  await expectSequence(requests, expected)
+
+  await openFire.click()
+  expected.push('?p=/fire')
+  await expectSequence(requests, expected)
+
   page.once('dialog', (dialog) => dialog.dismiss())
   await reset.click()
   await expectSequence(requests, expected)

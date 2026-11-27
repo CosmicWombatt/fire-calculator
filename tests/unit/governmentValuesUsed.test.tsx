@@ -116,9 +116,11 @@ describe('Government values used', () => {
         for (const { label } of values) expect(label).not.toBe('Other government value')
       }
     }
-    const details = renderToStaticMarkup(
-      <DebtRecyclingResults result={result} input={submission.input} phase="current" announcement="Results updated." />,
-    ).split('<details class="dr-details">')[1]!
+    const html = renderToStaticMarkup(
+      <DebtRecyclingResults result={{ ...result, asOfDate: '2026-08-20', modelVersion: '2026.11.0' }} input={submission.input} phase="current" announcement="Results updated." />,
+    )
+    expect(html).toMatch(/Projected after-tax wealth in today&#x27;s dollars\.<\/p><p[^>]*>As at <strong>20 Aug 2026<\/strong> · Calculator version <strong>2026.11.0<\/strong>/)
+    const details = html.split('<details class="dr-details">')[1]!
     expect(details).toMatch(/Compare loan split strategies.*Government values used.*Assumptions and limitations/)
     expect(details.match(/<h3>(Income tax|Medicare levy|Super rules|Age Pension)<\/h3>/g)).toEqual([
       '<h3>Income tax</h3>', '<h3>Medicare levy</h3>',

@@ -25,6 +25,7 @@ async function mockFireWorkerClient(page: Page): Promise<void> {
 async function resolveNoFireResult(page: Page): Promise<void> {
   await page.evaluate(() => window.fireWorkerRequests.at(-1)!.resolve({
     asOfDate: '2026-08-01',
+    modelVersion: '2026.11.0',
     projectionEndDate: '2082-04-01',
     fireDate: null,
     financialIndependenceDate: null,
@@ -238,6 +239,35 @@ test('provides a restrained product Home and preserves the FIRE draft across nav
   await page.getByRole('button', { name: /Investments/ }).click()
   await expect(page.getByRole('textbox', { name: 'Investments outside super', exact: true })).toHaveValue('123456')
 })
+
+for (const width of [1440, 768]) {
+  test(`opens the reconciliation and follows the Results method link at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await openFirePlanner(page)
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
+
+    const disclosure = page.locator('.capital-summary details').filter({ hasText: 'How this total adds up' })
+    const adjustment = disclosure.getByText('Adjustment from the full retirement projection', { exact: true })
+    await expect(adjustment).toBeHidden()
+    await disclosure.locator('summary').press('Enter')
+    await expect(adjustment).toBeVisible()
+    expect(await disclosure.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(
+      await disclosure.evaluate((element) => element.clientWidth),
+    )
+
+    await page.locator('.results-panel').getByRole('button', { name: 'How this is calculated', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'How the FIRE calculation works' })).toBeFocused()
+    await expect(page.getByRole('heading', { name: 'Available calculators' })).toBeVisible()
+    await expect(page.locator('.results-panel')).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Open Debt Recycling' }).click()
+    const metadata = page.locator('.dr-results__header .result-meta')
+    await expect(metadata).toHaveText(/As at \d{1,2} [A-Z][a-z]{2,3} \d{4} · Calculator version 2026\.11\.0/)
+    expect(await metadata.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(
+      await metadata.evaluate((element) => element.clientWidth),
+    )
+  })
+}
 
 test('renders the approved result order and inspectable chart decompositions', async ({ page }) => {
   await openFirePlanner(page)
@@ -499,10 +529,10 @@ test('mortgage strategy changes displayed financial results', async ({ page }) =
   await page.getByLabel('Emergency cash kept aside').fill('25000')
   await waitForRecalculation(page)
 
-  const total = page.locator('.capital-breakdown__total dd')
+  const total = page.locator('.capital-summary > .capital-breakdown .capital-breakdown__total dd')
   const continueTotal = await total.textContent()
   await expect(page.locator('.results-panel').getByRole('heading', { name: 'Mortgage when you retire' })).toHaveCount(0)
-  await expect(page.locator('.capital-breakdown')).toContainText('Mortgage costs before super is available')
+  await expect(page.locator('.capital-summary > .capital-breakdown')).toContainText('Mortgage costs before super is available')
   await expect(page.getByText('While working', { exact: true })).toHaveCount(0)
   await expect(page.getByText('At retirement', { exact: true })).toHaveCount(0)
 
@@ -545,9 +575,10 @@ test('integrates FIRE DR controls, opening gain, result metric, and exact displa
   await page.getByLabel('Current unrealised capital gain').fill('50000')
   await waitForRecalculation(page)
   await expect(page.getByLabel('Current unrealised capital gain')).toHaveValue('50000')
-  await expect(page.locator('.capital-breakdown')).not.toContainText('Projection and tax adjustment')
+  const mainBreakdown = page.locator('.capital-summary > .capital-breakdown')
+  await expect(mainBreakdown).not.toContainText('Projection and tax adjustment')
 
-  const displayed = await page.locator('.capital-breakdown').evaluate((breakdown) => {
+  const displayed = await mainBreakdown.evaluate((breakdown) => {
     const parse = (value: string) => Number(value.replace(/[^0-9-]/g, ''))
     const rows = Array.from(breakdown.querySelectorAll(':scope > div:not(.capital-breakdown__total) dd'))
       .map((element) => parse(element.textContent ?? ''))
@@ -828,7 +859,7 @@ test.describe('FIRE Planner saved drafts', () => {
     await reloadFirePlanner(page)
 
     await expect(footerLabel(page)).toHaveText('Saved on this device')
-    await expect(page.locator('.result-meta').getByText('As at 1 Dec 2026', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('.result-meta > p').first()).toHaveText('As at 1 Dec 2026 · Calculator version 2026.11.0', { timeout: 15_000 })
   })
 
   test('removes the saved draft when reset is confirmed', async ({ page }) => {
@@ -1031,7 +1062,7 @@ test('has no responsive overflow and keeps key results printable', async ({ page
   await page.emulateMedia({ media: 'print' })
   await expect(page.getByRole('heading', { name: 'Financial independence' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Investments needed when you retire' })).toBeVisible()
-  await expect(page.getByText('Total investments needed at retirement', { exact: true })).toBeVisible()
+  await expect(page.locator('.capital-summary > .capital-breakdown').getByText('Total investments needed at retirement', { exact: true })).toBeVisible()
   await expect(page.getByText('Important assumptions')).toBeVisible()
   await expect(page.locator('.results-panel')).not.toBeEmpty()
 })

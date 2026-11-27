@@ -88,9 +88,44 @@ function noFireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
 
 function renderFireOutcome(result: FireResult, assumptionLines: readonly string[] = []): string {
   return renderToStaticMarkup(
-    <FireOutcome result={result} assumptionLines={assumptionLines} phase="current" exampleScenario={false} statusLabel="Results up to date" announcement="Results updated." />,
+    <FireOutcome result={result} assumptionLines={assumptionLines} phase="current" exampleScenario={false} statusLabel="Results up to date" announcement="Results updated." onOpenMethodology={() => undefined} />,
   )
 }
+
+describe('result metadata, reconciliation and methodology', () => {
+  it.each([fireResultFixture, noFireResultFixture])('shows the result date and version together, and the method link at the foot', (fixture) => {
+    const html = renderFireOutcome(fixture({ asOfDate: '2026-08-20', modelVersion: '2026.11.0' }))
+    expect(html).toContain('As at <strong>20 Aug 2026</strong> · Calculator version <strong>2026.11.0</strong>')
+    expect(html).toMatch(/Government values used.*<button [^>]*>How this is calculated<\/button>/)
+    expect(html).toContain('The same inputs give the same results in the same browser, on the same calculator version and as-at date.')
+    expect(renderFireOutcome(fixture({ modelVersion: '2099.01.2' }))).toContain('Calculator version <strong>2099.01.2</strong>')
+  })
+
+  it.each([
+    [598_040, 180_030, 139_960, 962_345, '+$44,000'],
+    [650_049, 0, 0, 637_900, '−$12,000'],
+    [500_020, 0, 0, 500_000, '$0'],
+    [5_649, 0, 0, 5_678.4, '+$80'],
+  ])('shows a collapsed disclosure and formats its signed adjustment for living costs of %i', (living, mortgage, afterSuper, total, adjustment) => {
+    const analyticalTotal = living + mortgage + afterSuper
+    const html = renderFireOutcome(fireResultFixture({
+      capitalRequirementAtFire: {
+        preSuperLivingCapitalAtFireReal: living,
+        preSuperMortgageCapitalAtFireReal: mortgage,
+        postSuperFundingGapAtFirstAccessReal: afterSuper,
+        positivePostSuperGapCapitalAtFireReal: afterSuper,
+        analyticalTotalRequiredAccessibleCapitalAtFireReal: analyticalTotal,
+        simulationAdjustmentReal: total - analyticalTotal,
+        totalRequiredAccessibleCapitalAtFireReal: total,
+      },
+    }))
+    const disclosure = html.match(/<details(?: class="[^"]*")?><summary>How this total adds up<\/summary>.*?<\/details>/)?.[0]
+    expect(disclosure).toContain('The quick estimate adds up three parts. The full month-by-month retirement projection then corrects it for what the quick estimate leaves out, such as progressive tax, timing, Age Pension and the balance you want left at the end. The adjustment is that correction. It is not a tax or a fee.')
+    expect(disclosure).toContain('Living costs before super is available (quick estimate)')
+    expect(disclosure).toContain(`<dt>Adjustment from the full retirement projection</dt><dd>${adjustment}</dd>`)
+    expect(disclosure).toContain('Total investments needed at retirement')
+  })
+})
 
 describe('result assumptions and warnings', () => {
   it('shows source dates and per-value projections in Government values used', () => {

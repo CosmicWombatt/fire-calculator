@@ -44,6 +44,13 @@ const month = new Intl.DateTimeFormat('en-AU', {
   timeZone: 'UTC',
 })
 
+const asOfDateFormat = new Intl.DateTimeFormat('en-AU', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
 function formatMonth(date: string): string {
   const [year, monthNumber] = date.split('-').map(Number)
   return month.format(new Date(Date.UTC(year!, monthNumber! - 1, 1)))
@@ -209,7 +216,11 @@ export function DebtRecyclingResults({ result, input, phase, announcement }: Cal
   const chartSeries = result.selectedWealthSeries.map((series) => series.strategyId === 'offset' ? { ...series, label: 'Prioritise offset' } : series)
   return <section className="dr-results" aria-labelledby="dr-results-heading">
     <header className="dr-results__header">
-      <div><h2 id="dr-results-heading">Results</h2><p>Projected after-tax wealth in today&apos;s dollars.</p></div>
+      <div>
+        <h2 id="dr-results-heading">Results</h2>
+        <p>Projected after-tax wealth in today&apos;s dollars.</p>
+        <p className="result-meta">As at <strong>{asOfDateFormat.format(new Date(result.asOfDate))}</strong> · Calculator version <strong>{result.modelVersion}</strong></p>
+      </div>
       <ResultStatus phase={phase} announcement={announcement} hasResult />
     </header>
     {phase !== 'current' && <p className="result-freshness">Showing the previous valid result while inputs update.</p>}
