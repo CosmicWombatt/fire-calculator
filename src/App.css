@@ -613,10 +613,6 @@ div.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 
   padding: 6px 8px; border-bottom: 1px solid var(--color-border); text-align: right; vertical-align: top;
 }
 :is(.projection-by-year, .dr-yearly-breakdown) thead th { background: var(--color-surface-subtle); color: var(--brand-navy); }
-.projection-by-year thead th[scope="colgroup"] { text-align: left; }
-.projection-by-year thead th[scope="colgroup"] > span {
-  display: inline-block; position: sticky; left: calc(var(--projection-year-width) + 8px);
-}
 :is(.projection-by-year, .dr-yearly-breakdown) thead th[scope="col"] { min-width: 5.5rem; }
 :is(.projection-by-year, .dr-yearly-breakdown) td { white-space: nowrap; }
 :is(.projection-by-year, .dr-yearly-breakdown) :is(th[scope="row"], thead tr:first-child > th:first-child) {
@@ -790,10 +786,9 @@ div.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 
   .projection-by-year__region { overflow: visible; }
   .projection-by-year table { table-layout: fixed; font-size: 7pt; }
   .projection-by-year thead { display: table-header-group; }
-  .projection-by-year__year { width: 15%; }
+  .projection-by-year thead th:first-child { width: 15%; }
   .projection-by-year :is(th, td) { padding: 2pt; white-space: normal; overflow-wrap: anywhere; }
   .projection-by-year thead th[scope="col"] { min-width: 0; }
   .projection-by-year :is(th[scope="row"], thead tr:first-child > th:first-child) { position: static; min-width: 0; }
-  .projection-by-year thead th[scope="colgroup"] > span { position: static; }
   .projection-by-year tr { break-inside: avoid; }
 }

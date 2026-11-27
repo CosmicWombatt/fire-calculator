@@ -1,20 +1,7 @@
-import type { LedgerAccountYear, ProjectionYear } from '../../model/projectionYears'
+import type { ProjectionYear } from '../../model/projectionYears'
 import type { LedgerFlow } from '../../types/projection'
 import { formatWholeDollars } from '../displayMoney'
 import { personLabel } from './fireResultView'
-
-interface YearHeading {
-  year: string
-  ages: string
-  markers: string[]
-}
-
-export interface ProjectionTable {
-  caption: string
-  columnGroups?: { label: string; columns: string[] }[]
-  columns: string[]
-  rows: (YearHeading & { cells: string[] })[]
-}
 
 const monthFormatter = new Intl.DateTimeFormat('en-AU', {
   month: 'short', year: 'numeric', timeZone: 'UTC',
@@ -31,8 +18,6 @@ export const personIncomeLabels = {
   division293Tax: 'Division 293 tax',
   netEmploymentIncome: 'Net employment income',
 } as const
-
-const personIncomeColumns = Object.entries(personIncomeLabels) as [keyof typeof personIncomeLabels, string][]
 
 export const householdIncomeColumns = [
   ['agePension', 'Age Pension'],
@@ -107,9 +92,21 @@ export function ledgerFlowLabel(flow: LedgerFlow, labels?: Partial<Record<Ledger
   return labels?.[flow] ?? flowLabels[flow]
 }
 
+const summaryColumns: readonly [string, (row: ProjectionYear) => number][] = [
+  ['Net employment income', ({ household }) => household.employmentIncome],
+  ['Age Pension', ({ household }) => household.agePension],
+  ['Total household spending', ({ household }) => household.householdSpending],
+  ['Withdrawn from investments and super', ({ household }) => household.retirementPortfolioWithdrawals],
+  ['Investments outside super', ({ closingTotals }) => closingTotals.outsideSuper],
+  ['Super', ({ closingTotals }) => closingTotals.super],
+  ['Cash', ({ closingTotals }) => closingTotals.cash],
+  ['Mortgage debt', ({ closingTotals }) => closingTotals.mortgageDebt],
+]
+
 export function buildProjectionByYearView(years: readonly ProjectionYear[], peopleInOrder: readonly { id: string }[]) {
   const people = peopleInOrder.map(({ id }, index) => ({ id, label: personLabel(id, index) }))
-  const headings: YearHeading[] = years.map((row) => {
+  const columns = summaryColumns.filter(([, amount]) => years.some((row) => amount(row) !== 0))
+  const rows = years.map((row) => {
     const { financialYearEnding, firstMonth, lastMonth, partial, retiredFromMonth, firstUnfundedMonth } = row
     const financialYear = `${financialYearEnding - 1}–${String(financialYearEnding).slice(-2)}`
     const months = []
@@ -123,64 +120,15 @@ export function buildProjectionByYearView(years: readonly ProjectionYear[], peop
       ages: people.map(({ id, label }) =>
         `${people.length === 1 ? 'Age' : label} ${Math.floor(row.exactAgeAtEndByPerson[id]!)}`).join(' · '),
       markers,
+      cells: columns.map(([, amount]) => formatWholeDollars(amount(row))),
     }
   })
-  const tables: ProjectionTable[] = [
-    {
-      caption: 'Income and tax',
-      columnGroups: people.map(({ label }) => ({ label, columns: personIncomeColumns.map(([, title]) => title) })),
-      columns: householdIncomeColumns.map(([, label]) => label),
-      rows: years.map((row, index) => ({
-        ...headings[index]!,
-        cells: [
-          ...people.flatMap(({ id }) => personIncomeColumns.map(([key]) => row.people[id]![key])),
-          ...householdIncomeColumns.map(([key]) => row.household[key]),
-        ].map(formatWholeDollars),
-      })),
-    },
-    {
-      caption: 'Spending',
-      columns: spendingColumns.map(([, label]) => label),
-      rows: years.map((row, index) => ({
-        ...headings[index]!,
-        cells: spendingColumns.map(([key]) => formatWholeDollars(row.household[key])),
-      })),
-    },
-  ]
-
-  const accountYears = years.map(({ accounts }) => accounts)
-  const showInflation = years[0]?.basis === 'today'
-
-  function addBalanceTable(caption: string, accounts: LedgerAccountYear[], labels?: Partial<Record<LedgerFlow, string>>) {
-    const flows = ledgerFlows.filter((flow) =>
-      accounts.some((account) => (account.flows[flow] ?? 0) !== 0))
-    if (!flows.length && !accounts.some(({ opening, closing }) => opening !== 0 || closing !== 0)) return
-
-    tables.push({
-      caption,
-      columns: [balanceLabels.opening, ...flows.map((flow) => ledgerFlowLabel(flow, labels)),
-        ...(showInflation ? ['Inflation adjustment'] : []), balanceLabels.closing],
-      rows: accounts.map((account, index) => ({
-        ...headings[index]!,
-        cells: [
-          account.opening, ...flows.map((flow) => account.flows[flow] ?? 0),
-          ...(showInflation ? [account.inflationAdjustment] : []), account.closing,
-        ].map(formatWholeDollars),
-      })),
-    })
-  }
-
-  for (const { id, label: person } of people) {
-    for (const { key, label, labels } of personBalanceAccounts) {
-      addBalanceTable(`${person}: ${label}`, accountYears.map((accounts) => accounts[key][id]!), labels)
-    }
-  }
-  for (const { key, label, labels } of householdBalanceAccounts) {
-    addBalanceTable(label, accountYears.map((accounts) => accounts[key]), labels)
-  }
-
   return {
-    tables,
+    table: {
+      caption: 'Projection by year',
+      columns: columns.map(([label]) => label),
+      rows,
+    },
     unfundedHelp: years.some(({ firstUnfundedMonth }) => firstUnfundedMonth !== null)
       ? "From this month, the projection can't fund every cost. Later rows assume the shortfall stays unpaid."
       : null,

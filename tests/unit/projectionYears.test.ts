@@ -1,13 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import {
   buildProjectionExport,
   buildProjectionYears,
+  calculateFirePlan,
   MODEL_VERSION,
   type FireResult,
   type LedgerAccountMonth,
   type ProjectionMonth,
 } from '../../src/engine'
+import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import { addCalendarMonths } from '../../src/model/dates'
 import { emptyRuleSetSummary } from '../helpers/emptyRuleSetSummary'
 
@@ -81,7 +83,61 @@ function result(projection = [
   }
 }
 
+describe('buildProjectionYears for the example', () => {
+  let example: FireResult
+
+  beforeAll(() => {
+    example = calculateFirePlan(exampleInputs)
+  })
+
+  it('sums the example account closings for every row on both bases', () => {
+    for (const basis of ['today', 'future'] as const) {
+      for (const { accounts, closingTotals } of buildProjectionYears(example, basis)) {
+        const outsideSuper = Object.values(accounts.nonSuperByPerson).reduce((sum, { closing }) => sum + closing, 0)
+        const superTotal = Object.keys(accounts.superAccumulationByPerson).reduce((sum, id) =>
+          sum + (accounts.superAccumulationByPerson[id]!.closing + accounts.superRetirementByPerson[id]!.closing), 0)
+        const cash = accounts.emergencyFund.closing + accounts.mortgageExcessOffset.closing + accounts.retirementCashReserve.closing
+        const mortgageDebt = accounts.privateDebt.closing + accounts.deductibleDebt.closing
+
+        expect(accounts.privateDebt.closing).toBeGreaterThanOrEqual(0)
+        expect(accounts.deductibleDebt.closing).toBeGreaterThanOrEqual(0)
+        expect(closingTotals).toEqual({
+          outsideSuper: expect.closeTo(outsideSuper, 6),
+          super: expect.closeTo(superTotal, 6),
+          cash: expect.closeTo(cash, 6),
+          mortgageDebt: expect.closeTo(mortgageDebt, 6),
+        })
+      }
+    }
+  })
+})
+
 describe('buildProjectionYears', () => {
+  it('includes both people, both super phases, all cash accounts and both mortgage splits', () => {
+    const account = (closingNominal: number): LedgerAccountMonth => ({
+      openingNominal: closingNominal, flowsNominal: {}, closingNominal,
+    })
+    const first = month('2027-06-01', 0.5, account(120), 0, 40, 0)
+    const projection = [{
+      ...first,
+      people: [...first.people, { ...first.people[0]!, id: 'p2' }],
+      ledger: {
+        nonSuperByPerson: { p1: account(120), p2: account(80) },
+        superAccumulationByPerson: { p1: account(400), p2: account(300) },
+        superRetirementByPerson: { p1: account(60), p2: account(40) },
+        emergencyFund: account(20), mortgageExcessOffset: account(14), retirementCashReserve: account(16),
+        privateDebt: account(900), deductibleDebt: account(100),
+      },
+    }]
+
+    expect(buildProjectionYears(result(projection), 'future')[0]!.closingTotals).toEqual({
+      outsideSuper: 200, super: 800, cash: 50, mortgageDebt: 1_000,
+    })
+    expect(buildProjectionYears(result(projection), 'today')[0]!.closingTotals).toEqual({
+      outsideSuper: 100, super: 400, cash: 25, mortgageDebt: 500,
+    })
+  })
+
   it('groups a mid-year projection and reconciles its future-dollar rows', () => {
     const rows = buildProjectionYears(result(), 'future')
     expect(rows).toHaveLength(2)

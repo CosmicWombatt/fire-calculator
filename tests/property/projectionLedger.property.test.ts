@@ -128,6 +128,10 @@ function yearAccounts({ accounts }: ProjectionYear) {
   ])
 }
 
+function peopleClosingTotal(accounts: Record<string, { closing: number }>) {
+  return Object.values(accounts).reduce((sum, { closing }) => sum + closing, 0)
+}
+
 function checkProjectionYears(id: string, result: FireResult) {
   for (const basis of ['today', 'future'] as const) {
     const rows = buildProjectionYears(result, basis)
@@ -139,6 +143,18 @@ function checkProjectionYears(id: string, result: FireResult) {
       )
       expectClose(employmentIncome, row.household.employmentIncome,
         `${context} sum of netEmploymentIncome + deductibleInterestTaxBenefit vs household.employmentIncome`)
+
+      const { accounts: closingAccounts, closingTotals } = row
+      const outsideSuper = peopleClosingTotal(closingAccounts.nonSuperByPerson)
+      const superTotal = peopleClosingTotal(closingAccounts.superAccumulationByPerson) +
+        peopleClosingTotal(closingAccounts.superRetirementByPerson)
+      const cash = closingAccounts.emergencyFund.closing + closingAccounts.mortgageExcessOffset.closing +
+        closingAccounts.retirementCashReserve.closing
+      const mortgageDebt = closingAccounts.privateDebt.closing + closingAccounts.deductibleDebt.closing
+      expectClose(closingTotals.outsideSuper, outsideSuper, `${context} closing outside super`)
+      expectClose(closingTotals.super, superTotal, `${context} closing super`)
+      expectClose(closingTotals.cash, cash, `${context} closing cash`)
+      expectClose(closingTotals.mortgageDebt, mortgageDebt, `${context} closing mortgage debt`)
 
       const accounts = yearAccounts(row)
       for (const [name, { opening, flows, inflationAdjustment, closing }] of accounts) {

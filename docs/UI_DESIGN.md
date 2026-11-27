@@ -2064,7 +2064,7 @@ Do not introduce a card around every tier. Use typography, whitespace and select
 - **Headline, 3 significant figures:** **Total investments needed at retirement**, **Investments needed to retire today**, and each strategy card's **Projected after-tax wealth** in the standalone Debt Recycling calculator (§3A). A card's signed difference from **Prioritise offset** is detail: it is calculated from the unrounded values and shown to $100. The **Highest projected** badge follows the unrounded values, even when two cards display the same amount.
 - **Detail, nearest $100:** every other projected amount in the results, charts and tables of both calculators.
 - **Whole dollars:** inputs, current balances, and **Maximum extra contribution included** (§10A), which is shown rounded down so it never exceeds the limit.
-- **Reconciliation tables, whole dollars:** **Projection by year** (§16) and the Debt Recycling **Year by year** (§3A), so a user can add up each row. The CSV exports are to the cent (§16).
+- **Yearly tables, whole dollars:** **Projection by year** (§16) and the Debt Recycling **Year by year** (§3A), whose rows a user can add up. The CSV exports are to the cent (§16).
 
 Rounding is half away from zero, and an amount that rounds to zero shows as $0 with no minus sign or plus sign. A headline amount under $100 shows to the nearest $1, because three significant figures never go finer than whole dollars. Rows that add to a headline total (§15) show the total at 3 significant figures and the other rows to $100; the derived row (the first row of the main breakdown, the adjustment in **How this total adds up**) is the displayed total less the other displayed rows, so the displayed rows add exactly. Rounded values are display only and never feed back into the calculation or the draft.
 
@@ -2336,7 +2336,7 @@ Do not state or imply ASIC approval or formal compliance with a relief instrumen
 
 The normal browser print flow must remain usable and produce an intelligible result/assumptions summary.
 
-There is no dedicated PDF export or compliance-retention store. The CSV and JSON exports (§16) are the way to keep a result outside the browser. In print, an expanded **Projection by year** shows its tables at full width with no scrolling region, in smaller text so each table fits the page width, with its header row repeated on each page.
+There is no dedicated PDF export or compliance-retention store. The CSV and JSON exports (§16) are the way to keep a result outside the browser. In print, an expanded **Projection by year** shows its table at full width with no scrolling region, in smaller text so it fits the page width, with its header row repeated on each page.
 
 Do not introduce server-side storage of user financial data to support printing/version retention.
 
@@ -2936,17 +2936,27 @@ One collapsed **Projection by year** disclosure (`projection_by_year`, `MODEL.md
 
 At its top, a two-option segmented control, a labelled radio group, **Today's dollars** (default) and **Future dollars**, chooses the basis. The choice is not saved. Switching changes the amounts but never the rows. Helper text:
 
-> **Each row is a financial year, July to June, and balances are at its end. In each balance table, the opening balance plus the changes equals the closing balance. Investment return is after any tax taken from returns; in retirement, tax on investments outside super is shown separately. In today's dollars, Inflation adjustment shows the effect of valuing each month in today's dollars. Future dollars are the amounts in the year they happen, which is how tax thresholds are set.**
+> **Each row is a financial year, July to June, and balances are at its end. Future dollars are the amounts in the year they happen, which is how tax thresholds are set. The monthly projection export has every account and line.**
 
-Each row is labelled by financial year (**2026–27**). A partial first or last row adds its months (**2026–27 (from Dec 2026)**, **2089–90 (to Aug 2089)**). The row with `retiredFromMonth` shows **Estimated retirement: Mar 2041**. The row with `firstUnfundedMonth` is marked **First unfunded month: Aug 2058**, with the helper **From this month, the projection can't fund every cost. Later rows assume the shortfall stays unpaid.** Each row shows each person's age at its end in whole completed years, from `exactAgeAtEndByPerson`. Once, directly above the first balance table: **Opening balances are after any offset cash above the useful amount is moved to investments, as the projection starts, so they can differ from what you entered.**
+Each row is labelled by financial year (**2026–27**). A partial first or last row adds its months (**2026–27 (from Dec 2026)**, **2089–90 (to Aug 2089)**). The row with `retiredFromMonth` shows **Estimated retirement: Mar 2041**. The row with `firstUnfundedMonth` is marked **First unfunded month: Aug 2058**, with the helper **From this month, the projection can't fund every cost. Later rows assume the shortfall stays unpaid.** Each row shows each person's age at its end in whole completed years, from `exactAgeAtEndByPerson`.
 
-The disclosure holds these tables, each one row per financial year, in this order:
+The disclosure holds one table (decided 27 November 2026, replacing the per-topic and per-account tables), caption **Projection by year**, one row per financial year, with these columns in order:
 
-1. **Income and tax**: for each person, **Gross employment income**, **Income tax**, **Medicare levy**, **Division 293 tax**, **Net employment income**; then the household **Age Pension** and **Investment tax in retirement**.
-2. **Spending**: **Living expenses**, **Mortgage**, **Total household spending**, **Withdrawn from investments and super**, **Unfunded**. These match the retirement graphs' **Inspect month** labels (§15).
-3. One balance table for each ledger account that is non-zero in any row (its opening, closing or any line): for each person in `inputs.people` order (**You**, then **Partner**), **Investments outside super**, **Super (accumulation)** and **Super (retirement phase)**; then **Emergency cash kept aside**, **Excess offset**, **Retirement cash reserve**, **Mortgage: private debt** and **Mortgage: deductible debt**. Person tables are headed with the person's label.
+| Column | Field (`MODEL.md` §17.2) |
+| --- | --- |
+| **Year** (the row label above, with ages and markers) | — |
+| **Net employment income** | `household.employmentIncome` |
+| **Age Pension** | `household.agePension` |
+| **Total household spending** | `household.householdSpending` |
+| **Withdrawn from investments and super** | `household.retirementPortfolioWithdrawals` |
+| **Investments outside super** | `closingTotals.outsideSuper` |
+| **Super** | `closingTotals.super` |
+| **Cash** | `closingTotals.cash` |
+| **Mortgage debt** | `closingTotals.mortgageDebt` |
 
-A balance table's columns are **Opening**, each ledger line that is non-zero in any row, **Inflation adjustment** (today's dollars only), and **Closing**. Line labels:
+A column is left out when its field is zero in every row (unrounded); **Year** is always shown. The column labels match the retirement graphs' **Inspect month** labels where they overlap (§15).
+
+The monthly projection CSV (below) names each ledger line as follows; this table is no longer used on screen:
 
 | Ledger line (`MODEL.md` §17.1) | Label |
 | --- | --- |
@@ -2975,7 +2985,7 @@ A balance table's columns are **Opening**, each ledger line that is non-zero in 
 | `paidOffFromOffset` | Paid off from offset |
 | `paidOffFromAssets` | Paid off from investments and super |
 
-Amounts are whole dollars, an exception to the $100 detail rounding (§14, `MODEL.md` §26), so a user can check each row; a row can differ by a few dollars from rounding. Decreases show with a minus sign. Tables use `<th scope>` headers. Each table scrolls sideways inside its own region when it is wider than the screen, with the year column fixed (§17); the region is focusable (`tabindex="0"`) and named after its table so a keyboard user can scroll it. The disclosure follows the calculation phase like the rest of Results (§13).
+Amounts are whole dollars, an exception to the $100 detail rounding (§14, `MODEL.md` §26). Decreases show with a minus sign. The table uses `<th scope>` headers. It scrolls sideways inside its own region when it is wider than the screen, with the year column fixed (§17); the region is focusable (`tabindex="0"`) and named after its table so a keyboard user can scroll it. The disclosure follows the calculation phase like the rest of Results (§13).
 
 ### Export
 
@@ -2992,10 +3002,10 @@ An **Export** group at the foot of Results holds two buttons and one line of tex
 1. **Month** (`YYYY-MM`), **Retired** (`yes` or `no`, from `hasRetired`), **Today's-dollar factor** (to 10 decimal places);
 2. for each person in `inputs.people` order, **<Person>: age** (completed years at the month's transaction date, as the engine's `exactAge`);
 3. for each person, **<Person>: gross employment income**, **income tax**, **Medicare levy**, **net employment income**, **contributions**, **contributions tax**, **Division 293 tax**;
-4. for each ledger account in the order of the balance tables above (each person's three accounts together, You then Partner, then the household accounts), **<Account>: opening**, one column per ledger line it uses in the order of the line-label table, and **<Account>: closing**. Person accounts are headed **<Person>: <Account>**, for example `You: Investments outside super: investment return`;
+4. for each ledger account, in this order: for each person in `inputs.people` order, **Investments outside super**, **Super (accumulation)** and **Super (retirement phase)**; then **Emergency cash kept aside**, **Excess offset**, **Retirement cash reserve**, **Mortgage: private debt** and **Mortgage: deductible debt**: **<Account>: opening**, one column per ledger line it uses in the order of the line-label table, and **<Account>: closing**. Person accounts are headed **<Person>: <Account>**, for example `You: Investments outside super: investment return`;
 5. **Household: employment income** (net employment income plus the deductible-interest tax benefit, so it can exceed the people's total), **tax**, **investment tax in retirement**, **living expenses**, **mortgage**, **Age Pension**, **total household spending**, **withdrawn from investments and super**, **unfunded**.
 
-Labels are those of the table, in sentence case after the first word. An account or line column is included only when it is present with a value other than 0 in some engine row. A spreadsheet total of a row's flows can differ from the closing balance by a few cents from rounding.
+Line labels are those of the line-label table above, in sentence case after the first word. An account or line column is included only when it is present with a value other than 0 in some engine row. A spreadsheet total of a row's flows can differ from the closing balance by a few cents from rounding.
 
 **Scenario summary JSON.** `JSON.stringify(summary, null, 2)` of an object built with keys in this order, with no trailing newline; dates are the engine's ISO date strings and absent optional fields are left out:
 
@@ -3508,6 +3518,7 @@ React does no arithmetic on engine values except the §15 display derivations (t
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **27 November 2026 (M5, user decision).** §16: **Projection by year** shows one high-level table (net employment income, Age Pension, total household spending, withdrawals, and closing totals for investments outside super, super, cash and mortgage debt) instead of the Income and tax, Spending and per-account balance tables; the line-label table now serves only the CSV, which keeps every account and line. §14 and §14A wording follows.
 - **27 November 2026 (M5 T0, user decisions D24).** §3: **Calculator version** next to the as-of date; **How the calculators have been checked** on About; the Results foot links. §3A: Debt Recycling **Year by year**, **Government values used** and **Export** inside **Details**. §14A: Government values list every version used with **Source** links, checked dates, use dates and values; Printing mentions the exports. §15: the **How this total adds up** disclosure shows the simulation adjustment; the order adds **Projection by year**, **Export** and the foot links. §16: **Projection by year** (financial-year tables with a today's or future dollars switch, whole dollars) and **Export** (monthly CSV and JSON scenario summary), replacing "no monthly projection table".
 - **26 November 2026 (M4 T5).** §23 Usage counts: the checkbox shows the user's choice and the browser's signal, not whether this build sends counts. Checking it after an unreadable load turns usage counts on for that page load.
 - **26 November 2026 (M4 T0, user decisions D2 and D23).** §23: the Cloudflare beacon is gone. Usage analytics is the page's own code (`MODEL.md` §25.1). The Content Security Policy drops the Cloudflare origins and allows connections to `https://ockercalcs.goatcounter.com/count`. New **Usage counts** subsection: the About page's **Privacy and usage counts** note and its **Send usage counts** checkbox, the `fire-calculator:analytics` key, the Global Privacy Control and Do Not Track notice, the couldn't-save and couldn't-read behaviour, and the added Home note and link (with no URL fragment). The production-build tests answer analytics requests locally. §3: About holds the usage-counts section.

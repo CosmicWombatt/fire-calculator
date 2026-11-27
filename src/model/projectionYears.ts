@@ -63,6 +63,12 @@ export interface ProjectionYear {
   }
   people: Record<string, PersonCashFlows>
   household: HouseholdCashFlows
+  closingTotals: {
+    outsideSuper: number
+    super: number
+    cash: number
+    mortgageDebt: number
+  }
 }
 
 export interface ProjectionExportRow {
@@ -185,6 +191,17 @@ export function buildProjectionYears(result: FireResult, basis: ProjectionYear['
       }
     }
 
+    const accounts = buildYearAccounts(months, basis, rows.at(-1)?.accounts)
+    const { nonSuperByPerson, superAccumulationByPerson, superRetirementByPerson,
+      emergencyFund, mortgageExcessOffset, retirementCashReserve, privateDebt, deductibleDebt } = accounts
+    const closingTotals = {
+      outsideSuper: Object.values(nonSuperByPerson).reduce((sum, { closing }) => sum + closing, 0),
+      super: Object.entries(superAccumulationByPerson).reduce((sum, [id, { closing }]) =>
+        sum + (closing + superRetirementByPerson[id]!.closing), 0),
+      cash: emergencyFund.closing + mortgageExcessOffset.closing + retirementCashReserve.closing,
+      mortgageDebt: privateDebt.closing + deductibleDebt.closing,
+    }
+
     rows.push({
       financialYearEnding,
       firstMonth: first.date,
@@ -195,9 +212,10 @@ export function buildProjectionYears(result: FireResult, basis: ProjectionYear['
       retiredFromMonth: months.some(({ date }) => date === result.fireDate) ? result.fireDate : null,
       firstUnfundedMonth: months.some(({ date }) => date === result.firstUnfundedMonthInProjection)
         ? result.firstUnfundedMonthInProjection : null,
-      accounts: buildYearAccounts(months, basis, rows.at(-1)?.accounts),
+      accounts,
       people: Object.fromEntries(people),
       household,
+      closingTotals,
     })
   }
   return rows

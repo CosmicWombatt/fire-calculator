@@ -3595,6 +3595,14 @@ export interface ProjectionYear {
     retirementPortfolioWithdrawals: number;
     unfundedCashFlow: number;
   };
+
+  // Household closing balances for the summary table (UI_DESIGN §16).
+  closingTotals: {
+    outsideSuper: number;   // Σ nonSuperByPerson closing
+    super: number;          // Σ superAccumulationByPerson + superRetirementByPerson closing
+    cash: number;           // emergencyFund + mortgageExcessOffset + retirementCashReserve closing
+    mortgageDebt: number;   // privateDebt + deductibleDebt closing, as a positive balance
+  };
 }
 ```
 
@@ -3603,6 +3611,8 @@ Rows follow the Australian financial year, July to June. The first and last rows
 In future dollars every amount is the nominal amount and `inflationAdjustment` is set to 0. In today's dollars each monthly amount is converted at its own month's `todayDollarFactor` before summing; a row's closing is the last month's closing at that month's factor; a row's opening is the previous row's closing, and the first row's opening is the first month's opening at factor 1, because the model-start balances are as-of-date amounts. The `inflationAdjustment` line takes up the difference, so every row satisfies `opening + Σ flows + inflationAdjustment = closing` on both bases, to the tolerance of invariant 92.
 
 In every row, the sum over people of `netEmploymentIncome + deductibleInterestTaxBenefit` equals `household.employmentIncome`.
+
+Each `closingTotals` field is the sum of the named accounts' `closing` on the row's basis, so the UI shows household totals without adding anything itself. Debt account balances are amounts owed, so `mortgageDebt` is positive while debt remains.
 
 `ProjectionYear` is not part of `FireResult`. Its amounts are nominal or real according to its `basis` field, the one place a field's meaning follows a tag (§17).
 
@@ -4184,7 +4194,7 @@ The following must hold for every valid projection. Each invariant restates a ru
 90. standalone embedded CGT used for buy-and-hold wealth reporting assumes zero employment/baseline labour income for hypothetical eventual disposal, while actual Stepped carry sales use entered accumulation-period taxable income (`DEBT_RECYCLING.md` §15.4).
 91. the standalone V1 scenario matrix has no generic investment-realisation dimension; voluntary sales occur only through Stepped carry/consolidation mechanics (`DEBT_RECYCLING.md` §2.4, §19).
 92. for every month of `projection` and every ledger account, `openingNominal + Σ flowsNominal = closingNominal` to a tolerance of `1e-6 × max(1, |closingNominal|)` (§17.1).
-93. to the tolerance of invariant 92: ledger continuity holds (each month's opening equals the previous month's closing, including across `fireDate`); the first month's openings are the state after the model-start allocation of §12.2; the `fireDate` month's openings, times that month's `todayDollarFactor`, equal `balancesAtFire` for the accounts it reports; the transfer pairs of §17.1 match each month; and each closing times `todayDollarFactor` equals the `...Real` field §17.1 maps it to. For every row of `buildProjectionYears` on both bases, `opening + Σ flows + inflationAdjustment = closing`, each row's opening equals the previous row's closing, and `inflationAdjustment` is 0 in future dollars (§17.2).
+93. to the tolerance of invariant 92: ledger continuity holds (each month's opening equals the previous month's closing, including across `fireDate`); the first month's openings are the state after the model-start allocation of §12.2; the `fireDate` month's openings, times that month's `todayDollarFactor`, equal `balancesAtFire` for the accounts it reports; the transfer pairs of §17.1 match each month; and each closing times `todayDollarFactor` equals the `...Real` field §17.1 maps it to. For every row of `buildProjectionYears` on both bases, `opening + Σ flows + inflationAdjustment = closing`, each row's opening equals the previous row's closing, `inflationAdjustment` is 0 in future dollars, and each `closingTotals` field equals the sum of its accounts' closings (§17.2).
 94. the same inputs, `MODEL_VERSION` and `asOfDate` give a deep-equal `FireResult` and Debt Recycling result on repeated runs, and after a structured clone through the worker boundary (§18.1).
 
 ## 23. Testing requirements
@@ -5190,6 +5200,7 @@ This section defines each engine term once. Other sections use the term and link
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **27 November 2026 (M5, user decision).** §17.2: `ProjectionYear` gains `closingTotals` (outside super, super, cash and mortgage debt), the household closing balances the **Projection by year** summary table shows (`UI_DESIGN.md` §16). §22 invariant 93 checks them.
 - **27 November 2026 (M5 T0, user decisions D24).** Added §17.1 Projection ledger: each `ProjectionMonth` carries a nominal per-account ledger (opening, signed flow lines from a closed list, closing), `todayDollarFactor` and `unfundedCashFlowReal`; `PersonProjection` gains gross employment income, income tax, Medicare levy and net employment income. Added §17.2: the engine's `buildProjectionYears` (financial-year rows on a today's-dollar or future-dollar basis, with an engine-computed inflation adjustment) and `buildProjectionExport` (monthly nominal export rows). §18: `modelVersion`, `firstUnfundedMonthInProjection`, `value` and `versionsUsed` in `ruleSetSummary`, and new §18.1 Calculator version and reproducibility. §22: invariants 92–94. §23.1: ledger, year-row, reproducibility, rule-summary and result-size tests. §24: the ledger is built only for the returned projection, with a 4 MB result budget. §25: export is now in v1, generated locally as a `Blob`; the network test covers exporting. §25.1: `export` is wired; new sections `projection_by_year` and `yearly_breakdown`; the Results method link sends `methodology`. §26: the collapsed **How this total adds up** disclosure shows the simulation adjustment; Results link to the method and to **How the calculators have been checked**; the "no dedicated export" sentence is replaced.
 
 - **26 November 2026 (M4 T4).** §25.1: `render_failed` takes its page from the URL path.

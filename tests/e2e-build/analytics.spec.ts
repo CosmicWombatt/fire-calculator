@@ -53,7 +53,7 @@ test('FIRE sends page views, result section opens and confirmed resets in order'
   expected.push('?p=fire-section-government-values&e=true')
   await expectSequence(requests, expected)
 
-  await page.getByText('Projection by year', { exact: true }).click()
+  await page.locator('summary').filter({ hasText: /^Projection by year$/ }).click()
   expected.push('?p=fire-section-projection-by-year&e=true')
   await expectSequence(requests, expected)
 

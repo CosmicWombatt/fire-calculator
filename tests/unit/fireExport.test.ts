@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import { beforeAll, expect, it, vi } from 'vitest'
 
 import { buildProjectionExport, calculateFirePlan } from '../../src/engine'
@@ -9,6 +11,12 @@ let result: ReturnType<typeof calculateFirePlan>
 
 beforeAll(() => {
   result = calculateFirePlan(exampleInputs)
+})
+
+it('preserves the example CSV byte for byte', () => {
+  const csv = buildFireProjectionCsv(result, exampleInputs)
+  expect(createHash('sha256').update(csv).digest('hex'))
+    .toBe('7667b1fdbf74fd4be7475409eac7f2b500962ba901da42cd48c4f8eac8200e11')
 })
 
 it('writes the nominal projection in the specified column order and CSV format', () => {

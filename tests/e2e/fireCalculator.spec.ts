@@ -1078,12 +1078,15 @@ for (const width of [1440, 390]) {
     await page.clock.setFixedTime(new Date('2026-08-01T12:00:00'))
     await openFirePlanner(page)
     await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
-    const summary = page.getByText('Projection by year', { exact: true })
+    const summary = page.locator('summary').filter({ hasText: /^Projection by year$/ })
     const disclosure = summary.locator('..')
     await expect(disclosure).toHaveJSProperty('open', false)
     await summary.focus()
     await page.keyboard.press('Enter')
-    const region = disclosure.getByRole('region', { name: 'Income and tax' })
+    await expect(disclosure.getByRole('region')).toHaveCount(1)
+    await expect(disclosure.getByRole('table')).toHaveCount(1)
+    const region = disclosure.getByRole('region', { name: 'Projection by year', exact: true })
+    await expect(region.getByRole('table', { name: 'Projection by year', exact: true })).toBeVisible()
     const years = region.locator('th[scope="row"]')
     const firstYearIncome = region.locator('tbody tr').first().locator('td').first()
     await expect(region).toBeVisible()
@@ -1106,11 +1109,6 @@ for (const width of [1440, 390]) {
       const yearOffset = await region.evaluate((element) =>
         element.querySelector('th[scope="row"]')!.getBoundingClientRect().left - element.getBoundingClientRect().left)
       expect(yearOffset).toBeCloseTo(0, 0)
-      const personHeading = region.getByRole('columnheader', { name: 'You', exact: true }).locator('span')
-      expect(await personHeading.evaluate((heading) =>
-        heading.getBoundingClientRect().left - heading.closest('table')!
-          .querySelector('th[scope="row"]')!.getBoundingClientRect().right,
-      )).toBeGreaterThanOrEqual(0)
     }
 
     await page.emulateMedia({ media: 'print' })
