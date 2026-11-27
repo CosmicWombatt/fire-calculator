@@ -7,6 +7,7 @@ export type AnalyticsSection =
   | 'methodology'
   | 'details'
   | 'loan_split_comparison'
+  | 'yearly_breakdown'
 export type AnalyticsErrorCode =
   | 'render_failed'
   | 'calculation_failed'
@@ -47,6 +48,7 @@ const sectionNames = {
   methodology: 'fire-section-methodology',
   details: 'dr-section-details',
   loan_split_comparison: 'dr-section-loan-split-comparison',
+  yearly_breakdown: 'dr-section-yearly-breakdown',
 } satisfies Record<AnalyticsSection, string>
 
 const resetNames = {

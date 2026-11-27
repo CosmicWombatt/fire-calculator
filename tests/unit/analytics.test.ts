@@ -40,6 +40,7 @@ describe('analytics event URLs', () => {
     { event: { type: 'section_opened', section: 'methodology' }, query: '?p=fire-section-methodology&e=true' },
     { event: { type: 'section_opened', section: 'details' }, query: '?p=dr-section-details&e=true' },
     { event: { type: 'section_opened', section: 'loan_split_comparison' }, query: '?p=dr-section-loan-split-comparison&e=true' },
+    { event: { type: 'section_opened', section: 'yearly_breakdown' }, query: '?p=dr-section-yearly-breakdown&e=true' },
     { event: { type: 'reset', calculator: 'fire' }, query: '?p=fire-reset&e=true' },
     { event: { type: 'reset', calculator: 'debt_recycling' }, query: '?p=dr-reset&e=true' },
     { event: { type: 'export', calculator: 'fire', format: 'csv' }, query: '?p=fire-export-csv&e=true' },

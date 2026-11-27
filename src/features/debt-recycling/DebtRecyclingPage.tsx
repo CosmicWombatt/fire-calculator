@@ -2,6 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { analytics } from '../../analytics'
 import { DebtRecyclingWealthChart } from './DebtRecyclingWealthChart'
+import { DebtRecyclingYears } from './DebtRecyclingYears'
+import { formatMonth, strategyLabel, trancheLabel } from './debtRecyclingYearsView'
+import {
+  buildDebtRecyclingScenarioSummary,
+  buildDebtRecyclingYearlyCsv,
+  debtRecyclingExportFileName,
+  selectedDebtRecyclingCases,
+  type DebtRecyclingExportKind,
+} from './debtRecyclingExport'
 import {
   identifyHighestOutcomeIds,
   ownershipId,
@@ -24,6 +33,7 @@ import { GovernmentValuesUsed } from '../calculator/GovernmentValuesUsed'
 import { MoneyInput, PercentInput } from '../calculator/NumericInput'
 import { localTodayISODate } from '../calculator/sessionDate'
 import { formatDetailMoney, formatHeadlineMoney, formatSignedDetailMoney } from '../displayMoney'
+import { downloadFile } from '../downloadFile'
 import {
   debtRecyclingInputFromDraft,
   defaultDebtRecyclingDraft,
@@ -38,12 +48,6 @@ import {
   saveDebtRecyclingDraft,
 } from './debtRecyclingPersistence'
 
-const month = new Intl.DateTimeFormat('en-AU', {
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'UTC',
-})
-
 const asOfDateFormat = new Intl.DateTimeFormat('en-AU', {
   day: 'numeric',
   month: 'short',
@@ -51,18 +55,9 @@ const asOfDateFormat = new Intl.DateTimeFormat('en-AU', {
   timeZone: 'UTC',
 })
 
-function formatMonth(date: string): string {
-  const [year, monthNumber] = date.split('-').map(Number)
-  return month.format(new Date(Date.UTC(year!, monthNumber! - 1, 1)))
-}
-
 function ownershipLabel(value: InvestmentOwnership): string {
   if (value.type === 'joint50') return 'Joint 50/50'
   return value.personId === 'you' ? 'You' : 'Partner'
-}
-
-function trancheLabel(value: { type: 'fixed'; trancheNominal: number } | { type: 'ladder' }): string {
-  return value.type === 'ladder' ? 'Stepped' : `$${value.trancheNominal / 1_000}k splits`
 }
 
 interface CalculatedDebtRecyclingResult {
@@ -202,9 +197,7 @@ function DraftField({
 }
 
 export function DebtRecyclingResults({ result, input, phase, announcement }: CalculatedDebtRecyclingResult & { phase: CalculationPhase; announcement: string }) {
-  const selectedDirect = result.directInvest.cases.find((item) => ownershipId(item.directOwnership) === ownershipId(input.ownership))!
-  const selectedDr = result.debtRecycle.cases.find((item) => ownershipId(item.directOwnership) === ownershipId(input.ownership) && ownershipId(item.debtRecyclingOwnership) === ownershipId(input.debtRecyclingOwnership) && trancheStrategyId(item.trancheStrategy) === trancheStrategyId(input.recyclingTrancheStrategy))!
-  const offset = result.offset.cases.find((item) => item.id === selectedDr.matchedOffsetCaseId)!
+  const { offset, direct: selectedDirect, debtRecycle: selectedDr } = selectedDebtRecyclingCases(result, input)
   const split = result.debtRecycle.trancheComparisons.find((group) => group.id === `debt_tranche|direct:${ownershipId(input.ownership)}|recycled:${ownershipId(input.debtRecyclingOwnership)}`)!
   const visibleOutcomes = [
     { id: 'offset', label: 'Prioritise offset', wealth: offset.result.afterTaxStrategyWealthReal },
@@ -213,7 +206,7 @@ export function DebtRecyclingResults({ result, input, phase, announcement }: Cal
   ]
   const winningIds = new Set(identifyHighestOutcomeIds(visibleOutcomes.map(({ id, wealth }) => ({ id, afterTaxStrategyWealthReal: wealth }))))
   const selectedApproach = trancheLabel(selectedDr.trancheStrategy)
-  const chartSeries = result.selectedWealthSeries.map((series) => series.strategyId === 'offset' ? { ...series, label: 'Prioritise offset' } : series)
+  const chartSeries = result.selectedWealthSeries.map((series) => ({ ...series, label: strategyLabel(series) }))
   return <section className="dr-results" aria-labelledby="dr-results-heading">
     <header className="dr-results__header">
       <div>
@@ -250,10 +243,37 @@ export function DebtRecyclingResults({ result, input, phase, announcement }: Cal
             })}</tbody></table></div>
           </div>
         </details>
+        <DebtRecyclingYears series={result.selectedWealthSeries} />
         <GovernmentValuesUsed summary={result.ruleSetSummary} />
         <section><h3>Assumptions and limitations</h3><ul><li>All three strategies start with the same allocatable cash and monthly excess cash and use the same comparison date.</li><li>Returns are deterministic assumptions, home value is excluded, and lender split fees, brokerage and administration are not modelled.</li><li>The calculator assumes recycled borrowing is kept separate and used only for the modelled investments. It does not determine whether interest on your actual loan is tax deductible.</li><li>Fixed strategies use repeated equal-sized loan splits plus a final residual. Stepped uses at most one $25k, $50k, $100k, $200k, $400k and higher standard split, plus a final residual where required.</li><li>Normal Stepped progression uses another $25k of fresh cash plus eligible lower-rung sale proceeds to carry into the next higher planned split. Every carry holding must be more than 12 months old; otherwise, or when funding is insufficient, cash waits rather than creating a duplicate split.</li><li>The final remainder keeps the loan structure equal to the actual loan balance without duplicate split sizes. It may require more than $25k of fresh cash at the end.</li><li>CGT on investments still held assumes eventual sale after employment income has ceased. An actual Stepped sale uses the entered taxable income for that owner.</li><li>Loan splits required is a structural model indicator, not a guarantee of lender product limits, minimum split sizes or account administration.</li></ul></section>
+        <DebtRecyclingExport result={result} input={input} phase={phase} />
       </div>
     </details>
+  </section>
+}
+
+function DebtRecyclingExport({ result, input, phase }: CalculatedDebtRecyclingResult & { phase: CalculationPhase }) {
+  const disabled = phase !== 'current'
+  const description = disabled ? 'dr-export-availability' : undefined
+
+  function save(kind: DebtRecyclingExportKind) {
+    if (disabled) return
+    const content = kind === 'csv'
+      ? buildDebtRecyclingYearlyCsv(result, input)
+      : buildDebtRecyclingScenarioSummary(result, input)
+    const mimeType = kind === 'csv' ? 'text/csv;charset=utf-8' : 'application/json'
+    downloadFile(content, debtRecyclingExportFileName(kind, result), mimeType)
+    analytics.exportFile('debt_recycling', kind)
+  }
+
+  return <section className="dr-export" aria-labelledby="dr-export-heading">
+    <h3 id="dr-export-heading">Export</h3>
+    <div className="dr-export__actions">
+      <button type="button" disabled={disabled} aria-describedby={description} onClick={() => save('csv')}>Download yearly breakdown (CSV)</button>
+      <button type="button" disabled={disabled} aria-describedby={description} onClick={() => save('summary')}>Download scenario summary</button>
+    </div>
+    {disabled && <p id={description}>Available when results are up to date.</p>}
+    <p>These files contain the figures you entered, including taxable income. They're created on this device and aren't sent anywhere.</p>
   </section>
 }
 

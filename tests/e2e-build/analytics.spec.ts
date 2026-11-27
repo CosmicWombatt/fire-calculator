@@ -91,7 +91,7 @@ test('FIRE sends page views, result section opens and confirmed resets in order'
   await expectSequence(requests, expected)
 })
 
-test('Debt Recycling sends only the two result section opens and the confirmed reset', async ({ page, requests }) => {
+test('Debt Recycling sends only the result section opens, exports and confirmed reset', async ({ page, requests }) => {
   const expected = ['?p=/debt-recycling']
 
   await page.goto('/debt-recycling')
@@ -113,6 +113,31 @@ test('Debt Recycling sends only the two result section opens and the confirmed r
   await page.getByText('Compare loan split strategies', { exact: true }).click()
   expected.push('?p=dr-section-loan-split-comparison&e=true')
   await expectSequence(requests, expected)
+
+  const beforeYearly = requests.length
+  const yearly = page.getByText('Year by year', { exact: true })
+  await yearly.click()
+  const yearlyEvents = ['?p=dr-section-yearly-breakdown&e=true']
+  expected.push(...yearlyEvents)
+  await expectSequence(requests, expected)
+  await yearly.click()
+  await yearly.click()
+
+  for (const [label, format] of [
+    ['Download yearly breakdown (CSV)', 'csv'],
+    ['Download scenario summary', 'summary'],
+  ]) {
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: label, exact: true }).click(),
+    ])
+    expect(await download.failure()).toBeNull()
+    const query = `?p=dr-export-${format}&e=true`
+    yearlyEvents.push(query)
+    expected.push(query)
+    await expectSequence(requests, expected)
+  }
+  expect(requests.slice(beforeYearly).map(({ url }) => new URL(url).search)).toEqual(yearlyEvents)
 
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Reset Debt Recycling calculator', exact: true }).click()

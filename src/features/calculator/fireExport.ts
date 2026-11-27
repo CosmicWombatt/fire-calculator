@@ -1,6 +1,7 @@
 import { buildProjectionExport, type FireInputs, type FireResult } from '../../engine'
 import type { ProjectionExportRow } from '../../model/projectionYears'
 import type { LedgerAccountMonth, LedgerFlow } from '../../types/projection'
+import { cents, csvRows } from '../csv'
 import { personLabel } from './fireResultView'
 import {
   balanceLabels,
@@ -16,22 +17,6 @@ import {
 export type FireExportKind = 'csv' | 'summary'
 
 type CsvColumn = { label: string; cell: (row: ProjectionExportRow) => string }
-
-const centsFormatter = new Intl.NumberFormat('en-US', {
-  useGrouping: false,
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-})
-
-function cents(value: number): string {
-  // Intl rounds decimal ties away from zero.
-  const formatted = centsFormatter.format(value)
-  return formatted === '-0.00' ? '0.00' : formatted
-}
-
-function csvField(value: string): string {
-  return /[,"\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value
-}
 
 function afterPrefix(label: string): string {
   // Keep the existing proper names (Medicare, Division 293, Age Pension).
@@ -118,10 +103,10 @@ export function buildFireProjectionCsv(result: FireResult, _inputs: FireInputs):
     columns.push({ label: `Household: ${afterPrefix(title)}`, cell: (row) => cents(row.household[key]) })
   }
 
-  return [
-    columns.map(({ label }) => csvField(label)).join(','),
-    ...rows.map((row) => columns.map(({ cell }) => csvField(cell(row))).join(',')),
-  ].join('\r\n')
+  return csvRows([
+    columns.map(({ label }) => label),
+    ...rows.map((row) => columns.map(({ cell }) => cell(row))),
+  ])
 }
 
 export function buildFireScenarioSummary(result: FireResult, inputs: FireInputs): string {
