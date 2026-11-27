@@ -185,6 +185,21 @@ describe('analytics tracking', () => {
     ])
   })
 
+  it('sends the projection disclosure once per FIRE page view', () => {
+    const { analytics, send } = recordAnalytics()
+    const event = endpoint + '?p=fire-section-projection-by-year&e=true'
+
+    analytics.pageView('fire')
+    analytics.sectionOpened('projection_by_year')
+    analytics.sectionOpened('projection_by_year')
+    expect(send.mock.calls).toEqual([[endpoint + '?p=/fire'], [event]])
+
+    analytics.pageView('home')
+    analytics.pageView('fire')
+    analytics.sectionOpened('projection_by_year')
+    expect(send.mock.calls.slice(2)).toEqual([[endpoint + '?p=/'], [endpoint + '?p=/fire'], [event]])
+  })
+
   it('counts every reset and export', () => {
     const { analytics, send } = recordAnalytics()
 

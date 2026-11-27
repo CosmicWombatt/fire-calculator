@@ -32,6 +32,7 @@ async function resolveNoFireResult(page: Page): Promise<void> {
     fireNumberTodayReal: null,
     targetAge: 95,
     superAccessByPerson: {},
+    projection: [],
     ruleSetSummary: {},
     warnings: [],
   }))
@@ -1066,3 +1067,53 @@ test('has no responsive overflow and keeps key results printable', async ({ page
   await expect(page.getByText('Important assumptions')).toBeVisible()
   await expect(page.locator('.results-panel')).not.toBeEmpty()
 })
+
+for (const width of [1440, 390]) {
+  test(`switches projection dollar basis without changing years at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.clock.setFixedTime(new Date('2026-08-01T12:00:00'))
+    await openFirePlanner(page)
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
+    const summary = page.getByText('Projection by year', { exact: true })
+    const disclosure = summary.locator('..')
+    await expect(disclosure).toHaveJSProperty('open', false)
+    await summary.focus()
+    await page.keyboard.press('Enter')
+    const region = disclosure.getByRole('region', { name: 'Income and tax' })
+    const years = region.locator('th[scope="row"]')
+    const firstYearIncome = region.locator('tbody tr').first().locator('td').first()
+    await expect(region).toBeVisible()
+    const today = await firstYearIncome.textContent()
+    const labels = await years.allTextContents()
+    expect(labels.length).toBeGreaterThan(1)
+    const todayRadio = disclosure.getByRole('radio', { name: "Today's dollars" })
+    await expect(todayRadio).toBeChecked()
+    await todayRadio.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(disclosure.getByRole('radio', { name: 'Future dollars' })).toBeChecked()
+    await expect(firstYearIncome).not.toHaveText(today!)
+    expect(await years.allTextContents()).toEqual(labels)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+
+    if (width === 390) {
+      await region.focus()
+      await page.keyboard.press('ArrowRight')
+      await expect.poll(() => region.evaluate((element) => element.scrollLeft)).toBeGreaterThan(15)
+      const yearOffset = await region.evaluate((element) =>
+        element.querySelector('th[scope="row"]')!.getBoundingClientRect().left - element.getBoundingClientRect().left)
+      expect(yearOffset).toBeCloseTo(0, 0)
+      const personHeading = region.getByRole('columnheader', { name: 'You', exact: true }).locator('span')
+      expect(await personHeading.evaluate((heading) =>
+        heading.getBoundingClientRect().left - heading.closest('table')!
+          .querySelector('th[scope="row"]')!.getBoundingClientRect().right,
+      )).toBeGreaterThanOrEqual(0)
+    }
+
+    await page.emulateMedia({ media: 'print' })
+    await expect(region).toHaveCSS('overflow-x', 'visible')
+    await expect(region.locator('thead')).toHaveCSS('display', 'table-header-group')
+    expect(await region.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(
+      await region.evaluate((element) => element.clientWidth),
+    )
+  })
+}

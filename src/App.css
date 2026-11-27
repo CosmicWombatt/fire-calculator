@@ -572,6 +572,45 @@ div.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 
   .sequence-risk__scenario > summary strong { text-align: left; }
   .sequence-risk__diagnostics { padding-left: 12px; }
 }
+.projection-by-year {
+  --projection-year-width: 9.5rem;
+  margin-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+.projection-by-year > summary {
+  min-height: 44px; align-content: center; cursor: pointer; color: var(--brand-navy); font-weight: 650;
+}
+.projection-by-year > summary:hover { background: var(--color-surface-subtle); }
+.projection-by-year :is(summary, [role="region"]):focus-visible {
+  outline: 2px solid var(--color-focus); outline-offset: 2px;
+}
+.projection-by-year__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-top: 8px; }
+.projection-by-year__body > .segmented-control { width: min(100%, 320px); }
+.projection-by-year__body > p { color: var(--color-text-muted); font-size: 14px; line-height: 1.45; }
+.projection-by-year__region { overflow-x: auto; }
+.projection-by-year table {
+  width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; font-variant-numeric: tabular-nums;
+}
+.projection-by-year caption {
+  color: var(--brand-navy); font-weight: 650; text-align: left; padding-bottom: 6px;
+}
+.projection-by-year :is(th, td) {
+  padding: 6px 8px; border-bottom: 1px solid var(--color-border); text-align: right; vertical-align: top;
+}
+.projection-by-year thead th { background: var(--color-surface-subtle); color: var(--brand-navy); }
+.projection-by-year thead th[scope="colgroup"] { text-align: left; }
+.projection-by-year thead th[scope="colgroup"] > span {
+  display: inline-block; position: sticky; left: calc(var(--projection-year-width) + 8px);
+}
+.projection-by-year thead th[scope="col"] { min-width: 5.5rem; }
+.projection-by-year td { white-space: nowrap; }
+.projection-by-year :is(th[scope="row"], thead tr:first-child > th:first-child) {
+  position: sticky; left: 0; z-index: 1; min-width: var(--projection-year-width); text-align: left; border-right: 1px solid var(--color-border);
+}
+.projection-by-year th[scope="row"] { background: var(--color-surface); font-weight: 650; }
+.projection-by-year th[scope="row"] :is(span, strong) { display: block; }
+.projection-by-year th[scope="row"] span { color: var(--color-text-muted); font-weight: 400; }
+
 .important-assumptions {
   margin: 16px 0 20px;
   border-block: 1px solid var(--border, #d9dde2);
@@ -723,4 +762,20 @@ div.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 
   .dr-outcome-grid strong { font-size: 24px; }
   .app-footer { align-items: flex-start; flex-direction: column; }
 }
-@media print { .product-header, .calculator-header, .example-scenario, .section-nav, .input-panel, .app-footer, .calculation-status, .chart-inspector { display: none !important; } .workspace { display: block !important; } .results-panel { position: static !important; max-height: none !important; overflow: visible !important; } }
+@media print {
+  .product-header, .calculator-header, .example-scenario, .section-nav, .input-panel, .app-footer, .calculation-status, .chart-inspector { display: none !important; }
+  .workspace { display: block !important; }
+  .results-panel { position: static !important; max-height: none !important; overflow: visible !important; }
+  .results-panel > .projection-by-year { max-width: none; }
+  .projection-by-year__body { display: block; }
+  .projection-by-year__body > * + * { margin-top: 8pt; }
+  .projection-by-year__region { overflow: visible; }
+  .projection-by-year table { table-layout: fixed; font-size: 7pt; }
+  .projection-by-year thead { display: table-header-group; }
+  .projection-by-year__year { width: 15%; }
+  .projection-by-year :is(th, td) { padding: 2pt; white-space: normal; overflow-wrap: anywhere; }
+  .projection-by-year thead th[scope="col"] { min-width: 0; }
+  .projection-by-year :is(th[scope="row"], thead tr:first-child > th:first-child) { position: static; min-width: 0; }
+  .projection-by-year thead th[scope="colgroup"] > span { position: static; }
+  .projection-by-year tr { break-inside: avoid; }
+}

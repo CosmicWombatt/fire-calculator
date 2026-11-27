@@ -2309,7 +2309,7 @@ Do not state or imply ASIC approval or formal compliance with a relief instrumen
 
 The normal browser print flow must remain usable and produce an intelligible result/assumptions summary.
 
-There is no dedicated PDF export or compliance-retention store. The CSV and JSON exports (§16) are the way to keep a result outside the browser. In print, an expanded **Projection by year** shows its tables at full width with no scrolling region; a table wider than the page continues on the next page with the year column repeated.
+There is no dedicated PDF export or compliance-retention store. The CSV and JSON exports (§16) are the way to keep a result outside the browser. In print, an expanded **Projection by year** shows its tables at full width with no scrolling region, in smaller text so each table fits the page width, with its header row repeated on each page.
 
 Do not introduce server-side storage of user financial data to support printing/version retention.
 
@@ -2911,7 +2911,7 @@ At its top, a two-option segmented control, a labelled radio group, **Today's do
 
 > **Each row is a financial year, July to June, and balances are at its end. In each balance table, the opening balance plus the changes equals the closing balance. Investment return is after any tax taken from returns; in retirement, tax on investments outside super is shown separately. In today's dollars, Inflation adjustment shows the effect of valuing each month in today's dollars. Future dollars are the amounts in the year they happen, which is how tax thresholds are set.**
 
-Each row is labelled by financial year (**2026–27**). A partial first or last row adds its months (**2026–27 (from Dec 2026)**, **2089–90 (to Aug 2089)**). The row with `retiredFromMonth` shows **Estimated retirement: Mar 2041**. The row with `firstUnfundedMonth` is marked **First unfunded month: Aug 2058**, with the helper **From this month, the projection can't fund every cost. Later rows assume the shortfall stays unpaid.** Each row shows each person's age at its end in whole completed years, from `exactAgeAtEndByPerson`. Under the first row: **Opening balances are after any offset cash above the useful amount is moved to investments, as the projection starts, so they can differ from what you entered.**
+Each row is labelled by financial year (**2026–27**). A partial first or last row adds its months (**2026–27 (from Dec 2026)**, **2089–90 (to Aug 2089)**). The row with `retiredFromMonth` shows **Estimated retirement: Mar 2041**. The row with `firstUnfundedMonth` is marked **First unfunded month: Aug 2058**, with the helper **From this month, the projection can't fund every cost. Later rows assume the shortfall stays unpaid.** Each row shows each person's age at its end in whole completed years, from `exactAgeAtEndByPerson`. Once, directly above the first balance table: **Opening balances are after any offset cash above the useful amount is moved to investments, as the projection starts, so they can differ from what you entered.**
 
 The disclosure holds these tables, each one row per financial year, in this order:
 

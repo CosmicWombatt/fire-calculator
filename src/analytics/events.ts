@@ -3,6 +3,7 @@ export type AnalyticsCalculator = 'fire' | 'debt_recycling'
 export type AnalyticsSection =
   | 'important_assumptions'
   | 'government_values'
+  | 'projection_by_year'
   | 'methodology'
   | 'details'
   | 'loan_split_comparison'
@@ -42,6 +43,7 @@ const pagePaths = {
 const sectionNames = {
   important_assumptions: 'fire-section-important-assumptions',
   government_values: 'fire-section-government-values',
+  projection_by_year: 'fire-section-projection-by-year',
   methodology: 'fire-section-methodology',
   details: 'dr-section-details',
   loan_split_comparison: 'dr-section-loan-split-comparison',

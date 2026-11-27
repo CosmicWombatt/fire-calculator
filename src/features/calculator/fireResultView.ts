@@ -35,7 +35,7 @@ export interface SecondaryFireResultView {
   estimatedDebtRecyclingTaxBenefit: number | null
 }
 
-const personLabel = (id: string, index: number) => id === 'you' ? 'You' : id === 'partner' ? 'Partner' : index === 0 ? 'You' : 'Partner'
+export const personLabel = (id: string, index: number) => id === 'you' ? 'You' : id === 'partner' ? 'Partner' : index === 0 ? 'You' : 'Partner'
 
 function hasSolverFailure(result: FireResult): boolean {
   return result.warnings.some(({ code }) => code === 'SOLVER_FAILED_TO_BRACKET')

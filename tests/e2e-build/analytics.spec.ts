@@ -53,6 +53,10 @@ test('FIRE sends page views, result section opens and confirmed resets in order'
   expected.push('?p=fire-section-government-values&e=true')
   await expectSequence(requests, expected)
 
+  await page.getByText('Projection by year', { exact: true }).click()
+  expected.push('?p=fire-section-projection-by-year&e=true')
+  await expectSequence(requests, expected)
+
   await page.getByRole('button', { name: 'Methodology and assumptions' }).click()
   expected.push('?p=fire-section-methodology&e=true', '?p=/')
   await expectSequence(requests, expected)

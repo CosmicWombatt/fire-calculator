@@ -21,6 +21,7 @@ import { AssumptionsSection } from './features/calculator/AssumptionsSection'
 import { MortgageSection } from './features/calculator/MortgageSection'
 import { ExpensesSection } from './features/calculator/ExpensesSection'
 import { localTodayISODate } from './features/calculator/sessionDate'
+import { ProjectionByYear } from './features/calculator/ProjectionByYear'
 import { SecondaryFireResults } from './features/calculator/SecondaryFireResults'
 import { solverFailureLines } from './features/calculator/fireResultView'
 import { YourPlanSection } from './features/calculator/YourPlanSection'
@@ -241,6 +242,7 @@ export function FireOutcome({ result, assumptionLines, phase, exampleScenario, s
           <p className="results-panel__context">Your retirement strategy is ready from {formatDate(result.strategyReadyDate)}, but no final planned retirement date is found within the current plan horizon.</p>
         )}
         <PlanningContext result={result} />
+        <ProjectionByYear result={result} />
         <ImportantAssumptions result={result} lines={assumptionLines} />
         <ResultsFoot onOpenMethodology={onOpenMethodology} />
       </section>
@@ -289,6 +291,7 @@ export function FireOutcome({ result, assumptionLines, phase, exampleScenario, s
 
       <SecondaryFireResults result={result} />
       <PlanningContext result={result} />
+      <ProjectionByYear result={result} />
       <ImportantAssumptions result={result} lines={assumptionLines} />
       <ResultsFoot onOpenMethodology={onOpenMethodology} />
     </section>

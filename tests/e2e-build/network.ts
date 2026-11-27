@@ -12,7 +12,7 @@ export const sentinels = [
 ]
 
 const analyticsEndpoint = 'https://ockercalcs.goatcounter.com/count'
-const analyticsSearch = /^\?p=(\/|\/fire|\/debt-recycling|\/about|fire-section-(important-assumptions|government-values|methodology)|dr-section-(details|loan-split-comparison)|(fire|dr)-reset|(fire|dr)-export-(csv|summary)|error-[a-z]+(-[a-z]+)*-(home|fire|dr|about))(&e=true)?(&r=https?%3A%2F%2F[^&]+)?$/
+const analyticsSearch = /^\?p=(\/|\/fire|\/debt-recycling|\/about|fire-section-(important-assumptions|government-values|projection-by-year|methodology)|dr-section-(details|loan-split-comparison)|(fire|dr)-reset|(fire|dr)-export-(csv|summary)|error-[a-z]+(-[a-z]+)*-(home|fire|dr|about))(&e=true)?(&r=https?%3A%2F%2F[^&]+)?$/
 
 export interface RecordedRequest {
   method: string

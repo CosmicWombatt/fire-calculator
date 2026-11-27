@@ -35,6 +35,11 @@ export function formatMoney(value: number): string {
   return money.format(value === 0 ? 0 : value)
 }
 
+export function formatWholeDollars(value: number): string {
+  const rounded = roundAmount(value, 1)
+  return rounded < 0 ? `−${formatMoney(Math.abs(rounded))}` : formatMoney(rounded)
+}
+
 export function formatHeadlineMoney(value: number): string {
   return formatMoney(roundHeadlineAmount(value))
 }
