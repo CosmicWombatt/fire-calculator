@@ -7,7 +7,7 @@ import ockerCalcsLogo from './assets/brand/ocker-calcs-logo.png'
 import { calculateExactAge, type FireInputs, type FireResult, type ModelWarning } from './engine'
 import type { CalculationPhase } from './features/calculator/calculationLifecycle'
 import { exampleInputs } from './features/calculator/exampleInputs'
-import { buildGovernmentValuesView, type GovernmentValueSource } from './features/calculator/governmentValuesView'
+import { GovernmentValuesUsed } from './features/calculator/GovernmentValuesUsed'
 import {
   householdDraftFromInputs,
   withYourHome,
@@ -304,7 +304,6 @@ function PlanningContext({ result }: { result: FireResult }) {
 }
 
 function ImportantAssumptions({ result, lines }: { result: FireResult; lines: readonly string[] }) {
-  const governmentValues = buildGovernmentValuesView(result.ruleSetSummary, result.asOfDate, result.projectionEndDate)
   const attentionCodes = new Set([
     'AUTHORITATIVE_SIMULATION_INCONSISTENCY',
     'SOLVER_FAILED_TO_BRACKET',
@@ -339,21 +338,7 @@ function ImportantAssumptions({ result, lines }: { result: FireResult; lines: re
       <p className="reliance-note">These results are estimates based on your inputs and assumptions. They can change if your circumstances, the assumptions or future government rules change. This calculator does not recommend any financial product. For personal tax or financial-product decisions, consider advice from an appropriately licensed professional.</p>
       </div>
     </details>
-    <details className="rule-provenance" onToggle={(event) => {
-      if (event.currentTarget.open && event.target === event.currentTarget) analytics.sectionOpened('government_values')
-    }}><summary>Government values used</summary>
-      {governmentValues.families.map(({ label, asOf, projectionEnd, projectedValues }) => <section key={label}>
-        <h3>{label}</h3>
-        <dl>
-          <div><dt>As at {formatDate(governmentValues.asOfDate)}</dt><dd>{formatGovernmentValueSource(asOf)}</dd></div>
-          <div><dt>At plan end ({formatDate(governmentValues.projectionEndDate)})</dt><dd>{formatGovernmentValueSource(projectionEnd)}</dd></div>
-        </dl>
-        {projectedValues.length > 0 && <ul>{projectedValues.map(({ label, method, from, proxy, roundingMethod }, index) => <li key={index}>
-          {label}: {method}{from ? ` from ${formatDate(from)}` : ''}{proxy ? `, using ${proxy}` : ''}.{roundingMethod ? ` Rounding: ${roundingMethod}.` : ''}
-        </li>)}</ul>}
-      </section>)}
-      {governmentValues.methodology && <p>Inflation proxy {(governmentValues.methodology.cpiProxy * 100).toFixed(1)}%; national wage-growth proxy {(governmentValues.methodology.nationalNominalWageGrowthProxy * 100).toFixed(1)}%.</p>}
-    </details>
+    <GovernmentValuesUsed summary={result.ruleSetSummary} onOpen={() => analytics.sectionOpened('government_values')} />
   </div>
 }
 
@@ -392,14 +377,6 @@ function warningDetail(warning: ModelWarning): string {
     UNSUPPORTED_RULE_INDEXATION: 'A required future government value could not be estimated using a supported method.',
     CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED: 'The simplified future-CGT calculation may not reproduce exemptions available in some circumstances, including relevant Age Pension cases.',
   } as Record<string, string>)[code] ?? 'Part of this result could not be calculated reliably. Review the inputs before relying on this result.'
-}
-
-function formatGovernmentValueSource(source: GovernmentValueSource): string {
-  if (!source.available) return 'Not available'
-  const from = formatDate(source.effectiveFrom)
-  return source.effectiveTo
-    ? `${source.sourceName}, effective ${from} to ${formatDate(source.effectiveTo)}`
-    : `${source.sourceName}, effective from ${from}`
 }
 
 function ProductHeader({ view, onNavigate }: { view: ProductView; onNavigate: (view: ProductView) => void }) {

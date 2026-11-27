@@ -581,11 +581,26 @@ test('discloses active warnings and government-rule provenance without a complia
   await summary.focus()
   await summary.press('Enter')
   const maximumRate = provenance.getByText('Maximum Age Pension rate: Estimated using an approximation from 20 Mar 2027, using your Inflation assumption. Rounding: unrounded.', { exact: true })
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    await expect(provenance.getByRole('heading', { name: 'Age Pension', exact: true })).toBeVisible()
-    await expect(provenance.getByText('As at 1 Aug 2026', { exact: true })).toHaveCount(4)
-    await expect(provenance.getByText(/^At plan end \(/)).toHaveCount(4)
+    for (const name of ['Income tax', 'Medicare levy', 'Super rules', 'Age Pension']) {
+      await expect(provenance.getByRole('heading', { name, exact: true })).toBeVisible()
+    }
+    const links = provenance.getByRole('link', { name: 'Source', exact: true })
+    await expect(links).toHaveCount(6)
+    for (const link of await links.all()) {
+      await expect(link).toHaveAttribute('target', '_blank')
+      await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    }
+    const laterTaxValues = provenance.getByText('Show values', { exact: true }).first()
+    const laterTaxTable = provenance.getByRole('cell', { name: '14%', exact: true })
+    await expect(laterTaxTable).toBeHidden()
+    await laterTaxValues.focus()
+    await laterTaxValues.press('Enter')
+    await expect(laterTaxTable).toBeVisible()
+    await laterTaxValues.press('Enter')
+    await expect(laterTaxTable).toBeHidden()
+    await expect(provenance).not.toContainText(/At plan end|residentRates/)
     await expect(maximumRate).toBeVisible()
     await expect(provenance).not.toContainText('Known legislated value')
     expect(await provenance.evaluate((detail) => detail.scrollWidth <= detail.clientWidth)).toBe(true)

@@ -4,6 +4,17 @@ const money = new Intl.NumberFormat('en-AU', {
   maximumFractionDigits: 0,
 })
 
+const cents = new Intl.NumberFormat('en-AU', {
+  style: 'currency',
+  currency: 'AUD',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+export function formatCents(value: number): string {
+  return cents.format(value === 0 ? 0 : value)
+}
+
 function roundAmount(value: number, step: number): number {
   const rounded = Math.sign(value) * Math.round(Math.abs(value) / step) * step
   return rounded === 0 ? 0 : rounded

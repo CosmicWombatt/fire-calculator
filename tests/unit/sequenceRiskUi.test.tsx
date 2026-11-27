@@ -95,21 +95,24 @@ function renderFireOutcome(result: FireResult, assumptionLines: readonly string[
 describe('result assumptions and warnings', () => {
   it('shows source dates and per-value projections in Government values used', () => {
     const html = renderFireOutcome(calculateFirePlan(exampleInputs))
-    const provenance = html.match(/<details class="rule-provenance">.*?<\/details>/)?.[0]
+    const provenance = html.slice(html.indexOf('<details class="rule-provenance">'))
 
     expect(provenance).toContain('<summary>Government values used</summary>')
-    expect(provenance).toContain('Age Pension')
-    expect(provenance).toContain('As at 1 Aug 2026')
-    expect(provenance).toContain('At plan end (')
+    for (const label of ['Income tax', 'Medicare levy', 'Super rules', 'Age Pension']) {
+      expect(provenance).toContain(`<h3>${label}</h3>`)
+    }
+    expect(provenance.match(/target="_blank" rel="noopener noreferrer">Source<\/a>/g)).toHaveLength(6)
+    expect(provenance).not.toContain('At plan end (')
+    expect(provenance).not.toContain('residentRates')
     expect(provenance).toContain('Maximum Age Pension rate: Estimated using an approximation from 20 Mar 2027, using your Inflation assumption.')
     expect(provenance).not.toContain('Known legislated value')
   }, 15_000)
 
   it('shows Not available for a missing government rule family entry', () => {
     const html = renderFireOutcome(fireResultFixture())
-    const provenance = html.match(/<details class="rule-provenance">.*?<\/details>/)?.[0]
+    const provenance = html.slice(html.indexOf('<details class="rule-provenance">'))
 
-    expect(provenance).toMatch(/Age Pension.*At plan end \(1 Jan 2080\).*Not available/)
+    expect(provenance).toMatch(/<h3>Age Pension<\/h3><p>Not available<\/p>/)
     expect(provenance).not.toContain('Known legislated value')
   })
 

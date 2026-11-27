@@ -20,6 +20,7 @@ import {
   type CalculationPhase,
 } from '../calculator/calculationLifecycle'
 import { calculateDebtRecyclingInWorker } from './debtRecyclingCalculationClient'
+import { GovernmentValuesUsed } from '../calculator/GovernmentValuesUsed'
 import { MoneyInput, PercentInput } from '../calculator/NumericInput'
 import { localTodayISODate } from '../calculator/sessionDate'
 import { formatDetailMoney, formatHeadlineMoney, formatSignedDetailMoney } from '../displayMoney'
@@ -193,7 +194,7 @@ function DraftField({
   </div>
 }
 
-function Results({ result, input, phase, announcement }: CalculatedDebtRecyclingResult & { phase: CalculationPhase; announcement: string }) {
+export function DebtRecyclingResults({ result, input, phase, announcement }: CalculatedDebtRecyclingResult & { phase: CalculationPhase; announcement: string }) {
   const selectedDirect = result.directInvest.cases.find((item) => ownershipId(item.directOwnership) === ownershipId(input.ownership))!
   const selectedDr = result.debtRecycle.cases.find((item) => ownershipId(item.directOwnership) === ownershipId(input.ownership) && ownershipId(item.debtRecyclingOwnership) === ownershipId(input.debtRecyclingOwnership) && trancheStrategyId(item.trancheStrategy) === trancheStrategyId(input.recyclingTrancheStrategy))!
   const offset = result.offset.cases.find((item) => item.id === selectedDr.matchedOffsetCaseId)!
@@ -238,6 +239,7 @@ function Results({ result, input, phase, announcement }: CalculatedDebtRecycling
             })}</tbody></table></div>
           </div>
         </details>
+        <GovernmentValuesUsed summary={result.ruleSetSummary} />
         <section><h3>Assumptions and limitations</h3><ul><li>All three strategies start with the same allocatable cash and monthly excess cash and use the same comparison date.</li><li>Returns are deterministic assumptions, home value is excluded, and lender split fees, brokerage and administration are not modelled.</li><li>The calculator assumes recycled borrowing is kept separate and used only for the modelled investments. It does not determine whether interest on your actual loan is tax deductible.</li><li>Fixed strategies use repeated equal-sized loan splits plus a final residual. Stepped uses at most one $25k, $50k, $100k, $200k, $400k and higher standard split, plus a final residual where required.</li><li>Normal Stepped progression uses another $25k of fresh cash plus eligible lower-rung sale proceeds to carry into the next higher planned split. Every carry holding must be more than 12 months old; otherwise, or when funding is insufficient, cash waits rather than creating a duplicate split.</li><li>The final remainder keeps the loan structure equal to the actual loan balance without duplicate split sizes. It may require more than $25k of fresh cash at the end.</li><li>CGT on investments still held assumes eventual sale after employment income has ceased. An actual Stepped sale uses the entered taxable income for that owner.</li><li>Loan splits required is a structural model indicator, not a guarantee of lender product limits, minimum split sizes or account administration.</li></ul></section>
       </div>
     </details>
@@ -332,7 +334,7 @@ export function DebtRecyclingPage() {
         </form>
       </section>
       {calculation.result !== null
-        ? <Results {...calculation.result} phase={calculation.phase} announcement={calculation.announcement} />
+        ? <DebtRecyclingResults {...calculation.result} phase={calculation.phase} announcement={calculation.announcement} />
         : <section className="dr-results dr-results--unavailable" aria-labelledby="dr-results-heading">
           <p className="eyebrow">Scenario results</p>
           <h2 id="dr-results-heading">
