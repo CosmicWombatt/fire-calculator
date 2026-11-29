@@ -32,7 +32,7 @@ export function ProjectionByYear({ result }: { result: FireResult }) {
             </label>
           ))}
         </div>
-        <p>Each row is a financial year, July to June, and balances are at its end. Future dollars are the amounts in the year they happen, which is how tax thresholds are set. The monthly projection export has every account and line.</p>
+        <p>Each row is a financial year, July to June, and balances are at its end. Future dollars are the amounts in the year they happen, which is how tax thresholds are set. Employment income after tax includes any tax benefit from deductible interest. The monthly projection export has every account and line.</p>
         {unfundedHelp && <p>{unfundedHelp}</p>}
         <div className="projection-by-year__region" role="region" tabIndex={0} aria-label={caption}>
           <table>

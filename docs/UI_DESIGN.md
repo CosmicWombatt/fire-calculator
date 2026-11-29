@@ -2936,7 +2936,7 @@ One collapsed **Projection by year** disclosure (`projection_by_year`, `MODEL.md
 
 At its top, a two-option segmented control, a labelled radio group, **Today's dollars** (default) and **Future dollars**, chooses the basis. The choice is not saved. Switching changes the amounts but never the rows. Helper text:
 
-> **Each row is a financial year, July to June, and balances are at its end. Future dollars are the amounts in the year they happen, which is how tax thresholds are set. The monthly projection export has every account and line.**
+> **Each row is a financial year, July to June, and balances are at its end. Future dollars are the amounts in the year they happen, which is how tax thresholds are set. Employment income after tax includes any tax benefit from deductible interest. The monthly projection export has every account and line.**
 
 Each row is labelled by financial year (**2026–27**). A partial first or last row adds its months (**2026–27 (from Dec 2026)**, **2089–90 (to Aug 2089)**). The row with `retiredFromMonth` shows **Estimated retirement: Mar 2041**. The row with `firstUnfundedMonth` is marked **First unfunded month: Aug 2058**, with the helper **From this month, the projection can't fund every cost. Later rows assume the shortfall stays unpaid.** Each row shows each person's age at its end in whole completed years, from `exactAgeAtEndByPerson`.
 
@@ -2945,7 +2945,7 @@ The disclosure holds one table (decided 27 November 2026, replacing the per-topi
 | Column | Field (`MODEL.md` §17.2) |
 | --- | --- |
 | **Year** (the row label above, with ages and markers) | — |
-| **Net employment income** | `household.employmentIncome` |
+| **Employment income after tax** | `household.employmentIncome` |
 | **Age Pension** | `household.agePension` |
 | **Total household spending** | `household.householdSpending` |
 | **Withdrawn from investments and super** | `household.retirementPortfolioWithdrawals` |

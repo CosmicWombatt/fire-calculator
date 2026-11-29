@@ -93,7 +93,7 @@ export function ledgerFlowLabel(flow: LedgerFlow, labels?: Partial<Record<Ledger
 }
 
 const summaryColumns: readonly [string, (row: ProjectionYear) => number][] = [
-  ['Net employment income', ({ household }) => household.employmentIncome],
+  ['Employment income after tax', ({ household }) => household.employmentIncome],
   ['Age Pension', ({ household }) => household.agePension],
   ['Total household spending', ({ household }) => household.householdSpending],
   ['Withdrawn from investments and super', ({ household }) => household.retirementPortfolioWithdrawals],

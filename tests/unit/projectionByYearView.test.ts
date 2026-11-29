@@ -19,7 +19,7 @@ describe('Projection by year view', () => {
     const { table } = view
     expect(table.caption).toBe('Projection by year')
     expect(table.columns).toEqual([
-      'Net employment income', 'Age Pension', 'Total household spending',
+      'Employment income after tax', 'Age Pension', 'Total household spending',
       'Withdrawn from investments and super', 'Investments outside super', 'Super', 'Cash', 'Mortgage debt',
     ])
     expect(table.rows).toHaveLength(years.length)

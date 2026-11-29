@@ -18,14 +18,14 @@ it('renders a collapsed disclosure with a labelled basis control and one accessi
   expect(html).toContain('role="radiogroup" aria-label="Dollar basis"')
   expect(html).toMatch(/<input(?=[^>]*type="radio")(?=[^>]*checked="")[^>]*\/><span>Today's dollars<\/span>/)
   expect(html).toContain('<span>Future dollars</span>')
-  expect(html).toContain('<p>Each row is a financial year, July to June, and balances are at its end. Future dollars are the amounts in the year they happen, which is how tax thresholds are set. The monthly projection export has every account and line.</p>')
+  expect(html).toContain('<p>Each row is a financial year, July to June, and balances are at its end. Future dollars are the amounts in the year they happen, which is how tax thresholds are set. Employment income after tax includes any tax benefit from deductible interest. The monthly projection export has every account and line.</p>')
   expect([...html.matchAll(/<p>/g)]).toHaveLength(1)
   expect([...html.matchAll(/role="region"/g)]).toHaveLength(1)
   expect(html).toMatch(/<div(?=[^>]*role="region")(?=[^>]*tabindex="0")(?=[^>]*aria-label="Projection by year")[^>]*><table><caption>Projection by year<\/caption>/)
   expect([...html.matchAll(/<table>/g)]).toHaveLength(1)
   expect(html).not.toContain('<colgroup')
   expect([...html.matchAll(/<th scope="col">([^<]+)<\/th>/g)].map((match) => match[1])).toEqual([
-    'Year', 'Net employment income', 'Age Pension', 'Total household spending', 'Withdrawn from investments and super',
+    'Year', 'Employment income after tax', 'Age Pension', 'Total household spending', 'Withdrawn from investments and super',
     'Investments outside super', 'Super', 'Cash', 'Mortgage debt',
   ])
   expect(html).toContain('<th scope="row">2026–27 (from Aug 2026)')
