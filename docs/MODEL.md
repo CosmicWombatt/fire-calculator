@@ -4820,7 +4820,7 @@ Where relevant, the results must make these available:
 - each person's expected super-access date,
 - each person's projected super balance at access.
 
-Forecast values are displayed in as-of-date today's dollars. Display rounding follows §4.8: headline projected amounts to 3 significant figures and detailed amounts to the nearest $100. The exceptions are the reconciliation tables, which a user checks by adding up: **Projection by year** and the Debt Recycling **Year by year** show whole dollars, and the CSV exports show cents (`UI_DESIGN.md` §16, §3A). Rounding never changes the underlying calculation.
+Forecast values are displayed in as-of-date today's dollars. Display rounding follows §4.8: headline projected amounts to 3 significant figures and detailed amounts to the nearest $100. The exceptions show whole dollars or cents: the FIRE **Projection by year** summary and the Debt Recycling **Year by year** reconciliation tables show whole dollars, and the CSV exports, which a user checks by adding up, show cents (`UI_DESIGN.md` §16, §3A). Rounding never changes the underlying calculation.
 
 ASIC RG 276 and the superannuation-calculator framework are used only as a presentation benchmark: clear purpose, explained assumptions, today's-dollar values, material limitations, product-neutral outputs and no false precision. The regulatory position, including the status of Instrument 2022/603, is in §2.7; v1 claims neither ASIC approval nor reliance on that instrument.
 
@@ -5173,7 +5173,7 @@ This section defines each engine term once. Other sections use the term and link
 | Comparison date | Standalone: the common date all strategies are measured at, the first 12-month anniversary of the model start on or after the baseline scheduled payoff. | Compared at | `DEBT_RECYCLING.md` §6.2 |
 | Breakeven investment return | Standalone: the investment return at which a strategy and its matched Offset comparison give the same projected after-tax wealth. | — (not shown) | `DEBT_RECYCLING.md` §20 |
 | `ProjectionMonth` | One returned row of `FireResult.projection`: closing balances and the month's flows in as-of-date dollars, for each month from `projectionStartDate` to `projectionEndDate`. | — (used by the retirement graphs) | §17 |
-| Projection ledger | Each `ProjectionMonth`'s nominal record of every account's opening balance, signed flow lines and closing balance, so the projection can be reconciled. | Projection by year (the yearly view) | §17.1 |
+| Projection ledger | Each `ProjectionMonth`'s nominal record of every account's opening balance, signed flow lines and closing balance, so the projection can be reconciled. | Monthly projection CSV; Projection by year closing totals | §17.1 |
 | `todayDollarFactor` | A month's multiplier from nominal to as-of-date dollars. | Today's-dollar factor (CSV only) | §4.4, §17 |
 | `MODEL_VERSION` | The engine's version, bumped whenever a result for the same inputs and as-of date can change. | Calculator version | §18.1 |
 | Headline result (FIRE) | `fireDate` with each person's age and the time to retirement, followed by the authoritative capital requirement at `fireDate`. | Estimated retirement date; Investments needed when you retire | §18, §26 |
