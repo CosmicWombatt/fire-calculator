@@ -549,6 +549,8 @@ div.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 
   .section-nav__item { width: auto; }
   .section-nav__item, .segmented-control span, .checkbox-field, .checkbox-control { min-height: 44px; }
   .results-panel { min-height: 440px; border-left: 0; }
+  .sequence-risk__scenario > summary { grid-template-columns: 1fr; gap: 3px; }
+  .sequence-risk__scenario > summary strong { text-align: left; }
   .calculator-header { padding-inline: 16px; }
   .example-scenario { padding-inline: 16px; align-items: flex-start; flex-direction: column; gap: 2px; }
 }
@@ -582,8 +584,6 @@ div.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 
   .chart-legend { margin-top: 8px; justify-content: flex-start; }
   .chart-tooltip { margin-left: 0; }
   .field-control-with-unit { align-items: flex-start; flex-direction: column; gap: 6px; }
-  .sequence-risk__scenario > summary { grid-template-columns: 1fr; gap: 3px; }
-  .sequence-risk__scenario > summary strong { text-align: left; }
   .sequence-risk__diagnostics { padding-left: 12px; }
 }
 .projection-by-year {
