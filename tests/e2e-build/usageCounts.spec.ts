@@ -164,3 +164,27 @@ test('Home and About show the specified usage counts notes', async ({ page }) =>
   await navigate(page, 'About')
   await expect(page.locator('#privacy-usage-counts p').first()).toHaveJSProperty('textContent', aboutNote)
 })
+
+for (const calculator of ['FIRE Planner', 'Debt Recycling']) {
+  test(`the ${calculator} checks link sends only the About page view`, async ({ page, requests }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: `Open ${calculator}`, exact: true }).click()
+    await waitForCurrent(page)
+
+    const beforeChecks = ['?p=/', calculator === 'FIRE Planner' ? '?p=/fire' : '?p=/debt-recycling']
+    if (calculator === 'Debt Recycling') {
+      await page.getByText('Details', { exact: true }).click()
+      beforeChecks.push('?p=dr-section-details&e=true')
+    }
+    await expect.poll(() => queries(requests)).toEqual(beforeChecks)
+
+    const name = 'How the calculators have been checked'
+    await page.getByRole('button', { name, exact: true }).click()
+    await expect(page).toHaveURL(`${origin}/about`)
+    await expect(page.getByRole('region', { name, exact: true })).toBeFocused()
+    const expected = [...beforeChecks, '?p=/about']
+    await expect.poll(() => queries(requests)).toEqual(expected)
+    await page.goto('about:blank')
+    expect(queries(requests)).toEqual(expected)
+  })
+}

@@ -1412,7 +1412,7 @@ Use the project's assumed future CGT methodology consistently, with the tax-cont
 
 ### 17.1 Display units
 
-Primary results are shown in **today's dollars**, converted with the same as-of-date convention as the FIRE model (`MODEL.md` §4.4). The standalone UI shows no nominal values.
+The standalone UI shows no nominal values, except the yearly CSV export, which is in future dollars with a today's-dollar factor (§21.3). Primary results are shown in **today's dollars**, converted with the same as-of-date convention as the FIRE model (`MODEL.md` §4.4).
 
 ---
 
@@ -1571,9 +1571,47 @@ The selected Debt recycle details are:
 
 Stepped sale counts and dates are engine event diagnostics and are not shown.
 
-Do not show a structurally zero mortgage balance merely because the baseline scheduled mortgage payoff occurs on or before the fixed comparison date.
+Do not show a structurally zero mortgage balance in this detail list merely because the baseline scheduled mortgage payoff occurs on or before the fixed comparison date. The **Year by year** table below does show a zero mortgage after payoff.
 
 The result type (`src/types/debtRecycling.ts`) also returns diagnostics (payoff dates, nominal values, debt components, tax and income totals, split and event records, wealth snapshots). They are not shown with the prominence of the outcomes above.
+
+**Year by year.** For each strategy shown (the selected Prioritise offset, Invest directly and Debt recycle), the engine returns one row per 12-month period from the model start to `comparisonDate`, on the same anniversaries as the wealth chart (§6.2). There is no partial row, and the rows deliberately follow model-start anniversaries, not financial years as FIRE's do (`MODEL.md` §17.2), so that each row matches a chart point. `periodEnd` is the anniversary as in the wealth snapshot (the first day after the period's last simulated month); the UI labels the row by the month before it.
+
+Each row gives, at `periodEnd`: cash in offset (the recycling pool for Debt recycle), investment market value, embedded CGT, mortgage debt (for Prioritise offset and Invest directly, all of it is private debt) and after-tax wealth (§17). Opening wealth is taken after the §6.4 opening allocation, which is in no row's flows; at the model start it is `currentOffsetBalance − currentPrincipalBalance` for every strategy, because embedded CGT is 0 at cost.
+
+The period's flows, each a sum over the period's months:
+
+- `cashPutIn`: scheduled mortgage repayments (excluding fees) plus external excess cash, `12 × (monthlyExcessCash + scheduledMonthlyRepayment)`. The §6.3 payoff-month remainder is part of it;
+- `investmentReturnBeforeTax`: cash investment income plus capital growth, excluding franking credits;
+- `investmentIncomeTax`: tax on grossed-up investment income less franking credits, as settled (§15.3A); it can be negative;
+- `deductibleInterestTaxBenefit` (§15.3A);
+- `interestCharged`: all mortgage interest;
+- `realisedCgt`: the CGT on Stepped carry sales (§14.4). A row with realised CGT shows that a sale happened in that year; that is intended, though sale counts and dates are still not shown;
+- `changeInEmbeddedCgt`: opening embedded CGT less closing embedded CGT (opening is the previous row's closing; 0 for the first row).
+
+Shown for context and not part of the identity: `investmentPurchases` (the period's change in `totalInvestmentContributionsNominal`: cash contributions, offset releases, recycles and the full Stepped carry rebuy, not netted against sale proceeds; it excludes reinvested after-tax distributions, except Debt recycle's strategy cash invested directly once private debt is zero, §13 step 13), `deductibleInterest` (the deductible part of `interestCharged`) and `frankingCredits`. The standalone mortgage has no fees (§10), so there is no fee line.
+
+Each flow is returned signed by its effect on wealth: positive increases wealth. So `interestCharged`, `realisedCgt` are negative or 0, `investmentIncomeTax` is negative when tax is payable and positive when franking exceeds it, and `changeInEmbeddedCgt` is minus the increase in embedded CGT. For every row, in nominal dollars and within $0.01:
+
+```text
+closingAfterTaxWealth - openingAfterTaxWealth
+  = cashPutIn
+  + investmentReturnBeforeTax
+  + investmentIncomeTax
+  + deductibleInterestTaxBenefit
+  + interestCharged
+  + realisedCgt
+  + changeInEmbeddedCgt
+```
+
+The last row's closing wealth equals the terminal `afterTaxStrategyWealth`. A failure of the identity is an engine defect, not a reason to change the line list.
+
+Today's dollars: the engine accumulates each flow twice, nominal and real, converting each month's amount at that projection month (`MODEL.md` §4.4, as `cumulativeDeductibleInterestReal` already does), and records real closing balances at each anniversary. `changeInEmbeddedCgt` is the same difference of the real embedded CGT balances. The row's `inflationAdjustment = (closingAfterTaxWealthReal − openingAfterTaxWealthReal) − (the real right-hand side)`, so each row adds up within $0.01 on both bases, and it is 0 in nominal dollars.
+
+**Government values and version.** The result carries `modelVersion` (`MODEL.md` §18.1), `asOfDate`, and a `ruleSetSummary` for tax and Medicare in the same shape as FIRE's (`MODEL.md` §18), covering every version the engine resolves, including those used for embedded CGT at each anniversary.
+
+**Export.** The calculator exports the selected strategies' yearly rows as a CSV in future dollars, and a JSON scenario summary (`UI_DESIGN.md` §3A). The CSV's today's-dollar factor is the one at `periodEnd`; it converts the closing balances, while today's-dollar flows are converted month by month and so are not exactly the future flows times that factor. Both files are made in the browser (`MODEL.md` §25).
+
 
 ### 21.4 Economics validation before freeze
 
@@ -1714,6 +1752,49 @@ interface LadderHoldingState {
 The Stepped carry constants (the $25k increment and the more-than-12-month holding test) are fixed rules in §14.4, not fields. The structural split count is `loanSplitsRequired` on each result (§14.1, §14.7). FIRE's debt-recycling inputs are `MortgageInput.debtRecycling` in `src/types/inputs.ts` (`MODEL.md` §5.5).
 
 The planned-split and holding state must not be generalised into arbitrary parcel or lender-account modelling.
+
+
+### M5 additions
+
+Added in M5 for §21.3:
+
+```ts
+// Each identity flow is signed by its effect on wealth (§21.3).
+export interface DebtRecyclingYearFlows {
+  cashPutIn: number;
+  investmentReturnBeforeTax: number;
+  investmentIncomeTax: number;
+  deductibleInterestTaxBenefit: number;
+  interestCharged: number;
+  realisedCgt: number;
+  changeInEmbeddedCgt: number;
+  // Context only, not in the identity:
+  investmentPurchases: number;
+  deductibleInterest: number;
+  frankingCredits: number;
+}
+
+// One per 12-month period, per strategy series.
+export interface DebtRecyclingYearRow {
+  periodStart: ISODate;
+  periodEnd: ISODate;                // the anniversary (first day after the period)
+  basis: 'today' | 'future';
+  openingAfterTaxWealth: number;
+  flows: DebtRecyclingYearFlows;
+  inflationAdjustment: number;       // 0 in future dollars
+  closing: {
+    cashOffset: number;              // the recycling pool for Debt recycle
+    investmentMarketValue: number;
+    embeddedCgt: number;
+    privateDebt: number;             // all mortgage debt for the two baselines
+    deductibleDebt: number;          // 0 for the two baselines
+    afterTaxWealth: number;
+  };
+  todayDollarFactorAtPeriodEnd: number;
+}
+```
+
+`DebtRecyclingWealthSnapshot` gains `flowsNominal` and `flowsReal` (the period ending at the snapshot; absent on the model-start snapshot) and the real closing components. `DebtRecyclingScenarioMatrixResult` gains `modelVersion: string`, `asOfDate: ISODate` and `ruleSetSummary: RuleSetSummary` (tax and Medicare only). The engine exports `buildDebtRecyclingYears(series: DebtRecyclingStrategyWealthSeries, basis: 'today' | 'future'): DebtRecyclingYearRow[]`, which only selects and subtracts snapshot fields.
 
 ## 25. Explicit V1 exclusions
 
@@ -2070,6 +2151,10 @@ Browser/integration tests must confirm that entering financial inputs and runnin
 
 ---
 
+### 26.23 Yearly wealth identity
+
+For Prioritise offset with the offset filling and then releasing, Invest directly, a fixed tranche, Stepped with at least one carry (non-zero `realisedCgt`), a payoff month with a §6.3 remainder, a couple where one person's tax changes while they hold nothing, and a month with negative strategy cash, assert: the row count is `comparisonMonths / 12`; the first row's opening wealth is the model-start wealth of §21.3; the last row's closing wealth equals `afterTaxStrategyWealthNominal` and `afterTaxStrategyWealthReal`; and every row satisfies the §21.3 identity within $0.01 on both bases.
+
 ## 27. Validation rules
 
 This section covers the standalone calculator. FIRE debt-recycling validation is in `MODEL.md` §19: there, deductible debt must be between 0 and the mortgage's current principal, the opening ordinary/direct pool has any current split, future additions and debt-recycled investments each have one of three owners, and debt recycling is allowed with either `mortgageAtRetirement` choice (`MODEL.md` §5.3, §5.5).
@@ -2140,6 +2225,8 @@ Tax-return reconstruction, audit tracing and lender-specific implementation deta
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **27 November 2026 (M5 T5, user decision).** §21.3: `investmentPurchases` counts Debt recycle's strategy cash invested directly once private debt is zero (§13 step 13); wording only, matching the engine.
+- **27 November 2026 (M5 T0, user decisions D24).** §21.3: a yearly breakdown for each strategy shown, on the wealth-chart anniversaries, with closing balances, period flows and a wealth identity; the result carries `modelVersion`, `asOfDate` and a tax and Medicare `ruleSetSummary`; a local CSV and JSON summary export. §24: `DebtRecyclingYearRow`, the matrix result additions and `buildDebtRecyclingYears`. §17.1: the yearly CSV is the one nominal output. §26.23: yearly wealth identity tests.
 - **25 November 2026 (M2b, user decision).** §6.3: the unused part of the final scheduled repayment is invested before the payoff month's investment return and earns that month's return.
 - **25 November 2026 (M2a, defect 101).** §8: the zero-debt tolerance also applies to the FIRE mortgage month (`MODEL.md` §12.1).
 - **25 November 2026 (M2a G4).** §15.4 says both CGT contexts tax the household in one calculation, embedded CGT includes a partner's Medicare increase, and a carry pays the tax of a person with no gain from its proceeds pro rata to gain (applies Q21).

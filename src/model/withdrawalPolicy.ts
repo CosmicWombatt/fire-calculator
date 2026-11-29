@@ -57,6 +57,7 @@ export type AccessibleAssetRemovalResult =
 export function allocateRetirementWithdrawal(
   state: RetirementWithdrawalState,
   requiredCash: number,
+  nonSuperWithdrawnByPerson?: Record<string, number>,
 ): RetirementWithdrawalResult {
   validateState(state)
   assertNonNegativeFinite(requiredCash, 'requiredCash')
@@ -71,15 +72,21 @@ export function allocateRetirementWithdrawal(
   if (nonSuperWithdrawal > 0) {
     updatedBalances.nonSuperInvestmentsBalance -= nonSuperWithdrawal
     if (updatedBalances.nonSuperBalanceByPersonNominal !== undefined) {
+      const openingByPerson = updatedBalances.nonSuperBalanceByPersonNominal
       updatedBalances.nonSuperBalanceByPersonNominal =
         reconcileNonSuperLedger(
           withdrawFromNonSuperLedgerProRata(
-            updatedBalances.nonSuperBalanceByPersonNominal,
+            openingByPerson,
             nonSuperWithdrawal,
           ).balances,
           updatedBalances.nonSuperInvestmentsBalance,
           updatedBalances.people.map(({ personId }) => personId),
         )
+      if (nonSuperWithdrawnByPerson !== undefined) {
+        for (const [id, opening] of Object.entries(openingByPerson)) {
+          nonSuperWithdrawnByPerson[id] = opening - updatedBalances.nonSuperBalanceByPersonNominal[id]!
+        }
+      }
     }
     withdrawals.push({ accountType: 'non_super', amount: nonSuperWithdrawal })
     remaining -= nonSuperWithdrawal

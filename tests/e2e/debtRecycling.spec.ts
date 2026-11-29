@@ -13,13 +13,13 @@ import {
 import { localTodayISODate } from '../../src/features/calculator/sessionDate'
 import { formatDetailMoney, formatHeadlineMoney } from '../../src/features/displayMoney'
 import { calculateDebtRecyclingScenarioMatrix } from '../../src/model/debtRecyclingScenarioMatrix'
-import type { DebtRecyclingComparisonInput, DebtRecyclingScenarioMatrixResult } from '../../src/types/debtRecycling'
+import type { DebtRecyclingComparisonInput } from '../../src/types/debtRecycling'
 
 declare global {
   interface Window {
     debtRecyclingWorkerRequests: Array<{
       input: DebtRecyclingComparisonInput
-      resolve: (result: DebtRecyclingScenarioMatrixResult) => void
+      resolve: (result: object) => void
       reject: (error: Error) => void
     }>
   }
@@ -42,7 +42,8 @@ async function mockDebtRecyclingWorkerClient(page: Page): Promise<void> {
 async function resolveWorkerRequest(page: Page, index = -1): Promise<void> {
   await expect.poll(() => workerRequestCount(page)).toBeGreaterThan(Math.max(index, 0))
   const input = await page.evaluate((index) => window.debtRecyclingWorkerRequests.at(index)!.input, index)
-  const result = calculateDebtRecyclingScenarioMatrix(input)
+  // Playwright's argument type recursively unwraps handles, so use the wire object's type here.
+  const result: object = calculateDebtRecyclingScenarioMatrix(input)
   await page.evaluate(({ index, result }) => window.debtRecyclingWorkerRequests.at(index)!.resolve(result), { index, result })
 }
 
@@ -299,6 +300,12 @@ test('marks the retained Debt Recycling result pending and keeps its original in
   await resolveWorkerRequest(page)
   await waitForCurrent(page)
   const initialRequests = await workerRequestCount(page)
+  await page.getByText('Details', { exact: true }).click()
+  const exports = page.getByRole('region', { name: 'Export', exact: true })
+  const csv = exports.getByRole('button', { name: 'Download yearly breakdown (CSV)' })
+  const summary = exports.getByRole('button', { name: 'Download scenario summary' })
+  await expect(csv).toBeEnabled()
+  await expect(summary).toBeEnabled()
 
   const afterEdit = await page.getByLabel('Stepped', { exact: true }).evaluate((choice) => {
     (choice as HTMLInputElement).click()
@@ -315,12 +322,18 @@ test('marks the retained Debt Recycling result pending and keeps its original in
   expect(afterEdit.freshness).toBe(previousResultMessage)
   expect(afterEdit.announcement).toBe('Update pending. Previous results are shown.')
   expect(afterEdit.card).toContain('$50k splits')
+  await expect(csv).toBeDisabled()
+  await expect(summary).toBeDisabled()
+  await expect(csv).toHaveAccessibleDescription('Available when results are up to date.')
+  await expect(summary).toHaveAccessibleDescription('Available when results are up to date.')
 
   await expect(page.locator('.calculation-status')).toHaveAttribute('data-phase', 'calculating')
   await expect(page.getByText(previousResultMessage, { exact: true })).toBeVisible()
   await resolveWorkerRequest(page, initialRequests)
   await waitForCurrent(page)
   await expect(page.locator('.dr-outcome-grid article').nth(2)).toContainText('Stepped')
+  await expect(csv).toBeEnabled()
+  await expect(summary).toBeEnabled()
   await expect(page.getByText(previousResultMessage, { exact: true })).toHaveCount(0)
 })
 
@@ -677,3 +690,42 @@ test('uses comprehensible desktop, tablet and mobile layouts without overflow', 
     expect(await page.locator('.dr-workspace').evaluate((element) => getComputedStyle(element).display)).toBe(expectedDisplay)
   }
 })
+
+for (const width of [1440, 768]) {
+  test(`opens the yearly tables and downloads both files at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await openDebtRecycling(page)
+    await waitForCurrent(page)
+    const result = matrixFor(defaultDebtRecyclingDraft)
+
+    await page.getByText('Details', { exact: true }).click()
+    const toggle = page.locator('summary').filter({ hasText: 'Year by year' })
+    const yearly = toggle.locator('..')
+    await expect(yearly.getByRole('table')).toHaveCount(0)
+    await toggle.focus()
+    await page.keyboard.press('Enter')
+    await expect(yearly.getByRole('table')).toHaveCount(3)
+    await expect(yearly.locator('caption')).toHaveText(['Prioritise offset', 'Invest directly', 'Debt recycle'])
+
+    const region = yearly.getByRole('region', { name: 'Prioritise offset' })
+    await page.keyboard.press('Tab')
+    await expect(region).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(() => region.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
+    expect(await region.getByRole('rowheader').first().evaluate((cell) => getComputedStyle(cell).position)).toBe('sticky')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+
+    await expect(page.getByText("These files contain the figures you entered, including taxable income. They're created on this device and aren't sent anywhere.", { exact: true })).toBeVisible()
+    for (const [label, name, extension] of [
+      ['Download yearly breakdown (CSV)', 'yearly', 'csv'],
+      ['Download scenario summary', 'summary', 'json'],
+    ]) {
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button', { name: label, exact: true }).click(),
+      ])
+      expect(download.suggestedFilename()).toBe(`ocker-calcs-debt-recycling-${name}-${result.asOfDate}-v${result.modelVersion}.${extension}`)
+      expect(await download.failure()).toBeNull()
+    }
+  })
+}

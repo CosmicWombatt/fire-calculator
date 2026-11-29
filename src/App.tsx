@@ -7,7 +7,9 @@ import ockerCalcsLogo from './assets/brand/ocker-calcs-logo.png'
 import { calculateExactAge, type FireInputs, type FireResult, type ModelWarning } from './engine'
 import type { CalculationPhase } from './features/calculator/calculationLifecycle'
 import { exampleInputs } from './features/calculator/exampleInputs'
-import { buildGovernmentValuesView, type GovernmentValueSource } from './features/calculator/governmentValuesView'
+import { buildFireProjectionCsv, buildFireScenarioSummary, fireExportFileName, type FireExportKind } from './features/calculator/fireExport'
+import { downloadFile } from './features/downloadFile'
+import { GovernmentValuesUsed } from './features/calculator/GovernmentValuesUsed'
 import {
   householdDraftFromInputs,
   withYourHome,
@@ -21,6 +23,7 @@ import { AssumptionsSection } from './features/calculator/AssumptionsSection'
 import { MortgageSection } from './features/calculator/MortgageSection'
 import { ExpensesSection } from './features/calculator/ExpensesSection'
 import { localTodayISODate } from './features/calculator/sessionDate'
+import { ProjectionByYear } from './features/calculator/ProjectionByYear'
 import { SecondaryFireResults } from './features/calculator/SecondaryFireResults'
 import { solverFailureLines } from './features/calculator/fireResultView'
 import { YourPlanSection } from './features/calculator/YourPlanSection'
@@ -191,9 +194,9 @@ function ChoiceRow<Value extends string>({ legend, name, options, selected, onCh
   )
 }
 
-function ResultMeta({ asOfDate, phase, statusLabel, announcement }: { asOfDate?: string; phase: CalculationPhase; statusLabel: string; announcement: string }) {
+function ResultMeta({ result, phase, statusLabel, announcement }: { result?: Pick<FireResult, 'asOfDate' | 'modelVersion'>; phase: CalculationPhase; statusLabel: string; announcement: string }) {
   return <div className="result-meta">
-    {asOfDate !== undefined && <p>As at <strong>{formatDate(asOfDate)}</strong></p>}
+    {result !== undefined && <p>As at <strong>{formatDate(result.asOfDate)}</strong> · Calculator version <strong>{result.modelVersion}</strong></p>}
     <p className="calculation-status" data-phase={phase} role="status" aria-live="polite" aria-atomic="true">
       <span className="calculation-status__dot" aria-hidden="true" />
       <span aria-hidden="true">{statusLabel}</span>
@@ -202,13 +205,50 @@ function ResultMeta({ asOfDate, phase, statusLabel, announcement }: { asOfDate?:
   </div>
 }
 
-export function FireOutcome({ result, assumptionLines, phase, exampleScenario, statusLabel, announcement }: {
+function FireExport({ result, inputs, phase }: { result: FireResult; inputs: FireInputs | null; phase: CalculationPhase }) {
+  const disabled = phase !== 'current' || inputs === null
+  const description = disabled ? 'fire-export-availability' : undefined
+
+  function save(kind: FireExportKind) {
+    if (disabled) return
+    const content = kind === 'csv' ? buildFireProjectionCsv(result, inputs) : buildFireScenarioSummary(result, inputs)
+    const mimeType = kind === 'csv' ? 'text/csv;charset=utf-8' : 'application/json'
+    downloadFile(content, fireExportFileName(kind, result), mimeType)
+    analytics.exportFile('fire', kind)
+  }
+
+  return <section className="fire-export" aria-labelledby="fire-export-heading">
+    <h3 id="fire-export-heading">Export</h3>
+    <div className="fire-export__actions">
+      <button type="button" disabled={disabled} aria-describedby={description} onClick={() => save('csv')}>Download monthly projection (CSV)</button>
+      <button type="button" disabled={disabled} aria-describedby={description} onClick={() => save('summary')}>Download scenario summary</button>
+    </div>
+    {disabled && <p id={description}>Available when results are up to date.</p>}
+    <p>These files contain the figures you entered, including dates of birth. They're created on this device and aren't sent anywhere.</p>
+  </section>
+}
+
+function ResultsFoot({ onOpenMethodology, onOpenChecks }: {
+  onOpenMethodology: () => void
+  onOpenChecks: () => void
+}) {
+  return <footer className="results-foot">
+    <button type="button" className="text-action" onClick={onOpenMethodology}>How this is calculated</button>
+    <button type="button" className="text-action" onClick={onOpenChecks}>How the calculators have been checked</button>
+    <p>The same inputs give the same results in the same browser, on the same calculator version and as-at date.</p>
+  </footer>
+}
+
+export function FireOutcome({ result, resultInputs, assumptionLines, phase, exampleScenario, statusLabel, announcement, onOpenMethodology, onOpenChecks }: {
   result: FireResult
+  resultInputs: FireInputs | null
   assumptionLines: readonly string[]
   phase: CalculationPhase
   exampleScenario: boolean
   statusLabel: string
   announcement: string
+  onOpenMethodology: () => void
+  onOpenChecks: () => void
 }) {
   const previousResultMessage = {
     current: null,
@@ -222,7 +262,7 @@ export function FireOutcome({ result, assumptionLines, phase, exampleScenario, s
     return (
       <section className="results-panel" aria-labelledby="result-heading">
         <p className="eyebrow">Retirement outcome</p>
-        <ResultMeta asOfDate={result.asOfDate} phase={phase} statusLabel={statusLabel} announcement={announcement} />
+        <ResultMeta result={result} phase={phase} statusLabel={statusLabel} announcement={announcement} />
         <h2 id="result-heading">No FIRE date found</h2>
         {previousResultMessage !== null && <p className="result-freshness">{previousResultMessage}</p>}
         {result.financialIndependenceDate === null ? (
@@ -233,7 +273,10 @@ export function FireOutcome({ result, assumptionLines, phase, exampleScenario, s
           <p className="results-panel__context">Your retirement strategy is ready from {formatDate(result.strategyReadyDate)}, but no final planned retirement date is found within the current plan horizon.</p>
         )}
         <PlanningContext result={result} />
+        <ProjectionByYear result={result} />
         <ImportantAssumptions result={result} lines={assumptionLines} />
+        <FireExport result={result} inputs={resultInputs} phase={phase} />
+        <ResultsFoot onOpenMethodology={onOpenMethodology} onOpenChecks={onOpenChecks} />
       </section>
     )
   }
@@ -246,7 +289,7 @@ export function FireOutcome({ result, assumptionLines, phase, exampleScenario, s
     <section className="results-panel" aria-labelledby="result-heading">
       <header className="results-panel__header">
         <p className="eyebrow">Retirement outcome</p>
-        <ResultMeta asOfDate={result.asOfDate} phase={phase} statusLabel={statusLabel} announcement={announcement} />
+        <ResultMeta result={result} phase={phase} statusLabel={statusLabel} announcement={announcement} />
         <h2 id="result-heading">Financial independence</h2>
         {exampleScenario && <p className="results-panel__context">Showing the pre-filled example scenario.</p>}
         {previousResultMessage !== null && <p className="result-freshness">{previousResultMessage}</p>}
@@ -280,7 +323,10 @@ export function FireOutcome({ result, assumptionLines, phase, exampleScenario, s
 
       <SecondaryFireResults result={result} />
       <PlanningContext result={result} />
+      <ProjectionByYear result={result} />
       <ImportantAssumptions result={result} lines={assumptionLines} />
+      <FireExport result={result} inputs={resultInputs} phase={phase} />
+      <ResultsFoot onOpenMethodology={onOpenMethodology} onOpenChecks={onOpenChecks} />
     </section>
   )
 }
@@ -304,7 +350,6 @@ function PlanningContext({ result }: { result: FireResult }) {
 }
 
 function ImportantAssumptions({ result, lines }: { result: FireResult; lines: readonly string[] }) {
-  const governmentValues = buildGovernmentValuesView(result.ruleSetSummary, result.asOfDate, result.projectionEndDate)
   const attentionCodes = new Set([
     'AUTHORITATIVE_SIMULATION_INCONSISTENCY',
     'SOLVER_FAILED_TO_BRACKET',
@@ -339,21 +384,7 @@ function ImportantAssumptions({ result, lines }: { result: FireResult; lines: re
       <p className="reliance-note">These results are estimates based on your inputs and assumptions. They can change if your circumstances, the assumptions or future government rules change. This calculator does not recommend any financial product. For personal tax or financial-product decisions, consider advice from an appropriately licensed professional.</p>
       </div>
     </details>
-    <details className="rule-provenance" onToggle={(event) => {
-      if (event.currentTarget.open && event.target === event.currentTarget) analytics.sectionOpened('government_values')
-    }}><summary>Government values used</summary>
-      {governmentValues.families.map(({ label, asOf, projectionEnd, projectedValues }) => <section key={label}>
-        <h3>{label}</h3>
-        <dl>
-          <div><dt>As at {formatDate(governmentValues.asOfDate)}</dt><dd>{formatGovernmentValueSource(asOf)}</dd></div>
-          <div><dt>At plan end ({formatDate(governmentValues.projectionEndDate)})</dt><dd>{formatGovernmentValueSource(projectionEnd)}</dd></div>
-        </dl>
-        {projectedValues.length > 0 && <ul>{projectedValues.map(({ label, method, from, proxy, roundingMethod }, index) => <li key={index}>
-          {label}: {method}{from ? ` from ${formatDate(from)}` : ''}{proxy ? `, using ${proxy}` : ''}.{roundingMethod ? ` Rounding: ${roundingMethod}.` : ''}
-        </li>)}</ul>}
-      </section>)}
-      {governmentValues.methodology && <p>Inflation proxy {(governmentValues.methodology.cpiProxy * 100).toFixed(1)}%; national wage-growth proxy {(governmentValues.methodology.nationalNominalWageGrowthProxy * 100).toFixed(1)}%.</p>}
-    </details>
+    <GovernmentValuesUsed summary={result.ruleSetSummary} onOpen={() => analytics.sectionOpened('government_values')} />
   </div>
 }
 
@@ -392,14 +423,6 @@ function warningDetail(warning: ModelWarning): string {
     UNSUPPORTED_RULE_INDEXATION: 'A required future government value could not be estimated using a supported method.',
     CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED: 'The simplified future-CGT calculation may not reproduce exemptions available in some circumstances, including relevant Age Pension cases.',
   } as Record<string, string>)[code] ?? 'Part of this result could not be calculated reliably. Review the inputs before relying on this result.'
-}
-
-function formatGovernmentValueSource(source: GovernmentValueSource): string {
-  if (!source.available) return 'Not available'
-  const from = formatDate(source.effectiveFrom)
-  return source.effectiveTo
-    ? `${source.sourceName}, effective ${from} to ${formatDate(source.effectiveTo)}`
-    : `${source.sourceName}, effective from ${from}`
 }
 
 function ProductHeader({ view, onNavigate }: { view: ProductView; onNavigate: (view: ProductView) => void }) {
@@ -442,7 +465,7 @@ function HomeView({ onOpenFire, onOpenDebtRecycling, onOpenPrivacy }: {
       </article>
     </section>
     <section className="fire-methodology" id="fire-methodology" aria-labelledby="fire-methodology-heading" tabIndex={-1}>
-      <h2 id="fire-methodology-heading">How the FIRE calculation works</h2>
+      <h2 id="fire-methodology-heading" tabIndex={-1}>How the FIRE calculation works</h2>
       <p>The calculator projects your household month by month using the income, spending, investments, super, mortgage and assumptions you enter. It tracks the period before each person can access super, then continues through retirement to the plan-through age and ending balance you choose.</p>
       <p>For each possible retirement month, it runs the retirement plan forward and checks whether accessible investments can cover every required month through the planning horizon, including Australian tax and Age Pension rules where relevant. The result comes from that projection, with no fixed safe-withdrawal-rate or 25× expenses shortcut.</p>
       <p>Results are estimates and will change with the assumptions you use.</p>
@@ -454,7 +477,7 @@ function HomeView({ onOpenFire, onOpenDebtRecycling, onOpenPrivacy }: {
   </main>
 }
 
-function AboutView({ browserOptOut, checked, saved, onUsageCountsChange }: {
+export function AboutView({ browserOptOut, checked, saved, onUsageCountsChange }: {
   browserOptOut: boolean
   checked: boolean
   saved: boolean
@@ -474,6 +497,33 @@ function AboutView({ browserOptOut, checked, saved, onUsageCountsChange }: {
       </label>
       {browserOptOut && <p>Usage counts are off because your browser asks sites not to track you.</p>}
       <div role="status">{!saved && <p>This choice couldn't be saved on this device.</p>}</div>
+    </section>
+    <section className="calculator-checks" id="calculator-checks" aria-labelledby="calculator-checks-heading" tabIndex={-1}>
+      <h2 id="calculator-checks-heading">How the calculators have been checked</h2>
+      <h3>Checked against official examples and formulas</h3>
+      <ul>
+        <li>ATO and legislation examples and formulas for income tax, tax offsets, the standard work deduction and Medicare levy reductions.</li>
+        <li>ATO examples and figures for employer super contributions, contribution limits and contributions tax, plus a worked Division 293 example.</li>
+        <li>Services Australia figures for the Age Pension income and assets tests and deeming, and legislated rounding rules for Age Pension indexation.</li>
+        <li>Official rules for super preservation age and the Division 296 warning threshold.</li>
+      </ul>
+      <h3>Checked against separately written reference code</h3>
+      <ul>
+        <li>A single mortgage with an offset, and the opening debt recycling split inside FIRE.</li>
+        <li>Super access dates and the funding needed before super is available.</li>
+        <li>Retirement cash flows and withdrawal order in selected cases, including when retirement phase starts, how the cash reserve is held and the effect of future capital gains tax at zero-income tax rates.</li>
+        <li>The order in which FIRE checks possible retirement months.</li>
+        <li>Staggered fixed and Stepped loan split cases in standalone Debt Recycling.</li>
+      </ul>
+      <h3>Checked only for internal consistency</h3>
+      <ul>
+        <li>The FIRE search and retirement simulation as a whole, and the standalone Debt Recycling calculator as a whole.</li>
+        <li>Retirement allocations between partners with unequal investment shares, and how their individual amounts add up to the household total.</li>
+        <li>Multiple mortgages tracked over many months, the amount needed at retirement under progressive tax, and ongoing debt recycling after the FIRE projection starts.</li>
+      </ul>
+      <h3>Government values last checked</h3>
+      <p><time dateTime="2026-11-25">25 November 2026</time></p>
+      <p>These checks describe how the calculators are tested. They don't confirm the result for any household.</p>
     </section>
   </main>
 }
@@ -585,15 +635,17 @@ function App() {
       analytics.error('saved_draft_unreadable', 'fire')
     }
   }, [view, hydratedDraft.fallbackReason])
-  const openMethodology = () => {
+  const openMethodology = (focusId: 'fire-methodology' | 'fire-methodology-heading') => {
     analytics.sectionOpened('methodology')
     setView('home')
     requestAnimationFrame(() => {
       const methodology = document.getElementById('fire-methodology')
-      methodology?.focus()
+      document.getElementById(focusId)?.focus({ preventScroll: true })
       methodology?.scrollIntoView({ block: 'start' })
     })
   }
+
+  const openChecks = () => navigate('about', 'calculator-checks')
 
   return (
     <div className="app-shell">
@@ -604,11 +656,11 @@ function App() {
         onOpenPrivacy={() => navigate('about', 'privacy-usage-counts')}
       />}
       {view === 'about' && <AboutView {...usageCounts} onUsageCountsChange={updateUsageCounts} />}
-      {view === 'debt-recycling' && <DebtRecyclingPage />}
+      {view === 'debt-recycling' && <DebtRecyclingPage onOpenChecks={openChecks} />}
       {view === 'fire' && <>
         <header className="calculator-header" id="main-content" tabIndex={-1}>
           <div><h1>FIRE Planner</h1><p>Estimate when your household could retire.</p></div>
-          <button type="button" className="text-action" onClick={openMethodology}>Methodology and assumptions</button>
+          <button type="button" className="text-action" onClick={() => openMethodology('fire-methodology')}>Methodology and assumptions</button>
         </header>
         {exampleScenario && <aside className="example-scenario"><strong>Example figures are shown.</strong><span>Edit any field to start your plan.</span></aside>}
         {showInvestmentMigrationNotice && <aside className="migration-notice" aria-label="Investment return assumptions updated"><div><strong>Investment return assumptions updated</strong><span>Review Returns &amp; horizon. Investment tax is now estimated separately from the return you enter.</span></div><button type="button" className="text-action" onClick={dismissInvestmentMigrationNotice}>Dismiss</button></aside>}
@@ -622,11 +674,14 @@ function App() {
           {calculation.result !== null
             ? <FireOutcome
               result={calculation.result}
+              resultInputs={calculation.resultInputs}
               assumptionLines={importantAssumptionLines(calculation.resultInputs)}
               phase={calculation.phase}
               exampleScenario={exampleScenario}
               statusLabel={statusLabel}
               announcement={calculation.announcement}
+              onOpenMethodology={() => openMethodology('fire-methodology-heading')}
+              onOpenChecks={openChecks}
             />
             : (
               <section className="results-panel results-panel--unavailable" aria-labelledby="result-heading">

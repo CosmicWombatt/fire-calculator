@@ -209,6 +209,7 @@ export function addUnlinkedToFireNonSuperPool(
   poolName: 'ordinary' | 'debtRecycled',
   amountNominal: number,
   ownershipShareByPerson: Readonly<Record<string, number>>,
+  addedByPersonNominal?: Record<string, number>,
 ): FireNonSuperState {
   if (!Number.isFinite(amountNominal) || amountNominal < 0) {
     throw new RangeError('non-super addition must be finite and non-negative')
@@ -219,6 +220,7 @@ export function addUnlinkedToFireNonSuperPool(
     amountNominal,
     ownershipShareByPerson,
     Object.keys(result[poolName].balanceByPersonNominal),
+    addedByPersonNominal,
   )
   return finalizeState(result)
 }
@@ -262,6 +264,7 @@ export function recycleEligibleWorkingCash(
   eligibleAdditionNominal: number,
   debtRecyclingOwnership: Readonly<Record<string, number>>,
   ordinaryOwnership: Readonly<Record<string, number>>,
+  addedByPersonNominal?: Record<string, number>,
 ): FireRecyclingTransition {
   if (!Number.isFinite(eligibleAdditionNominal) || eligibleAdditionNominal < 0) {
     throw new RangeError('eligible working addition must be finite and non-negative')
@@ -290,12 +293,14 @@ export function recycleEligibleWorkingCash(
     'debtRecycled',
     recycledAmountNominal,
     debtRecyclingOwnership,
+    addedByPersonNominal,
   )
   nextNonSuperState = addUnlinkedToFireNonSuperPool(
     nextNonSuperState,
     'ordinary',
     directRemainderNominal,
     ordinaryOwnership,
+    addedByPersonNominal,
   )
   allocate(
     nextNonSuperState.linkedDeductiblePrincipalByPersonNominal,
@@ -595,6 +600,7 @@ function allocate(
   amount: number,
   shares: Readonly<Record<string, number>>,
   personIds: readonly string[],
+  addedByPersonNominal?: Record<string, number>,
 ): void {
   let assigned = 0
   personIds.forEach((personId, index) => {
@@ -602,6 +608,9 @@ function allocate(
       ? amount - assigned
       : amount * (shares[personId] ?? 0)
     target[personId] = (target[personId] ?? 0) + value
+    if (addedByPersonNominal !== undefined) {
+      addedByPersonNominal[personId] = (addedByPersonNominal[personId] ?? 0) + value
+    }
     assigned += value
   })
 }

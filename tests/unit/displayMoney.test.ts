@@ -5,6 +5,7 @@ import {
   formatHeadlineMoney,
   formatMoney,
   formatSignedDetailMoney,
+  formatWholeDollars,
   roundDetailAmount,
   roundHeadlineAmount,
 } from '../../src/features/displayMoney'
@@ -41,6 +42,15 @@ describe('projected money rounding', () => {
     expect(formatMoney(-0)).toBe('$0')
     expect(formatHeadlineMoney(1_234_567.89)).toBe('$1,230,000')
     expect(formatDetailMoney(80_049)).toBe('$80,000')
+  })
+
+  it.each([
+    [1234.5, '$1,235'],
+    [-1234.5, '−$1,235'],
+    [-0.4, '$0'],
+    [0, '$0'],
+  ])('formats whole dollars %s as %s', (value, expected) => {
+    expect(formatWholeDollars(value)).toBe(expected)
   })
 
   it.each([

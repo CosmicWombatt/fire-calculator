@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import type { FireResult } from '../../engine'
-import { formatDetailMoney, formatMoney } from '../displayMoney'
+import { formatDetailMoney, formatMoney, formatSignedMoney } from '../displayMoney'
 import { buildSecondaryFireResultView, type CapitalRequirementRow, type ResultEvent } from './fireResultView'
 import { SequenceRisk } from './SequenceRisk'
 
@@ -68,6 +68,18 @@ export function SecondaryFireResults({ result }: { result: FireResult }) {
       <p className="result-note">Based on the full retirement projection, including progressive tax on investment income.</p>
       {postSuperTopUp !== undefined && <p className="result-note">Extra capital is included to cover the later part of the retirement plan.</p>}
       {view.capitalRowsReconcile === false && <p className="result-mapping-warning">The displayed capital components do not match the calculated total.</p>}
+      {view.reconciliationRows.length > 0 && <details className="capital-reconciliation">
+        <summary>How this total adds up</summary>
+        <p>The quick estimate adds up three parts. The full month-by-month retirement projection then corrects it for what the quick estimate leaves out, such as progressive tax, timing, Age Pension and the balance you want left at the end. The adjustment is that correction. It is not a tax or a fee.</p>
+        <dl className="capital-breakdown">
+          {view.reconciliationRows.map(({ label, value }) => (
+            <div key={label} className={label === 'Total investments needed at retirement' ? 'capital-breakdown__total' : undefined}>
+              <dt>{label}</dt>
+              <dd>{label === 'Adjustment from the full retirement projection' ? formatSignedMoney(value) : formatMoney(value)}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>}
     </section>}
     {view.emergencyFund !== null && <div className="emergency-fund-result"><span>Emergency cash kept aside</span><strong>{formatDetailMoney(view.emergencyFund)}</strong><p>This cash remains set aside throughout the calculation.</p></div>}
     {view.estimatedDebtRecyclingTaxBenefit !== null && <div className="dr-tax-benefit-result"><span>Estimated tax benefit from deductible interest</span><strong>{formatDetailMoney(view.estimatedDebtRecyclingTaxBenefit)}</strong><p>Estimated reduction in household tax from modelled deductible mortgage interest between now and your retirement date.</p></div>}

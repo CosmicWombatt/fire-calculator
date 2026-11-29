@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
 import { CALCULATOR_STORAGE_KEY, serializeCalculatorDraft } from '../../src/features/calculator/calculatorPersistence'
@@ -25,12 +26,14 @@ async function mockFireWorkerClient(page: Page): Promise<void> {
 async function resolveNoFireResult(page: Page): Promise<void> {
   await page.evaluate(() => window.fireWorkerRequests.at(-1)!.resolve({
     asOfDate: '2026-08-01',
+    modelVersion: '2026.11.0',
     projectionEndDate: '2082-04-01',
     fireDate: null,
     financialIndependenceDate: null,
     fireNumberTodayReal: null,
     targetAge: 95,
     superAccessByPerson: {},
+    projection: [],
     ruleSetSummary: {},
     warnings: [],
   }))
@@ -239,6 +242,35 @@ test('provides a restrained product Home and preserves the FIRE draft across nav
   await expect(page.getByRole('textbox', { name: 'Investments outside super', exact: true })).toHaveValue('123456')
 })
 
+for (const width of [1440, 768]) {
+  test(`opens the reconciliation and follows the Results method link at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await openFirePlanner(page)
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
+
+    const disclosure = page.locator('.capital-summary details').filter({ hasText: 'How this total adds up' })
+    const adjustment = disclosure.getByText('Adjustment from the full retirement projection', { exact: true })
+    await expect(adjustment).toBeHidden()
+    await disclosure.locator('summary').press('Enter')
+    await expect(adjustment).toBeVisible()
+    expect(await disclosure.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(
+      await disclosure.evaluate((element) => element.clientWidth),
+    )
+
+    await page.locator('.results-panel').getByRole('button', { name: 'How this is calculated', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'How the FIRE calculation works' })).toBeFocused()
+    await expect(page.getByRole('heading', { name: 'Available calculators' })).toBeVisible()
+    await expect(page.locator('.results-panel')).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Open Debt Recycling' }).click()
+    const metadata = page.locator('.dr-results__header .result-meta')
+    await expect(metadata).toHaveText(/As at \d{1,2} [A-Z][a-z]{2,3} \d{4} · Calculator version 2026\.11\.0/)
+    expect(await metadata.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(
+      await metadata.evaluate((element) => element.clientWidth),
+    )
+  })
+}
+
 test('renders the approved result order and inspectable chart decompositions', async ({ page }) => {
   await openFirePlanner(page)
   await expect(page.getByText('Results up to date', { exact: true })).toBeVisible()
@@ -261,6 +293,7 @@ test('renders the approved result order and inspectable chart decompositions', a
     'Medicare levy',
     'Super rules',
     'Age Pension',
+    'Export',
   ])
   const immediateRetirementContext = page.locator('.planning-context .result-basis > span').filter({ hasText: 'Investments needed to retire today' })
   await expect(immediateRetirementContext).toHaveCount(1)
@@ -286,6 +319,8 @@ test('renders the approved result order and inspectable chart decompositions', a
       ['.result-basis > span', 'Plan runs until the younger person reaches'],
       ['.important-assumptions summary', 'Important assumptions'],
       ['.important-assumptions summary', 'Government values used'],
+      ['h3', 'Export'],
+      ['.results-foot button', 'How this is calculated'],
     ]
     const descendants = Array.from(panel.querySelectorAll('*'))
     return targets.map(([selector, label]) => descendants.findIndex((element) => {
@@ -499,10 +534,10 @@ test('mortgage strategy changes displayed financial results', async ({ page }) =
   await page.getByLabel('Emergency cash kept aside').fill('25000')
   await waitForRecalculation(page)
 
-  const total = page.locator('.capital-breakdown__total dd')
+  const total = page.locator('.capital-summary > .capital-breakdown .capital-breakdown__total dd')
   const continueTotal = await total.textContent()
   await expect(page.locator('.results-panel').getByRole('heading', { name: 'Mortgage when you retire' })).toHaveCount(0)
-  await expect(page.locator('.capital-breakdown')).toContainText('Mortgage costs before super is available')
+  await expect(page.locator('.capital-summary > .capital-breakdown')).toContainText('Mortgage costs before super is available')
   await expect(page.getByText('While working', { exact: true })).toHaveCount(0)
   await expect(page.getByText('At retirement', { exact: true })).toHaveCount(0)
 
@@ -545,9 +580,10 @@ test('integrates FIRE DR controls, opening gain, result metric, and exact displa
   await page.getByLabel('Current unrealised capital gain').fill('50000')
   await waitForRecalculation(page)
   await expect(page.getByLabel('Current unrealised capital gain')).toHaveValue('50000')
-  await expect(page.locator('.capital-breakdown')).not.toContainText('Projection and tax adjustment')
+  const mainBreakdown = page.locator('.capital-summary > .capital-breakdown')
+  await expect(mainBreakdown).not.toContainText('Projection and tax adjustment')
 
-  const displayed = await page.locator('.capital-breakdown').evaluate((breakdown) => {
+  const displayed = await mainBreakdown.evaluate((breakdown) => {
     const parse = (value: string) => Number(value.replace(/[^0-9-]/g, ''))
     const rows = Array.from(breakdown.querySelectorAll(':scope > div:not(.capital-breakdown__total) dd'))
       .map((element) => parse(element.textContent ?? ''))
@@ -581,11 +617,26 @@ test('discloses active warnings and government-rule provenance without a complia
   await summary.focus()
   await summary.press('Enter')
   const maximumRate = provenance.getByText('Maximum Age Pension rate: Estimated using an approximation from 20 Mar 2027, using your Inflation assumption. Rounding: unrounded.', { exact: true })
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    await expect(provenance.getByRole('heading', { name: 'Age Pension', exact: true })).toBeVisible()
-    await expect(provenance.getByText('As at 1 Aug 2026', { exact: true })).toHaveCount(4)
-    await expect(provenance.getByText(/^At plan end \(/)).toHaveCount(4)
+    for (const name of ['Income tax', 'Medicare levy', 'Super rules', 'Age Pension']) {
+      await expect(provenance.getByRole('heading', { name, exact: true })).toBeVisible()
+    }
+    const links = provenance.getByRole('link', { name: 'Source', exact: true })
+    await expect(links).toHaveCount(6)
+    for (const link of await links.all()) {
+      await expect(link).toHaveAttribute('target', '_blank')
+      await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    }
+    const laterTaxValues = provenance.getByText('Show values', { exact: true }).first()
+    const laterTaxTable = provenance.getByRole('cell', { name: '14%', exact: true })
+    await expect(laterTaxTable).toBeHidden()
+    await laterTaxValues.focus()
+    await laterTaxValues.press('Enter')
+    await expect(laterTaxTable).toBeVisible()
+    await laterTaxValues.press('Enter')
+    await expect(laterTaxTable).toBeHidden()
+    await expect(provenance).not.toContainText(/At plan end|residentRates/)
     await expect(maximumRate).toBeVisible()
     await expect(provenance).not.toContainText('Known legislated value')
     expect(await provenance.evaluate((detail) => detail.scrollWidth <= detail.clientWidth)).toBe(true)
@@ -813,7 +864,7 @@ test.describe('FIRE Planner saved drafts', () => {
     await reloadFirePlanner(page)
 
     await expect(footerLabel(page)).toHaveText('Saved on this device')
-    await expect(page.locator('.result-meta').getByText('As at 1 Dec 2026', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('.result-meta > p').first()).toHaveText('As at 1 Dec 2026 · Calculator version 2026.11.0', { timeout: 15_000 })
   })
 
   test('removes the saved draft when reset is confirmed', async ({ page }) => {
@@ -1016,7 +1067,85 @@ test('has no responsive overflow and keeps key results printable', async ({ page
   await page.emulateMedia({ media: 'print' })
   await expect(page.getByRole('heading', { name: 'Financial independence' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Investments needed when you retire' })).toBeVisible()
-  await expect(page.getByText('Total investments needed at retirement', { exact: true })).toBeVisible()
+  await expect(page.locator('.capital-summary > .capital-breakdown').getByText('Total investments needed at retirement', { exact: true })).toBeVisible()
   await expect(page.getByText('Important assumptions')).toBeVisible()
   await expect(page.locator('.results-panel')).not.toBeEmpty()
 })
+
+for (const width of [1440, 390]) {
+  test(`switches projection dollar basis without changing years at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.clock.setFixedTime(new Date('2026-08-01T12:00:00'))
+    await openFirePlanner(page)
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
+    const summary = page.locator('summary').filter({ hasText: /^Projection by year$/ })
+    const disclosure = summary.locator('..')
+    await expect(disclosure).toHaveJSProperty('open', false)
+    await summary.focus()
+    await page.keyboard.press('Enter')
+    await expect(disclosure.getByRole('region')).toHaveCount(1)
+    await expect(disclosure.getByRole('table')).toHaveCount(1)
+    const region = disclosure.getByRole('region', { name: 'Projection by year', exact: true })
+    await expect(region.getByRole('table', { name: 'Projection by year', exact: true })).toBeVisible()
+    const years = region.locator('th[scope="row"]')
+    const firstYearIncome = region.locator('tbody tr').first().locator('td').first()
+    await expect(region).toBeVisible()
+    const today = await firstYearIncome.textContent()
+    const labels = await years.allTextContents()
+    expect(labels.length).toBeGreaterThan(1)
+    const todayRadio = disclosure.getByRole('radio', { name: "Today's dollars" })
+    await expect(todayRadio).toBeChecked()
+    await todayRadio.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(disclosure.getByRole('radio', { name: 'Future dollars' })).toBeChecked()
+    await expect(firstYearIncome).not.toHaveText(today!)
+    expect(await years.allTextContents()).toEqual(labels)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+
+    if (width === 390) {
+      await region.focus()
+      await page.keyboard.press('ArrowRight')
+      await expect.poll(() => region.evaluate((element) => element.scrollLeft)).toBeGreaterThan(15)
+      const yearOffset = await region.evaluate((element) =>
+        element.querySelector('th[scope="row"]')!.getBoundingClientRect().left - element.getBoundingClientRect().left)
+      expect(yearOffset).toBeCloseTo(0, 0)
+    }
+
+    await page.emulateMedia({ media: 'print' })
+    await expect(region).toHaveCSS('overflow-x', 'visible')
+    await expect(region.locator('thead')).toHaveCSS('display', 'table-header-group')
+    expect(await region.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(
+      await region.evaluate((element) => element.clientWidth),
+    )
+  })
+}
+
+for (const width of [1440, 768]) {
+  test(`downloads the current FIRE result at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.clock.setFixedTime(new Date('2026-08-01T12:00:00'))
+    await openFirePlanner(page)
+    const group = page.getByRole('region', { name: 'Export', exact: true })
+    const csv = group.getByRole('button', { name: 'Download monthly projection (CSV)', exact: true })
+    const summary = group.getByRole('button', { name: 'Download scenario summary', exact: true })
+    await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(csv).toBeEnabled()
+    await expect(summary).toBeEnabled()
+    await csv.focus()
+    await expect(csv).toBeFocused()
+    const [projectionFile] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')])
+    expect(projectionFile.suggestedFilename()).toBe('ocker-calcs-fire-projection-2026-08-01-v2026.11.0.csv')
+    expect(await readFile(await projectionFile.path(), 'utf8')).toMatch(/^Month,Retired,Today's-dollar factor,You: age,/)
+    const [summaryFile] = await Promise.all([page.waitForEvent('download'), summary.click()])
+    expect(summaryFile.suggestedFilename()).toBe('ocker-calcs-fire-summary-2026-08-01-v2026.11.0.json')
+    expect(JSON.parse(await readFile(await summaryFile.path(), 'utf8'))).toMatchObject({ calculator: 'fire', formatVersion: 1 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+
+    await page.getByRole('button', { name: /Investments/ }).click()
+    await page.getByRole('textbox', { name: 'Investments outside super', exact: true }).fill('invalid')
+    for (const button of [csv, summary]) {
+      await expect(button).toBeDisabled()
+      await expect(button).toHaveAccessibleDescription('Available when results are up to date.')
+    }
+  })
+}

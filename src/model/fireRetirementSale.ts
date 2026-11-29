@@ -36,6 +36,34 @@ export interface FireRetirementSalePlan {
   closingState: FireRetirementSaleState
 }
 
+/** MODEL §17.1 attributes the tax actually paid out of pooled sale proceeds. */
+export function allocateSaleTaxPaidByPerson(
+  sale: Pick<FireRetirementSalePlan, 'saleByPersonNominal' | 'incrementalSaleTaxByPersonNominal'>,
+  taxPaidNominal: number,
+): Readonly<Record<string, number>> {
+  const paidByPerson: Record<string, number> = Object.create(null)
+  const grossProceeds = Object.entries(sale.saleByPersonNominal)
+  let paidFromOwnProceeds = 0
+  let remainingProceeds = 0
+  for (const [id, gross] of grossProceeds) {
+    const ownTaxPaid = Math.min(gross, sale.incrementalSaleTaxByPersonNominal[id] ?? 0)
+    paidByPerson[id] = ownTaxPaid
+    paidFromOwnProceeds += ownTaxPaid
+    remainingProceeds += gross - ownTaxPaid
+  }
+
+  // A household Medicare adjustment can raise tax for an owner who sold nothing.
+  const pooledTax = taxPaidNominal - paidFromOwnProceeds
+  if (pooledTax > 0 && remainingProceeds > 0) {
+    const fraction = Math.min(1, pooledTax / remainingProceeds)
+    for (const [id, gross] of grossProceeds) {
+      const ownTaxPaid = paidByPerson[id]!
+      paidByPerson[id] = ownTaxPaid + (gross - ownTaxPaid) * fraction
+    }
+  }
+  return paidByPerson
+}
+
 const planOrigins = new WeakMap<FireRetirementSalePlan, FireRetirementSaleState>()
 let nextPlanId = 1
 

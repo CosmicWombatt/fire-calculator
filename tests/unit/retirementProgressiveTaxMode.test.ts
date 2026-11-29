@@ -1,6 +1,9 @@
 import { performance } from 'node:perf_hooks'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+import * as retirementSale from '../../src/model/fireRetirementSale'
+import { buildRetirementProjectionLedger } from '../../src/model/retirementProjectionLedger'
 
 import { addCalendarMonths } from '../../src/model/dates'
 import { annualRateComponentToMonthly, resolveRetiredNonSuperMonthlyReturn } from '../../src/model/nonSuperReturnSchedule'
@@ -230,6 +233,70 @@ describe('active person-progressive retirement taxation', () => {
       payoffMonth.returnBearingOpeningNonSuperBalanceByPersonNominal,
     ).reduce((sum, value) => sum + value, 0))
       .toBeGreaterThan(10_000)
+  })
+
+  it('rejects a reserve that non-super can fund only before its opening-gain tax', () => {
+    const result = simulateRetirement({
+      ...options({
+        balances: { owner: 1_000 },
+        superByPerson: { owner: 5_000 },
+        openingGain: 1_000,
+        expensesAnnual: 11_400,
+        reserveMonths: 1,
+        annualReturn: 0,
+        incomeShare: 0,
+      }),
+      nonSuperTaxation: 'person_progressive_ytd',
+      requireFullRetirementCashReserve: true,
+    })
+    expect(result.months[0]!.people[0]!.superAccessibleAtOpening).toBe(true)
+    expect(result.targetRetirementCashReserveAtFireNominal).toBe(950)
+    expect(result.openingRetirementCashReserveAtFireNominal).toBeLessThan(950)
+    expect(result.months[0]!.openingReserveUnfundedNominal).toBeGreaterThan(0)
+    expect(result.retirementCashReserveFullyFunded).toBe(false)
+    expect(result.feasible).toBe(false)
+  })
+
+  // Defect found in M5 T3b and fixed: the first progressive-tax loop now keeps a non-super fallback draw.
+  it('reconciles non-super when the first progressive-tax loop takes a non-super fallback', () => {
+    const plan = retirementSale.planFireRetirementNonSuperSale
+    // Force the sale planner to leave the bill to the withdrawal fallback.
+    // The original planner still creates the valid zero-sale plan and state.
+    const sale = vi.spyOn(retirementSale, 'planFireRetirementNonSuperSale')
+      .mockImplementation((state, requestedCash, owner, evaluateTax) => {
+        const partial = plan(state, 0, owner, evaluateTax)
+        return Object.assign(partial, {
+          requestedNetCashNominal: requestedCash,
+          unfundedNetCashNominal: requestedCash,
+          totalExternalFundingNeedNominal: requestedCash,
+        })
+      })
+
+    try {
+      const month = simulateRetirement({
+        ...options({
+          balances: { owner: 10_000_000 },
+          annualReturn: 0.1,
+          incomeShare: 1,
+          franking: 0,
+        }),
+        nonSuperTaxation: 'person_progressive_ytd',
+        recordProjectionLedger: true,
+      }).months[0]!
+      const tax = month.progressiveTaxApplicationByPerson.owner!
+      expect(tax.monthlySettlementNominal).toBeGreaterThan(0)
+      expect(tax.fundedByOwnerNonSuperNominal).toBe(0)
+      expect(month.progressiveTaxFundingWithdrawals).toEqual([
+        { accountType: 'non_super', amount: tax.monthlySettlementNominal },
+      ])
+
+      const { openingNominal, flowsNominal, closingNominal } = buildRetirementProjectionLedger(month).nonSuperByPerson.owner!
+      expect(flowsNominal.investmentTax).toBeCloseTo(-tax.monthlySettlementNominal, 6)
+      const reconciled = openingNominal + Object.values(flowsNominal).reduce((sum, value) => sum + value, 0)
+      expect(Math.abs(reconciled - closingNominal)).toBeLessThanOrEqual(1e-6 * Math.max(1, Math.abs(closingNominal)))
+    } finally {
+      sale.mockRestore()
+    }
   })
 
   it('applies opening-gain sale CGT to Expected and stressed SOR sales', () => {

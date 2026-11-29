@@ -6,13 +6,15 @@ import { YourPlanSection } from '../../src/features/calculator/YourPlanSection'
 import { FireOutcome } from '../../src/App'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import { householdDraftFromInputs, prepareFireInputs } from '../../src/features/calculator/householdDraft'
-import { calculateFirePlan } from '../../src/engine'
+import { calculateFirePlan, MODEL_VERSION } from '../../src/engine'
 import type {
   FireResult,
   ProjectionMonth,
   SequenceOfReturnsResult,
   SequenceOfReturnsScenarioResult,
 } from '../../src/engine'
+import { ledgerAccount } from '../../src/model/workingProjectionLedger'
+import { emptyRuleSetSummary } from '../helpers/emptyRuleSetSummary'
 
 const solverWarning = { code: 'SOLVER_FAILED_TO_BRACKET', message: 'Solver diagnostic.' } as const
 const planningHelper = 'Core accessible investments required if retirement began today, before any selected retirement cash reserve.'
@@ -25,6 +27,7 @@ const superPositionHelper = 'Covers the later retirement years as each person&#x
 
 function fireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
   return {
+    modelVersion: MODEL_VERSION,
     asOfDate: '2026-01-01',
     projectionStartDate: '2026-01-01',
     projectionEndDate: '2080-01-01',
@@ -59,9 +62,10 @@ function fireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
     },
     sequenceOfReturns: null,
     validation: { authoritativeRetirementSimulationValidated: true },
-    ruleSetSummary: {},
+    ruleSetSummary: emptyRuleSetSummary('2026-01-01', '2080-01-01'),
     assumptionsSummary: { retirementCashReserveMonths: 24 },
     warnings: [],
+    firstUnfundedMonthInProjection: null,
     projection: [],
     ...overrides,
   }
@@ -84,30 +88,66 @@ function noFireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
 
 function renderFireOutcome(result: FireResult, assumptionLines: readonly string[] = []): string {
   return renderToStaticMarkup(
-    <FireOutcome result={result} assumptionLines={assumptionLines} phase="current" exampleScenario={false} statusLabel="Results up to date" announcement="Results updated." />,
+    <FireOutcome result={result} resultInputs={exampleInputs} assumptionLines={assumptionLines} phase="current" exampleScenario={false} statusLabel="Results up to date" announcement="Results updated." onOpenMethodology={() => undefined} onOpenChecks={() => undefined} />,
   )
 }
+
+describe('result metadata, reconciliation and methodology', () => {
+  it.each([fireResultFixture, noFireResultFixture])('shows the result date and version together, and the method link at the foot', (fixture) => {
+    const html = renderFireOutcome(fixture({ asOfDate: '2026-08-20', modelVersion: '2026.11.0' }))
+    expect(html).toContain('As at <strong>20 Aug 2026</strong> · Calculator version <strong>2026.11.0</strong>')
+    expect(html).toMatch(/Government values used.*<button [^>]*>How this is calculated<\/button>/)
+    expect(html).toContain('The same inputs give the same results in the same browser, on the same calculator version and as-at date.')
+    expect(renderFireOutcome(fixture({ modelVersion: '2099.01.2' }))).toContain('Calculator version <strong>2099.01.2</strong>')
+  })
+
+  it.each([
+    [598_040, 180_030, 139_960, 962_345, '+$44,000'],
+    [650_049, 0, 0, 637_900, '−$12,000'],
+    [500_020, 0, 0, 500_000, '$0'],
+    [5_649, 0, 0, 5_678.4, '+$80'],
+  ])('shows a collapsed disclosure and formats its signed adjustment for living costs of %i', (living, mortgage, afterSuper, total, adjustment) => {
+    const analyticalTotal = living + mortgage + afterSuper
+    const html = renderFireOutcome(fireResultFixture({
+      capitalRequirementAtFire: {
+        preSuperLivingCapitalAtFireReal: living,
+        preSuperMortgageCapitalAtFireReal: mortgage,
+        postSuperFundingGapAtFirstAccessReal: afterSuper,
+        positivePostSuperGapCapitalAtFireReal: afterSuper,
+        analyticalTotalRequiredAccessibleCapitalAtFireReal: analyticalTotal,
+        simulationAdjustmentReal: total - analyticalTotal,
+        totalRequiredAccessibleCapitalAtFireReal: total,
+      },
+    }))
+    const disclosure = html.match(/<details(?: class="[^"]*")?><summary>How this total adds up<\/summary>.*?<\/details>/)?.[0]
+    expect(disclosure).toContain('The quick estimate adds up three parts. The full month-by-month retirement projection then corrects it for what the quick estimate leaves out, such as progressive tax, timing, Age Pension and the balance you want left at the end. The adjustment is that correction. It is not a tax or a fee.')
+    expect(disclosure).toContain('Living costs before super is available (quick estimate)')
+    expect(disclosure).toContain(`<dt>Adjustment from the full retirement projection</dt><dd>${adjustment}</dd>`)
+    expect(disclosure).toContain('Total investments needed at retirement')
+  })
+})
 
 describe('result assumptions and warnings', () => {
   it('shows source dates and per-value projections in Government values used', () => {
     const html = renderFireOutcome(calculateFirePlan(exampleInputs))
-    const provenance = html.match(/<details class="rule-provenance">.*?<\/details>/)?.[0]
+    const provenance = html.slice(html.indexOf('<details class="rule-provenance">'))
 
     expect(provenance).toContain('<summary>Government values used</summary>')
-    expect(provenance).toContain('Age Pension')
-    expect(provenance).toContain('As at 1 Aug 2026')
-    expect(provenance).toContain('At plan end (')
+    for (const label of ['Income tax', 'Medicare levy', 'Super rules', 'Age Pension']) {
+      expect(provenance).toContain(`<h3>${label}</h3>`)
+    }
+    expect(provenance.match(/target="_blank" rel="noopener noreferrer">Source<\/a>/g)).toHaveLength(6)
+    expect(provenance).not.toContain('At plan end (')
+    expect(provenance).not.toContain('residentRates')
     expect(provenance).toContain('Maximum Age Pension rate: Estimated using an approximation from 20 Mar 2027, using your Inflation assumption.')
     expect(provenance).not.toContain('Known legislated value')
   }, 15_000)
 
   it('shows Not available for a missing government rule family entry', () => {
-    const html = renderFireOutcome(fireResultFixture({
-      ruleSetSummary: { projectionEnd: { pension: { status: 'missing', reason: 'gap_in_coverage' } } },
-    }))
-    const provenance = html.match(/<details class="rule-provenance">.*?<\/details>/)?.[0]
+    const html = renderFireOutcome(fireResultFixture())
+    const provenance = html.slice(html.indexOf('<details class="rule-provenance">'))
 
-    expect(provenance).toMatch(/Age Pension.*At plan end \(1 Jan 2080\).*Not available/)
+    expect(provenance).toMatch(/<h3>Age Pension<\/h3><p>Not available<\/p>/)
     expect(provenance).not.toContain('Known legislated value')
   })
 
@@ -386,6 +426,17 @@ describe('reserve-aware retirement date presentation', () => {
       agePensionReal: 0, householdSpendingReal: 5_000, retirementPortfolioWithdrawalsReal: 5_000,
       mortgageExcessOffsetReal: 0, retirementCashReserveReal: 120_000, cashReservesReal: 160_000,
       accessibleInvestableAssetsReal: 820_000, totalInvestableAssetsReal: 900_000, hasRetired: true, warnings: [],
+      unfundedCashFlowReal: 0, todayDollarFactor: 1,
+      ledger: {
+        nonSuperByPerson: { you: ledgerAccount(700_000, {}, 700_000) },
+        superAccumulationByPerson: {},
+        superRetirementByPerson: {},
+        emergencyFund: ledgerAccount(40_000, {}, 40_000),
+        mortgageExcessOffset: ledgerAccount(0, {}, 0),
+        retirementCashReserve: ledgerAccount(120_000, {}, 120_000),
+        privateDebt: ledgerAccount(0, {}, 0),
+        deductibleDebt: ledgerAccount(0, {}, 0),
+      },
     }
     const html = renderFireOutcome(fireResultFixture({
       capitalRequirementAtFire: null,

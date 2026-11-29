@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { editDebtRecyclingInputs, editFireInputs, waitForCurrent } from './calculatorActions'
-import { isAnalyticsRequest, test, type RecordedRequest } from './network'
+import { isAnalyticsRequest, sentinels, test, type RecordedRequest } from './network'
 
 function expectSequence(requests: RecordedRequest[], expected: string[]) {
   return expect.poll(() => requests
@@ -53,7 +53,25 @@ test('FIRE sends page views, result section opens and confirmed resets in order'
   expected.push('?p=fire-section-government-values&e=true')
   await expectSequence(requests, expected)
 
+  await page.locator('summary').filter({ hasText: /^Projection by year$/ }).click()
+  expected.push('?p=fire-section-projection-by-year&e=true')
+  await expectSequence(requests, expected)
+
   await page.getByRole('button', { name: 'Methodology and assumptions' }).click()
+  expected.push('?p=fire-section-methodology&e=true', '?p=/')
+  await expectSequence(requests, expected)
+
+  await openFire.click()
+  expected.push('?p=/fire')
+  await expectSequence(requests, expected)
+
+  await waitForCurrent(page)
+  const reconciliation = page.locator('summary').filter({ hasText: /^How this total adds up$/ })
+  await expect(reconciliation.locator('..')).toHaveJSProperty('open', false)
+  await reconciliation.focus()
+  await page.keyboard.press('Enter')
+  await expect(reconciliation.locator('..')).toHaveJSProperty('open', true)
+  await page.getByRole('button', { name: 'How this is calculated', exact: true }).click()
   expected.push('?p=fire-section-methodology&e=true', '?p=/')
   await expectSequence(requests, expected)
 
@@ -73,7 +91,7 @@ test('FIRE sends page views, result section opens and confirmed resets in order'
   await expectSequence(requests, expected)
 })
 
-test('Debt Recycling sends only the two result section opens and the confirmed reset', async ({ page, requests }) => {
+test('Debt Recycling sends only the result section opens, exports and confirmed reset', async ({ page, requests }) => {
   const expected = ['?p=/debt-recycling']
 
   await page.goto('/debt-recycling')
@@ -95,6 +113,31 @@ test('Debt Recycling sends only the two result section opens and the confirmed r
   await page.getByText('Compare loan split strategies', { exact: true }).click()
   expected.push('?p=dr-section-loan-split-comparison&e=true')
   await expectSequence(requests, expected)
+
+  const beforeYearly = requests.length
+  const yearly = page.getByText('Year by year', { exact: true })
+  await yearly.click()
+  const yearlyEvents = ['?p=dr-section-yearly-breakdown&e=true']
+  expected.push(...yearlyEvents)
+  await expectSequence(requests, expected)
+  await yearly.click()
+  await yearly.click()
+
+  for (const [label, format] of [
+    ['Download yearly breakdown (CSV)', 'csv'],
+    ['Download scenario summary', 'summary'],
+  ]) {
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: label, exact: true }).click(),
+    ])
+    expect(await download.failure()).toBeNull()
+    const query = `?p=dr-export-${format}&e=true`
+    yearlyEvents.push(query)
+    expected.push(query)
+    await expectSequence(requests, expected)
+  }
+  expect(requests.slice(beforeYearly).map(({ url }) => new URL(url).search)).toEqual(yearlyEvents)
 
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Reset Debt Recycling calculator', exact: true }).click()
@@ -246,4 +289,41 @@ test('counts a failed FIRE deletion immediately after reset', async ({ page, req
   await expectSequence(requests, expected)
   await goHome(page)
   await expectSequence(requests, [...expected, '?p=/'])
+})
+
+test('FIRE downloads send exactly one event per click without transmitting entered values', async ({ page, requests }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
+  await waitForCurrent(page)
+  await expectSequence(requests, ['?p=/', '?p=/fire'])
+
+  await editFireInputs(page)
+  await page.locator(':focus').blur()
+  await waitForCurrent(page)
+  const beforeExport = requests.length
+  const expected: string[] = []
+
+  for (const [label, format] of [
+    ['Download monthly projection (CSV)', 'csv'],
+    ['Download scenario summary', 'summary'],
+    ['Download monthly projection (CSV)', 'csv'],
+  ] as const) {
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: label, exact: true }).click(),
+    ])
+    expect(await download.failure()).toBeNull()
+    expected.push(`?p=fire-export-${format}&e=true`)
+    await expect.poll(() => requests.slice(beforeExport).map(({ url }) => new URL(url).search)).toEqual(expected)
+  }
+
+  const exports = requests.slice(beforeExport)
+  expect(exports).toHaveLength(expected.length)
+  expect(exports.map(({ url }) => new URL(url).search)).toEqual(expected)
+  for (const { url, method, postData } of exports) {
+    expect(isAnalyticsRequest(new URL(url))).toBe(true)
+    expect(method).toBe('POST')
+    expect(postData).toBeNull()
+    for (const sentinel of sentinels) expect(decodeURIComponent(url)).not.toContain(sentinel)
+  }
 })

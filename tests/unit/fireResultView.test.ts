@@ -1,24 +1,43 @@
 import { describe, expect, it } from 'vitest'
 
+import { MODEL_VERSION } from '../../src/engine'
 import { buildSecondaryFireResultView, capitalBreakdownUnavailable, solverFailureLines } from '../../src/features/calculator/fireResultView'
 import type { FireResult } from '../../src/types/result'
 import type { ProjectionMonth } from '../../src/types/projection'
+import { ledgerAccount } from '../../src/model/workingProjectionLedger'
+import { emptyRuleSetSummary } from '../helpers/emptyRuleSetSummary'
 
 function month(overrides: Partial<ProjectionMonth> = {}): ProjectionMonth {
   return {
-    date: '2030-01-01', people: [{ id: 'you', exactAge: 50, superAccumulationBalanceReal: 500_000, superRetirementBalanceReal: 0, canAccessSuper: false, grossConcessionalContributionsReal: 0, additionalConcessionalContributionHeadroomReal: 0, contributionsTaxReal: 0, division293TaxReal: 0 }],
+    date: '2030-01-01', people: [{
+      id: 'you', exactAge: 50, superAccumulationBalanceReal: 500_000, superRetirementBalanceReal: 0,
+      canAccessSuper: false, grossConcessionalContributionsReal: 0, additionalConcessionalContributionHeadroomReal: 0,
+      contributionsTaxReal: 0, division293TaxReal: 0, grossEmploymentIncomeReal: 0, incomeTaxReal: 0,
+      medicareLevyReal: 0, netEmploymentIncomeReal: 0, deductibleInterestTaxBenefitReal: 0, division293PaidFromCashReal: 0,
+    }],
     nonSuperBalanceReal: 400_000, nonSuperBalanceRealByPerson: { you: 400_000 }, ringfencedOffsetEmergencyCashReal: 80_000,
     debtBalanceReal: 180_000, householdEmploymentIncomeReal: 0,
     householdTaxReal: 0, nonSuperOrdinaryInvestmentTaxReal: 0, nonSuperInvestmentTaxDragReal: 0, superInvestmentTaxDragReal: 0, estimatedFutureCgtDragReal: 0, expensesReal: 5_000, debtRepaymentsReal: 2_000,
     agePensionReal: 0, householdSpendingReal: 7_000, retirementPortfolioWithdrawalsReal: 7_000,
     mortgageExcessOffsetReal: 0, retirementCashReserveReal: 0, cashReservesReal: 80_000,
     accessibleInvestableAssetsReal: 400_000, totalInvestableAssetsReal: 900_000,
-    hasRetired: true, warnings: [], ...overrides,
+    ledger: {
+      nonSuperByPerson: { you: ledgerAccount(400_000, {}, 400_000) },
+      superAccumulationByPerson: { you: ledgerAccount(500_000, {}, 500_000) },
+      superRetirementByPerson: { you: ledgerAccount(0, {}, 0) },
+      emergencyFund: ledgerAccount(80_000, {}, 80_000),
+      mortgageExcessOffset: ledgerAccount(0, {}, 0),
+      retirementCashReserve: ledgerAccount(0, {}, 0),
+      privateDebt: ledgerAccount(180_000, {}, 180_000),
+      deductibleDebt: ledgerAccount(0, {}, 0),
+    },
+    hasRetired: true, unfundedCashFlowReal: 0, todayDollarFactor: 1, warnings: [], ...overrides,
   }
 }
 
 function resultWithGap(signedGap: number, positiveAtFire: number): FireResult {
   return {
+    modelVersion: MODEL_VERSION,
     asOfDate: '2026-01-01', projectionStartDate: '2026-01-01', projectionEndDate: '2060-01-01',
     financialIndependenceDate: '2030-01-01', strategyReadyDate: '2030-01-01', fireDate: '2030-01-01', fireAgeByPerson: { you: 50 }, yearsToFire: 4, fireNumberTodayReal: 900_000,
     capitalRequirementAtFire: {
@@ -41,7 +60,9 @@ function resultWithGap(signedGap: number, positiveAtFire: number): FireResult {
     concessionalCapHeadroomRealByPerson: { you: 0 },
     superAccessByPerson: { you: { accessDate: '2040-01-01', projectedBalanceAtAccessReal: 500_000 } },
     sequenceOfReturns: null,
-    validation: { authoritativeRetirementSimulationValidated: true }, ruleSetSummary: {}, assumptionsSummary: {}, warnings: [], projection: [],
+    validation: { authoritativeRetirementSimulationValidated: true },
+    ruleSetSummary: emptyRuleSetSummary('2026-01-01', '2060-01-01'),
+    assumptionsSummary: {}, warnings: [], firstUnfundedMonthInProjection: null, projection: [],
   }
 }
 
@@ -60,6 +81,66 @@ function resultWithBreakdownFailure(): FireResult {
   result.warnings = [solverWarning]
   return result
 }
+
+function resultWithCapital(living: number, mortgage: number, afterSuper: number, total: number): FireResult {
+  const result = resultWithGap(afterSuper, afterSuper)
+  const analyticalTotal = living + mortgage + afterSuper
+  result.capitalRequirementAtFire = {
+    preSuperLivingCapitalAtFireReal: living,
+    preSuperMortgageCapitalAtFireReal: mortgage,
+    postSuperFundingGapAtFirstAccessReal: afterSuper,
+    positivePostSuperGapCapitalAtFireReal: afterSuper,
+    analyticalTotalRequiredAccessibleCapitalAtFireReal: analyticalTotal,
+    simulationAdjustmentReal: total - analyticalTotal,
+    totalRequiredAccessibleCapitalAtFireReal: total,
+  }
+  return result
+}
+
+describe('capital reconciliation disclosure rows', () => {
+  it('reconciles the rounded quick estimate and a positive adjustment to the rounded total', () => {
+    const view = buildSecondaryFireResultView(resultWithCapital(598_040, 180_030, 139_960, 962_345))!
+    expect(view.reconciliationRows).toEqual([
+      { label: 'Living costs before super is available (quick estimate)', value: 598_000 },
+      { label: 'Mortgage costs before super is available', value: 180_000 },
+      { label: 'Extra capital needed after super access', value: 140_000 },
+      { label: 'Adjustment from the full retirement projection', value: 44_000 },
+      { label: 'Total investments needed at retirement', value: 962_000 },
+    ])
+    expect(view.reconciliationRows.slice(0, 4).reduce((sum, row) => sum + row.value, 0)).toBe(962_000)
+  })
+
+  it.each([
+    [650_049, 0, 637_900, 650_000, -12_000, 638_000],
+    [500_020, 0, 500_000, 500_000, 0, 500_000],
+    [500_020, 40, 500_000, 500_000, 0, 500_000],
+    [5_649, 0, 5_678.4, 5_600, 80, 5_680],
+  ])('reconciles living costs of %i and mortgage costs of %i to a total of %s', (living, mortgage, total, displayedLiving, adjustment, displayedTotal) => {
+    const view = buildSecondaryFireResultView(resultWithCapital(living, mortgage, 0, total))!
+    expect(view.rows).toEqual([{ label: 'Living costs before super is available', value: displayedTotal }])
+    expect(view.reconciliationRows).toEqual([
+      { label: 'Living costs before super is available (quick estimate)', value: displayedLiving },
+      { label: 'Adjustment from the full retirement projection', value: adjustment },
+      { label: 'Total investments needed at retirement', value: displayedTotal },
+    ])
+  })
+
+  it('omits the disclosure rows when the breakdown or requirement is unavailable', () => {
+    expect(buildSecondaryFireResultView(resultWithBreakdownFailure())!.reconciliationRows).toEqual([])
+    const result = { ...resultWithGap(0, 0), capitalRequirementAtFire: null }
+    expect(buildSecondaryFireResultView(result)!.reconciliationRows).toEqual([])
+  })
+
+  it('always adds to the main displayed total across rounding boundaries', () => {
+    for (let seed = 0; seed < 300; seed += 1) {
+      const result = resultWithCapital(seed * 3_271.75, seed % 83, seed % 107, seed * 3_117.5 + 17.5)
+      const view = buildSecondaryFireResultView(result)!
+      const total = view.reconciliationRows.at(-1)?.value
+      expect(total).toBe(view.totalRequiredAtFire)
+      expect(view.reconciliationRows.slice(0, -1).reduce((sum, row) => sum + row.value, 0)).toBe(total)
+    }
+  })
+})
 
 describe('solver failure details', () => {
   it('reports an unavailable retirement funding requirement', () => {

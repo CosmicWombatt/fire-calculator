@@ -35,6 +35,7 @@ export interface ValidateFireDateInput {
   rules?: RetirementRuleResolver
   assessableIncomePerFortnightExcludingDeemingNominal?: number
   reserveAware?: boolean
+  recordProjectionLedger?: boolean
   /** Candidate consistency checks can skip the expensive reporting solve. */
   calculateCapitalRequirement?: boolean
 }
@@ -78,6 +79,7 @@ export function validateFireDate(
     startingState,
     nonSuperTaxation: 'person_progressive_ytd',
     requireFullRetirementCashReserve,
+    ...(input.recordProjectionLedger === true ? { recordProjectionLedger: true } : {}),
     ...(input.rules === undefined ? {} : { rules: input.rules }),
     ...(input.assessableIncomePerFortnightExcludingDeemingNominal === undefined
       ? {}
