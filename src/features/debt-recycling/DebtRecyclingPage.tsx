@@ -152,7 +152,8 @@ function ChoiceGroup<Value extends string>({
   onChange: (value: Value) => void
   help?: string
 }) {
-  return <fieldset className="dr-choice-group">
+  const helpId = help ? `${name}-help` : undefined
+  return <fieldset className="dr-choice-group" aria-describedby={helpId}>
     <legend>{legend}</legend>
     <div className={`dr-choice-grid dr-choice-grid--${options.length}`}>
       {options.map((option) => <label key={option.value}>
@@ -160,7 +161,7 @@ function ChoiceGroup<Value extends string>({
         <span><strong>{option.label}</strong>{option.detail && <small>{option.detail}</small>}</span>
       </label>)}
     </div>
-    {help && <p className="field-help">{help}</p>}
+    {help && <p className="field-help" id={helpId}>{help}</p>}
   </fieldset>
 }
 

@@ -93,9 +93,10 @@ function ExpenseEditor({ expense, index, onChange, onRemove, validationErrors }:
     ? `Remove expense ${index + 1}`
     : `Remove ${expense.name.trim()} expense`
   const annualEquivalent = annualiseExpenseAmount(expense.amount, expense.frequency)
+  const showAnnualEquivalent = expense.frequency !== 'annual' && annualEquivalent !== null
 
   return (
-    <fieldset className="expense-item">
+    <fieldset className="expense-item" aria-describedby={showAnnualEquivalent ? id('equivalent') : undefined}>
       <legend className="sr-only">{name}</legend>
       <div className="expense-item__primary">
         <div className="expense-field expense-field--name">
@@ -119,8 +120,8 @@ function ExpenseEditor({ expense, index, onChange, onRemove, validationErrors }:
         <button className="expense-remove" type="button" onClick={onRemove} aria-label={removeLabel}>Remove</button>
       </div>
 
-      {expense.frequency !== 'annual' && annualEquivalent !== null && (
-        <p className="expense-equivalent">Equivalent to {formatMoney(annualEquivalent)}/year</p>
+      {showAnnualEquivalent && (
+        <p className="expense-equivalent" id={id('equivalent')}>Equivalent to {formatMoney(annualEquivalent)}/year</p>
       )}
 
       <div className="expense-field expense-field--category">

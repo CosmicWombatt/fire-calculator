@@ -30,9 +30,9 @@ export function AssumptionsSection({ draft, onChange, validationErrors }: {
         <p>Set the future returns and how long the retirement plan should run.</p>
       </header>
       <form className="assumptions-form">
-        <fieldset className="input-group">
+        <fieldset className="input-group" aria-describedby="returns-guidance">
           <legend>Returns and inflation</legend>
-          <p className="shared-input-guidance">Returns are entered after investment fees and before investment tax.</p>
+          <p className="shared-input-guidance" id="returns-guidance">Returns are entered after investment fees and before investment tax.</p>
           {returnFields.map(([field, label, help]) => (
             <AssumptionField key={field} field={field} label={label} value={draft.assumptions[field]} error={errorFor(field)} onChange={(value) => update(field, value)} kind="percent" help={help} />
           ))}
@@ -42,8 +42,8 @@ export function AssumptionsSection({ draft, onChange, validationErrors }: {
           </dl>
           <details className="inline-detail returns-advanced">
             <summary>Advanced</summary>
-            <AssumptionField field="frankingCreditRate" label="Franking credits relative to distributions" value={draft.assumptions.frankingCreditRate} error={errorFor('frankingCreditRate')} onChange={(value) => update('frankingCreditRate', value)} kind="percent" help="Estimated franking credits as a percentage of cash investment income." />
-            <p className="field-help">Franking credits are modelled separately from the return above.</p>
+            <AssumptionField field="frankingCreditRate" label="Franking credits relative to distributions" value={draft.assumptions.frankingCreditRate} error={errorFor('frankingCreditRate')} onChange={(value) => update('frankingCreditRate', value)} kind="percent" help="Estimated franking credits as a percentage of cash investment income." additionalDescriptionId="franking-credit-note" />
+            <p className="field-help" id="franking-credit-note">Franking credits are modelled separately from the return above.</p>
           </details>
           <details className="inline-detail returns-note">
             <summary>Return methodology</summary>
@@ -67,7 +67,7 @@ function formatPercentage(value: number): string {
   return new Intl.NumberFormat('en-AU', { style: 'percent', maximumFractionDigits: 2 }).format(value)
 }
 
-function AssumptionField({ field, label, value, error, onChange, kind, help }: {
+function AssumptionField({ field, label, value, error, onChange, kind, help, additionalDescriptionId }: {
   field: keyof AssumptionsDraft
   label: string
   value: string
@@ -75,6 +75,7 @@ function AssumptionField({ field, label, value, error, onChange, kind, help }: {
   onChange: (value: string) => void
   kind: 'percent' | 'money' | 'number'
   help?: string
+  additionalDescriptionId?: string
 }) {
   const id = `assumption-${field}`
   const inputProps = {
@@ -82,7 +83,7 @@ function AssumptionField({ field, label, value, error, onChange, kind, help }: {
     value,
     onChange,
     invalid: error !== undefined,
-    describedBy: `${help === undefined ? '' : `${id}-help`}${error === undefined ? '' : ` ${id}-error`}`.trim() || undefined,
+    describedBy: [help && `${id}-help`, additionalDescriptionId, error && `${id}-error`].filter(Boolean).join(' ') || undefined,
   }
   return (
     <div className="field-row">

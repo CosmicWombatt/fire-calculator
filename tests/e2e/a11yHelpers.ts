@@ -73,3 +73,68 @@ export async function saveScreenshot(page: Page, testInfo: TestInfo, name: strin
   await page.screenshot({ path, fullPage: true })
   await testInfo.attach(name, { path, contentType: 'image/png' })
 }
+
+export async function unlinkedDescriptions(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const rows = '.field-row, .field, .expense-field, .bonus-super-choice, fieldset'
+    const helpers = [
+      '.field-help', '.field-error', '.plan-state-note', '.detail-value-help', '.returns-note',
+      '.shared-input-guidance', '.expense-equivalent', '.field-control-with-unit > span:not(.numeric-control)',
+      '.numeric-control__prefix', '.numeric-control__suffix', '.inline-detail:not(.returns-note) > p',
+    ].join(', ')
+    const controls = 'input, select, textarea, button, summary, fieldset, [role="radiogroup"]'
+    const ids = (element: Element, attribute: string) =>
+      (element.getAttribute(attribute) ?? '').trim().split(/\s+/).filter(Boolean)
+    const selector = (element: Element) => element.id
+      ? `#${CSS.escape(element.id)}`
+      : element.localName + [...element.classList].map((name) => `.${CSS.escape(name)}`).join('')
+    const describe = (element: Element) =>
+      `${selector(element)} "${(element.textContent ?? '').trim().replace(/\s+/g, ' ')}"`
+    const offenders: string[] = []
+
+    for (const helper of document.querySelectorAll(helpers)) {
+      const row = helper.closest(rows)
+      if (row === null || !helper.getClientRects().length ||
+        !helper.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true })) continue
+      // Expanded detail is read through its disclosure, outside routine field descriptions.
+      // A disclosure around the row still leaves that row's helpers subject to the audit.
+      let disclosureContent = false
+      for (let ancestor: Element | null = helper; ancestor !== null && ancestor !== row; ancestor = ancestor.parentElement) {
+        if (ancestor.matches('details') &&
+          !ancestor.querySelector(':scope > summary')?.contains(helper)) {
+          disclosureContent = true
+          break
+        }
+      }
+      if (disclosureContent) continue
+      const candidates = [...row.querySelectorAll(controls)]
+      if (row.matches(controls)) candidates.push(row)
+
+      if (helper.matches('.numeric-control__prefix, .numeric-control__suffix') &&
+        helper.getAttribute('aria-hidden') === 'true') {
+        // The visible symbol is represented by its spoken unit on the same input.
+        const input = helper.closest('.numeric-control')?.querySelector('input')
+        const unitId = input && ids(input, 'aria-describedby')[0]
+        const unit = unitId ? document.getElementById(unitId) : null
+        const spokenUnit = helper.textContent === '$' ? 'dollars' : 'percent'
+        if (unit?.matches('.sr-only') && unit.textContent === spokenUnit &&
+          unit.closest('.numeric-control') === input?.closest('.numeric-control')) continue
+      }
+
+      if (!helper.id || !candidates.some((control) => ids(control, 'aria-describedby').includes(helper.id))) {
+        offenders.push(describe(helper))
+      }
+    }
+
+    for (const element of document.querySelectorAll('[aria-describedby], [aria-labelledby]')) {
+      for (const attribute of ['aria-describedby', 'aria-labelledby']) {
+        for (const id of ids(element, attribute)) {
+          if (document.getElementById(id) === null) {
+            offenders.push(`${describe(element)} [${attribute}] references missing #${id}`)
+          }
+        }
+      }
+    }
+    return offenders
+  })
+}

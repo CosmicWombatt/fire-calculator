@@ -31,6 +31,8 @@ function NumericInput({
   syncExternalValue = false,
 }: NumericInputProps) {
   const kind = unit === '$' ? 'money' : unit === '%' ? 'percent' : 'plain'
+  const unitId = unit === undefined ? undefined : `${id}-unit`
+  const description = [unitId, describedBy].filter(Boolean).join(' ') || undefined
   const [focused, setFocused] = useState(false)
   const [editValue, setEditValue] = useState(() =>
     cleanNumericEditDraft(value, kind),
@@ -50,7 +52,7 @@ function NumericInput({
         inputMode="decimal"
         value={editValue}
         aria-invalid={invalid || undefined}
-        aria-describedby={describedBy}
+        aria-describedby={description}
         min={min}
         step={step}
         onFocus={() => setFocused(true)}
@@ -66,6 +68,7 @@ function NumericInput({
         </span>
       )}
       {unit === '%' && <span className="numeric-control__suffix" aria-hidden="true">%</span>}
+      {unitId !== undefined && <span className="sr-only" id={unitId}>{unit === '$' ? 'dollars' : 'percent'}</span>}
     </span>
   )
 }
