@@ -40,6 +40,13 @@ summary { min-height: 40px; }
 }
 
 .app-footer { padding: 12px 24px; display: flex; justify-content: flex-end; gap: 18px; color: var(--color-text-muted); border-top: 1px solid var(--color-border); font-size: 12px; }
+.workspace > .app-footer, .dr-workspace > .app-footer { grid-column: 1 / -1; }
+.site-footer { padding: 16px 24px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; color: var(--color-text-muted); border-top: 1px solid var(--color-border); font-size: 14px; }
+.site-footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--brand-navy); }
+.site-footer a:hover { color: var(--brand-navy-hover); }
+.site-page h2 { margin-top: 28px; }
+.site-page a { color: var(--brand-navy); }
+.site-page a:hover { color: var(--brand-navy-hover); }
 .calculation-status {
   min-width: 124px;
   display: flex; align-items: center; gap: 8px; color: var(--color-text); font-weight: 600;
@@ -787,7 +794,7 @@ div.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 
   .app-footer { align-items: flex-start; flex-direction: column; }
 }
 @media print {
-  .product-header, .calculator-header, .example-scenario, .section-nav, .input-panel, .app-footer, .calculation-status, .chart-inspector { display: none !important; }
+  .product-header, .calculator-header, .example-scenario, .section-nav, .input-panel, .app-footer, .site-footer, .calculation-status, .chart-inspector { display: none !important; }
   .workspace { display: block !important; }
   .dr-workspace { display: block; }
   .results-panel { position: static !important; max-height: none !important; overflow: visible !important; }

@@ -1,0 +1,83 @@
+import type { ReactNode } from 'react'
+import { RULE_REFRESH } from '../engine'
+import { routes, type ProductView } from '../routes'
+import { changes } from './changes'
+import { formatDate } from './formatDate'
+
+const contactAddress = 'ockercalcs@gmail.com'
+export const REPORT_PROBLEM_URL = `mailto:${contactAddress}?subject=Ocker%20Calcs%20problem%20report`
+
+type Navigate = (view: ProductView) => void
+
+function RouteLink({ to, onFollow, children }: {
+  to: ProductView
+  onFollow: () => void
+  children: ReactNode
+}) {
+  return <a href={routes[to].path} onClick={(event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    onFollow()
+  }}>{children}</a>
+}
+
+export function SiteFooter({ onNavigate }: { onNavigate: Navigate }) {
+  return <footer className="site-footer">
+    <RouteLink to="terms" onFollow={() => onNavigate('terms')}>Terms</RouteLink>
+    <span aria-hidden="true">·</span>
+    <RouteLink to="privacy" onFollow={() => onNavigate('privacy')}>Privacy</RouteLink>
+    <span aria-hidden="true">·</span>
+    <RouteLink to="changes" onFollow={() => onNavigate('changes')}>Changes</RouteLink>
+    <span aria-hidden="true">·</span>
+    <a href={REPORT_PROBLEM_URL}>Report a problem</a>
+  </footer>
+}
+
+export function TermsPage({ onNavigate, onOpenChecks }: { onNavigate: Navigate; onOpenChecks: () => void }) {
+  return <main className="about-page site-page" id="main-content" tabIndex={-1}>
+    <h1>Terms of use</h1>
+    <p>Last updated 30 November 2026.</p>
+    <p>Ocker Calcs is a free website with two calculators, the FIRE Planner and Debt Recycling. By using it, you agree to these terms.</p>
+
+    <h2>Free to use</h2>
+    <p>Ocker Calcs is free. There are no accounts, ads or paid features. It is provided as is, and it can change or stop at any time.</p>
+
+    <h2>Estimates, not advice</h2>
+    <p>The calculators give estimates based only on the figures and assumptions you enter. Actual results will differ. They're estimates, not personal financial, tax or credit advice. They don't recommend any strategy or financial product, and they don't consider your wider objectives, financial situation or needs.</p>
+    <p>These calculators aren't intended to be relied on when making a decision about a financial product. Before making a financial decision, consider getting advice from a licensed financial adviser (an Australian financial services licensee), and for tax, a registered tax agent.</p>
+    <p>The calculators are for Australian residents for tax purposes.</p>
+
+    <h2>Government rules</h2>
+    <p>The tax, super and Age Pension rules are current to {formatDate(RULE_REFRESH.lastConfirmedRefresh, true, 'long')}. Rules change, and a change may not be included straight away. The results show this date, and say so when the rules may be out of date.</p>
+
+    <h2>Your figures and decisions</h2>
+    <p>You're responsible for the figures you enter and for the decisions you make.</p>
+
+    <h2>Mistakes and liability</h2>
+    <p>The calculators are tested, as described in <RouteLink to="about" onFollow={onOpenChecks}>How the calculators have been checked</RouteLink>, but they can still contain mistakes. Corrections that change results are listed on the <RouteLink to="changes" onFollow={() => onNavigate('changes')}>Changes</RouteLink> page.</p>
+    <p>To the extent permitted by law, the person who runs Ocker Calcs isn't liable for any loss or damage arising from your use of the site or its results.</p>
+    <p>Nothing in these terms excludes, restricts or changes any right you have under the Australian Consumer Law or the ASIC Act that can't lawfully be excluded, restricted or changed.</p>
+
+    <h2>Donations</h2>
+    <p>Donations through Ko-fi are optional gifts. They don't buy advice, support or features, and they aren't tax deductible. Ko-fi's own terms apply on its website.</p>
+
+    <h2>Who runs Ocker Calcs</h2>
+    <p>Ocker Calcs is run by an individual, not a company. Contact: <a href={`mailto:${contactAddress}`}>{contactAddress}</a>. Replies cover how the calculators work and problems with them. They never cover what to do with your money, super, loan or tax.</p>
+
+    <h2>Changes to these terms</h2>
+    <p>These terms can change. The date at the top shows when they last changed.</p>
+  </main>
+}
+
+export function ChangesPage() {
+  return <main className="about-page site-page" id="main-content" tabIndex={-1}>
+    <h1>Changes</h1>
+    <p>Each release of Ocker Calcs, newest first. A release that changes results has a new calculator version.</p>
+    {changes.map(({ date, tag, version, resultsChanged, sentences }) => <section key={tag} className="release-entry">
+      <h2><time dateTime={date}>{formatDate(date, true, 'long')}</time></h2>
+      <p>Release {tag} · Calculator version {version}</p>
+      <p>Results changed: {resultsChanged ? 'Yes' : 'No'}</p>
+      <p>{sentences.join(' ')}</p>
+    </section>)}
+  </main>
+}

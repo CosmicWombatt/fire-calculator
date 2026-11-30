@@ -34,6 +34,7 @@ import { ExampleFiguresLink } from './features/AboutTheExampleFigures'
 import { FixedAssumptions } from './features/FixedAssumptions'
 import { AboutTheseEstimates, MoneysmartLink, RelianceStatement } from './features/AboutTheseEstimates'
 import { focusAfterRender } from './features/focusAfterRender'
+import { ChangesPage, SiteFooter, TermsPage } from './features/SitePages'
 import { formatDate } from './features/formatDate'
 import { applyView, routes, viewFromPath, type ProductView } from './routes'
 
@@ -694,9 +695,9 @@ function App() {
         onOpenPrivacy={() => navigate('about', 'privacy-usage-counts')}
       />}
       {view === 'about' && <AboutView {...usageCounts} onUsageCountsChange={updateUsageCounts} />}
-      {view === 'terms' && <main className="about-page" id="main-content" tabIndex={-1}><h1>Terms of use</h1></main>}
+      {view === 'terms' && <TermsPage onNavigate={navigate} onOpenChecks={openChecks} />}
       {view === 'privacy' && <main className="about-page" id="main-content" tabIndex={-1}><h1>Privacy</h1></main>}
-      {view === 'changes' && <main className="about-page" id="main-content" tabIndex={-1}><h1>Changes</h1></main>}
+      {view === 'changes' && <ChangesPage />}
       {view === 'debt-recycling' && <DebtRecyclingPage onOpenChecks={openChecks} />}
       {view === 'fire' && <>
         <div className="calculator-header" id="main-content" tabIndex={-1}>
@@ -737,9 +738,10 @@ function App() {
                 {calculation.phase === 'error' && <p className="results-panel__context">The calculation couldn't be completed. Check your inputs or reset to the example figures.</p>}
               </section>
             )}
+          <footer className="app-footer"><span>{draftStorageLabels[draftStorageStatus]}</span><button type="button" className="text-action" onClick={resetCalculator}>Reset calculator to example figures</button></footer>
         </main>
-        <footer className="app-footer"><span>{draftStorageLabels[draftStorageStatus]}</span><button type="button" className="text-action" onClick={resetCalculator}>Reset calculator to example figures</button></footer>
       </>}
+      <SiteFooter onNavigate={navigate} />
     </div>
   )
 }

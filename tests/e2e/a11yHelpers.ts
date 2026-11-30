@@ -153,6 +153,7 @@ export async function assertTabOrder(
     document.body.focus()
   })
 
+  let reachedReset = false
   let previous = await page.evaluateHandle(() => document.body as Element)
   try {
     await expect(page.locator('body')).toBeFocused()
@@ -185,8 +186,7 @@ export async function assertTabOrder(
 
       if (stop === null) {
         expect(index).toBeGreaterThanOrEqual(firstStops.length)
-        expect(resetLabel, 'Reached the end of the document before Reset').toBeUndefined()
-        return
+        throw new Error('Reached the end of the document before Report a problem')
       }
 
       const context = `Tab stop ${index + 1} (${stop.description})`
@@ -199,6 +199,11 @@ export async function assertTabOrder(
       }
       if (resetLabel !== undefined && stop.label === resetLabel) {
         await expect(page.getByRole('button', { name: resetLabel, exact: true })).toBeFocused()
+        reachedReset = true
+      }
+      if (stop.label === 'Report a problem') {
+        expect(reachedReset, 'Reached the site footer before Reset').toBe(resetLabel !== undefined)
+        await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Report a problem' })).toBeFocused()
         return
       }
 

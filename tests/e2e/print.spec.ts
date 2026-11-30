@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2027-03-20T12:00:00'))
 })
 
-const sharedChrome = ['.product-header', '.calculator-header', '.app-footer', '.calculation-status', '.chart-inspector']
+const sharedChrome = ['.product-header', '.calculator-header', '.app-footer', '.site-footer', '.calculation-status', '.chart-inspector']
 
 async function checkPrintLayout(page: Page, chrome: string[], yearlyRegions: Locator, closedDisclosure: Locator) {
   await expect(closedDisclosure).toHaveJSProperty('open', false)

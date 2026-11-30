@@ -443,7 +443,7 @@ export function DebtRecyclingPage({ onOpenChecks }: { onOpenChecks: () => void }
           {calculation.phase === 'error' && <p>The calculation couldn't be completed. Check your inputs or reset to the example figures.</p>}
           <ResultStatus phase={calculation.phase} announcement={calculation.announcement} hasResult={false} />
         </section>}
+      <footer className="app-footer"><span>{draftStorageLabels[draftStorageStatus]}</span><button type="button" className="text-action" onClick={reset}>Reset Debt Recycling calculator</button></footer>
     </main>
-    <footer className="app-footer"><span>{draftStorageLabels[draftStorageStatus]}</span><button type="button" className="text-action" onClick={reset}>Reset Debt Recycling calculator</button></footer>
   </>
 }

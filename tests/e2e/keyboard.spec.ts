@@ -9,6 +9,9 @@ const debtReset = 'Reset Debt Recycling calculator'
 const views: Array<{ name: string; open: (page: Page) => Promise<void>; resetLabel?: string }> = [
   { name: 'Home', open: async (page) => { await page.goto('/') } },
   { name: 'About', open: async (page) => { await page.goto('/about') } },
+  { name: 'Terms of use', open: async (page) => { await page.goto('/terms') } },
+  { name: 'Privacy', open: async (page) => { await page.goto('/privacy') } },
+  { name: 'Changes', open: async (page) => { await page.goto('/changes') } },
   { name: 'FIRE Planner', open: openFirePlanner, resetLabel: fireReset },
   { name: 'Debt Recycling', open: openDebtRecycling, resetLabel: debtReset },
 ]

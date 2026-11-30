@@ -347,3 +347,23 @@ test('FIRE downloads send exactly one event per click without transmitting enter
     for (const sentinel of sentinels) expect(decodeURIComponent(url)).not.toContain(sentinel)
   }
 })
+
+test('footer navigation sends only the destination page views', async ({ page, requests }) => {
+  await page.goto('/')
+  const expected = ['?p=/']
+  await expectSequence(requests, expected)
+  const footer = page.getByRole('contentinfo')
+
+  for (const [label, path] of [['Terms', '/terms'], ['Privacy', '/privacy'], ['Changes', '/changes']]) {
+    await footer.getByRole('link', { name: label, exact: true }).click()
+    expected.push(`?p=${path}`)
+    await expectSequence(requests, expected)
+  }
+
+  // Cancel the mail app launch while letting the page's click handlers run.
+  await page.evaluate(() => document.addEventListener('click', (event) => event.preventDefault(), { once: true }))
+  await footer.getByRole('link', { name: 'Report a problem', exact: true }).click()
+  await goHome(page)
+  expected.push('?p=/')
+  await expectSequence(requests, expected)
+})
