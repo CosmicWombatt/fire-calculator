@@ -182,10 +182,21 @@ The UI must:
 Do not remove useful FIRE features merely to imitate a narrower standard
 retirement calculator.
 
-Do not state or imply ASIC approval or formal reliance on Instrument 2022/603
-without separate legal/compliance confirmation. The current instrument is
-scheduled to repeal on 1 July 2027, so the product must remain adaptable to a
-replacement framework.
+The legal position is in `MODEL.md` §2.7, from `docs/LEGAL_SELF_ASSESSMENT.md`.
+Debt Recycling is designed to meet ASIC Instrument 2026/41 s8; FIRE does not
+claim Instrument 2022/603 but meets its disclosure conditions where it can. The
+wording that follows from this is in §3 (Terms of use, Privacy, Support Ocker
+Calcs), §3A, §14A (About these estimates) and §23.
+
+Never state or imply ASIC approval, legal compliance or reliance on any relief
+instrument, anywhere on the site, in the Terms or in the README. No financial
+product, fund, investment platform, lender or adviser is named or linked, other
+than government sources and Moneysmart, and there are no ads, affiliate links,
+sponsorship, referral fees or commissions. The **Support Ocker Calcs** link to
+Ko-fi and the service providers named on the Privacy page (Cloudflare,
+GoatCounter, Ko-fi and Google) are not financial products and are exempt. No lender or loan product is named,
+and nothing suggests applying for, increasing or keeping a loan or split with
+any provider. The site never offers tax help.
 
 ## 3. Product Shell and Application Structure
 
@@ -221,6 +232,40 @@ Calculator destinations are product navigation, not segmented controls. Style th
 If the calculator suite later becomes too large for direct navigation, calculator links may collapse into a **Calculators** menu. Do not introduce that indirection before it is needed.
 
 At narrow widths, collapse product navigation into one compact menu. Do not use horizontally scrolling product-level calculator tabs.
+
+Terms of use, Privacy and Changes are not in the product header. They are reached from the site footer.
+
+### Routes
+
+Each view has one path. Every path loads directly, including on reload, from a shared link or from the browser's Back and Forward buttons, and shows its view without passing through Home:
+
+| Path | View | `page` (`MODEL.md` §25.1) | Title | Description |
+| --- | --- | --- | --- | --- |
+| `/` | Home | `home` | Ocker Calcs \| Australian FIRE and debt recycling calculators | Free Australian calculators for exploring retirement and debt recycling with your own figures. Everything runs in your browser. |
+| `/fire` | FIRE Planner | `fire` | FIRE Planner \| Ocker Calcs | Estimate when your household could retire, using Australian tax, super, Age Pension and mortgage rules. Free, and your figures stay on your device. |
+| `/debt-recycling` | Debt Recycling | `debt_recycling` | Debt Recycling \| Ocker Calcs | Compare prioritising your offset, investing directly and debt recycling under the same mortgage and investment assumptions. Free, and your figures stay on your device. |
+| `/about` | About | `about` | About \| Ocker Calcs | What Ocker Calcs is, how its calculators work and how they have been checked. |
+| `/terms` | Terms of use | `terms` | Terms of use \| Ocker Calcs | The terms for using Ocker Calcs, a free website of Australian financial calculators. |
+| `/privacy` | Privacy | `privacy` | Privacy \| Ocker Calcs | What Ocker Calcs saves on your device, what its usage counts send, and how to turn them off. |
+| `/changes` | Changes | `changes` | Changes \| Ocker Calcs | Each release of Ocker Calcs, its calculator version, and whether it changed any results. |
+
+The title and description are fixed strings (each `\|` in the table is a plain `|` in the title). They never contain an input, a result, a date or anything from the URL. Each route's HTML file carries them in its `<title>`, its `description` meta tag and its Open Graph and Twitter tags (§23, Sharing and hosting), and the app sets `document.title` to the same title when the view changes.
+
+On load, the app reads only `location.pathname`. A path in the table, with or without a trailing slash (`/fire/`), shows that view; any other path shows Home and its page view counts as `home`. The address is then always replaced, with `history.replaceState`, by the view's path from the table, so a trailing slash, an unknown path, and any query string or fragment are dropped without being read, and Back doesn't return to them. Every change of view pushes its path, whether from the navigation, the footer or a link in the content (such as the Terms page's links, the Home and About Privacy links, the Results foot links and the methodology link). A view's path never carries a query string or fragment, and nothing about the calculator's figures is ever put in the address (`MODEL.md` §25).
+
+A test loads each path in the table directly, in development and in the production build, and checks the view shown, the title, and the address; and loads `/unknown`, `/fire/`, `/fire?x=1` and `/?x=1#y` and checks that they show Home, FIRE Planner, FIRE Planner and Home with the addresses `/`, `/fire`, `/fire` and `/`.
+
+### Site footer
+
+Every view, including Home, ends with one site footer (`<footer>`, the page's one `contentinfo` landmark), after the view's content:
+
+```text
+Terms · Privacy · Changes · Report a problem
+```
+
+**Terms**, **Privacy** and **Changes** go to `/terms`, `/privacy` and `/changes`. **Report a problem** is a plain link to `mailto:ockercalcs@gmail.com?subject=Ocker%20Calcs%20problem%20report`, which opens the visitor's email app with the subject **Ocker Calcs problem report** and no body. The footer has no other wording about what to include (roadmap D28 (5)). Replies cover how the calculators work and problems with them only, never what to do with anyone's money, super, loan or tax (self-assessment requirement 20).
+
+The site footer is separate from each calculator's own footer (**Saved on this device** and the reset action). It is hidden in print (§14A).
 
 ### Home / landing page
 
@@ -302,7 +347,9 @@ The one-line description may be omitted if the calculator identity is already ob
 
 If the built-in example values are still active, show a compact notice:
 
-> **Example figures are shown. Edit any field to start your plan.**
+> **Example figures are shown. Edit any field to start your plan.** [About the example figures]
+
+**About the example figures** is a link. It opens the **Returns & horizon** section, opens the **About the example figures** disclosure there (§10) and moves focus to its summary.
 
 Do not repeat the detailed FIRE explanation in the workspace.
 
@@ -384,18 +431,21 @@ Site navigation must never silently clear calculator data.
 
 ### About and methodology
 
-Use **About** for product-level information such as:
+Use **About** for product-level information, in this order:
 
 - what the product is;
-- privacy/local-processing posture, including the **Privacy and usage counts** section and its switch (§23, Usage counts);
-- general reliance/disclaimer information;
-- **How the calculators have been checked** (below).
+- the reliance statement from §14A (About these estimates), with the date read from the engine's exported `RULE_REFRESH.lastConfirmedRefresh` (`MODEL.md` §20), followed by the Moneysmart link;
+- privacy/local-processing posture, in one short paragraph ending with a link, **Privacy and usage counts**, to the Privacy page (`/privacy`), which holds the usage-counts switch (§23, Usage counts);
+- **How the calculators have been checked** (below);
+- the **Support Ocker Calcs** panel (below), last.
+
+The earlier About line "Results are estimates and should not be relied on alone for financial-product or tax decisions." is replaced by the reliance statement.
 
 Keep calculator methodology calculator-specific.
 
 #### How the calculators have been checked
 
-A plain summary of `docs/CONFIDENCE.md`. Links to it move to About and put focus on this section, with no URL fragment, in the same way as the **Privacy and usage counts** link (§23). It says, in a few short lists:
+A plain summary of `docs/CONFIDENCE.md`. Links to it move to About and put focus on this section, with no URL fragment. It says, in a few short lists:
 
 - which parts are checked against worked examples or formulas from the ATO, Services Australia and the legislation (tax, Medicare, super contributions, Division 293, Age Pension);
 - which parts are checked against separately written reference code;
@@ -439,6 +489,148 @@ FIRE Planner must expose a low-prominence **Methodology** or **Methodology and a
 
 Detailed tax, super, Age Pension, projection and rule-source material belongs there or in the existing progressive disclosures, not in the global product header.
 
+### Terms of use page
+
+`/terms`. Plain text from our own code, with the site footer. The date in **Government rules** is read from `RULE_REFRESH.lastConfirmedRefresh` (`MODEL.md` §20). When this text changes, its **Last updated** date changes with it and the Changes page says so. Exact text:
+
+> **Terms of use**
+>
+> Last updated 30 November 2026.
+>
+> Ocker Calcs is a free website with two calculators, the FIRE Planner and Debt Recycling. By using it, you agree to these terms.
+>
+> **Free to use**
+>
+> Ocker Calcs is free. There are no accounts, ads or paid features. It is provided as is, and it can change or stop at any time.
+>
+> **Estimates, not advice**
+>
+> The calculators give estimates based only on the figures and assumptions you enter. Actual results will differ. They're estimates, not personal financial, tax or credit advice. They don't recommend any strategy or financial product, and they don't consider your wider objectives, financial situation or needs.
+>
+> These calculators aren't intended to be relied on when making a decision about a financial product. Before making a financial decision, consider getting advice from a licensed financial adviser (an Australian financial services licensee), and for tax, a registered tax agent.
+>
+> The calculators are for Australian residents for tax purposes.
+>
+> **Government rules**
+>
+> The tax, super and Age Pension rules are current to {rule refresh date}. Rules change, and a change may not be included straight away. The results show this date, and say so when the rules may be out of date.
+>
+> **Your figures and decisions**
+>
+> You're responsible for the figures you enter and for the decisions you make.
+>
+> **Mistakes and liability**
+>
+> The calculators are tested, as described in [How the calculators have been checked], but they can still contain mistakes. Corrections that change results are listed on the [Changes] page.
+>
+> To the extent permitted by law, the person who runs Ocker Calcs isn't liable for any loss or damage arising from your use of the site or its results.
+>
+> Nothing in these terms excludes, restricts or changes any right you have under the Australian Consumer Law or the ASIC Act that can't lawfully be excluded, restricted or changed.
+>
+> **Donations**
+>
+> Donations through Ko-fi are optional gifts. They don't buy advice, support or features, and they aren't tax deductible. Ko-fi's own terms apply on its website.
+>
+> **Who runs Ocker Calcs**
+>
+> Ocker Calcs is run by an individual, not a company. Contact: [ockercalcs@gmail.com]. Replies cover how the calculators work and problems with them. They never cover what to do with your money, super, loan or tax.
+>
+> **Changes to these terms**
+>
+> These terms can change. The date at the top shows when they last changed.
+
+The two bracketed page names link to About's **How the calculators have been checked** (focus as in §21) and to `/changes`. The address is a plain link to `mailto:ockercalcs@gmail.com`, with no subject. The page never says "no warranties of any kind" or claims to exclude rights that can't be excluded (Australian Consumer Law s29(1)(m); self-assessment requirement 16).
+
+### Privacy page
+
+`/privacy`. Plain text from our own code, with the usage-counts switch (§23, Usage counts) and the site footer. Exact text:
+
+> **Privacy**
+>
+> Last updated 30 November 2026.
+>
+> **Your figures stay on your device**
+>
+> The calculators run entirely in your browser. The figures you enter and your results are never sent to Ocker Calcs or anyone else, and nobody who runs the site can see them.
+>
+> **What is saved on this device**
+>
+> After your first edit, each calculator saves your figures in this browser's local storage, so they're still there next time. The calculator then says **Saved on this device**.
+>
+> Your saved figures stay until you reset that calculator or clear this site's data in your browser. Each calculator's reset deletes its saved figures.
+>
+> Saved figures aren't encrypted. Anyone using this browser profile can see them.
+>
+> If you turn usage counts off, that choice is saved on this device too. It holds no identifier.
+>
+> No cookies are used.
+>
+> Files you download from a calculator are made on this device. They contain the figures you entered and aren't sent anywhere.
+>
+> **Usage counts**
+>
+> *(The Usage counts note, the **Send usage counts** checkbox and its messages, exactly as in §23, Usage counts.)*
+>
+> **Hosting**
+>
+> The site is hosted on Cloudflare Pages. Like any web host, Cloudflare receives your IP address and browser details when your browser loads the site. Cloudflare Web Analytics, which would add a script to the page, is turned off for this site. Cloudflare still handles each request and keeps its own records under its privacy policy.
+>
+> **Donations through Ko-fi**
+>
+> The **Donate on Ko-fi** link opens Ko-fi, a separate website run by Ko-fi Labs Limited in the United Kingdom. Nothing from the calculators is sent with the link. If you donate, Ko-fi's privacy policy applies. Ko-fi collects your payment details and identifiers, IP address, device data and cookies, including advertising cookies, keeps purchase records for 7 years, and may transfer data outside the UK and EEA. Ko-fi may share your name, email address, the amount and any message you write with the person who runs Ocker Calcs.
+>
+> **Emails**
+>
+> If you email [ockercalcs@gmail.com], your email is kept in a Gmail account, and Google's terms and privacy policy apply.
+>
+> **How these details are used**
+>
+> The person who runs Ocker Calcs uses donor and email details only to reply or to say thanks. They're never shared or sold. To have the copy held by the person who runs Ocker Calcs deleted, email [ockercalcs@gmail.com]. Ko-fi keeps its own records under its privacy policy.
+
+Each address is a plain link to `mailto:ockercalcs@gmail.com`, with no subject. Ko-fi, Google and Cloudflare are named here only to say whose terms apply; none is linked.
+
+### Changes page
+
+`/changes`. The list of public releases, newest first, starting at the first public release (roadmap D28 (16)). Its entries are a fixed list in our own code, updated in the pull request that makes the release. Each entry shows the following (the values here are an example):
+
+```text
+5 December 2026                          (the release date, which the tag name also uses)
+Release release-2026-12-05 · Calculator version 2026.12.0
+Results changed: No
+First public release.
+```
+
+- **Release** is the git tag of that merge to `main` (§23, Sharing and hosting).
+- **Calculator version** is the `MODEL_VERSION` of that release (`MODEL.md` §18.1), as shown with results.
+- **Results changed** is **Yes** when the release can change a result for the same inputs and as-at date, which is exactly when its `MODEL_VERSION` differs from the previous listed release's; otherwise **No**. The first entry shows **No**, because there is no earlier listed release. Its calculator version is the one after the M7b bump (`MODEL.md` §18.1), shown in the example as `2026.12.0`.
+- Then one to three short sentences in plain words. When results changed, they say which results and why, for example **Corrected the Age Pension assets test for couples. FIRE Planner results with Age Pension can change.** or **Updated government values to the 1 July 2027 rules. Results in both calculators can change.**
+
+A merge that changes nothing a visitor sees or downloads (documentation only) is tagged but not listed. The page opens with one line: **Each release of Ocker Calcs, newest first. A release that changes results has a new calculator version.**
+
+### Support Ocker Calcs
+
+A small panel, the same in both calculators and on About. It is plain text and one link from our own code: no Ko-fi widget, script, iframe or image, and no change to the Content Security Policy (roadmap D25 as amended, M7 item 12).
+
+**Placement.** FIRE Planner: last in the Results region, after the Results foot links (§15 order). Debt Recycling: last in Results, after **Details**. About: last, after **How the calculators have been checked**. In the calculators it shows only while Results show a result, current or retained, including a **No FIRE date found** result, exactly when **About these estimates** shows (§14A), so it never appears before a result. It is never inside the inputs, never above or between results, and never blocks or delays anything. It is hidden in print.
+
+**Copy:**
+
+> **Support Ocker Calcs**
+>
+> Ocker Calcs is free, with no ads, and your figures never leave your device. Hosting is close to free. The real cost is time: each year the tax, super and Age Pension rules are checked and updated by hand. If it's been useful, a gift of $5, $10 or $20 helps keep it going. Donations are optional gifts made through Ko-fi. They aren't tax deductible and don't buy advice, support or features. Thanks for using Ocker Calcs, whether you donate or not.
+>
+> [Donate on Ko-fi]
+
+The cost sentences tie the ask to the real work of keeping the rules current, because hosting costs about nothing (roadmap D28 (8)); no dollar figure is claimed. If a real running cost arises later, a cost claim must state the actual figure.
+
+**Link.** **Donate on Ko-fi** is an `<a>` styled as our own secondary button, with `href="{KO_FI_URL}"`, a fixed `https://ko-fi.com/...` address with no query string or fragment, `target="_blank"` and `rel="noopener noreferrer"`, and a visually hidden **(opens in a new tab)**. Nothing from inputs, results or the page goes into the link. It sends no usage count (`MODEL.md` §25.1). `{KO_FI_URL}` stays a placeholder until the person who runs the site supplies it, before M7b T6. The Ko-fi page itself takes one-off donations only, with memberships, shop and commissions off, Contributor status off, no rewards, and its text within this panel's wording rules (self-assessment requirements 18 and 19).
+
+Ko-fi fees confirmed: {date}, {figures}. (Filled in by the person who runs the site at M7 T0, from Ko-fi's fee pages and their dashboard.)
+
+**Wording rules.** The panel leads with what the visitor got, makes one specific ask with the $5, $10 and $20 anchors, and has one action. It uses no "you should", guilt, pressure, countdown or progress bar, and nothing links a donation to any result or input.
+
+**Tests.** The panel appears in the three places above and nowhere else, not before a result; the link's `href` is exactly `{KO_FI_URL}` with `target="_blank"` and `rel="noopener noreferrer"`; nothing is requested from `ko-fi.com` while either calculator loads and calculates; and the `MODEL.md` §25 network test passes unchanged.
+
 ## 3A. Debt Recycling Calculator
 
 The standalone Debt Recycling calculator is a separate calculator workspace under the same product shell.
@@ -463,7 +655,7 @@ Use one concise introduction:
 
 Do not repeat the comparison date or methodology here.
 
-If the page opens with prefilled defaults, identify them unobtrusively as **Example figures**.
+If the page opens with prefilled defaults, identify them unobtrusively as **Example figures**, followed by a link, **About the example figures**, which opens the **Investment assumptions** disclosure and the **About the example figures** disclosure inside it and moves focus to its summary.
 
 Do not use recommendation language such as **Recommended strategy**, **Best strategy for you**, or **You should debt recycle**.
 
@@ -482,7 +674,9 @@ Results
   Prioritise offset
   Invest directly
   Debt recycle
+  Highest estimate sentence
   Compared at
+  About these estimates
   Projected after-tax wealth over time
   Details ▾
     Outcome
@@ -492,6 +686,7 @@ Results
     Government values used ▸
     Assumptions and limitations
     Export
+  Support Ocker Calcs
 ```
 
 On wide desktop, inputs and Results sit side by side. At narrower widths, stack inputs above Results.
@@ -569,6 +764,18 @@ Show these inside a disclosure that starts closed:
 Helper for expected return:
 
 **After investment fees and before personal tax.**
+
+After these fields, a collapsed **About the example figures** disclosure, always present (self-assessment requirement 5; ASIC Instrument 2026/41 s8(1)(d)). It sends no usage count. The date is read from `RULE_REFRESH.lastConfirmedRefresh` (`MODEL.md` §20), so it shows before the first result too. Exact text:
+
+> - **Inflation 2.5%** is the middle of the Reserve Bank of Australia's 2–3% inflation target. It is also the default inflation rate ASIC sets for financial calculators.
+> - **Expected annual investment return 5.5%**, with **35%** paid as income and franking credits of **17%** of distributions, are long-run assumptions for a diversified portfolio invested mostly in shares, after fees and before tax. They aren't a forecast and don't describe any particular fund or product.
+> - **Interest rate 5.8%** is an example rate; replace it with your own. The repayment is an example too.
+> - Tax rates and the Medicare levy come from the official sources listed under **Government values used**, current to {rule refresh date}.
+> - The incomes, loan balance, offset cash and monthly excess cash are made up to show how the calculator works. Replace them with your own figures.
+>
+> Every example figure can be changed.
+
+The bold values are the defaults in `src/features/debt-recycling/debtRecyclingDraft.ts` (`defaultDebtRecyclingDraft`). A test fails if a default changes without this text.
 
 ### Ownership
 
@@ -650,11 +857,11 @@ The standalone UI does not show Breakeven investment return.
 
 ### Results
 
-Under **Results**, one concise subtitle establishes the measure:
+Under **Results**, one concise subtitle establishes the measure and defines today's dollars (self-assessment requirement 6; Instrument 2026/41 s8(1)(e)(iv)):
 
-> **Projected after-tax wealth in today's dollars.**
+> **Projected after-tax wealth in today's dollars. Today's dollars are future amounts converted back to today's value using your Inflation assumption.**
 
-Do not render a separate **Highest projected outcome** summary block.
+Do not render any heading, region or summary block outside the cards that names the highest strategy (such as **Highest estimate**, **Highest projected outcome** or a best-strategy summary); the badge on the card and the caveat sentence are the only places it appears. A test checks that no heading or landmark region named **Highest projected outcome** or **Highest estimate** exists in Results.
 
 Show the three scenario cards immediately in this fixed order:
 
@@ -666,13 +873,17 @@ Debt recycle
 
 Never dynamically reorder them.
 
-Highlight the highest projected of these three currently displayed scenarios by adding a restrained **Highest projected** badge to that card.
+Mark the highest of these three currently displayed scenarios with a **Highest estimate** badge on that card (`DEBT_RECYCLING.md` §18; roadmap D29 B).
 
 Do not use hidden ownership or loan-split configurations to determine this badge.
 
-If scenarios tie within the existing tolerance, show the tie truthfully rather than forcing one winner.
+If scenarios tie within the existing tolerance, every tied card shows the badge.
 
-Winner status must not rely on colour alone.
+Neutral styling (self-assessment requirement 8): the marked card has the same border, background and shadow as the other two, with no orange or accent border and no inset bar. The badge is the existing neutral pill (subtle surface, navy text) and its words are the non-colour cue. Nothing else on the card changes. The badge and the caveat below never use "best", "winner", "recommended" or "optimal" (`MODEL.md` §26).
+
+Directly after the three cards, before **Compared at**, one sentence in normal body text, shown whenever the cards are:
+
+> **Which strategy has the highest estimate depends on the assumptions entered, especially the investment return and interest rate. It isn't a recommendation of a strategy or financial product.**
 
 #### Prioritise offset card
 
@@ -723,7 +934,7 @@ Do not use **matched Offset**, **matched direct investing**, `DR ownership`, `ND
 
 ### Compared at
 
-Place immediately after the three cards:
+Place immediately after the **Highest estimate** sentence:
 
 ```text
 Compared at
@@ -734,9 +945,13 @@ One concise helper explains that all three strategies use the same comparison da
 
 Do not repeat the explanation elsewhere.
 
+### About these estimates
+
+Place immediately after **Compared at**. The block defined in §14A (About these estimates), with the Debt Recycling limits line. It is not inside **Details**.
+
 ### Projected after-tax wealth over time
 
-Place immediately after **Compared at**.
+Place immediately after **About these estimates**.
 
 Show exactly:
 
@@ -849,13 +1064,13 @@ For each show:
 
 Mark the currently selected strategy clearly.
 
-Optionally identify the highest projected wealth in this comparison, but do not turn it into another headline winner section.
+Do not mark the highest projected wealth in this comparison (self-assessment requirement 8). Only the selected strategy is marked.
 
 Do not show generic recycling-event counts or `from best` sublines unless a later user test demonstrates they materially improve comprehension.
 
 #### Assumptions and limitations
 
-Keep this materially shorter than the previous methodology dump.
+Keep this materially shorter than the previous methodology dump. The **All assumptions and limits** link in **About these estimates** (§14A) opens **Details** and moves focus to this heading.
 
 A concise set must cover:
 
@@ -867,6 +1082,17 @@ A concise set must cover:
 - ordinary investment income and deductible-interest effects use the entered annual taxable income and progressive tax rules, so a growing portfolio can move an owner through supported tax thresholds; fund tax composition is still simplified to the entered income share and franking assumption rather than separate FITO, distributed fund gains or AMIT adjustments;
 - projected CGT on investments still held assumes eventual sale after employment income has ceased, while an actual Stepped sale during the projection uses the entered taxable income for that owner; and
 - loan splits required is a structural model indicator, not a guarantee of lender product limits, minimum split sizes or account administration.
+
+It ends with the fixed assumptions, with their values (self-assessment requirement 4; `DEBT_RECYCLING.md` §21.3), under the line **These assumptions are fixed and can't be changed in the calculator:**
+
+- **Estimated CGT** on investments still held assumes they are sold after employment income has stopped.
+- **Loan split sizes** are $25k, $50k, $100k and $200k for the fixed strategies, and $25k, $50k, $100k, $200k, $400k and so on for Stepped.
+- **Loan splits** all have the same interest rate and the same maturity date.
+- **Fees:** no lender, split, brokerage, refinance or account fees.
+- **Borrowing:** no borrowing other than the recycled home loan.
+- **Taxable income:** each person's entered taxable income is the same every year, and all of it is treated as labour income for the Working Australians Tax Offset (WATO).
+- **Returns and interest:** the same investment return, income share, franking and interest rate every month.
+- **Compared at:** the first 12-month anniversary on or after the scheduled mortgage payoff.
 
 Do not repeat the exact target sequence in multiple places if it is already clear from the input/strategy comparison.
 
@@ -892,7 +1118,7 @@ The breakeven solver stays in the engine (`DEBT_RECYCLING.md` §20).
 
 Review the final page against these rules:
 
-- no separate Highest projected summary;
+- no separate Highest estimate summary, and the caveat sentence appears once, after the cards;
 - no redundant scenario eyebrow labels;
 - today's-dollar treatment established once near Results;
 - comparison timing explained once beside Compared at;
@@ -1409,6 +1635,20 @@ Capital growth             75%
 ```
 
 Only Income is editable; Capital growth is `100% - Income`.
+
+### About the example figures
+
+At the end of **Returns & horizon**, a collapsed **About the example figures** disclosure, always present (self-assessment requirement 5). The Example figures notice links to it (§3). It sends no usage count. The date is read from `RULE_REFRESH.lastConfirmedRefresh` (`MODEL.md` §20), so it shows before the first result too. Exact text:
+
+> - **Inflation 2.5%** is the middle of the Reserve Bank of Australia's 2–3% inflation target.
+> - **Investment returns of 5.5% a year outside super and 6.5% in super**, with **35%** paid as income and franking credits of **17%** of income, are example long-run assumptions for a diversified portfolio invested mostly in shares, after fees and before tax. Both returns are before tax: the calculator works out tax inside and outside super itself. The super figure is an example rate; replace it with your own. They aren't a forecast and don't describe any particular fund or product.
+> - **Plan runs until age 95.** This is longer than the age 92 ASIC uses for super calculators, so the plan allows for a longer than average life.
+> - Tax, Medicare, super and Age Pension values come from the official sources listed under **Government values used**, current to {rule refresh date}.
+> - The household's ages, incomes, super, investments, spending, mortgage and the **$100,000** to leave at the end are made up to show how the calculator works. Replace them with your own figures.
+>
+> Every example figure can be changed.
+
+The bold values are the defaults in `src/features/calculator/exampleInputs.ts` and `returnDefaults.ts`. A test fails if a default changes without this text. No product is named: the DHHF reference stays in code and spec metadata (`MODEL.md` §28).
 
 ### Advanced investment-tax assumption
 
@@ -1949,7 +2189,7 @@ Once the current draft differs from the built-in example state, remove the **Exa
 
 The Example scenario context follows the saved-draft state in §23: it shows while the example is displayed because there is no restorable draft (nothing saved yet, after reset, or a draft that can't be restored) and is removed at the first edit. It is UI state, not financial state.
 
-The initial example values are demonstration inputs, not recommendations. The DHHF reference for the investment-return defaults (`MODEL.md` §28) is methodology/default metadata only and does not imply a product recommendation.
+The initial example values are demonstration inputs, not recommendations. Why the example assumptions are reasonable is shown in **About the example figures** (§10 for FIRE Planner, §3A for Debt Recycling), linked from each calculator's Example figures notice. The DHHF reference for the investment-return defaults (`MODEL.md` §28) is methodology/default metadata only and does not imply a product recommendation.
 
 For a saved draft created before the retirement cash reserve existed, migrate:
 
@@ -2020,7 +2260,10 @@ Before the first result, or after a reset, there is no retained result. Each cal
 debouncing or calculating   heading "Calculating results"; status Calculating
 invalid                     heading "Results unavailable"; status Check inputs; "Correct the highlighted inputs to see results."; the input errors are shown at the fields
 error                       heading "Results unavailable"; status Calculation error; "The calculation couldn't be completed. Check your inputs or reset to the example figures."
+no workers                  heading "Results unavailable"; status Calculation error; "This browser can't run the calculation. The calculators need Web Workers, which this browser doesn't support or has turned off. They work in current versions of Chrome, Edge, Firefox and Safari."
 ```
+
+**No workers** applies when `Worker` isn't a function, or when constructing the module worker throws. It is checked when a calculation would start, so it replaces the error state; any other worker failure keeps the error wording. The calculation never falls back to the main thread. Inputs stay editable and are saved as normal, and the `worker_failed` error count applies (`MODEL.md` §25.1). A test removes `Worker` before the page loads and checks this state in both calculators.
 
 The previous-result messages and announcements (for example **Update pending — showing the previous result.**) appear only when a result is retained, and appear for a retained **No FIRE date found** result too. With no result they never mention one. The phase comes from comparing the current draft with the draft of the displayed result during render, so no frame shows **Results up to date** for inputs the result was not calculated from.
 
@@ -2048,6 +2291,8 @@ The base calculation includes reserve-aware retirement-date feasibility and, onc
 
 The debounce and the calculation duration are separate and are measured separately.
 
+**Slow-phone budget** (roadmap D28 (11), M7 item 8). A Playwright test in the production-build project opens `/fire` with no saved draft, in Chromium with CPU throttling at 4× (`Emulation.setCPUThrottlingRate` with rate 4), and measures the time from navigation start to the status **Results up to date** for the example result. The budget is set once, in M7b, from Claude's measurement on the build: the median of 5 runs, times 1.5, rounded up to the next half second. A budget over 15 seconds goes back to the user before it is recorded. The test fails when the time is over the budget: **{SLOW_PHONE_BUDGET} seconds** (filled in M7b, with the measured median and the machine it was measured on). The same test runs `/debt-recycling` and fails when its time is over the same budget.
+
 ---
 
 ## 14. Results Information Architecture
@@ -2066,7 +2311,7 @@ Do not introduce a card around every tier. Use typography, whitespace and select
 
 `MODEL.md` §4.8 sets the precision; this list says which amounts are which (decided 26 November 2026).
 
-- **Headline, 3 significant figures:** **Total investments needed at retirement**, **Investments needed to retire today**, and each strategy card's **Projected after-tax wealth** in the standalone Debt Recycling calculator (§3A). A card's signed difference from **Prioritise offset** is detail: it is calculated from the unrounded values and shown to $100. The **Highest projected** badge follows the unrounded values, even when two cards display the same amount.
+- **Headline, 3 significant figures:** **Total investments needed at retirement**, **Investments needed to retire today**, and each strategy card's **Projected after-tax wealth** in the standalone Debt Recycling calculator (§3A). A card's signed difference from **Prioritise offset** is detail: it is calculated from the unrounded values and shown to $100. The **Highest estimate** badge follows the unrounded values, even when two cards display the same amount, and is styled neutrally with the caveat sentence after the cards (§3A).
 - **Detail, nearest $100:** every other projected amount in the results, charts and tables of both calculators.
 - **Whole dollars:** inputs, current balances, and **Maximum extra contribution included** (§10A), which is shown rounded down so it never exceeds the limit.
 - **Yearly tables, whole dollars:** the FIRE **Projection by year** summary (§16) and the Debt Recycling **Year by year** reconciliation tables (§3A), whose rows a user can add up. The CSV exports are to the cent, and the FIRE monthly CSV is where every FIRE account reconciles (§16).
@@ -2219,7 +2464,8 @@ Show only items that require the user's attention or materially undermine the cu
 - `AUTHORITATIVE_SIMULATION_INCONSISTENCY` — the retirement simulation could not be verified;
 - `SOLVER_FAILED_TO_BRACKET` — a capital requirement could not be calculated;
 - `UNSUPPORTED_RULE_INDEXATION` — a required future government value could not be estimated;
-- `NEGATIVE_INVESTABLE_SURPLUS` — working cash flow is negative, so accessible investments fall while working (`MODEL.md` §13.4).
+- `NEGATIVE_INVESTABLE_SURPLUS` — working cash flow is negative, so accessible investments fall while working (`MODEL.md` §13.4);
+- `RULES_REFRESH_OVERDUE` — the government rules may be out of date (`MODEL.md` §20). It is shown as the **Government rules may be out of date** notice inside **About these estimates** (below), near the top of Results, and is not repeated in this list. Debt Recycling shows the same notice from `ruleCurrency.overdue`.
 
 Use restrained but noticeable warning styling. The title is plain language, never the raw code.
 
@@ -2259,7 +2505,7 @@ Use this return-language sentence:
 
 #### Wording
 
-**Important assumptions** shows these lines after any warnings the result carries, including on a result with no FIRE date (decided 26 November 2026). Every line shows on every result except: line 3 only when a retirement cash reserve is selected, line 4 only for **Own with a mortgage**, and line 17 only when Debt recycling is on. A line stays even when a warning above covers the same topic in more detail, so that results without that warning still disclose it.
+**Important assumptions** shows these lines after any warnings the result carries, including on a result with no FIRE date (decided 26 November 2026). Every line shows on every result except: line 3 only when a retirement cash reserve is selected, line 4 only for **Own with a mortgage**, and line 16 only when Debt recycling is on. Lines 17 to 20 follow the line **These assumptions are fixed and can't be changed in the calculator:** (self-assessment requirement 4). The **All assumptions and limits** link in **About these estimates** opens this disclosure and moves focus to its summary. A line stays even when a warning above covers the same topic in more detail, so that results without that warning still disclose it.
 
 1. The main retirement estimate uses your return assumptions. Sequence risk uses fixed stress scenarios and is not a probability estimate.
 2. Sequence risk scenarios keep the tax built into their returns and are not taxed again under the progressive retirement tax.
@@ -2274,10 +2520,13 @@ Use this return-language sentence:
 11. The transfer balance cap assumes none of it has been used before.
 12. Minimum yearly pension drawdowns from super are not modelled. They can require withdrawals above your modelled spending.
 13. Legislated values are used where known. Later, CPI-linked values are projected with Inflation and wage-linked caps with a national wage-growth proxy; other values are held at their last known amount. Published future values may differ.
-14. Super access assumes retirement and the applicable condition of release. Age Pension residence requirements are assumed.
-15. Not modelled: HELP/HECS, Medicare Levy Surcharge, the private health insurance rebate, Family Tax Benefit and childcare subsidy, Rent Assistance, DVA pensions, the Home Equity Access Scheme, Age Pension transitional rates and overseas agreements, defined-benefit super, transition to retirement, one partner retiring before the other, early release of super, non-concessional, downsizer and carry-forward contributions, investment property, other debts, carrying forward capital losses, tax-loss harvesting, foreign tax offsets, estate outcomes, and spending cuts after market falls.
-16. Tax on Age Pension payments is simplified, and future maximum Age Pension rates are estimated using Inflation.
-17. Debt recycling assumes the recycled borrowing is kept in separate loan splits used only for the modelled investments. The offset reduces interest on private debt first, and on deductible debt only once private debt is fully offset.
+14. Not modelled: HELP/HECS, Medicare Levy Surcharge, the private health insurance rebate, Family Tax Benefit and childcare subsidy, Rent Assistance, DVA pensions, the Home Equity Access Scheme, Age Pension transitional rates and overseas agreements, defined-benefit super, transition to retirement, one partner retiring before the other, early release of super, non-concessional, downsizer and carry-forward contributions, investment property, other debts, carrying forward capital losses, tax-loss harvesting, foreign tax offsets, estate outcomes, and spending cuts after market falls.
+15. Tax on Age Pension payments is simplified, and future maximum Age Pension rates are estimated using Inflation.
+16. Debt recycling assumes the recycled borrowing is kept in separate loan splits used only for the modelled investments. The offset reduces interest on private debt first, and on deductible debt only once private debt is fully offset.
+17. **National wage growth:** wage-linked caps, such as the concessional cap, are projected to rise with Inflation plus 1.2% a year.
+18. **Sequence risk scenarios:** Early downturn is −10% then 0%; Market crash is −40%; Extended downturn is −13%, −17% then −20%. Each starts in the first year of retirement, later returns bring the first 10 years back to the normal average, and the normal return applies after that.
+19. **Super access:** stopping work is assumed to meet the retirement condition of release once a person reaches preservation age, and super is available to everyone from age 65.
+20. **Age Pension residence:** each person is assumed to meet the Age Pension residence requirements.
 
 Do not repeat detailed reserve trigger, recovery, replenishment or candidate-search mechanics in **Important assumptions** when they are already available in **Your plan**, **Sequence risk** or Methodology.
 
@@ -2318,30 +2567,66 @@ Value formats (M5 T6). Dollar amounts show to the cent (**$32,500.00**). **a yea
 
 Raw internal identifiers such as `RULES_PROJECTED_BEYOND_KNOWN_HORIZON`, `DIV296_NOT_MODELLED`, `statutory_indexation` or repository family keys must not be the primary text shown to ordinary users.
 
-### Purpose / reliance wording
+### About these estimates
 
-Keep reliance wording concise and product-neutral.
+Both calculators show an **About these estimates** block in Results (self-assessment requirements 1, 3, 6, 13 and 22; Instrument 2026/41 s8(1)(e); Instrument 2022/603 s7(1)(f)). It replaces the 26 November 2026 reliance wording, which was inside **Important assumptions**.
 
-The Results reliance wording must convey that:
+**Placement.** FIRE Planner: directly after the primary retirement outcome and before **Investments needed when you retire** (§15 order), on every result, including a No-FIRE result. Debt Recycling: directly after **Compared at** (§3A). It shows whenever Results show a result, current or retained, including the example figures. It isn't shown in the no-result states of §13, where there is no estimate. It is never collapsed, uses normal body text at full contrast, has no warning styling except the notice below, and prints (Printing, below).
 
-- results are estimates based on the user's inputs and assumptions,
-- outcomes can change when assumptions or future rules change,
-- no financial product is recommended,
-- professional advice can be appropriate for personal tax or financial-product decisions.
+**Contents, in this order:**
 
-Use this wording (decided 26 November 2026):
+1. The heading **About these estimates**, one level below the Results heading.
+2. FIRE Planner only, the present-value sentence (self-assessment requirement 6; Debt Recycling's subtitle carries it, §3A):
 
-> These results are estimates based on your inputs and assumptions. They can change if your circumstances, the assumptions or future government rules change. This calculator does not recommend any financial product. For personal tax or financial-product decisions, consider advice from an appropriately licensed professional.
+   > **Headline amounts are in today's dollars: future amounts converted back to today's value using your Inflation assumption.**
 
-Do not rely on **Not financial advice** as the only disclosure.
+3. The reliance statement, the same in both calculators:
 
-Do not state or imply ASIC approval or formal compliance with a relief instrument.
+   > These results are estimates based only on the figures and assumptions you enter. They don't consider your wider objectives, financial situation or needs, and they aren't a recommendation of any strategy or financial product. This calculator isn't intended to be relied on when making a decision about a financial product. Before making a financial decision, consider getting advice from a licensed financial adviser (an Australian financial services licensee), and for tax, a registered tax agent. For Australian residents for tax purposes. Government rules current to {rule refresh date}.
+
+   `{rule refresh date}` is the result's `ruleCurrency.lastConfirmedRefresh` (`MODEL.md` §18, §20), formatted as **25 November 2026**. It is read from the result, never from a UI constant. About repeats the statement with the date from `RULE_REFRESH.lastConfirmedRefresh` (§3, About and methodology).
+
+4. The limits line (self-assessment requirement 3), ending with a link, **All assumptions and limits**:
+
+   - FIRE Planner:
+
+     > **Main limits:** The estimate uses the same investment return every year, but real returns rise and fall, so actual results will differ. It doesn't model HELP/HECS, the Medicare Levy Surcharge, one partner retiring before the other, or minimum pension drawdowns from super. [All assumptions and limits]
+
+     The link opens **Important assumptions** and moves focus to its summary.
+
+   - Debt Recycling:
+
+     > **Main limits:** The estimate uses the same investment return and interest rate every year, but real returns and rates change, so actual results will differ. It doesn't include lender or split fees, and it doesn't decide whether interest on your loan is tax deductible. [All assumptions and limits]
+
+     The link opens **Details** and moves focus to **Assumptions and limitations** (§3A).
+
+   Opening a disclosure this way counts as opening it (`MODEL.md` §25.1).
+
+5. A plain link, **Choosing a financial adviser (Moneysmart)**, to `https://moneysmart.gov.au/financial-advice/choosing-a-financial-adviser`, opening in a new tab with `rel="noopener noreferrer"` and a visually hidden **(opens in a new tab)** (self-assessment requirement 22; RG 276.98). About shows the same link after its copy of the statement. It sends no usage count.
+
+6. When the result's `ruleCurrency.overdue` is true, the **Needs attention** notice for rule currency (self-assessment requirement 13; RG 276.218–RG 276.222; M7 item 4), with the restrained warning styling of **Needs attention**:
+
+   - FIRE Planner:
+
+     > **Government rules may be out of date**
+     >
+     > The government rules were last checked on {rule refresh date}. Tax, super or Age Pension rules may have changed since then, so these results may not match the rules now in force.
+
+   - Debt Recycling:
+
+     > **Government rules may be out of date**
+     >
+     > The government rules were last checked on {rule refresh date}. Tax or Medicare rules may have changed since then, so these results may not match the rules now in force.
+
+   The UI never compares dates: it shows the notice only from `ruleCurrency.overdue` (`MODEL.md` §20; §25). The message doesn't depend on the reason: the six-month case is always covered by an earlier change date (`MODEL.md` §20), so in practice the notice first appears on the first known change date after the refresh. The notice is static text, not a live region (§21). A test sets the session date to the day before and the day of the first known change date after the shipped refresh (19 and 20 March 2027 for the 25 November 2026 refresh) and checks that the notice is absent and then present in both calculators, and that the statement's date is unchanged.
+
+The statement and the limits line are wording rules as well as copy: they say what is true, use only the one "consider getting advice" sentence that `MODEL.md` §26 allows, and never say **Not financial advice** on its own as the only disclosure. Do not state or imply ASIC approval, compliance with a relief instrument, or reliance on one.
 
 ### Printing
 
 The normal browser print flow must remain usable and produce an intelligible result/assumptions summary.
 
-There is no dedicated PDF export or compliance-retention store. The CSV and JSON exports (§16) are the way to keep a result outside the browser. In print, an expanded **Projection by year** (FIRE) or **Year by year** (Debt Recycling) shows its tables at full width with no scrolling region, in smaller text so they fit the page width, with each header row repeated on each page. Print hides at least the product header, the calculator header, section navigation, the Example scenario notice, the chart inspector, the footer and calculation status, and in FIRE the input panel; Results stay visible. Disclosures print as they are on screen: a closed one stays closed. A print smoke test emulates print for both calculators with the yearly tables open, checks these rules, and makes an A4 PDF (§21).
+There is no dedicated PDF export or compliance-retention store. The CSV and JSON exports (§16) are the way to keep a result outside the browser. In print, an expanded **Projection by year** (FIRE) or **Year by year** (Debt Recycling) shows its tables at full width with no scrolling region, in smaller text so they fit the page width, with each header row repeated on each page. Print hides at least the product header, the calculator header, section navigation, the Example scenario notice, the chart inspector, the calculator footer, the site footer (§3), the **Support Ocker Calcs** panel and calculation status, and in FIRE the input panel; Results stay visible. **About these estimates**, with the reliance statement, its rule date, the limits line and any **Government rules may be out of date** notice, always prints (self-assessment requirement 14), and the print smoke test checks it in both calculators. Disclosures print as they are on screen: a closed one stays closed. A print smoke test emulates print for both calculators with the yearly tables open, checks these rules, and makes an A4 PDF (§21).
 
 Do not introduce server-side storage of user financial data to support printing/version retention.
 
@@ -2602,6 +2887,7 @@ Use this order:
 
 ```text
 Primary retirement outcome
+About these estimates (§14A)
 Investments needed when you retire
 Retirement funding after super becomes available — household result only
 Retirement assets
@@ -2616,6 +2902,7 @@ Projection by year
 Assumptions / warnings / government-rule detail
 Export
 Results foot links (§3)
+Support Ocker Calcs (§3)
 ```
 
 The final disclosure group contains **Needs attention** (where a current valid result still exists), **Important assumptions** and **Government values used**. Hard invalid-input and calculation-error states remain surfaced through the calculation-status/error treatment and are not deferred merely because routine result disclosures sit at the bottom.
@@ -3099,6 +3386,22 @@ The application remains desktop-first. Narrow layouts must remain understandable
 
 Sequence-risk rows must remain readable at compact widths. On narrow layouts stack scenario name and status vertically rather than forcing a horizontally scrolling SOR table. Expanded scenario detail must stack below the selected row.
 
+### Supported browsers
+
+Supported (roadmap D28 (12)): the current and previous major versions of Chrome, Edge, Firefox and Safari, on macOS and iOS for Safari. These are the browsers the site is checked in before each release.
+
+Minimum versions. The calculations run in module workers (`new Worker(url, { type: 'module' })`), first supported in Chrome 80, Edge 80, Firefox 114 and Safari 15. The production build targets Vite 8's default, `baseline-widely-available`, which is Chrome 111, Edge 111, Firefox 114 and Safari 16.4 (macOS and iOS), so the minimum versions are:
+
+| Browser | Minimum version |
+| --- | --- |
+| Chrome | 111 |
+| Edge | 111 |
+| Firefox | 114 |
+| Safari (macOS) | 16.4 |
+| Safari (iOS and iPadOS) | 16.4 |
+
+Older browsers aren't supported and may not load the page. A browser without Web Workers shows the **No workers** state (§13). Private browsing works: a private window gives the site its own `localStorage` for the session, so drafts save until the window closes and are then gone. A browser where `localStorage` is unavailable or throws also works, without saving and with **Not saved on this device** after an edit (§23). M7b tests both: a fresh Playwright browser context with no stored state (the private-window case), and a page where every `localStorage` access throws. The minimums are rechecked when Vite's build target changes. Automated tests run in Chromium only (§21); the user checks the others by hand in M7c.
+
 ### Future calculator navigation
 
 With one to three available calculators, expose them directly in desktop product navigation.
@@ -3218,7 +3521,7 @@ The UI must support:
 - table headers with `scope`, and a focusable, named region for any table that scrolls sideways (§16)
 - a disabled control's reason given as visible text tied to it with `aria-describedby`, not a tooltip
 - every visible helper, unit, note and error inside a field row or fieldset tied to its control or group by `aria-describedby`
-- one `banner` and one `main` landmark per view; the calculator header is not a second `banner` landmark (it is not a `<header>` element)
+- one `banner`, one `main` and one `contentinfo` (the site footer, §3) landmark per view; the calculator header is not a second `banner` landmark (it is not a `<header>` element), and a calculator's own footer sits inside `main`, so it isn't a `contentinfo` landmark
 - no animation or transition under `prefers-reduced-motion: reduce`
 
 ### Focus indicator
@@ -3240,6 +3543,11 @@ Focus moves only where the user expects:
 | **+ Add expense** | The new expense's name field. |
 | **Remove** on an expense | The name field of the expense that takes its place, or of the previous one if it was at the bottom; **+ Add expense** when none remain (as now). |
 | **Methodology and assumptions**, **How the calculators have been checked** | The target section (`#fire-methodology`, `#calculator-checks`), or its heading from the Results foot link, as now. |
+| A site footer link to **Terms**, **Privacy** or **Changes**; **Privacy and usage counts** on Home or About | `#main-content` of the new view. |
+| **About the example figures** (the Example figures link) | The summary of the **About the example figures** disclosure, now open (§10, §3A). |
+| The Terms page's **Changes** link | `#main-content` of the Changes view. Its **How the calculators have been checked** link moves focus as in the **How the calculators have been checked** row. |
+| The crash screen appearing (§23) | The **Something went wrong** heading, which has `tabindex="-1"`. |
+| **All assumptions and limits** | FIRE: the summary of **Important assumptions**, now open. Debt Recycling: the **Assumptions and limitations** heading inside **Details**, now open. |
 
 Tab order follows the visual order and the DOM order. No element has a positive `tabindex`. There is no skip link: the header has six or fewer tab stops before the calculator, and the landmarks let screen-reader users jump to `main`.
 
@@ -3278,7 +3586,7 @@ Accessibility must be checked as each UI layer is implemented rather than added 
 
 Playwright, in Chromium, checks:
 
-- **Tab walk.** On Home, About, FIRE Planner and Debt Recycling at 1440px and 390px, Tab moves forward through the page in document order, every stop is visible and shows the focus ring, and the walk reaches **Reset**.
+- **Tab walk.** On Home, About, Terms of use, Privacy, Changes, FIRE Planner and Debt Recycling at 1440px and 390px, Tab moves forward through the page in document order, every stop is visible and shows the focus ring, the walk reaches **Reset** in each calculator, and on every page it reaches the site footer's last link.
 - **Focus management.** Each row of the table above.
 - **Descriptions.** An audit finds no visible helper, unit, note or error text (`.field-help`, `.field-error` and the other helper, unit and note classes the T2 brief lists) inside a field row or fieldset that is not referenced by `aria-describedby`, and no `aria-describedby` or `aria-labelledby` that points to a missing id. It runs on valid and invalid drafts of both calculators.
 - **Widths.** Every page at each width in §17, with every disclosure open except the narrow product **Menu**, passes the no-sideways-scrolling rule, and its layout matches §17. A full-page screenshot of each page at each width is saved as a test artifact for review. Screenshots are not committed as baselines.
@@ -3334,7 +3642,7 @@ Each calculator saves its input draft automatically in browser `localStorage`, s
 
 Each key holds JSON `{ version, draft }`. The FIRE value also holds `uiMeta.investmentReturnMigrationAcknowledged` for the notice below.
 
-One other key, `fire-calculator:analytics`, holds the string `off` while the user has turned usage counts off (Usage counts, below; `MODEL.md` §25.1). Otherwise it is absent. It holds no identifier, and its value is the same for everyone who turns usage counts off. Reset doesn't remove it.
+One other key, `fire-calculator:analytics`, holds the string `off` while the user has turned usage counts off (Usage counts, below; `MODEL.md` §25.1). Otherwise it is absent. It holds no identifier, and its value is the same for everyone who turns usage counts off. Neither reset nor the crash screen's **Clear saved data** removes it.
 
 Nothing else is stored, and nothing is stored in `sessionStorage`, cookies or IndexedDB.
 
@@ -3426,24 +3734,24 @@ Reset removes only its own calculator's key.
 
 ### Usage counts
 
-The About page has a section headed **Privacy and usage counts**. It holds this note:
+The Privacy page (`/privacy`, §3) has a section headed **Usage counts**. It holds this note:
 
 **This site counts page visits, the website that linked to it (if any), which result sections are opened, exports, resets and errors, to see how the calculators are used. The figures you enter, your results and your household details are never sent. No cookies are used, and nothing that identifies you is stored on this device. The counts go to GoatCounter, which stores them in Finland and Germany. GoatCounter records the visitor's country, but doesn't store IP addresses, and it forgets which browser sent a count after 8 hours.**
 
-Below the note is a checkbox, **Send usage counts**. It shows the user's choice and the browser's signal, not whether this build sends counts (the development server never does). It is checked unless the browser sends Global Privacy Control or Do Not Track, the user has turned usage counts off, or the choice can't be read:
+Below the note is a checkbox, **Send usage counts**. It shows the user's choice and the browser's signal, not whether this build sends counts (the development server never does, and nor does any origin other than `https://ockercalcs.pages.dev`, such as a Pages preview deployment or `vite preview`; `MODEL.md` §25.1, Off). It is checked unless the browser sends Global Privacy Control or Do Not Track, the user has turned usage counts off, or the choice can't be read:
 
-- When the browser sends Global Privacy Control or Do Not Track, the checkbox is unchecked and disabled, and the section says **Usage counts are off because your browser asks sites not to track you.**
+- When the browser sends Global Privacy Control or Do Not Track, the checkbox is unchecked and disabled, and the section says **Usage counts are off because your browser asks sites not to track you.** That text is tied to the checkbox with `aria-describedby`, as §21 requires for a disabled control's reason.
 - Unchecking it saves `fire-calculator:analytics` as `off` and stops sending at once. Checking it removes the key.
 - If the choice can't be saved or removed, it still applies until the page is reloaded, and the section says **This choice couldn't be saved on this device.**
 - If `fire-calculator:analytics` can't be read on load, usage counts are off for that page load and the checkbox is unchecked, because an earlier choice can't be checked. Checking it then turns usage counts on for that page load, as a new choice, and the couldn't-save rule above applies.
 
-Home's local-data note reads **Your calculator figures are processed and saved in this browser. No account is required. Usage counts never include your figures.** It is followed by a link, **Privacy and usage counts**. The link moves to About and puts focus on that section, with no URL fragment, in the same way as the methodology link.
+Home's local-data note reads **Your calculator figures are processed and saved in this browser. No account is required. Usage counts never include your figures.** It is followed by a link, **Privacy and usage counts**, to the Privacy page. About has the same link (§3). Each goes to `/privacy` like any view change (focus as in §21), with no URL fragment.
 
 ### Tests
 
 Each rule in this section has a test: every FIRE version row (v10 as saved, each v6–v9 **Your home** mapping, v9 as saved apart from that mapping, v7–v8 with their defaults, the v6 return migration and its notice) and both Debt Recycling versions; the pre-v6 fallback and its notice; in each calculator, a corrupt, unknown-version or field-check-failing draft falling back with the notice above while the saved value is kept; no save before the first edit; unavailable or throwing storage, including the **Not saved on this device** label and the notice when reset can't delete; the as-of date never restored; and reset leaving `localStorage` without that calculator's key. The browser network test is in `MODEL.md` §25.
 
-The privacy browser tests (the network test, the Content Security Policy check and the console, URL and title checks) run against the production build served by `vite preview`, in their own Playwright project with its own web server, because the development server serves no Content Security Policy. Every production-build test answers requests to the analytics endpoint locally, with status 200 and an empty body, and records them for the wire-format check. Nothing reaches the provider from a test run. Any other cross-origin request is recorded and aborted. A lint rule rejects `console` in `src`, and a source scan rejects URL query and fragment access, `document.title` writes, other browser storage and network APIs in UI code. The only exceptions are the two analytics files named in `MODEL.md` §25.1 (Tests), and the export download module, `src/features/calculator/downloadFile.ts`, which alone may use `Blob`, `URL.createObjectURL` and `URL.revokeObjectURL` (§16).
+The privacy browser tests (the network test, the Content Security Policy check and the console, URL and title checks) run against the production build served by `vite preview`, in their own Playwright project with its own web server, because the development server serves no Content Security Policy. Every production-build test answers requests to the analytics endpoint locally, with status 200 and an empty body, and records them for the wire-format check. Analytics sends only from the origin `https://ockercalcs.pages.dev` (`MODEL.md` §25.1, Off; this supersedes roadmap D23's "`vite preview` builds send real events"), so the tests that check sending load the build at that origin by answering its requests from the built files through Playwright routing, and one test at the `vite preview` origin checks that nothing is sent. Nothing reaches the provider from a test run. Any other cross-origin request is recorded and aborted. A lint rule rejects `console` in `src`, and a source scan rejects URL query and fragment access, `document.title` writes, other browser storage and network APIs in UI code. The only exceptions are the two analytics files named in `MODEL.md` §25.1 (Tests); the export download module, `src/features/calculator/downloadFile.ts`, which alone may use `Blob`, `URL.createObjectURL` and `URL.revokeObjectURL` (§16); and the route module that holds the §3 Routes table, which alone may write `document.title`, and only as one assignment from that table's fixed title strings for the view shown. The scan checks that the file has exactly one `document.title` assignment and that its value is read from the table; nothing else in it reads an input, a result or the URL beyond `location.pathname`. The route module may also call `history.replaceState` and `history.pushState` with a path from the table, and nothing else.
 
 ### Security posture
 
@@ -3456,14 +3764,99 @@ Therefore:
 
   `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://ockercalcs.goatcounter.com/count; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'`
 
-  A Vite plugin (`transformIndexHtml`, `apply: 'serve'`) removes the element in development, because Vite's development client needs inline scripts and styles. The development server sends no usage counts (`MODEL.md` §25.1, Off). `frame-ancestors` has no effect in a `<meta>` policy and waits until response headers can be set;
+  A Vite plugin (`transformIndexHtml`, `apply: 'serve'`) removes the element in development, because Vite's development client needs inline scripts and styles. The development server sends no usage counts (`MODEL.md` §25.1, Off). `frame-ancestors` has no effect in a `<meta>` policy, so production also sends the same policy with `frame-ancestors 'none'` as a response header (Sharing and hosting, below). Every route's HTML file carries the identical `<meta>` policy;
 - runtime dependencies follow §20;
 - calculator inputs and results must never be logged;
-- a top-level error boundary catches any render error and shows, in place of the page, the fixed text **Something went wrong. Reload the page to try again.** with no error details; it writes nothing to the console or storage;
+- a top-level error boundary catches any render error and shows the crash screen (below) in place of the page, with no error details; it writes nothing to the console, and writes to storage only when the user confirms **Clear saved data**;
 - persisted financial inputs must never be sent to telemetry;
 - the UI must not claim that local data is encrypted or inaccessible to other users of the device.
 
 Do not add client-side encryption without a meaningful user-held secret merely to create the appearance of stronger security.
+
+### Crash screen
+
+Shown by the top-level error boundary in place of the whole page after a render error (roadmap M7 item 5, D28 (10)). It replaces the D22 message. It is built from fixed strings only: nothing from inputs, state, the error or the URL appears on it or in its count. It is a plain page with the product name, then:
+
+> **Something went wrong**
+>
+> This page couldn't be shown. Reload the page to try again.
+>
+> If it happens again, saved figures on this device may be causing it. Clearing saved data deletes the scenarios saved by both calculators, and they open with the example figures.
+>
+> [Reload page] [Clear saved data]
+>
+> Error code: render-failed
+>
+> [Report a problem]
+
+- **Reload page** reloads the current address.
+- **Clear saved data** asks, with the same confirmation dialog as reset (§23, User communication and reset): **Clear saved data? This deletes the FIRE Planner and Debt Recycling scenarios saved on this device. Your usage counts choice is kept.** On confirm it removes `fire-calculator:scenario` and `fire-calculator:debt-recycling-scenario` with the guarded storage helpers, never `fire-calculator:analytics`, and then reloads the page. Cancelling changes nothing. If either removal fails (the guarded storage helpers report it rather than throw), it doesn't reload and shows, below the buttons: **Saved data couldn't be deleted from this device. You can clear this site's data in your browser's settings.**
+- **Error code: render-failed** is fixed text. The same failure is counted as `render_failed` (`MODEL.md` §25.1); clearing saved data sends no event.
+- **Report a problem** is the site footer's mailto link (§3).
+- Focus moves to the **Something went wrong** heading when the screen appears.
+
+The screen's container keeps `role="alert"`.
+
+Tests (in `tests/e2e/errorBoundary.spec.ts`, against the development server). The seam is the one that file already uses: Playwright `page.route` replaces a view's module, with a stub that throws on render: `**/src/features/debt-recycling/DebtRecyclingPage.tsx` for Debt Recycling, and `**/src/App.tsx` (whose default export the error boundary wraps in `src/main.tsx`) for a crash at `/fire`. No test-only code ships in `src`.
+
+- **Render error.** With the stub in place, loading `/debt-recycling` and `/fire` shows this screen with the code `render-failed`, no text from the thrown error, nothing written to the console, and `render_failed` held for the right page (`MODEL.md` §25.1).
+- **Clear saved data.** Before loading, `localStorage` holds a valid FIRE draft and a valid Debt Recycling draft that both pass hydration, plus `fire-calculator:analytics` = `off`. With the stub in place, the screen appears. Cancelling the confirmation removes nothing. Confirming removes both drafts and keeps `fire-calculator:analytics`; the test removes the stub (`page.unroute`) before confirming, so the reload shows the calculator with **Example figures**.
+- **Couldn't delete.** With `Storage.prototype.removeItem` made to throw, confirming shows the couldn't-delete line and doesn't reload.
+- **Corrupt draft, separately.** A corrupt or field-check-failing saved draft doesn't crash the page: it falls back to the example with the existing **Your saved scenario couldn't be restored.** notice (Versioning and hydration, above), and the crash screen doesn't appear. This is the existing hydration test, kept.
+
+### Sharing and hosting
+
+Production is Cloudflare Pages at `https://ockercalcs.pages.dev`, with no custom domain (roadmap D28). Production deploys automatically from GitHub when a pull request merges to `main` (Pages Git integration); other branches get preview deployments.
+
+**Per-route HTML.** The build writes one HTML file for each path in §3 Routes: `index.html` (`/`), `fire.html`, `debt-recycling.html`, `about.html`, `terms.html`, `privacy.html` and `changes.html`, which Pages serves at `/fire` and so on. There is no `404.html`, so Pages serves `index.html` for any other path and the app shows Home (§3 Routes). Each file is the same app shell, with the identical Content Security Policy `<meta>` element (Security posture, above) directly after the charset element, and differs only in these head tags, all from that route's row of the §3 table:
+
+```html
+<title>{title}</title>
+<meta name="description" content="{description}" />
+<link rel="canonical" href="https://ockercalcs.pages.dev{path}" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Ocker Calcs" />
+<meta property="og:locale" content="en_AU" />
+<meta property="og:title" content="{title}" />
+<meta property="og:description" content="{description}" />
+<meta property="og:url" content="https://ockercalcs.pages.dev{path}" />
+<meta property="og:image" content="https://ockercalcs.pages.dev/og-image.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Ocker Calcs: Australian FIRE and debt recycling calculators" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="{title}" />
+<meta name="twitter:description" content="{description}" />
+<meta name="twitter:image" content="https://ockercalcs.pages.dev/og-image.png" />
+```
+
+`{path}` is the route's path (`/` for Home). `public/og-image.png` is 1200 × 630 pixels, made from the logo and the `STYLE.md` colours and approved by the user (roadmap D28 (13)). A production-build test checks each file's CSP against the one in `index.html`, and its tags against the §3 table.
+
+**`public/robots.txt`**, exactly:
+
+```text
+User-agent: *
+Allow: /
+```
+
+**`public/_headers`**, exactly (the `Content-Security-Policy` value is the `<meta>` policy above with `; frame-ancestors 'none'` added):
+
+```text
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  Permissions-Policy: accelerometer=(), autoplay=(), browsing-topics=(), camera=(), display-capture=(), encrypted-media=(), fullscreen=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), picture-in-picture=(), publickey-credentials-get=(), screen-wake-lock=(), serial=(), usb=(), xr-spatial-tracking=()
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://ockercalcs.goatcounter.com/count; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+```
+
+HSTS has no `preload` (roadmap D28 (15)). A unit test checks that the header policy is the `<meta>` policy plus `frame-ancestors 'none'`. After the first deploy (M7c), the live site is checked for these headers on `/` and `/fire`, and for no Permissions-Policy warning in Chrome's console; a feature Chrome doesn't recognise is removed from the list.
+
+**Pages settings.** The Pages project's Web Analytics setting is off, so Cloudflare injects no beacon (roadmap D23); this is confirmed on the live site in M7c and after any change to the project. The Workers static-assets setup (`wrangler.jsonc`) is replaced by Pages (M7b).
+
+**Release tags and keeping a copy** (self-assessment requirement 15; Instrument 2026/41 s8(1)(g), 2022/603 s7(1)(i)). Every merge to `main` is a production deploy and gets an annotated git tag, `release-YYYY-MM-DD` (with `-2`, `-3` for a second or third release that day), whose message gives `MODEL_VERSION`, pushed to GitHub after the merge. The date is the one in that release's Changes entry (§3) when it has one. The repository, with its tags and lockfile, is kept for at least 7 years after the site is last available, or an archive that can be built from the lockfile is kept for that time.
+
+**Rollback.** A bad deploy is rolled back in the Cloudflare dashboard: Workers & Pages, the Pages project, Deployments, then **Rollback to this deployment** on the last good production deployment. The fix then follows as a normal pull request, and the merge that ships it deploys over the rollback.
 
 ---
 
@@ -3582,6 +3975,7 @@ React does no arithmetic on engine values except the §15 display derivations (t
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **30 November 2026 (M7a, user decisions D28 and D29; `docs/LEGAL_SELF_ASSESSMENT.md`).** §2: the regulatory posture follows `MODEL.md` §2.7 (product-neutral, no credit assistance, no tax help, no compliance claims). §3: new Routes table (seven paths, each loading directly, with a fixed title and description; an unknown path shows Home with the address replaced by `/`), a site footer (Terms · Privacy · Changes · Report a problem, a `mailto:ockercalcs@gmail.com` link with a fixed subject), the Terms of use, Privacy and Changes pages with their full text and format, and the **Support Ocker Calcs** panel (Ko-fi link `{KO_FI_URL}`, the ask tied to the yearly rule updates, and a Ko-fi fees line to fill at T0); About repeats the reliance statement and links to Privacy, and the usage-counts switch moves to Privacy; the Example figures notice links to **About the example figures**. §3A: **Highest projected** becomes **Highest estimate** with neutral styling and a caveat sentence after the cards (D29 B); the loan-split table never marks the highest; the subtitle defines today's dollars; **About these estimates** after **Compared at**; **About the example figures** in Investment assumptions; the fixed assumptions listed with their values. §10 and §12: **About the example figures** for FIRE. §13: the **No workers** state and the slow-phone budget method (`{SLOW_PHONE_BUDGET}` filled in M7b). §14: the badge line. §14A: the Purpose / reliance wording subsection is renamed **About these estimates** and holds the block (the present-value sentence, the reliance statement replacing the 26 November 2026 wording, the limits line, the Moneysmart link and the **Government rules may be out of date** notice); `RULES_REFRESH_OVERDUE` under **Needs attention**; Important assumptions: the residence line moves under a new fixed-assumptions line, so old lines 15–17 become 14–16 and lines 17–20 state the fixed wage proxy, the stress paths, the condition of release and residence; print rules for the new blocks. §15: Results order. §17: supported browsers and minimum versions. §21: the `contentinfo` landmark, focus rows for the new links, the tab walk covers the new pages. §23: usage counts on the Privacy page; **Clear saved data** keeps the usage-counts choice; the `document.title` source-scan exception for the route module; analytics sends only from `https://ockercalcs.pages.dev`, superseding D23's "`vite preview` builds send real events"; the crash screen (replacing the D22 text) with **Clear saved data**, the code `render-failed` and its tests through the existing `page.route` module-stub seam; Sharing and hosting (per-route HTML with the same CSP and Open Graph and Twitter tags, `robots.txt`, `_headers`, the Pages Web Analytics setting off, release tags and keeping a copy for 7 years, rollback).
 - **30 November 2026 (M6 T3).** `STYLE.md` §12: the focus ring is drawn 2px inside where an ancestor would clip it (segmented options, the scrolling section bar).
 - **30 November 2026 (M6 T0, user decisions D27).** §17: exact breakpoints (wide 1101px and wider, compact 801–1100px, narrow 800px and narrower, plus the existing 560px and 650px tightenings), Sequence risk rows stack on narrow layouts, the no-sideways-scrolling rule and its allowed regions, and the checked widths; the breakpoint item leaves §22. §21: helpers, units, notes and errors tied to their controls; one banner and one main landmark; reduced motion; the focus indicator; a focus-management table; units for screen readers; chart readouts live only while their slider has focus; How accessibility is checked. §10A: the disabled strategy option's reason. §11: hit areas for summaries, expense options, inline links and sliders. §15 and §3A: chart names, slider `aria-valuetext` and readout live regions. §3A: the loan-split table's caption, `scope` and focusable region, and Year by year print. §14A: print rules for both calculators and the print smoke test. `STYLE.md` §5, §6, §7, §9, §11, §12, §20 and §28: `--border-control` for control boundaries, `--brand-orange-hover` for state indicators, one solid navy focus ring, the contrast-token test and reduced motion.
 - **27 November 2026 (M5, user decision).** §16: **Projection by year** shows one high-level table (net employment income, Age Pension, total household spending, withdrawals, and closing totals for investments outside super, super, cash and mortgage debt) instead of the Income and tax, Spending and per-account balance tables; the line-label table now serves only the CSV, which keeps every account and line. §14 and §14A wording follows.

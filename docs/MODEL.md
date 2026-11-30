@@ -152,24 +152,19 @@ The calculation must still respect asset accessibility. Future super can fund ob
 
 ### 2.7 Regulatory posture
 
-The application uses ASIC's current superannuation-calculator guidance and
-relief framework as a **consumer-protection and presentation benchmark**, but v1
-must not claim ASIC approval, legal compliance, or formal reliance on a relief
-instrument unless that position is separately established.
+The legal position is set by `docs/LEGAL_SELF_ASSESSMENT.md` (30 November 2026, roadmap D9 and D29), which is not legal advice. This section records its result; the display requirements it lists are written chiefly into §26, `UI_DESIGN.md` §3, §3A, §14A and §23, and `DEBT_RECYCLING.md` §18 and §21.
 
-As at the model review date:
+- **Advice.** Both calculators are treated as possibly giving financial product advice, possibly personal advice, in the course of a business (Corporations Act s766B, s911A, s18). Every output stays a number and a description of that number, with no recommendation (§26).
+- **Debt Recycling** relates to investments and a home loan, not super, so it is a financial calculator under ASIC Corporations (Generic Calculators) Instrument 2026/41. It is designed to meet s8(1) except (b), which is mostly met: no product promoted, reasonable defaults with the reason shown, purpose, limits, assumptions and present values shown clearly, the not-for-reliance statement, printing and storing, and a copy kept for 7 years. Under (b), every non-statutory assumption is editable except the eventual-sale CGT context, the loan-split sizes, no fees and the others listed in `DEBT_RECYCLING.md` §21.3, which are fixed and shown with their values. That gap is part of accepted risk 3 below.
+- **FIRE Planner** relates to super, so 2026/41 excludes it. It does not claim relief under Instrument 2022/603 (D29 A): it uses CPI today's dollars, plans to age 95 by default, and keeps the national wage-growth proxy, the Sequence risk paths and the condition-of-release assumption fixed. It is still designed to meet every disclosure, printing and record-keeping condition it can.
+- **Product-neutral.** No financial product, fund, investment platform, lender or adviser is named or linked in the interface, methodology, exports or the Ko-fi page, other than government sources and Moneysmart. The **Support Ocker Calcs** link to Ko-fi and the service providers named on the Privacy page (Cloudflare, GoatCounter, Ko-fi and Google) are not financial products and are exempt. No ads, affiliate links, sponsorship, referral fees or commissions. The DHHF reference (§6, §28) stays in code and spec metadata only.
+- **No credit assistance.** No lender or loan product is named or linked, and nothing suggests applying for, increasing or keeping a loan or split with any provider (National Consumer Credit Protection Act s8).
+- **No tax agent service.** Tax figures are estimates inside a projection, not a tax-return estimate, and the site never offers tax help (Tax Agent Services Act s90-5, s50-10).
+- **No compliance claims.** Nothing on the site, in the Terms or in the README claims ASIC approval, legal compliance or reliance on any relief instrument.
 
-- ASIC RG 276 applies to providers of superannuation calculators and is a useful
-  benchmark for reasonable assumptions, today's-dollar communication,
-  limitations, and avoidance of false precision;
-- ASIC Corporations (Superannuation Calculators and Retirement Estimates)
-  Instrument 2022/603 remains relevant to superannuation calculators but is
-  scheduled to repeal on 1 July 2027;
-- the integrated FIRE calculator must remain product-neutral and numerical,
-  and must not make product-specific recommendations.
+**Accepted risk.** On 30 November 2026 the person who runs the site accepted the remaining risks listed at the end of the self-assessment (D29 C): unlicensed advice; FIRE not covered by relief; Debt Recycling's relief depending on every s8 condition being kept, including the fixed assumptions under s8(1)(b); misleading conduct; consumer guarantees; personal liability; third parties (Ko-fi, GoatCounter, Gmail); and that the assessment may be wrong. No CS 74 submission is made.
 
-The model and UI adopt these transparency principles without removing
-FIRE-specific functionality merely to imitate a narrower example calculator.
+**Recheck at each rule refresh (R).** Instrument 2022/603's repeal on 1 July 2027 and the outcome of CS 74 (closes 23 December 2026; proposed new end 1 July 2032); Instrument 2026/41's repeal on 1 April 2031 and any change to its s6 or s8; any reissue of RG 276, RG 36, RG 244 or RG 175; and the other dates in the self-assessment's "Dates to recheck". A change updates the self-assessment and this section in the same pull request.
 
 ### 2.8 Core financial independence, retirement strategy readiness and sequence risk
 
@@ -3775,10 +3770,28 @@ export interface FireResult {
   firstUnfundedMonthInProjection: ISODate | null;
 
   ruleSetSummary: RuleSetSummary;
+  // Whether the rule files may be out of date at asOfDate (§20, Rule refresh).
+  ruleCurrency: RuleCurrency;
   assumptionsSummary: AssumptionsSummary;
 
   warnings: ModelWarning[];
   projection: ProjectionMonth[];
+}
+```
+
+`ruleCurrency` is the result of `assessRuleCurrency(asOfDate)` (§20, Rule refresh). The Debt Recycling result carries the same field (`DEBT_RECYCLING.md` §21.3):
+
+```ts
+type RuleCurrencyReason =
+  | 'refresh_older_than_six_months' // asOfDate is later than staleAfter
+  | 'known_change_date_passed';     // asOfDate is on or after a knownChangeDates entry
+
+interface RuleCurrency {
+  lastConfirmedRefresh: ISODate;    // RULE_REFRESH.lastConfirmedRefresh
+  staleAfter: ISODate;              // the six-month date (§20)
+  knownChangeDates: ISODate[];      // ascending, no duplicates, all after lastConfirmedRefresh
+  overdue: boolean;                 // overdueReasons.length > 0
+  overdueReasons: RuleCurrencyReason[]; // in the order listed in RuleCurrencyReason
 }
 ```
 
@@ -3855,7 +3868,7 @@ An analytical capital estimate differing from the authoritative total is expecte
 
 `MODEL_VERSION` is a single string constant in the engine, in the form `YYYY.MM.N` (for example `2026.12.0`). It is returned as `modelVersion` on `FireResult` and on the Debt Recycling result (`DEBT_RECYCLING.md` §21), and the UI shows it as **Calculator version** (`UI_DESIGN.md` §3).
 
-It is bumped in the same pull request as any change that can alter a result for the same inputs and `asOfDate`, including a rule-file refresh, a model correction and a changed default that feeds the engine. A wording, layout or performance change that cannot alter a result does not bump it.
+It is bumped in the same pull request as any change that can alter a result for the same inputs and `asOfDate`, including a rule-file refresh, a model correction and a changed default that feeds the engine. A wording, layout or performance change that cannot alter a result does not bump it. Updating `RULE_REFRESH` (§20) bumps it, because `ruleCurrency` can change.
 
 The same inputs, `MODEL_VERSION` and `asOfDate` give an identical result in the same browser (§22 invariant 94). Results across browsers can differ in the last binary digit, because `Math.pow` and `Math.exp` are approximated by each JavaScript engine. Such a difference is expected to be far below display precision, but a result exactly on a feasibility boundary can differ. A test stores a fingerprint of the example scenario's result next to `MODEL_VERSION` and fails when the result changes without a version bump (§23.1). The fingerprint leaves out `assumptionsSummary.searchDiagnostics` and `performanceDiagnostics`, which change with performance work.
 
@@ -3879,7 +3892,8 @@ type ModelWarningCode =
   | 'AUTHORITATIVE_SIMULATION_INCONSISTENCY'
   | 'SOLVER_FAILED_TO_BRACKET'
   | 'UNSUPPORTED_RULE_INDEXATION'
-  | 'CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED';
+  | 'CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED'
+  | 'RULES_REFRESH_OVERDUE';
 
 interface ModelWarning {
   code: ModelWarningCode;
@@ -3904,6 +3918,7 @@ A warning has no severity field. The UI assigns each code to one of the three re
 | `SOLVER_FAILED_TO_BRACKET` | The authoritative capital solver for `fireDate` or for `fireNumberTodayReal` fails; the result value is then `null`. Also raised when only the analytical decomposition fails; `capitalRequirementAtFire` then keeps the authoritative total with zero analytical components (§14.7). | §14.5, §14.7, §14.8, §14.12 |
 | `UNSUPPORTED_RULE_INDEXATION` | A rule value needs statutory indexation the engine does not support, so its last value is held. | §4.7 |
 | `CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED` | A month pays a positive Age Pension while the non-super capital-growth rate is above inflation. | §7.9.4 |
+| `RULES_REFRESH_OVERDUE` | `ruleCurrency.overdue` is true at `asOfDate`. Added once to `FireResult.warnings` from `ruleCurrency` after the projection, never from a simulation or a `ProjectionMonth`. | §20 |
 
 Current-year concessional-cap overages are input-validation errors, not warnings (§9.3). Projected future cap excesses produce no warning.
 
@@ -3961,6 +3976,7 @@ src/
     repository.ts
     continuation.ts
     indexation.ts
+    refresh.ts
 ```
 
 `repository.ts` defines the rule types and resolves the version in force at a date. `continuation.ts` and `indexation.ts` project values after the latest version (§4.7). Preservation-age cohorts, the age-65 condition of release, the minimum CGT rate, the super investment-tax rates and the Medicare phase-in rate are government values too, and must live in rule files on the same terms. The national wage proxy and the CPI proxy are internal modelling assumptions (§4.7), not government values: the wage proxy lives in `indexation.ts` as a single named constant, needs no source URL, and is reported in `ruleSetSummary` methodology.
@@ -4018,6 +4034,39 @@ A known enacted schedule always overrides a forecast proxy.
 A rule change must need only edits to rule data, continuation policy and tests, not to the FIRE projection algorithms.
 
 The SOR scenario constants (§6.1) are product methodology, not government rule data. They live in `src/model/sequenceOfReturns.ts` and its tests, not in the rule files.
+
+### Rule refresh
+
+`src/rules/refresh.ts` records when the rule files were last confirmed against their sources (roadmap R; `docs/CONFIDENCE.md`, "Rule checks"). It is maintenance metadata, not a government value, so it carries no source URL:
+
+```ts
+interface RuleRefreshMetadata {
+  // The date every rule file was last confirmed against its official sources.
+  lastConfirmedRefresh: ISODate;
+  // Rule changes already dated at that refresh that the rule files do not yet
+  // hold, beyond the yearly cycle below. Usually empty.
+  datedKnownChanges: ISODate[];
+}
+
+export const RULE_REFRESH: RuleRefreshMetadata = {
+  lastConfirmedRefresh: '2026-11-25',
+  datedKnownChanges: [],
+};
+```
+
+Every rule refresh updates `RULE_REFRESH` in the same pull request as the rule files and the confidence record, and bumps `MODEL_VERSION` (§18.1). `lastConfirmedRefresh` is never earlier than any rule file's `retrievedAt`.
+
+The engine exports `assessRuleCurrency(asOfDate: ISODate, refresh: RuleRefreshMetadata = RULE_REFRESH): RuleCurrency` (§18). It is pure date arithmetic on calendar dates, with no time of day or time zone:
+
+- `staleAfter` is the same calendar day six months after `lastConfirmedRefresh`, or the last day of that month when it has no such day (31 August gives the last day of February).
+- `knownChangeDates` are the first 20 March, the first 1 July and the first 20 September strictly after `lastConfirmedRefresh` (the yearly Age Pension and 1 July changes, roadmap R), plus each `datedKnownChanges` date strictly after `lastConfirmedRefresh`, sorted, with duplicates removed. A date on or before the refresh is ignored.
+- `refresh_older_than_six_months` applies when `asOfDate` is later than `staleAfter`.
+- `known_change_date_passed` applies when `asOfDate` is on or after any entry of `knownChangeDates`. There is no grace period.
+- `overdue` is true when either applies. An `asOfDate` before `lastConfirmedRefresh` is never overdue.
+
+Because the first of the yearly dates after any refresh is never more than six months after it (at most exactly six months, for a refresh on 20 September), `refresh_older_than_six_months` only ever appears together with `known_change_date_passed`. The six-month rule is kept as a backstop and is tested, but it never makes a result overdue on its own.
+
+For the current refresh (25 November 2026): `staleAfter` is 25 May 2027, `knownChangeDates` are 20 March, 1 July and 20 September 2027, and results are overdue from 20 March 2027. Both calculators use the same function and metadata (`DEBT_RECYCLING.md` §21.3). FIRE also raises `RULES_REFRESH_OVERDUE` (§19). The UI shows the date and notice from the result (`UI_DESIGN.md` §14A) and never compares dates itself; About and the Terms of use page show `RULE_REFRESH.lastConfirmedRefresh`, which the engine exports.
 
 ## 21. Calculation architecture
 
@@ -4407,6 +4456,49 @@ Age Pension asset threshold - $1 / exact / +$1
 
 The first-month interest rule (§5.5) is tested with a repayment $1 below, equal to and $1 above the first month's interest; only the last is valid.
 
+Rule currency (§20, Rule refresh; §18, §19). `assessRuleCurrency` with `{ lastConfirmedRefresh: '2026-11-25', datedKnownChanges: [] }` gives `staleAfter` `2027-05-25` and `knownChangeDates` `['2027-03-20', '2027-07-01', '2027-09-20']` at every `asOfDate`, and:
+
+| `asOfDate` | `overdue` | `overdueReasons` |
+| --- | --- | --- |
+| `2026-11-01` (before the refresh) | false | `[]` |
+| `2026-11-25` | false | `[]` |
+| `2027-03-19` | false | `[]` |
+| `2027-03-20` | true | `['known_change_date_passed']` |
+| `2027-05-25` | true | `['known_change_date_passed']` |
+| `2027-05-26` | true | `['refresh_older_than_six_months', 'known_change_date_passed']` |
+
+With `{ lastConfirmedRefresh: '2026-09-20', datedKnownChanges: [] }` (`staleAfter` `2027-03-20`, `knownChangeDates` `['2027-03-20', '2027-07-01', '2027-09-20']`), the case where the six-month date and the first change date coincide:
+
+| `asOfDate` | `overdue` | `overdueReasons` |
+| --- | --- | --- |
+| `2027-03-19` | false | `[]` |
+| `2027-03-20` | true | `['known_change_date_passed']` |
+| `2027-03-21` | true | `['refresh_older_than_six_months', 'known_change_date_passed']` |
+
+`staleAfter` for other refresh dates:
+
+| `lastConfirmedRefresh` | `staleAfter` |
+| --- | --- |
+| `2026-08-31` | `2027-02-28` |
+| `2027-08-31` | `2028-02-29` |
+| `2026-12-31` | `2027-06-30` |
+| `2027-01-31` | `2027-07-31` |
+
+`knownChangeDates` for other metadata:
+
+| `lastConfirmedRefresh` | `datedKnownChanges` | `knownChangeDates` |
+| --- | --- | --- |
+| `2027-03-20` | `[]` | `['2027-07-01', '2027-09-20', '2028-03-20']` |
+| `2027-07-01` | `[]` | `['2027-09-20', '2028-03-20', '2028-07-01']` |
+| `2027-09-19` | `[]` | `['2027-09-20', '2028-03-20', '2028-07-01']` |
+| `2026-11-25` | `['2027-01-01']` | `['2027-01-01', '2027-03-20', '2027-07-01', '2027-09-20']` |
+| `2026-11-25` | `['2027-07-01']` | `['2027-03-20', '2027-07-01', '2027-09-20']` |
+| `2026-11-25` | `['2026-11-25', '2026-10-01']` | `['2027-03-20', '2027-07-01', '2027-09-20']` |
+
+With `datedKnownChanges: ['2027-01-01']` and refresh `2026-11-25`, `asOfDate` `2026-12-31` is not overdue and `2027-01-01` is overdue with `['known_change_date_passed']`.
+
+Through the engines, with the shipped `RULE_REFRESH`: the FIRE example inputs at `asOfDate` `2027-03-19` give `ruleCurrency.overdue` false and no `RULES_REFRESH_OVERDUE`; at `2027-03-20` they give `overdue` true and exactly one `RULES_REFRESH_OVERDUE`. The Debt Recycling example at the same two dates gives the same `ruleCurrency`. A unit test checks that `RULE_REFRESH.lastConfirmedRefresh` is on or after the latest `retrievedAt` in every rule file.
+
 ### 23.3 Golden scenarios
 
 Create synthetic, privacy-safe household scenarios that exercise the full engine through `calculateFirePlan`. Each names, in parentheses, the section that defines the behaviour it checks. `tests/golden/TRACEABILITY.md` maps each numbered case, by this numbering, to its test.
@@ -4595,6 +4687,7 @@ The production app must satisfy all of the following:
 - no backend database is required;
 - no financial input or result is transmitted during calculation, and changing an input makes no network request other than same-origin `GET`s of the app's own calculation worker script and any same-origin module it imports, with no query string and no body (each calculation starts a fresh worker);
 - no session-replay software runs on calculator pages;
+- the site is static files on Cloudflare Pages (`UI_DESIGN.md` §23, Sharing and hosting). Cloudflare handles each request and necessarily sees the browser's IP address and request headers, but no input or result, because none is ever sent; Cloudflare Web Analytics is off;
 - usage analytics sends only the events §25.1 lists, from the page's own code, and never an input, a result or a household or strategy choice;
 - error reporting excludes calculator inputs and state: the calculation workers and their clients pass on only fixed failure messages, never an engine error message (which can contain input dates, identifiers or amounts), and the page gives `createRoot` `onUncaughtError`, `onCaughtError` and `onRecoverableError` handlers and adds `window` `error` and `unhandledrejection` listeners that call `preventDefault()`, none of which writes to the console (React's defaults do);
 - inputs and results are never written to the console or any log;
@@ -4618,7 +4711,7 @@ Usage analytics counts how the calculators are used: visits, which calculator is
 
 | Event | Sent when | Fields |
 | --- | --- | --- |
-| `page_view` | once when the page loads, and each time the view shown changes, including with the browser's Back and Forward buttons | `page`: the view shown (not `location.pathname`): `home`, `fire`, `debt_recycling`, `about` |
+| `page_view` | once when the page loads, and each time the view shown changes, including with the browser's Back and Forward buttons | `page`: the view shown (not `location.pathname`): `home`, `fire`, `debt_recycling`, `about`, `terms`, `privacy`, `changes`. An unknown path shows Home and counts as `home` (`UI_DESIGN.md` §3, Routes) |
 | `section_opened` | the user opens one of the sections below. At most once per section per page view; closing a section sends nothing | `section`: see below |
 | `export` | the user downloads an export file (`UI_DESIGN.md` §16, §3A), once per click, after the file is made | `calculator`: `fire`, `debt_recycling`; `format`: `csv` (the projection CSV), `summary` (the JSON scenario summary) |
 | `reset` | the user confirms a reset. Cancelling sends nothing | `calculator`: `fire`, `debt_recycling` |
@@ -4630,7 +4723,7 @@ Sections:
 - FIRE Planner methodology: `methodology`, when the user follows any methodology link (the Home calculator card's, **Methodology and assumptions** in the FIRE header, or **How this is calculated** at the foot of FIRE Results). It shows **How the FIRE calculation works** on Home. The header and Results-foot links also change the view, so they send a `page_view` of `home` too.
 - Debt Recycling results: `details` (**Details**), `loan_split_comparison` (**Compare loan split strategies**, inside **Details**) and `yearly_breakdown` (**Year by year**, inside **Details**). Each counts when it is opened, so opening more than one sends each.
 
-**How this total adds up** and **How the calculators have been checked** send nothing: the first is shown only when a FIRE date exists, and the second is a part of About, which sends its own `page_view`.
+**How this total adds up** and **How the calculators have been checked** send nothing: the first is shown only when a FIRE date exists, and the second is a part of About, which sends its own `page_view`. Nor do **About the example figures**, **About these estimates**, the Moneysmart link, **Report a problem**, the crash screen's **Clear saved data** or the **Support Ocker Calcs** link (`UI_DESIGN.md` §3, §14A): there is no `donate_opened` event (roadmap D25 as amended). The Terms of use, Privacy and Changes pages send only their `page_view`.
 
 A result section counts only if it is shown for every calculated result. Input sections never send an event. Nor do **Needs attention** and the sequence-risk disclosures, because whether they appear depends on the result.
 
@@ -4649,11 +4742,11 @@ A superseded calculation is not an error.
 
 | Event | `<name>` |
 | --- | --- |
-| `page_view` | `/`, `/fire`, `/debt-recycling`, `/about` |
+| `page_view` | `/`, `/fire`, `/debt-recycling`, `/about`, `/terms`, `/privacy`, `/changes` |
 | `section_opened` | `fire-section-important-assumptions`, `fire-section-government-values`, `fire-section-projection-by-year`, `fire-section-methodology`, `dr-section-details`, `dr-section-loan-split-comparison`, `dr-section-yearly-breakdown` |
 | `reset` | `fire-reset`, `dr-reset` |
 | `export` | `fire-export-csv`, `fire-export-summary`, `dr-export-csv`, `dr-export-summary` |
-| `error` | `error-<code>-<page>`: the code in kebab case, and the page as `home`, `fire`, `dr` or `about`. For example, `error-calculation-failed-fire` |
+| `error` | `error-<code>-<page>`: the code in kebab case, and the page as `home`, `fire`, `dr`, `about`, `terms`, `privacy` or `changes`. For example, `error-calculation-failed-fire` |
 
 Names use only `a`–`z`, `0`–`9`, `-` and the leading `/` of a page path, so they need no encoding. The query has no other parameter: no title, screen size or page query. The request uses `mode: 'no-cors'`, `credentials: 'omit'`, `referrerPolicy: 'no-referrer'` and `keepalive: true`. The response is opaque and is ignored. The browser's IP address and user agent necessarily reach the provider, which uses them only as described under **Provider**.
 
@@ -4673,7 +4766,7 @@ Names use only `a`–`z`, `0`–`9`, `-` and the leading `/` of a page path, so 
 
 - The load's `page_view` is sent once, after the usage-counts choice is read and before any other event. It comes from code that runs once per page load, so a repeated React effect in development doesn't send it twice.
 - `saved_draft_unreadable` is sent straight after the first `page_view` of that calculator in the load, with that calculator's page. `reset_not_deleted` is sent at reset.
-- An error that follows an edit or a calculation is held in memory: `calculation_failed`, `worker_failed`, `storage_unavailable` and `render_failed`. A held error keeps the page where it occurred. `render_failed` takes its page from the URL path (`/fire`, `/debt-recycling`, `/about`, otherwise `home`), because the error boundary is outside the app's views. While `/fire` isn't restored on load (roadmap, Later), a crash on Home at that address counts as `fire`. It is sent just before the next `page_view`, or when the page is hidden (`pagehide`, or `visibilitychange` to hidden). This is done by code outside the React tree, so it still works after the error boundary has replaced the page. After each send, holding starts again.
+- An error that follows an edit or a calculation is held in memory: `calculation_failed`, `worker_failed`, `storage_unavailable` and `render_failed`. A held error keeps the page where it occurred. `render_failed` takes its page from the URL path (`/fire`, `/debt-recycling`, `/about`, `/terms`, `/privacy`, `/changes`, otherwise `home`), because the error boundary is outside the app's views. It is sent just before the next `page_view`, or when the page is hidden (`pagehide`, or `visibilitychange` to hidden). This is done by code outside the React tree, so it still works after the error boundary has replaced the page. After each send, holding starts again.
 - Errors are held only while analytics is on. Held errors are never stored.
 - Each `error` name is sent at most once per page load.
 
@@ -4681,8 +4774,9 @@ Names use only `a`–`z`, `0`–`9`, `-` and the leading `/` of a page path, so 
 
 - the browser sends Global Privacy Control (`navigator.globalPrivacyControl === true`);
 - the browser sends Do Not Track (`navigator.doNotTrack === '1'`);
-- the user has turned usage counts off (`UI_DESIGN.md` §23, Usage counts);
-- the page is served by the development server (`import.meta.env.DEV`).
+- the user has turned usage counts off with the switch on the Privacy page (`UI_DESIGN.md` §23, Usage counts);
+- the page is served by the development server (`import.meta.env.DEV`);
+- `location.origin` is not exactly `https://ockercalcs.pages.dev`. Cloudflare Pages preview deployments, `vite preview` and any other copy of the site therefore send nothing. This supersedes roadmap D23's "`vite preview` builds send real events". The production-build tests that check sending load the build at `https://ockercalcs.pages.dev` by answering every request to that origin from the built files through Playwright routing, so the shipped origin check runs unchanged; one test at the `vite preview` origin checks that nothing is sent there.
 
 Turning usage counts off takes effect at once, and any held errors are discarded. Turning them back on sends nothing until the next event; the current view's `page_view` isn't repeated.
 
@@ -4722,7 +4816,8 @@ The UI uses these names:
 - **Retirement funding after super becomes available — Estimated surplus** for a negative later-retirement funding gap;
 - **Estimated tax benefit from deductible interest** for `estimatedDebtRecyclingTaxBenefitToFireReal`;
 - **Maximum extra contribution included** for current-year full-financial-year concessional headroom;
-- **Cash currently in offset** and **Emergency cash kept aside** for the mortgage offset inputs.
+- **Cash currently in offset** and **Emergency cash kept aside** for the mortgage offset inputs;
+- **Highest estimate** for the marker on the highest of the three standalone Debt Recycling strategy estimates (`DEBT_RECYCLING.md` §18).
 
 Internal identifiers, warning codes and rule-continuation enum values must not be the primary text of normal user copy.
 
@@ -4732,7 +4827,13 @@ User-facing wording describes estimates, not advice. It must not use:
 - "recommended", as in "Recommended contribution";
 - "guaranteed";
 - "safe" without explaining the deterministic assumptions;
-- any claim of ASIC approval.
+- "best", "optimal" or "winner", including for the highest Debt Recycling estimate;
+- "you can afford" or "on track";
+- any claim of ASIC approval, legal compliance or reliance on a relief instrument.
+
+It must not suggest an action drawn from a result, such as "Contribute $5,000 more to retire earlier", "Switch to debt recycling" or "Pay off your mortgage first", and there is no goal-seeking that proposes a contribution, product, loan or strategy. Results stay numerical estimates and descriptions of them.
+
+One exception is required by ASIC's calculator instruments (2026/41 s8(1)(e)(v); 2022/603 s7(1)(f)(v)): the reliance statement (`UI_DESIGN.md` §14A) contains the sentence "Before making a financial decision, consider getting advice from a licensed financial adviser (an Australian financial services licensee), and for tax, a registered tax agent." It may appear only as part of that statement, which About repeats in the same form and the Terms of use page's **Estimates, not advice** section repeats in its own words (`UI_DESIGN.md` §3). The plain **Choosing a financial adviser (Moneysmart)** link next to the statement and on About is also allowed (RG 276.98; self-assessment requirement 22). No other wording suggests getting advice or acting on a result.
 
 Sequence-risk results use plain deterministic stress-test language such as **Expected returns**, **Early downturn**, **Market crash**, **Extended downturn**, **Pass**, **Runs short at age …**, and **Below ending-balance target**.
 
@@ -4822,7 +4923,7 @@ Where relevant, the results must make these available:
 
 Forecast values are displayed in as-of-date today's dollars. Display rounding follows §4.8: headline projected amounts to 3 significant figures and detailed amounts to the nearest $100. The exceptions show whole dollars or cents: the FIRE **Projection by year** summary and the Debt Recycling **Year by year** reconciliation tables show whole dollars, and the CSV exports, which a user checks by adding up, show cents (`UI_DESIGN.md` §16, §3A). Rounding never changes the underlying calculation.
 
-ASIC RG 276 and the superannuation-calculator framework are used only as a presentation benchmark: clear purpose, explained assumptions, today's-dollar values, material limitations, product-neutral outputs and no false precision. The regulatory position, including the status of Instrument 2022/603, is in §2.7; v1 claims neither ASIC approval nor reliance on that instrument.
+The regulatory position is in §2.7. Debt Recycling is designed to meet Instrument 2026/41 s8; FIRE does not claim relief under Instrument 2022/603 but follows its disclosure conditions and RG 276's good practice: clear purpose, explained assumptions, today's-dollar values, material limitations, product-neutral outputs, a dated rule refresh and no false precision. Nothing in either calculator's wording, the Terms or the README claims ASIC approval, legal compliance or reliance on any instrument.
 
 Normal browser printing must remain usable. So that a result can be reproduced (§18.1), Results offer a local export of the projection and a scenario summary, each showing `MODEL_VERSION` and the as-of date (`UI_DESIGN.md` §16). There is no compliance-retention store, and user financial data is never stored server-side (§25).
 
@@ -4989,8 +5090,12 @@ The CGT method (cost-base indexation with the minimum rate, §7.9, §27) is a mo
 - RG 276 Superannuation forecasts: Calculators and retirement estimates (presentation/design benchmark; not a statement of application compliance):
   https://www.asic.gov.au/regulatory-resources/find-a-document/regulatory-guides/rg-276-superannuation-forecasts-calculators-and-retirement-estimates/
 - ASIC Corporations (Superannuation Calculators and Retirement Estimates)
-  Instrument 2022/603 (current benchmark; scheduled repeal 1 July 2027):
+  Instrument 2022/603 (FIRE does not claim relief under it, §2.7; scheduled repeal 1 July 2027):
   https://www.legislation.gov.au/F2022L00895/latest
+- ASIC Corporations (Generic Calculators) Instrument 2026/41 (Debt Recycling is designed to meet s8, §2.7; scheduled repeal 1 April 2031):
+  https://www.legislation.gov.au/F2026L00271/latest
+- Moneysmart, Choosing a financial adviser (the referral link in `UI_DESIGN.md` §14A):
+  https://moneysmart.gov.au/financial-advice/choosing-a-financial-adviser
 
 ### Department of Social Services
 
@@ -5182,9 +5287,10 @@ This section defines each engine term once. Other sections use the term and link
 | Calculation-consistency warning | `AUTHORITATIVE_SIMULATION_INCONSISTENCY`: the fresh rerun of the selected candidate, or the `expected` SOR scenario, failed. | This result could not be verified reliably | §6.1.5, §14.9, §19 |
 | Display rounding | Rounding applied only when a value is shown: 3 significant figures for headline projected amounts, $100 for detail. Calculations never use rounded values. | — | §4.8, §26 |
 | Primary comparison metric | Standalone: `afterTaxStrategyWealthReal`, cash or offset plus investments less remaining mortgage debt and embedded tax at the comparison date, in today's dollars. Excludes the home. | Projected after-tax wealth | `DEBT_RECYCLING.md` §17 |
-| Headline result (standalone) | The selected Prioritise offset, Invest directly and Debt recycle wealth, with signed differences from Offset and the configuration behind each; the highest is marked. | Highest projected (the marker) | `DEBT_RECYCLING.md` §18 |
+| Headline result (standalone) | The selected Prioritise offset, Invest directly and Debt recycle wealth, with signed differences from Offset and the configuration behind each; the highest is marked in neutral styling, with a caveat that it depends on the assumptions and isn't a recommendation. | Highest estimate (the marker) | `DEBT_RECYCLING.md` §18 |
 | Scenario matrix | Standalone: every ownership and loan-split combination the engine runs (for a couple 3 Offset, 3 Direct and 45 Debt Recycle cases), with matched comparisons. Only the selected cases are shown. | Compare loan split strategies (the five selected-owner rows) | `DEBT_RECYCLING.md` §19 |
 | Rule file | A dated file under `src/rules` holding one family's government values (tax, Medicare, super or pension) with each value's source, effective date and continuation policy. | — | §20 |
+| Rule refresh | `RULE_REFRESH` in `src/rules/refresh.ts`: the date every rule file was last confirmed against its sources, and any change already dated then. `assessRuleCurrency` turns it into `ruleCurrency` on each result: overdue more than six months after the refresh, or from the next 20 March, 1 July or 20 September after it. | Government rules current to [date]; **Government rules may be out of date** (the notice) | §20, §18 |
 | `VersionedRuleValue` | One rule value with its `RuleMetadata` (source name and URL, effective dates, retrieval date) and its `futurePolicy`: `legislated_schedule`, `statutory_indexation` or `hold_nominal`. | — | §20, §4.7 |
 | Core invariant | A property every valid projection must satisfy, numbered in §22. Each names the section whose rule it restates. | — | §22 |
 | Golden scenario | A synthetic, privacy-safe household that runs the whole engine, with expected values not produced by the code under test. Listed in §23.3; `tests/golden/TRACEABILITY.md` maps each to its test. | — | §23.3, §23.4 |
@@ -5200,6 +5306,7 @@ This section defines each engine term once. Other sections use the term and link
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **30 November 2026 (M7a, user decisions D28 and D29).** §2.7 now records the legal self-assessment (`docs/LEGAL_SELF_ASSESSMENT.md`): Debt Recycling is designed to meet Instrument 2026/41 s8; FIRE does not claim 2022/603 (D29 A); product-neutral, no credit assistance, no tax agent service, no compliance claims; the remaining risks accepted on 30 November 2026 (D29 C); the instrument dates to recheck at each rule refresh. §26: the one required "consider getting advice" sentence is allowed inside the reliance statement; "best", "optimal", "winner", "you can afford" and "on track" are banned, as is any suggested action drawn from a result; **Highest estimate** is named. §20: new Rule refresh subsection, `RULE_REFRESH` (last confirmed refresh 25 November 2026) and `assessRuleCurrency` (overdue more than six months after the refresh, or on or after the next 20 March, 1 July or 20 September, or a change already dated, with no grace period). §18: `ruleCurrency` on `FireResult` and `RuleCurrency`. §18.1: updating `RULE_REFRESH` bumps `MODEL_VERSION`; adding `ruleCurrency` and `RULES_REFRESH_OVERDUE` in M7b bumps it from `2026.11.0` to the next version for the month that change merges, and the example fingerprint is stored again with it. §19: `RULES_REFRESH_OVERDUE`, added once from `ruleCurrency`. §20: the six-month reason only ever accompanies a known-change reason. §23.2: rule-currency boundary tests with exact dates, including a 20 September refresh. §25: a hosting line (Cloudflare Pages sees requests, never inputs). §25.1: page views for `terms`, `privacy` and `changes`; `render_failed` takes `/terms`, `/privacy` and `/changes` from the path, and the sentence about `/fire` not being restored on load is removed; the usage-counts switch is on the Privacy page; no event for the new links, panels or the crash screen's **Clear saved data**; analytics sends only from the origin `https://ockercalcs.pages.dev`, superseding D23's "`vite preview` builds send real events"; the event set is otherwise unchanged. §26: the closing regulatory paragraph is rewritten to cite §2.7, 2026/41 and 2022/603, and the exception covers the Moneysmart link and the Terms' wording. §28: 2022/603's annotation now says FIRE doesn't claim relief under it; Instrument 2026/41 and Moneysmart are added. §30: **Highest estimate** and Rule refresh rows.
 - **27 November 2026 (M5, user decision).** §17.2: `ProjectionYear` gains `closingTotals` (outside super, super, cash and mortgage debt), the household closing balances the **Projection by year** summary table shows (`UI_DESIGN.md` §16). §22 invariant 93 checks them.
 - **27 November 2026 (M5 T0, user decisions D24).** Added §17.1 Projection ledger: each `ProjectionMonth` carries a nominal per-account ledger (opening, signed flow lines from a closed list, closing), `todayDollarFactor` and `unfundedCashFlowReal`; `PersonProjection` gains gross employment income, income tax, Medicare levy and net employment income. Added §17.2: the engine's `buildProjectionYears` (financial-year rows on a today's-dollar or future-dollar basis, with an engine-computed inflation adjustment) and `buildProjectionExport` (monthly nominal export rows). §18: `modelVersion`, `firstUnfundedMonthInProjection`, `value` and `versionsUsed` in `ruleSetSummary`, and new §18.1 Calculator version and reproducibility. §22: invariants 92–94. §23.1: ledger, year-row, reproducibility, rule-summary and result-size tests. §24: the ledger is built only for the returned projection, with a 4 MB result budget. §25: export is now in v1, generated locally as a `Blob`; the network test covers exporting. §25.1: `export` is wired; new sections `projection_by_year` and `yearly_breakdown`; the Results method link sends `methodology`. §26: the collapsed **How this total adds up** disclosure shows the simulation adjustment; Results link to the method and to **How the calculators have been checked**; the "no dedicated export" sentence is replaced.
 
