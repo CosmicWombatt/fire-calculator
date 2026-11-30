@@ -14,6 +14,7 @@ import { localTodayISODate } from '../../src/features/calculator/sessionDate'
 import { formatDetailMoney, formatHeadlineMoney } from '../../src/features/displayMoney'
 import { calculateDebtRecyclingScenarioMatrix } from '../../src/model/debtRecyclingScenarioMatrix'
 import type { DebtRecyclingComparisonInput } from '../../src/types/debtRecycling'
+import { blockStorage } from './storageUnavailable'
 
 declare global {
   interface Window {
@@ -177,17 +178,16 @@ test.describe('Debt Recycling saved drafts', () => {
   })
 
   test('calculates when localStorage access throws and labels edits as unsaved', async ({ page }) => {
-    await page.addInitScript(() => {
-      Object.defineProperty(window, 'localStorage', {
-        get() { throw new DOMException('Storage is unavailable', 'SecurityError') },
-      })
-    })
+    const pageErrors: Error[] = []
+    page.on('pageerror', (error) => pageErrors.push(error))
+    await blockStorage(page)
     await openDebtRecycling(page)
     await waitForCurrent(page)
     await expect(footerLabel(page)).toHaveText('Example figures')
     await loanBalance(page).fill('500000')
     await expect(footerLabel(page)).toHaveText('Not saved on this device')
     await expect(page.locator('.dr-example-label')).toHaveCount(0)
+    expect(pageErrors).toEqual([])
   })
 
   test('labels edits as unsaved when setItem throws', async ({ page }) => {

@@ -5,6 +5,7 @@ import { assessRuleCurrency } from '../../src/engine'
 import { CALCULATOR_STORAGE_KEY, serializeCalculatorDraft } from '../../src/features/calculator/calculatorPersistence'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import { householdDraftFromInputs } from '../../src/features/calculator/householdDraft'
+import { blockStorage } from './storageUnavailable'
 
 declare global {
   interface Window {
@@ -836,17 +837,16 @@ test.describe('FIRE Planner saved drafts', () => {
   })
 
   test('calculates when localStorage access throws and labels edits as unsaved', async ({ page }) => {
-    await page.addInitScript(() => {
-      Object.defineProperty(window, 'localStorage', {
-        get() { throw new DOMException('Storage is unavailable', 'SecurityError') },
-      })
-    })
+    const pageErrors: Error[] = []
+    page.on('pageerror', (error) => pageErrors.push(error))
+    await blockStorage(page)
     await openFirePlanner(page)
     await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
     await expect(footerLabel(page)).toHaveText('Example figures')
     await editInvestments(page)
     await expect(footerLabel(page)).toHaveText('Not saved on this device')
     await expect(page.getByText('Saved on this device', { exact: true })).toHaveCount(0)
+    expect(pageErrors).toEqual([])
   })
 
   test('labels edits as unsaved when setItem throws', async ({ page }) => {

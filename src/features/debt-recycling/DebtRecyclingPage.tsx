@@ -25,6 +25,7 @@ import {
   CalculationController,
   effectivePhase,
   emptyCalculationSnapshot,
+  noWorkersMessage,
   pendingAnnouncement,
   type CalculationPhase,
 } from '../calculator/calculationLifecycle'
@@ -442,7 +443,11 @@ export function DebtRecyclingPage({ onOpenChecks }: { onOpenChecks: () => void }
             {calculation.phase === 'invalid' || calculation.phase === 'error' ? 'Results unavailable' : 'Calculating results'}
           </h2>
           {calculation.phase === 'invalid' && <p>Correct the highlighted inputs to see results.</p>}
-          {calculation.phase === 'error' && <p>The calculation couldn't be completed. Check your inputs or reset to the example figures.</p>}
+          {calculation.phase === 'error' && <p>
+            {calculation.calculationErrorKind === 'no-workers'
+              ? noWorkersMessage
+              : "The calculation couldn't be completed. Check your inputs or reset to the example figures."}
+          </p>}
           <ResultStatus phase={calculation.phase} announcement={calculation.announcement} hasResult={false} />
         </section>}
       <footer className="app-footer"><span>{draftStorageLabels[draftStorageStatus]}</span><button type="button" className="text-action" onClick={reset}>Reset Debt Recycling calculator</button></footer>

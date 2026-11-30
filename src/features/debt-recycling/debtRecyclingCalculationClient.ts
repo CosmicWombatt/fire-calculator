@@ -1,5 +1,6 @@
 import { analytics } from '../../analytics'
 import type { DebtRecyclingComparisonInput, DebtRecyclingScenarioMatrixResult } from '../../types/debtRecycling'
+import { NoWorkersError } from '../calculator/calculationLifecycle'
 
 export type DebtRecyclingWorkerResponse =
   | { ok: true; result: DebtRecyclingScenarioMatrixResult }
@@ -10,10 +11,21 @@ let supersedeActiveWorker: (() => void) | undefined
 export async function calculateDebtRecyclingInWorker(inputs: DebtRecyclingComparisonInput): Promise<DebtRecyclingScenarioMatrixResult> {
   supersedeActiveWorker?.()
 
-  const worker = new Worker(
-    new URL('./debtRecyclingCalculation.worker.ts', import.meta.url),
-    { type: 'module' },
-  )
+  let worker: Worker | undefined
+  try {
+    if (typeof Worker === 'function') {
+      worker = new Worker(
+        new URL('./debtRecyclingCalculation.worker.ts', import.meta.url),
+        { type: 'module' },
+      )
+    }
+  } catch {
+    // Browsers can expose Worker while blocking construction.
+  }
+  if (worker === undefined) {
+    analytics.holdError('worker_failed', 'debt_recycling')
+    throw new NoWorkersError('Calculation worker could not start.')
+  }
 
   return new Promise((resolve, reject) => {
     const finish = () => {

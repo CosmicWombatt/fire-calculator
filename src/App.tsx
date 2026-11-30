@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 import { analytics, changeUsageCounts, usageCountsStatus } from './analytics'
 import ockerCalcsLogo from './assets/brand/ocker-calcs-logo.png'
 import { calculateExactAge, RULE_REFRESH, type FireInputs, type FireResult, type ModelWarning, type ModelWarningCode } from './engine'
-import type { CalculationPhase } from './features/calculator/calculationLifecycle'
+import { noWorkersMessage, type CalculationPhase } from './features/calculator/calculationLifecycle'
 import { exampleInputs } from './features/calculator/exampleInputs'
 import { buildFireProjectionCsv, buildFireScenarioSummary, fireExportFileName, type FireExportKind } from './features/calculator/fireExport'
 import { downloadFile } from './features/downloadFile'
@@ -727,7 +727,11 @@ function App() {
                   {calculation.phase === 'invalid' || calculation.phase === 'error' ? 'Results unavailable' : 'Calculating results'}
                 </h2>
                 {calculation.phase === 'invalid' && <p className="results-panel__context">Correct the highlighted inputs to see results.</p>}
-                {calculation.phase === 'error' && <p className="results-panel__context">The calculation couldn't be completed. Check your inputs or reset to the example figures.</p>}
+                {calculation.phase === 'error' && <p className="results-panel__context">
+                  {calculation.calculationErrorKind === 'no-workers'
+                    ? noWorkersMessage
+                    : "The calculation couldn't be completed. Check your inputs or reset to the example figures."}
+                </p>}
               </section>
             )}
           <footer className="app-footer"><span>{draftStorageLabels[draftStorageStatus]}</span><button type="button" className="text-action" onClick={resetCalculator}>Reset calculator to example figures</button></footer>
