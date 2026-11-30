@@ -15,7 +15,7 @@ import {
   withYourHome,
   type HouseholdDraft,
 } from './features/calculator/householdDraft'
-import { importantAssumptionLines } from './features/calculator/resultAssumptions'
+import { fixedFireAssumptions, importantAssumptionLines } from './features/calculator/resultAssumptions'
 import { useFireCalculation } from './features/calculator/useFireCalculation'
 import { PeopleSection } from './features/calculator/PeopleSection'
 import { InvestmentsSection } from './features/calculator/InvestmentsSection'
@@ -30,6 +30,8 @@ import { YourPlanSection } from './features/calculator/YourPlanSection'
 import { clearCalculatorDraft, loadCalculatorDraftLoadState, saveCalculatorDraft } from './features/calculator/calculatorPersistence'
 import { DebtRecyclingPage } from './features/debt-recycling/DebtRecyclingPage'
 import { formatHeadlineMoney } from './features/displayMoney'
+import { ExampleFiguresLink } from './features/AboutTheExampleFigures'
+import { FixedAssumptions } from './features/FixedAssumptions'
 import { AboutTheseEstimates, MoneysmartLink, RelianceStatement } from './features/AboutTheseEstimates'
 import { focusAfterRender } from './features/focusAfterRender'
 import { formatDate } from './features/formatDate'
@@ -386,6 +388,7 @@ function ImportantAssumptions({ result, lines }: { result: FireResult; lines: re
       <ul className="assumption-list">
         {lines.map((line) => <li key={line}>{line}</li>)}
       </ul>
+      <FixedAssumptions lines={fixedFireAssumptions} />
       </div>
     </details>
     <GovernmentValuesUsed summary={result.ruleSetSummary} onOpen={() => analytics.sectionOpened('government_values')} />
@@ -700,7 +703,10 @@ function App() {
           <div><h1>FIRE Planner</h1><p>Estimate when your household could retire.</p></div>
           <button type="button" className="text-action" onClick={() => openMethodology('fire-methodology')}>Methodology and assumptions</button>
         </div>
-        {exampleScenario && <aside className="example-scenario"><strong>Example figures are shown.</strong><span>Edit any field to start your plan.</span></aside>}
+        {exampleScenario && <aside className="example-scenario">
+          <strong>Example figures are shown.</strong><span>Edit any field to start your plan.</span>
+          <ExampleFiguresLink calculator="fire" onOpenSection={() => setActiveSection('Assumptions')} />
+        </aside>}
         {showInvestmentMigrationNotice && <aside className="migration-notice" aria-label="Investment return assumptions updated"><div><strong>Investment return assumptions updated</strong><span>Review Returns &amp; horizon. Investment tax is now estimated separately from the return you enter.</span></div><button type="button" className="text-action" onClick={dismissInvestmentMigrationNotice}>Dismiss</button></aside>}
         {storageNotice !== undefined && <aside className="migration-notice" aria-label={storageNotice}>
           <div><span>{storageNotice}</span></div>

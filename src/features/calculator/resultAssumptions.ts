@@ -2,7 +2,7 @@ import type { FireInputs } from '../../engine'
 
 export function importantAssumptionLines(inputs: FireInputs | null): string[] {
   const hasRetirementReserve = (inputs?.assumptions.retirementCashReserveMonths ?? 0) > 0
-  const hasMortgage = (inputs?.debts.length ?? 0) > 0
+  const hasMortgage = inputs?.household.homeownership === 'homeowner' && inputs.debts.length > 0
   const hasDebtRecycling = inputs?.debts.some((debt) => debt.debtRecycling?.enabled === true)
 
   return [
@@ -23,7 +23,6 @@ export function importantAssumptionLines(inputs: FireInputs | null): string[] {
     "The transfer balance cap assumes none of it has been used before.",
     "Minimum yearly pension drawdowns from super are not modelled. They can require withdrawals above your modelled spending.",
     "Legislated values are used where known. Later, CPI-linked values are projected with Inflation and wage-linked caps with a national wage-growth proxy; other values are held at their last known amount. Published future values may differ.",
-    "Super access assumes retirement and the applicable condition of release. Age Pension residence requirements are assumed.",
     "Not modelled: HELP/HECS, Medicare Levy Surcharge, the private health insurance rebate, Family Tax Benefit and childcare subsidy, Rent Assistance, DVA pensions, the Home Equity Access Scheme, Age Pension transitional rates and overseas agreements, defined-benefit super, transition to retirement, one partner retiring before the other, early release of super, non-concessional, downsizer and carry-forward contributions, investment property, other debts, carrying forward capital losses, tax-loss harvesting, foreign tax offsets, estate outcomes, and spending cuts after market falls.",
     "Tax on Age Pension payments is simplified, and future maximum Age Pension rates are estimated using Inflation.",
     ...(hasDebtRecycling ? [
@@ -31,3 +30,10 @@ export function importantAssumptionLines(inputs: FireInputs | null): string[] {
     ] : []),
   ]
 }
+
+export const fixedFireAssumptions = [
+  ["National wage growth:", " wage-linked caps, such as the concessional cap, are projected to rise with Inflation plus 1.2% a year."],
+  ["Sequence risk scenarios:", " Early downturn is −10% then 0%; Market crash is −40%; Extended downturn is −13%, −17% then −20%. Each starts in the first year of retirement, later returns bring the first 10 years back to the normal average, and the normal return applies after that."],
+  ["Super access:", " stopping work is assumed to meet the retirement condition of release once a person reaches preservation age, and super is available to everyone from age 65."],
+  ["Age Pension residence:", " each person is assumed to meet the Age Pension residence requirements."],
+] as const

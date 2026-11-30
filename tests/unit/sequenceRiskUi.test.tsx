@@ -165,7 +165,13 @@ describe('result assumptions and warnings', () => {
 
     expect(html).toContain(
       '<strong>Medicare Levy Surcharge is not included</strong><span>Your actual tax may be higher if the surcharge applies.</span></li></ul>' +
-      '<ul class="assumption-list"><li>First supplied assumption.</li><li>Second supplied assumption.</li></ul>',
+      '<ul class="assumption-list"><li>First supplied assumption.</li><li>Second supplied assumption.</li></ul>' +
+      `<p><strong>These assumptions are fixed and can't be changed in the calculator:</strong></p><ul>` +
+      `<li><strong>National wage growth:</strong> wage-linked caps, such as the concessional cap, are projected to rise with Inflation plus 1.2% a year.</li>` +
+      `<li><strong>Sequence risk scenarios:</strong> Early downturn is −10% then 0%; Market crash is −40%; Extended downturn is −13%, −17% then −20%. Each starts in the first year of retirement, later returns bring the first 10 years back to the normal average, and the normal return applies after that.</li>` +
+      `<li><strong>Super access:</strong> stopping work is assumed to meet the retirement condition of release once a person reaches preservation age, and super is available to everyone from age 65.</li>` +
+      `<li><strong>Age Pension residence:</strong> each person is assumed to meet the Age Pension residence requirements.</li>` +
+      `</ul>`,
     )
     expect(html).toMatch(/<h3[^>]*>About these estimates<\/h3>/)
     expect(html).toContain(presentValueSentence)

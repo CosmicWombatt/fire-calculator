@@ -34,6 +34,8 @@ import { MoneyInput, PercentInput } from '../calculator/NumericInput'
 import { localTodayISODate } from '../calculator/sessionDate'
 import { formatDetailMoney, formatHeadlineMoney, formatSignedDetailMoney } from '../displayMoney'
 import { downloadFile } from '../downloadFile'
+import { AboutTheExampleFigures, ExampleFiguresLink } from '../AboutTheExampleFigures'
+import { FixedAssumptions } from '../FixedAssumptions'
 import { AboutTheseEstimates } from '../AboutTheseEstimates'
 import {
   debtRecyclingInputFromDraft,
@@ -48,6 +50,17 @@ import {
   loadDebtRecyclingDraftLoadState,
   saveDebtRecyclingDraft,
 } from './debtRecyclingPersistence'
+
+const fixedDebtRecyclingAssumptions = [
+  ["Estimated CGT", " on investments still held assumes they are sold after employment income has stopped."],
+  ["Loan split sizes", " are $25k, $50k, $100k and $200k for the fixed strategies, and $25k, $50k, $100k, $200k, $400k and so on for Stepped."],
+  ["Loan splits", " all have the same interest rate and the same maturity date."],
+  ["Fees:", " no lender, split, brokerage, refinance or account fees."],
+  ["Borrowing:", " no borrowing other than the recycled home loan."],
+  ["Taxable income:", " each person's entered taxable income is the same every year, and all of it is treated as labour income for the Working Australians Tax Offset (WATO)."],
+  ["Returns and interest:", " the same investment return, income share, franking and interest rate every month."],
+  ["Compared at:", " the first 12-month anniversary on or after the scheduled mortgage payoff."],
+] as const
 
 const asOfDateFormat = new Intl.DateTimeFormat('en-AU', {
   day: 'numeric',
@@ -218,7 +231,7 @@ export function DebtRecyclingResults({ result, input, phase, announcement, onOpe
     <header className="dr-results__header">
       <div>
         <h2 id="dr-results-heading">Results</h2>
-        <p>Projected after-tax wealth in today&apos;s dollars.</p>
+        <p>Projected after-tax wealth in today&apos;s dollars. Today&apos;s dollars are future amounts converted back to today&apos;s value using your Inflation assumption.</p>
         <p className="result-meta">As at <strong>{asOfDateFormat.format(new Date(result.asOfDate))}</strong> · Calculator version <strong>{result.modelVersion}</strong></p>
       </div>
       <ResultStatus phase={phase} announcement={announcement} hasResult />
@@ -270,7 +283,20 @@ export function DebtRecyclingResults({ result, input, phase, announcement, onOpe
         </details>
         <DebtRecyclingYears series={result.selectedWealthSeries} />
         <GovernmentValuesUsed summary={result.ruleSetSummary} />
-        <section><h3 id="dr-assumptions-and-limitations" tabIndex={-1}>Assumptions and limitations</h3><ul><li>All three strategies start with the same allocatable cash and monthly excess cash and use the same comparison date.</li><li>Returns are deterministic assumptions, home value is excluded, and lender split fees, brokerage and administration are not modelled.</li><li>The calculator assumes recycled borrowing is kept separate and used only for the modelled investments. It does not determine whether interest on your actual loan is tax deductible.</li><li>Fixed strategies use repeated equal-sized loan splits plus a final residual. Stepped uses at most one $25k, $50k, $100k, $200k, $400k and higher standard split, plus a final residual where required.</li><li>Normal Stepped progression uses another $25k of fresh cash plus eligible lower-rung sale proceeds to carry into the next higher planned split. Every carry holding must be more than 12 months old; otherwise, or when funding is insufficient, cash waits rather than creating a duplicate split.</li><li>The final remainder keeps the loan structure equal to the actual loan balance without duplicate split sizes. It may require more than $25k of fresh cash at the end.</li><li>CGT on investments still held assumes eventual sale after employment income has ceased. An actual Stepped sale uses the entered taxable income for that owner.</li><li>Loan splits required is a structural model indicator, not a guarantee of lender product limits, minimum split sizes or account administration.</li></ul></section>
+        <section>
+          <h3 id="dr-assumptions-and-limitations" tabIndex={-1}>Assumptions and limitations</h3>
+          <ul>
+            <li>All three strategies start with the same allocatable cash and monthly excess cash and use the same comparison date.</li>
+            <li>Returns are deterministic assumptions, home value is excluded, and lender split fees, brokerage and administration are not modelled.</li>
+            <li>The calculator assumes recycled borrowing is kept separate and used only for the modelled investments. It does not determine whether interest on your actual loan is tax deductible.</li>
+            <li>Fixed strategies use repeated equal-sized loan splits plus a final residual. Stepped uses at most one $25k, $50k, $100k, $200k, $400k and higher standard split, plus a final residual where required.</li>
+            <li>Normal Stepped progression uses another $25k of fresh cash plus eligible lower-rung sale proceeds to carry into the next higher planned split. Every carry holding must be more than 12 months old; otherwise, or when funding is insufficient, cash waits rather than creating a duplicate split.</li>
+            <li>The final remainder keeps the loan structure equal to the actual loan balance without duplicate split sizes. It may require more than $25k of fresh cash at the end.</li>
+            <li>CGT on investments still held assumes eventual sale after employment income has ceased. An actual Stepped sale uses the entered taxable income for that owner.</li>
+            <li>Loan splits required is a structural model indicator, not a guarantee of lender product limits, minimum split sizes or account administration.</li>
+          </ul>
+          <FixedAssumptions lines={fixedDebtRecyclingAssumptions} />
+        </section>
         <DebtRecyclingExport result={result} input={input} phase={phase} />
         <button type="button" className="text-action" onClick={onOpenChecks}>How the calculators have been checked</button>
       </div>
@@ -385,11 +411,24 @@ export function DebtRecyclingPage({ onOpenChecks }: { onOpenChecks: () => void }
     </aside>}
     <main className="dr-workspace">
       <section className="dr-inputs" aria-labelledby="dr-input-heading" key={formVersion}>
-        <header><div className="dr-inputs__title"><div><h2 id="dr-input-heading">Inputs and strategy settings</h2></div>{draftStorageStatus === 'example' && <span className="dr-example-label">Example figures</span>}</div></header>
+        <header className="dr-inputs__title">
+          <h2 id="dr-input-heading">Inputs and strategy settings</h2>
+          {draftStorageStatus === 'example' && <div className="dr-example-notice">
+            <span className="dr-example-label">Example figures</span>
+            <ExampleFiguresLink calculator="debt-recycling" />
+          </div>}
+        </header>
         <form>
           <fieldset className="dr-input-group"><legend>Household</legend><ChoiceGroup legend="Household type" name="dr-household" value={draft.relationshipStatus} options={[{ value: 'single', label: 'Single' }, { value: 'couple', label: 'Couple' }]} onChange={(value) => changeDraft({ ...draft, relationshipStatus: value })} /><DraftField field="yourTaxableIncome" label="Your annual taxable income" draft={draft} error={errorFor('yourTaxableIncome')} onChange={update} help="Excludes income from the investments modelled here." />{draft.relationshipStatus === 'couple' && <DraftField field="partnerTaxableIncome" label="Partner annual taxable income" draft={draft} error={errorFor('partnerTaxableIncome')} onChange={update} help="Excludes income from the investments modelled here." />}</fieldset>
           <fieldset className="dr-input-group"><legend>Mortgage and cash available now</legend><DraftField field="currentLoanBalance" label="Current home loan balance" draft={draft} error={errorFor('currentLoanBalance')} onChange={update} /><DraftField field="annualInterestRatePercent" label="Annual mortgage interest rate" kind="percent" draft={draft} error={errorFor('annualInterestRatePercent')} onChange={update} /><DraftField field="monthlyRepayment" label="Required monthly mortgage repayment" draft={draft} error={errorFor('monthlyRepayment')} onChange={update} help="Changing the interest rate updates this repayment to keep the scheduled loan end month the same. Editing the repayment sets a new end month." syncExternalValue /><DraftField field="currentOffsetBalance" label="Offset cash available to allocate" draft={draft} error={errorFor('currentOffsetBalance')} onChange={update} help="Cash in your offset that you are willing to use in this comparison. Exclude cash you want to keep aside." /><DraftField field="monthlyExcessCash" label="Monthly excess cash" draft={draft} error={errorFor('monthlyExcessCash')} onChange={update} help="What you can consistently allocate each month after normal spending and your required mortgage repayment." /></fieldset>
-          <details className="dr-input-group dr-input-disclosure"><summary>Investment assumptions</summary><DraftField field="expectedInvestmentReturnPercent" label="Expected annual investment return" kind="percent" draft={draft} error={errorFor('expectedInvestmentReturnPercent')} onChange={update} help="After investment fees and before personal tax." /><DraftField field="incomeReturnSharePercent" label="Return paid as income" kind="percent" draft={draft} error={errorFor('incomeReturnSharePercent')} onChange={update} /><DraftField field="frankingCreditRatePercent" label="Franking credits as a percentage of distributions" kind="percent" draft={draft} error={errorFor('frankingCreditRatePercent')} onChange={update} /><DraftField field="inflationPercent" label="Inflation" kind="percent" draft={draft} error={errorFor('inflationPercent')} onChange={update} /></details>
+          <details className="dr-input-group dr-input-disclosure">
+            <summary>Investment assumptions</summary>
+            <DraftField field="expectedInvestmentReturnPercent" label="Expected annual investment return" kind="percent" draft={draft} error={errorFor('expectedInvestmentReturnPercent')} onChange={update} help="After investment fees and before personal tax." />
+            <DraftField field="incomeReturnSharePercent" label="Return paid as income" kind="percent" draft={draft} error={errorFor('incomeReturnSharePercent')} onChange={update} />
+            <DraftField field="frankingCreditRatePercent" label="Franking credits as a percentage of distributions" kind="percent" draft={draft} error={errorFor('frankingCreditRatePercent')} onChange={update} />
+            <DraftField field="inflationPercent" label="Inflation" kind="percent" draft={draft} error={errorFor('inflationPercent')} onChange={update} />
+            <AboutTheExampleFigures calculator="debt-recycling" />
+          </details>
           <fieldset className="dr-input-group"><legend>Strategy settings</legend>{draft.relationshipStatus === 'couple' && <><ChoiceGroup legend="Owner of direct investments" name="direct-owner" value={draft.directOwnership} options={ownershipOptions} onChange={(value) => changeDraft({ ...draft, directOwnership: value })} help="Used for direct and other non-borrowed investments." /><ChoiceGroup legend="Owner of debt-recycled investments" name="dr-owner" value={draft.debtRecyclingOwnership} options={ownershipOptions} onChange={(value) => changeDraft({ ...draft, debtRecyclingOwnership: value })} help="Used for investments bought with recycled borrowing and their deductible-interest tax effect." /></>}<ChoiceGroup legend="Loan split strategy" name="tranche" value={draft.trancheStrategy} options={[{ value: '25000', label: '$25k splits' }, { value: '50000', label: '$50k splits' }, { value: '100000', label: '$100k splits' }, { value: '200000', label: '$200k splits' }, { value: 'ladder', label: 'Stepped' }]} onChange={(value) => changeDraft({ ...draft, trancheStrategy: value })} help={approachHelp} /></fieldset>
         </form>
       </section>

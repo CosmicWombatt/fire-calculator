@@ -17,7 +17,6 @@ const expectedLines = [
   "The transfer balance cap assumes none of it has been used before.",
   "Minimum yearly pension drawdowns from super are not modelled. They can require withdrawals above your modelled spending.",
   "Legislated values are used where known. Later, CPI-linked values are projected with Inflation and wage-linked caps with a national wage-growth proxy; other values are held at their last known amount. Published future values may differ.",
-  "Super access assumes retirement and the applicable condition of release. Age Pension residence requirements are assumed.",
   "Not modelled: HELP/HECS, Medicare Levy Surcharge, the private health insurance rebate, Family Tax Benefit and childcare subsidy, Rent Assistance, DVA pensions, the Home Equity Access Scheme, Age Pension transitional rates and overseas agreements, defined-benefit super, transition to retirement, one partner retiring before the other, early release of super, non-concessional, downsizer and carry-forward contributions, investment property, other debts, carrying forward capital losses, tax-loss harvesting, foreign tax offsets, estate outcomes, and spending cuts after market falls.",
   "Tax on Age Pension payments is simplified, and future maximum Age Pension rates are estimated using Inflation.",
   "Debt recycling assumes the recycled borrowing is kept in separate loan splits used only for the modelled investments. The offset reduces interest on private debt first, and on deductible debt only once private debt is fully offset.",
@@ -29,47 +28,58 @@ describe('importantAssumptionLines', () => {
     assumptions: { ...exampleInputs.assumptions, retirementCashReserveMonths: 0 },
     debts: [],
   }
+  const mortgageWithRecycling = {
+    ...exampleInputs.debts[0]!,
+    debtRecycling: {
+      enabled: true,
+      currentDeductibleDebt: 0,
+      currentDebtRecycledInvestmentsBalance: 0,
+      ownershipShareByPerson: { you: 0.5, partner: 0.5 },
+    },
+  }
 
-  it('shows the 14 unconditional lines without a reserve or mortgage', () => {
+  it('shows the 13 unconditional lines without a reserve or mortgage', () => {
     expect(importantAssumptionLines(noReserveOrMortgage)).toEqual(
-      expectedLines.filter((_, index) => ![2, 3, 16].includes(index)),
+      expectedLines.filter((_, index) => ![2, 3, 15].includes(index)),
     )
   })
 
   it('shows only the unconditional lines when the result inputs are unavailable', () => {
     expect(importantAssumptionLines(null)).toEqual(
-      expectedLines.filter((_, index) => ![2, 3, 16].includes(index)),
+      expectedLines.filter((_, index) => ![2, 3, 15].includes(index)),
     )
   })
 
-  it('shows all 17 lines in spec order with a reserve, mortgage and debt recycling', () => {
+  it('shows the retirement reserve line for a renter who selected a reserve', () => {
+    expect(importantAssumptionLines({
+      ...noReserveOrMortgage,
+      household: { ...exampleInputs.household, homeownership: 'nonHomeowner' },
+      assumptions: { ...exampleInputs.assumptions, retirementCashReserveMonths: 6 },
+    })).toEqual(expectedLines.filter((_, index) => ![3, 15].includes(index)))
+  })
+
+  it('shows the first 16 lines in spec order with a reserve, mortgage and debt recycling', () => {
     expect(importantAssumptionLines({
       ...exampleInputs,
       assumptions: { ...exampleInputs.assumptions, retirementCashReserveMonths: 6 },
-      debts: [{
-        ...exampleInputs.debts[0]!,
-        debtRecycling: {
-          enabled: true,
-          currentDeductibleDebt: 0,
-          currentDebtRecycledInvestmentsBalance: 0,
-          ownershipShareByPerson: { you: 0.5, partner: 0.5 },
-        },
-      }],
+      debts: [mortgageWithRecycling],
     })).toEqual(expectedLines)
+  })
+
+  it('shows the debt recycling line without a selected reserve', () => {
+    expect(importantAssumptionLines({
+      ...noReserveOrMortgage,
+      debts: [mortgageWithRecycling],
+    })).toEqual(expectedLines.filter((_, index) => index !== 2))
   })
 
   it('shows the emergency cash line for a mortgage with debt recycling off', () => {
     expect(importantAssumptionLines({
       ...noReserveOrMortgage,
       debts: [{
-        ...exampleInputs.debts[0]!,
-        debtRecycling: {
-          enabled: false,
-          currentDeductibleDebt: 0,
-          currentDebtRecycledInvestmentsBalance: 0,
-          ownershipShareByPerson: { you: 0.5, partner: 0.5 },
-        },
+        ...mortgageWithRecycling,
+        debtRecycling: { ...mortgageWithRecycling.debtRecycling, enabled: false },
       }],
-    })).toEqual(expectedLines.filter((_, index) => ![2, 16].includes(index)))
+    })).toEqual(expectedLines.filter((_, index) => ![2, 15].includes(index)))
   })
 })

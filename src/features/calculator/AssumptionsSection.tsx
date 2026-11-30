@@ -1,4 +1,6 @@
 import type { InputValidationError } from '../../engine'
+import { AboutTheExampleFigures } from '../AboutTheExampleFigures'
+import { formatPercentage } from '../displayPercent'
 import { MoneyInput, NumberInput, PercentInput } from './NumericInput'
 import type { AssumptionsDraft, HouseholdDraft } from './householdDraft'
 import { parsePercentDraft } from './numericDraft'
@@ -59,12 +61,9 @@ export function AssumptionsSection({ draft, onChange, validationErrors }: {
           <AssumptionField field="targetEndingBalanceReal" label="Amount to leave at the end" value={draft.assumptions.targetEndingBalanceReal} error={errorFor('targetEndingBalanceReal')} onChange={(value) => update('targetEndingBalanceReal', value)} kind="money" help="Assets you want remaining at the plan-through age, in today's dollars." />
         </fieldset>
       </form>
+      <AboutTheExampleFigures calculator="fire" />
     </section>
   )
-}
-
-function formatPercentage(value: number): string {
-  return new Intl.NumberFormat('en-AU', { style: 'percent', maximumFractionDigits: 2 }).format(value)
 }
 
 function AssumptionField({ field, label, value, error, onChange, kind, help, additionalDescriptionId }: {

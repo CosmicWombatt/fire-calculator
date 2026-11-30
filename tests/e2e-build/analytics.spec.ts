@@ -20,6 +20,26 @@ async function seedDraft(page: Page, requests: RecordedRequest[], key: string, v
   requests.splice(0)
 }
 
+for (const path of ['/fire', '/debt-recycling']) {
+  test(`opening About the example figures on ${path} sends no usage count`, async ({ page, requests }) => {
+    await page.goto(path)
+    const expected = [`?p=${path}`]
+    await expectSequence(requests, expected)
+
+    await page.getByRole('link', { name: 'About the example figures', exact: true }).click()
+    const summary = page.locator('summary', { hasText: /^About the example figures$/ })
+    await expect(summary).toBeFocused()
+    await expect(summary.locator('..')).toHaveJSProperty('open', true)
+    await page.keyboard.press('Enter')
+    await expect(summary.locator('..')).toHaveJSProperty('open', false)
+    await page.keyboard.press('Enter')
+    await expect(summary.locator('..')).toHaveJSProperty('open', true)
+
+    await goHome(page)
+    await expectSequence(requests, [...expected, '?p=/'])
+  })
+}
+
 test('FIRE sends page views, result section opens and confirmed resets in order', async ({ page, requests }) => {
   const openFire = page.getByRole('button', { name: 'Open FIRE Planner' })
   const importantAssumptions = page.locator('summary').filter({ hasText: /^Important assumptions$/ })

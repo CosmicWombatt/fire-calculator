@@ -119,7 +119,7 @@ describe('Government values used', () => {
     const html = renderToStaticMarkup(
       <DebtRecyclingResults result={{ ...result, asOfDate: '2026-08-20', modelVersion: '2026.11.0' }} input={submission.input} phase="current" announcement="Results updated." onOpenChecks={() => undefined} />,
     )
-    expect(html).toMatch(/Projected after-tax wealth in today&#x27;s dollars\.<\/p><p[^>]*>As at <strong>20 Aug 2026<\/strong> · Calculator version <strong>2026.11.0<\/strong>/)
+    expect(html).toMatch(/Projected after-tax wealth in today&#x27;s dollars\. Today&#x27;s dollars are future amounts converted back to today&#x27;s value using your Inflation assumption\.<\/p><p[^>]*>As at <strong>20 Aug 2026<\/strong> · Calculator version <strong>2026.11.0<\/strong>/)
     const details = html.split('<details class="dr-details">')[1]!
     expect(details).toMatch(/Compare loan split strategies.*Government values used.*Assumptions and limitations/)
     expect(details.match(/<h3>(Income tax|Medicare levy|Super rules|Age Pension)<\/h3>/g)).toEqual([
@@ -127,6 +127,19 @@ describe('Government values used', () => {
     ])
     expect(details.match(/target="_blank" rel="noopener noreferrer">Source<\/a>/g)).toHaveLength(
       result.ruleSetSummary.versionsUsed.tax.length + result.ruleSetSummary.versionsUsed.medicare.length,
+    )
+    expect(details.replaceAll('&#x27;', "'")).toContain(
+      `<p><strong>These assumptions are fixed and can't be changed in the calculator:</strong></p><ul>` +
+      `<li><strong>Estimated CGT</strong> on investments still held assumes they are sold after employment income has stopped.</li>` +
+      `<li><strong>Loan split sizes</strong> are $25k, $50k, $100k and $200k for the fixed strategies, and $25k, $50k, $100k, $200k, $400k and so on for Stepped.</li>` +
+      `<li><strong>Loan splits</strong> all have the same interest rate and the same maturity date.</li>` +
+      `<li><strong>Fees:</strong> no lender, split, brokerage, refinance or account fees.</li>` +
+      `<li><strong>Borrowing:</strong> no borrowing other than the recycled home loan.</li>` +
+      `<li><strong>Taxable income:</strong> each person's entered taxable income is the same every year, and all of it is treated as labour income for the Working Australians Tax Offset (WATO).</li>` +
+      `<li><strong>Returns and interest:</strong> the same investment return, income share, franking and interest rate every month.</li>` +
+      `<li><strong>Compared at:</strong> the first 12-month anniversary on or after the scheduled mortgage payoff.</li>` +
+      `</ul>` +
+      `</section>`,
     )
     expect(details).not.toContain('Inflation proxy')
     expect(details).not.toContain('residentRates')
