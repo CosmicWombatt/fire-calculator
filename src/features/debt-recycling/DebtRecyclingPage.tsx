@@ -37,6 +37,7 @@ import { downloadFile } from '../downloadFile'
 import { AboutTheExampleFigures, ExampleFiguresLink } from '../AboutTheExampleFigures'
 import { FixedAssumptions } from '../FixedAssumptions'
 import { AboutTheseEstimates } from '../AboutTheseEstimates'
+import { SupportPanel } from '../SupportPanel'
 import {
   debtRecyclingInputFromDraft,
   defaultDebtRecyclingDraft,
@@ -301,6 +302,7 @@ export function DebtRecyclingResults({ result, input, phase, announcement, onOpe
         <button type="button" className="text-action" onClick={onOpenChecks}>How the calculators have been checked</button>
       </div>
     </details>
+    <SupportPanel heading="h3" />
   </section>
 }
 

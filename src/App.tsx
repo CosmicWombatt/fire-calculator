@@ -35,6 +35,7 @@ import { FixedAssumptions } from './features/FixedAssumptions'
 import { AboutTheseEstimates, MoneysmartLink, RelianceStatement } from './features/AboutTheseEstimates'
 import { focusAfterRender } from './features/focusAfterRender'
 import { ChangesPage, PrivacyPage, RouteLink, SiteFooter, TermsPage } from './features/SitePages'
+import { SupportPanel } from './features/SupportPanel'
 import { formatDate } from './features/formatDate'
 import { applyView, routes, viewFromPath, type ProductView } from './routes'
 
@@ -284,6 +285,7 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
         <ImportantAssumptions result={result} lines={assumptionLines} />
         <FireExport result={result} inputs={resultInputs} phase={phase} />
         <ResultsFoot onOpenMethodology={onOpenMethodology} onOpenChecks={onOpenChecks} />
+        <SupportPanel heading="h3" />
       </section>
     )
   }
@@ -335,6 +337,7 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
       <ImportantAssumptions result={result} lines={assumptionLines} />
       <FireExport result={result} inputs={resultInputs} phase={phase} />
       <ResultsFoot onOpenMethodology={onOpenMethodology} onOpenChecks={onOpenChecks} />
+      <SupportPanel heading="h3" />
     </section>
   )
 }
@@ -540,6 +543,7 @@ export function AboutView({ onNavigate }: { onNavigate: (view: ProductView) => v
       <p><time dateTime="2026-11-25">25 November 2026</time></p>
       <p>These checks describe how the calculators are tested. They don't confirm the result for any household.</p>
     </section>
+    <SupportPanel heading="h2" />
   </main>
 }
 

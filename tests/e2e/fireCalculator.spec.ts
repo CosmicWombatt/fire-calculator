@@ -306,6 +306,7 @@ test('renders the approved result order and inspectable chart decompositions', a
     'Super rules',
     'Age Pension',
     'Export',
+    'Help keep Ocker Calcs free',
   ])
   const immediateRetirementContext = page.locator('.planning-context .result-basis > span').filter({ hasText: 'Investments needed to retire today' })
   await expect(immediateRetirementContext).toHaveCount(1)

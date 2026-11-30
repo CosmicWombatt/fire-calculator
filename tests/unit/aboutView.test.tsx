@@ -14,6 +14,7 @@ test('About renders the checks summary with its headings in order and the househ
     'Checked against separately written reference code',
     'Checked only for internal consistency',
     'Government values last checked',
+    'Help keep Ocker Calcs free',
   ])
   expect(html).not.toContain('type="checkbox"')
   expect(html).toContain('<a href="/privacy">Privacy and usage counts</a>')

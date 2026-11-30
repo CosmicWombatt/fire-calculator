@@ -387,6 +387,7 @@ test('renders the agreed primary hierarchy and revised input copy', async ({ pag
     'about-estimates',
     'dr-wealth-chart result-chart',
     'dr-details',
+    'support-panel',
   ])
 
   await expect(page.locator('.dr-outcome-grid h3')).toHaveText(['Prioritise offset', 'Invest directly', 'Debt recycle'])
