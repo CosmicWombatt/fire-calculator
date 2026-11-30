@@ -36,7 +36,7 @@ test('built HTML uses only root-relative resources', async ({ page }) => {
   const html = await readFile(new URL('../../dist/index.html', import.meta.url), 'utf8')
   const urls = await page.evaluate((html) => {
     const doc = new DOMParser().parseFromString(html, 'text/html')
-    return Array.from(doc.querySelectorAll('[src], [href]')).flatMap((element) =>
+    return Array.from(doc.querySelectorAll('[src], [href]:not(link[rel="canonical"])')).flatMap((element) =>
       Array.from(element.attributes)
         .filter(({ name }) => name === 'src' || name === 'href')
         .map(({ value }) => value),
@@ -58,10 +58,8 @@ test('production pages load and calculate without CSP violations or browser mess
     })
   })
 
-  // `/fire` is pushed by the app but not restored on load, so the FIRE Planner is opened from Home.
   for (const path of ['/', '/fire', '/debt-recycling']) {
-    await page.goto(path === '/fire' ? '/' : path)
-    if (path === '/fire') await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
+    await page.goto(path)
     if (path === '/') {
       await expect(page.getByRole('heading', { name: 'Available calculators' })).toBeVisible()
     } else {

@@ -1,32 +1,77 @@
-# React + TypeScript + Vite
+# Ocker Calcs
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Free Australian calculators for exploring retirement and debt recycling with your own figures, at <https://ockercalcs.pages.dev>.
 
-Currently, two official plugins are available:
+- **FIRE Planner** estimates when a household could retire, month by month, using Australian income tax, Medicare, super, Division 293, Age Pension and mortgage rules.
+- **Debt Recycling** compares prioritising an offset account, investing directly and debt recycling under the same mortgage and investment assumptions.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Results are estimates, not financial advice. Everything runs in the browser: figures are saved only in the browser's local storage and are never sent anywhere. The only data sent to another site is usage counts, which hold no figures and can be turned off on the Privacy page.
 
-## React Compiler
+## How it is built
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+React 19, TypeScript and Vite. The calculation runs in a Web Worker. There is no backend and no runtime dependency beyond React.
 
-## Expanding the Oxlint configuration
+The specifications in `docs/` are the source of truth:
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+| File | Defines |
+| --- | --- |
+| `docs/MODEL.md` | The financial model, its invariants and tests |
+| `docs/DEBT_RECYCLING.md` | Debt recycling, standalone and inside FIRE |
+| `docs/UI_DESIGN.md` | Screens, wording, persistence, privacy and hosting |
+| `docs/STYLE.md` | Visual style |
+| `docs/ROADMAP.md` | Milestones and open decisions |
+| `docs/CONFIDENCE.md` | How the calculators have been checked |
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+Government values (tax rates, thresholds, caps, Age Pension rates) live in versioned rule files in `src/rules`, each with its source and effective date.
+
+## Develop
+
+Node 24 and pnpm.
+
+```sh
+pnpm install
+pnpm dev            # http://localhost:5173
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Checks (run all of them before merging):
+
+```sh
+pnpm test:run && pnpm typecheck:tests && pnpm lint && pnpm build && pnpm test:e2e && git diff --check
+pnpm test:performance   # when the FIRE search, a solver or the retirement simulation changes
+```
+
+`pnpm test:e2e` runs Playwright against the dev server and against the production build. The build tests serve the built site at `https://ockercalcs.pages.dev` through Playwright routing and answer analytics requests locally, so nothing reaches the network.
+
+## Deploy
+
+Production is Cloudflare Pages at `https://ockercalcs.pages.dev`, connected to this GitHub repository (Pages Git integration):
+
+- build command `pnpm build`, output directory `dist`, Node 24 (`.node-version`);
+- every merge to `main` deploys to production; other branches get preview deployments, which never send usage counts;
+- `public/_headers` sets the security headers (HSTS, Content Security Policy, Referrer-Policy, Permissions-Policy, X-Content-Type-Options);
+- the Pages project's Web Analytics setting stays off.
+
+After a deploy, check the headers:
+
+```sh
+curl -sI https://ockercalcs.pages.dev/ https://ockercalcs.pages.dev/fire
+```
+
+## Release tags
+
+Every merge to `main` is a release. Tag it, with the calculator version (`MODEL_VERSION` in `src/model/modelVersion.ts`) in the message, and push the tag:
+
+```sh
+git tag -a release-YYYY-MM-DD -m "MODEL_VERSION <version>"
+git push origin release-YYYY-MM-DD
+```
+
+Use `-2`, `-3` for a second or third release on the same day. Use the date in that release's entry on the Changes page when it has one. Keep the repository, its tags and lockfile for at least 7 years after the site is last available.
+
+## Roll back
+
+In the Cloudflare dashboard: Workers & Pages, the Pages project, Deployments, then **Rollback to this deployment** on the last good production deployment. Then fix the problem in a normal pull request; its merge deploys over the rollback.
+
+## Report a problem
+
+Email <ockercalcs@gmail.com>.
