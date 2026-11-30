@@ -138,3 +138,76 @@ export async function unlinkedDescriptions(page: Page): Promise<string[]> {
     return offenders
   })
 }
+
+export async function assertTabOrder(
+  page: Page,
+  { firstStops = [], resetLabel }: { firstStops?: readonly string[]; resetLabel?: string } = {},
+): Promise<void> {
+  expect(await page.locator('[tabindex]').evaluateAll((elements) =>
+    elements.filter((element) => Number(element.getAttribute('tabindex')) > 0).length,
+  )).toBe(0)
+
+  await page.evaluate(() => {
+    // Reset Chromium's sequential starting point after in-app navigation.
+    document.body.tabIndex = -1
+    document.body.focus()
+  })
+
+  let previous = await page.evaluateHandle(() => document.body as Element)
+  try {
+    await expect(page.locator('body')).toBeFocused()
+    for (let index = 0; index < 250; index++) {
+      await page.keyboard.press('Tab')
+      const stop = await page.evaluate((last: Element) => {
+        const element = document.activeElement!
+        if (element === document.body) return null
+
+        const label = element.getAttribute('aria-label') ?? element.textContent?.trim()
+        const description = element.id || element.getAttribute('name') || label || element.localName
+        const { width, height } = element.getBoundingClientRect()
+        const closedDetails = [...document.querySelectorAll('details:not([open])')].some((details) =>
+          details.contains(element) && !details.querySelector(':scope > summary')?.contains(element),
+        )
+        const numericControl = element.matches('input') && element.closest('.numeric-control')
+        const option = element.matches('input[type="radio"]') && getComputedStyle(element).opacity === '0'
+          ? element.nextElementSibling
+          : null
+        const indicator = numericControl || option || element
+        const style = getComputedStyle(indicator)
+        return {
+          label,
+          description,
+          following: Boolean(last.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING),
+          visible: width > 0 && height > 0 && !closedDetails,
+          outline: { style: style.outlineStyle, width: parseFloat(style.outlineWidth), color: style.outlineColor },
+        }
+      }, previous)
+
+      if (stop === null) {
+        expect(index).toBeGreaterThanOrEqual(firstStops.length)
+        expect(resetLabel, 'Reached the end of the document before Reset').toBeUndefined()
+        return
+      }
+
+      const context = `Tab stop ${index + 1} (${stop.description})`
+      expect(stop.following, context).toBe(true)
+      expect(stop.visible, context).toBe(true)
+      expect.soft(stop.outline, context).toMatchObject({ style: 'solid', color: 'rgb(0, 33, 73)' })
+      expect.soft(stop.outline.width, context).toBeGreaterThanOrEqual(2)
+      if (index < firstStops.length) {
+        await expect(page.locator(':focus'), context).toHaveAccessibleName(firstStops[index])
+      }
+      if (resetLabel !== undefined && stop.label === resetLabel) {
+        await expect(page.getByRole('button', { name: resetLabel, exact: true })).toBeFocused()
+        return
+      }
+
+      await previous.dispose()
+      previous = await page.evaluateHandle(() => document.activeElement!)
+    }
+    throw new Error('Tab walk exceeded 250 stops')
+  } finally {
+    await previous.dispose()
+    await page.locator('body').evaluate((body) => body.removeAttribute('tabindex'))
+  }
+}

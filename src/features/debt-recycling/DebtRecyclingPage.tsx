@@ -355,10 +355,13 @@ export function DebtRecyclingPage({ onOpenChecks }: { onOpenChecks: () => void }
     : `Each time enough cash is available, $${Number(draft.trancheStrategy).toLocaleString('en-AU')} of home-loan debt is converted into a separate investment-purpose loan split.`
 
   return <>
-    <header className="calculator-header" id="main-content" tabIndex={-1}><div><h1>Debt Recycling</h1><p>Compare prioritising your offset, investing directly, and debt recycling using cash available now and each month.</p></div></header>
+    <div className="calculator-header" id="main-content" tabIndex={-1}><div><h1>Debt Recycling</h1><p>Compare prioritising your offset, investing directly, and debt recycling using cash available now and each month.</p></div></div>
     {storageNotice !== undefined && <aside className="migration-notice" aria-label={storageNotice}>
       <div><span>{storageNotice}</span></div>
-      <button type="button" className="text-action" onClick={() => setStorageNotice(undefined)}>Dismiss</button>
+      <button type="button" className="text-action" onClick={() => {
+        setStorageNotice(undefined)
+        requestAnimationFrame(() => document.getElementById('main-content')?.focus())
+      }}>Dismiss</button>
     </aside>}
     <main className="dr-workspace">
       <section className="dr-inputs" aria-labelledby="dr-input-heading" key={formVersion}>

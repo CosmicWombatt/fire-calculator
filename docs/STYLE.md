@@ -568,7 +568,7 @@ summary:focus-visible,
 }
 ```
 
-This one ring is used for every focusable element: inputs, selects, buttons, links, menu items, disclosure summaries, segmented and radio-card options and focusable table regions. A visually hidden radio shows the ring on its visible option. An input inside a wrapper, such as a number field with a `$` or `%` adornment, shows the ring on the wrapper, and the input itself has no outline. Do not use a translucent ring or an orange ring: `--brand-navy` is 15.98:1 on white and passes on every surface. Selection stays shown by background and inset accent, so focus and selection remain distinguishable (`UI_DESIGN.md` §11).
+This one ring is used for every focusable element: inputs, selects, buttons, links, menu items, disclosure summaries, segmented and radio-card options and focusable table regions. A visually hidden radio shows the ring on its visible option. An input inside a wrapper, such as a number field with a `$` or `%` adornment, shows the ring on the wrapper, and the input itself has no outline. Where an ancestor would clip an outer ring (segmented options, and the section bar while it scrolls sideways on narrow layouts), the ring is drawn 2px inside instead (`outline-offset: -2px`). Do not use a translucent ring or an orange ring: `--brand-navy` is 15.98:1 on white and passes on every surface. Selection stays shown by background and inset accent, so focus and selection remain distinguishable (`UI_DESIGN.md` §11).
 
 Error:
 

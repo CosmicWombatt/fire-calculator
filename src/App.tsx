@@ -75,7 +75,14 @@ function InputNavigation({ active, modelsMortgage, onChange }: {
 }) {
   let index = 0
   return (
-    <nav className="section-nav" aria-label="Calculator sections">
+    <nav className="section-nav" aria-label="Calculator sections" onFocus={(event) => {
+      const nav = event.currentTarget
+      const button = event.target
+      // The browser can leave a partially visible button clipped at the scroll edge.
+      if (nav.scrollWidth > nav.clientWidth && button.matches('.section-nav__item:focus-visible')) {
+        button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      }
+    }}>
       {sectionGroups.map((group) => <div className="section-nav__group" key={group.label}>
         <p className="section-nav__label">{group.label}</p>
         <ol>
@@ -428,18 +435,37 @@ function warningDetail(warning: ModelWarning): string {
 function ProductHeader({ view, onNavigate }: { view: ProductView; onNavigate: (view: ProductView) => void }) {
   const destinations: Array<[ProductView, string]> = [['home', 'Home'], ['fire', 'FIRE Planner'], ['debt-recycling', 'Debt Recycling'], ['about', 'About']]
   const links = destinations.map(([destination, label]) => (
-    <button key={destination} type="button" aria-current={view === destination ? 'page' : undefined} onClick={() => onNavigate(destination)}>{label}</button>
+    <button
+      key={destination}
+      type="button"
+      aria-current={view === destination ? 'page' : undefined}
+      onClick={(event) => {
+        const menu = event.currentTarget.closest<HTMLDetailsElement>('.product-menu')
+        if (menu !== null) menu.open = false
+        onNavigate(destination)
+      }}
+    >{label}</button>
   ))
   return <header className="product-header">
     <button type="button" className="product-identity" aria-label="Ocker Calcs home" onClick={() => onNavigate('home')}>
       <img src={ockerCalcsLogo} alt="Ocker Calcs" />
     </button>
     <nav className="product-nav product-nav--desktop" aria-label="Product navigation">{links}</nav>
-    <details className="product-menu">
+    <details className="product-menu" onKeyDown={(event) => {
+      const menu = event.currentTarget
+      if (event.key !== 'Escape' || !menu.open) return
+      event.preventDefault()
+      menu.open = false
+      requestAnimationFrame(() => menu.querySelector('summary')?.focus())
+    }}>
       <summary>Menu</summary>
       <nav aria-label="Product navigation">{links}</nav>
     </details>
   </header>
+}
+
+function focusAfterRender(id = 'main-content') {
+  requestAnimationFrame(() => document.getElementById(id)?.focus())
 }
 
 function HomeView({ onOpenFire, onOpenDebtRecycling, onOpenPrivacy }: {
@@ -584,6 +610,11 @@ function App() {
   const dismissInvestmentMigrationNotice = () => {
     setShowInvestmentMigrationNotice(false)
     saveDraft(draft, false)
+    focusAfterRender()
+  }
+  const dismissStorageNotice = () => {
+    setStorageNotice(undefined)
+    focusAfterRender()
   }
   const resetCalculator = () => {
     if (!window.confirm('Reset the calculator to the example figures? This deletes the FIRE Planner scenario saved on this device.')) return
@@ -622,7 +653,7 @@ function App() {
     const path = ({ home: '/', fire: '/fire', 'debt-recycling': '/debt-recycling', about: '/about' } as const)[nextView]
     if (window.location.pathname !== path) window.history.pushState({}, '', path)
     setView(nextView)
-    requestAnimationFrame(() => document.getElementById(focusTarget)?.focus())
+    focusAfterRender(focusTarget)
   }
   useEffect(() => {
     const handlePopState = () => setView(viewFromPath(window.location.pathname))
@@ -658,15 +689,15 @@ function App() {
       {view === 'about' && <AboutView {...usageCounts} onUsageCountsChange={updateUsageCounts} />}
       {view === 'debt-recycling' && <DebtRecyclingPage onOpenChecks={openChecks} />}
       {view === 'fire' && <>
-        <header className="calculator-header" id="main-content" tabIndex={-1}>
+        <div className="calculator-header" id="main-content" tabIndex={-1}>
           <div><h1>FIRE Planner</h1><p>Estimate when your household could retire.</p></div>
           <button type="button" className="text-action" onClick={() => openMethodology('fire-methodology')}>Methodology and assumptions</button>
-        </header>
+        </div>
         {exampleScenario && <aside className="example-scenario"><strong>Example figures are shown.</strong><span>Edit any field to start your plan.</span></aside>}
         {showInvestmentMigrationNotice && <aside className="migration-notice" aria-label="Investment return assumptions updated"><div><strong>Investment return assumptions updated</strong><span>Review Returns &amp; horizon. Investment tax is now estimated separately from the return you enter.</span></div><button type="button" className="text-action" onClick={dismissInvestmentMigrationNotice}>Dismiss</button></aside>}
         {storageNotice !== undefined && <aside className="migration-notice" aria-label={storageNotice}>
           <div><span>{storageNotice}</span></div>
-          <button type="button" className="text-action" onClick={() => setStorageNotice(undefined)}>Dismiss</button>
+          <button type="button" className="text-action" onClick={dismissStorageNotice}>Dismiss</button>
         </aside>}
         <main className="workspace">
           <InputNavigation active={activeSection} modelsMortgage={modelsMortgage} onChange={setActiveSection} />

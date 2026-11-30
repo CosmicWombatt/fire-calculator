@@ -58,8 +58,9 @@
 html, body { min-width: 320px; min-height: 100%; background: var(--color-canvas); }
 body { min-height: 100vh; margin: 0; }
 button, input, select, textarea { font: inherit; }
-button, input, [tabindex] {
-  &:focus-visible { outline: 3px solid color-mix(in srgb, var(--color-focus) 35%, transparent); outline-offset: 2px; }
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 h1, h2, p { margin: 0; }
 button { color: inherit; }

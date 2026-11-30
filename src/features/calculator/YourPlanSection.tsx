@@ -110,10 +110,13 @@ export function YourPlanSection({
                         <button
                           type="button"
                           className="text-action"
-                          onClick={() => updatePerson(index, {
-                            ...person,
-                            annualSalarySacrifice: contributionDraftAtMaximum(maximum),
-                          })}
+                          onClick={() => {
+                            updatePerson(index, {
+                              ...person,
+                              annualSalarySacrifice: contributionDraftAtMaximum(maximum),
+                            })
+                            requestAnimationFrame(() => document.getElementById(id)?.focus())
+                          }}
                         >
                           Use maximum included amount
                         </button>
