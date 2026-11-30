@@ -124,6 +124,6 @@ it('writes a reproducible summary with the versioned rule values, engine inputs 
 })
 
 it('names the downloads with only fixed text, the as-of date and calculator version', () => {
-  expect(fireExportFileName('csv', result)).toBe('ocker-calcs-fire-projection-2026-08-01-v2026.11.0.csv')
-  expect(fireExportFileName('summary', result)).toBe('ocker-calcs-fire-summary-2026-08-01-v2026.11.0.json')
+  expect(fireExportFileName('csv', result)).toBe('ocker-calcs-fire-projection-2026-08-01-v2026.12.0.csv')
+  expect(fireExportFileName('summary', result)).toBe('ocker-calcs-fire-summary-2026-08-01-v2026.12.0.json')
 })

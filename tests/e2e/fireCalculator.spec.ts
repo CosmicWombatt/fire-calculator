@@ -264,7 +264,7 @@ for (const width of [1440, 768]) {
 
     await page.getByRole('button', { name: 'Open Debt Recycling' }).click()
     const metadata = page.locator('.dr-results__header .result-meta')
-    await expect(metadata).toHaveText(/As at \d{1,2} [A-Z][a-z]{2,3} \d{4} · Calculator version 2026\.11\.0/)
+    await expect(metadata).toHaveText(/As at \d{1,2} [A-Z][a-z]{2,3} \d{4} · Calculator version 2026\.12\.0/)
     expect(await metadata.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(
       await metadata.evaluate((element) => element.clientWidth),
     )
@@ -864,7 +864,7 @@ test.describe('FIRE Planner saved drafts', () => {
     await reloadFirePlanner(page)
 
     await expect(footerLabel(page)).toHaveText('Saved on this device')
-    await expect(page.locator('.result-meta > p').first()).toHaveText('As at 1 Dec 2026 · Calculator version 2026.11.0', { timeout: 15_000 })
+    await expect(page.locator('.result-meta > p').first()).toHaveText('As at 1 Dec 2026 · Calculator version 2026.12.0', { timeout: 15_000 })
   })
 
   test('removes the saved draft when reset is confirmed', async ({ page }) => {
@@ -1136,10 +1136,10 @@ for (const width of [1440, 768]) {
     await csv.focus()
     await expect(csv).toBeFocused()
     const [projectionFile] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')])
-    expect(projectionFile.suggestedFilename()).toBe('ocker-calcs-fire-projection-2026-08-01-v2026.11.0.csv')
+    expect(projectionFile.suggestedFilename()).toBe('ocker-calcs-fire-projection-2026-08-01-v2026.12.0.csv')
     expect(await readFile(await projectionFile.path(), 'utf8')).toMatch(/^Month,Retired,Today's-dollar factor,You: age,/)
     const [summaryFile] = await Promise.all([page.waitForEvent('download'), summary.click()])
-    expect(summaryFile.suggestedFilename()).toBe('ocker-calcs-fire-summary-2026-08-01-v2026.11.0.json')
+    expect(summaryFile.suggestedFilename()).toBe('ocker-calcs-fire-summary-2026-08-01-v2026.12.0.json')
     expect(JSON.parse(await readFile(await summaryFile.path(), 'utf8'))).toMatchObject({ calculator: 'fire', formatVersion: 1 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
 

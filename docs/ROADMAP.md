@@ -16,8 +16,8 @@ Each milestone is one branch and one pull request. Start each by checking the cu
 | M4. Ethical analytics | Done (PR #7) |
 | M5. Verifiable output pass | Done (PR #9) |
 | M6. Accessibility and responsive check | Done (PR #10) |
-| M7a. Release readiness: legal position and wording | Done (PR pending) |
-| M7b. Release readiness: build | Not started |
+| M7a. Release readiness: legal position and wording | Done (PR #11) |
+| M7b. Release readiness: build | In progress |
 | M7c. Release readiness: go live and testing with real people | Not started |
 | R. Rule refresh | Recurring |
 
