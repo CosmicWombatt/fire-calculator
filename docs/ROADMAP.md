@@ -19,6 +19,7 @@ Each milestone is one branch and one pull request. Start each by checking the cu
 | M7a. Release readiness: legal position and wording | Done (PR #11) |
 | M7b. Release readiness: build | Done (PR #12) |
 | M7c. Release readiness: go live and testing with real people | Done (PR #13) |
+| M8. Post-release feedback pass | Planned |
 | R. Rule refresh | Recurring |
 
 M1 comes first because M2 checks the engine against the specs, so the specs need to be clear and correct before then. M3 and M4 don't depend on M1 or M2, so they can run earlier if analytics is more urgent. The legal self-assessment (D9) runs alongside M1, because its answers may change wording, disclaimers or features in M1, M5 and M7. M7 is the last milestone before public release.
@@ -60,6 +61,7 @@ Follow the default unless a different call is recorded here.
 | D29 | Decisions from the D9 self-assessment (`docs/LEGAL_SELF_ASSESSMENT.md`, 30 November 2026). | Decided by the user, 30 November 2026. (A) The FIRE Planner does not claim relief under Instrument 2022/603; the gaps (CPI today's dollars, plan-through age 95, the fixed wage-growth proxy, stress paths and condition of release) are accepted. (B) Debt Recycling's **Highest projected** becomes **Highest estimate**, with neutral styling and a caveat line after the cards (self-assessment requirement 8). (C) The user accepts the remaining risks listed at the end of the self-assessment, recorded in MODEL §2.7. No CS 74 submission. |
 | D30 | M7a wording approval (30 November 2026). | Decided by the user, 30 November 2026. The M7a spec wording is approved, including: the Terms line "They're estimates, not personal financial, tax or credit advice."; usage counts sent only from `https://ockercalcs.pages.dev`; the out-of-date rules notice in **About these estimates**. The Support panel uses the user's preferred tone, adapted to the site's name and the wording rules: heading **Help keep Ocker Calcs free**, "consider supporting it", and the ask tied to keeping the rules current (UI_DESIGN §3). The example home-loan interest rate in both calculators becomes the RBA's average variable owner-occupier rate, 6.2% for September 2026 (Table F6, series FLRHOFVA, https://www.rba.gov.au/statistics/tables/csv/f6-data.csv, published 6 November 2026), replacing 5.8%. It is rechecked at each rule refresh (R). The FIRE super and outside-super example returns stay as example rates. |
 | D31 | Whether to run M7 item 9, testing with real people, before release (1 December 2026). | Decided (the user's call): skipped. M7c T2 is not run; M7c goes from T1 to the final walkthrough (T3). Wording and layout problems found later are fixed in normal pull requests. |
+| D32 | The user's post-release review (1 December 2026). | Decided (the user's calls). (1) Debt Recycling's **Highest estimate** card gets its accent highlight back. This reverses self-assessment requirement 8's neutral styling and weakens the case for the Generic Calculators relief (2026/41); M8 amends requirement 8, the risk acceptance in MODEL §2.7 and DEBT_RECYCLING §18 and §21.1, and keeps the caveat sentence and the fixed card order. (2) The default expected investment returns are based on long-run index history for a stated portfolio mix (for example VAS and VGS, or a VDHG-like split), with the source and period in a rule file and named in the help text. Claude researches the figures. (3) The Privacy page drops its **Hosting**, **Emails** and **How these details are used** sections; self-assessment requirement 17 is amended to match. (4) M8 adds a **Max super** option to Extra super contributions, after first checking that the existing extra contributions scale with wages and the concessional cap. (5) The **Plan runs until age** default becomes 92, the drawdown age ASIC uses for super calculators, and its note is removed; the example values that move are rebaselined with the user's approval given here. |
 
 ## M1. Spec pass
 
@@ -303,6 +305,43 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a (PR #3) covered item 1 and the en
 **M7c progress (1 December 2026).** Branch `m7c/go-live`. T1 done: PR #12 merged to `main` (`ed398bd`) and deployed by Pages. `curl -sI` showed HSTS, the Content Security Policy with `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and the Permissions-Policy on `/`, and HSTS and the CSP on `/fire`; an unknown path and a built asset return 200 with HSTS; `/fire` serves `fire.html`; no Cloudflare beacon in the page. The user confirmed the Pages Web Analytics setting is off and Chrome's console shows no Permissions-Policy warning. Rollback rehearsed by the user: rolled back to the previous deployment (headers gone, as expected), then forward to `ed398bd` (headers back, rechecked). First release tag `release-2026-12-01` (MODEL_VERSION 2026.12.0) pushed. T2 skipped by the user's decision (D31). T3 done: Claude ran the How to check walkthrough against the live site with Playwright (a throwaway spec, not committed) in Chromium and Firefox 153 at 1440px and phone width (Pixel 7, 390px), with GoatCounter requests answered locally so the runs added nothing to the usage counts. 40 of 40 checks passed: on `/fire` and `/debt-recycling`, About these estimates shows the reliance statement, the limits, "Government rules current to 25 November 2026", no out-of-date notice and the Moneysmart link; the footer has Terms, Privacy, Changes and Report a problem (the fixed mailto); Terms, Privacy and Changes open; the Support panel's Ko-fi link is `https://ko-fi.com/ockercalcs` with `target="_blank"` and `rel="noopener noreferrer"`; a corrupt saved draft falls back to the example with the notice; Home, About, Terms, Privacy, Changes and an unknown path (shown as `/`) load; no horizontal scroll, no console error or warning and no off-origin request on any page. The Moneysmart link returns 200; ko-fi.com refuses scripted requests (403), so the user opened the Ko-fi link on their phone and it opened the Ko-fi page. The user reported Firefox's "Layout was forced before the page was fully loaded" warning on the live site. Clean Firefox 153 didn't show it on any route (15 live loads, plus the build served with its stylesheet held back 2.5 seconds), because Firefox holds the module script until the stylesheet arrives and no startup code reads layout. It comes from outside the app, most likely a browser extension's content script or the developer tools, so nothing was changed. Record correction: How to check said a corrupt saved draft shows the crash screen; UI_DESIGN §23 says it falls back with the notice and the crash screen doesn't appear, which is what the live site does. The crash screen is covered by `tests/e2e/errorBoundary.spec.ts`. M7 is done.
 
 **How to check.** Walk through both calculators as a new visitor on a phone and a desktop. Confirm you can find the limits, terms, privacy page, rule date, feedback link and donations panel, and that the Ko-fi link opens the Ko-fi page. Then load a deliberately corrupt saved draft and see the calculator fall back to the example with the **Your saved scenario couldn't be restored.** notice, not the crash screen (UI_DESIGN §23).
+
+## M8. Post-release feedback pass
+
+**Goal.** Fix what the user found reviewing the live site (1 December 2026): wording, layout and defaults in both calculators, one sequence-risk defect, and the D32 decisions.
+
+**Spec.** UI_DESIGN §3 (Home, Privacy, Support), §3A (Debt Recycling), §10, §10A, §14A; MODEL §2.7, the sequence-of-returns, extra super contributions and default-assumption sections; DEBT_RECYCLING §18, §21.1; LEGAL_SELF_ASSESSMENT requirements 8 and 17. Each change is written into the spec, and wording is approved, before code.
+
+**Done means**
+1. **Site-wide.**
+   - The Privacy page drops **Hosting**, **Emails** and **How these details are used** (D32 (3)).
+   - Home's **Methodology and assumptions** link goes somewhere that covers the assumptions, or is renamed to match what it opens.
+   - The Support panel suggests $10, $20 or $50 (was $5, $10 or $20).
+2. **FIRE results.**
+   - **About these estimates** takes less space so the results come first, while the reliance statement stays close to the results (self-assessment, MODEL §26).
+   - The headline dollars sentence is simplified ("Headline amounts are in today's dollars: future amounts converted back to today's value using your Inflation assumption.").
+   - The explanations under **Investments needed when you retire** and **Retirement funding after super becomes available** are rewritten for readers new to FIRE.
+   - Removed: **How this total adds up**, **Plan runs until the younger person reaches**, and **How this is calculated**.
+   - **Export** sits above **Important assumptions**, which shows the same disclosure marker (›) as the other collapsible sections.
+   - The preservation age breakdown is replaced by the single age that applies: everyone born before 1 July 1964 has already reached their preservation age, so 60 applies to anyone still to reach it.
+3. **Sequence risk.**
+   - Fixed: on the example, all three stress scenarios run short (2040 to 2043), yet each shows the same $561,013 as the lowest invested balance and projected ending assets. The diagnostics either use money that can be reached at that date or are removed.
+   - **How these stress tests work** is replaced by each scenario's returns in brackets after its name, for example "Market crash (−40%)".
+4. **FIRE inputs.**
+   - The interest rate always shows two decimal places.
+   - Mortgage fees per year is always shown.
+   - **Income share of investment return** moves to the advanced section.
+   - **Plan runs until age** defaults to 92, with no note (D32 (5)).
+   - The default expected returns are based on long-run index history, with the source in a rule file (D32 (2)).
+   - Extra super contributions are checked to scale with wages and the concessional cap, and a **Max super** option is added (D32 (4)), with MODEL tests.
+5. **Debt Recycling.**
+   - The investment assumptions are in the same order as FIRE's.
+   - **Results up to date** sits where it does in FIRE.
+   - The **Highest estimate** card has its accent highlight back (D32 (1)).
+   - **About these estimates** moves below the chart.
+   - **Details** uses the same disclosure style (›) as FIRE.
+
+**How to check.** On the live preview, walk through both calculators at phone and desktop widths and tick off each item; load the example and confirm the sequence-risk diagnostics differ between scenarios, or are gone.
 
 ## R. Rule refresh (recurring)
 
