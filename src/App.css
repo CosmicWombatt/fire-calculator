@@ -768,16 +768,19 @@ div.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 
 @media print {
   .product-header, .calculator-header, .example-scenario, .section-nav, .input-panel, .app-footer, .calculation-status, .chart-inspector { display: none !important; }
   .workspace { display: block !important; }
+  .dr-workspace { display: block; }
   .results-panel { position: static !important; max-height: none !important; overflow: visible !important; }
   .results-panel > .projection-by-year { max-width: none; }
-  .projection-by-year__body { display: block; }
-  .projection-by-year__body > * + * { margin-top: 8pt; }
-  .projection-by-year__region { overflow: visible; }
-  .projection-by-year table { table-layout: fixed; font-size: 7pt; }
-  .projection-by-year thead { display: table-header-group; }
-  .projection-by-year thead th:first-child { width: 15%; }
-  .projection-by-year :is(th, td) { padding: 2pt; white-space: normal; overflow-wrap: anywhere; }
-  .projection-by-year thead th[scope="col"] { min-width: 0; }
-  .projection-by-year :is(th[scope="row"], thead tr:first-child > th:first-child) { position: static; min-width: 0; }
-  .projection-by-year tr { break-inside: avoid; }
+  .projection-by-year__body, .dr-yearly-breakdown__body { display: block; }
+  :is(.projection-by-year__body, .dr-yearly-breakdown__body) > * + * { margin-top: 8pt; }
+  .projection-by-year__region, .dr-yearly-breakdown__region, .dr-split-table-wrap { overflow: visible; }
+  :is(.projection-by-year, .dr-yearly-breakdown) table { table-layout: fixed; font-size: 7pt; }
+  :is(.projection-by-year, .dr-yearly-breakdown) thead { display: table-header-group; }
+  :is(.projection-by-year, .dr-yearly-breakdown) thead th:first-child { width: 15%; }
+  :is(.projection-by-year, .dr-yearly-breakdown) :is(th, td),
+  .dr-yearly-breakdown th[scope="row"] { padding: 2pt; white-space: normal; overflow-wrap: anywhere; }
+  :is(.projection-by-year, .dr-yearly-breakdown) thead th[scope="col"] { min-width: 0; }
+  :is(.projection-by-year, .dr-yearly-breakdown) :is(th[scope="row"], thead tr:first-child > th:first-child) { position: static; min-width: 0; }
+  :is(.projection-by-year, .dr-yearly-breakdown) tr { break-inside: avoid; }
+  .dr-split-table-wrap table { min-width: 0; }
 }
