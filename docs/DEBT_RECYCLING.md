@@ -1383,7 +1383,7 @@ A Stepped consolidation sale is not an external cash contribution. Its after-tax
 
 ### Tax on a person with no holding, and negative strategy cash
 
-In a couple, one owner's investment income can change the other person's tax, for example through the family Medicare levy threshold (`MODEL.md` §7.6). Each person's monthly tax change (§15.3A) is paid from, or added to, that person's own holdings in the strategy. When the person has no holding there, it is paid from the household strategy cash of the same month: in Offset and Invest directly, from the direct holdings, in proportion to each owner's market value; in Debt recycle, from the eligible strategy cash above.
+In a couple, one owner's investment income can change the other person's tax, for example through the family Medicare levy threshold (`MODEL.md` §7.6). Each person's monthly tax change (`DEBT_RECYCLING.md` §15.3A) is paid from, or added to, that person's own holdings in the strategy. When the person has no holding there, it is paid from the household strategy cash of the same month: in Offset and Invest directly, from the direct holdings, in proportion to each owner's market value; in Debt recycle, from the eligible strategy cash above.
 
 When a month's eligible strategy cash in Debt recycle is negative, it is taken from recycling-pool cash first. Any remainder reduces the strategy's holdings as a capital withdrawal: market value and aggregate cost base fall by the same amount, no gain is realised and debt character does not change. The withdrawal comes from direct holdings first, then from debt-recycled holdings (aggregate and Stepped) in proportion to their market value. Within each, owners share it in proportion to their market value. Offset and Invest directly already treat tax above a holding's distributions the same way.
 
@@ -1424,7 +1424,7 @@ The headline result is the projected after-tax strategy wealth of the three sele
 - **Invest directly**, with its signed difference from the matched Offset;
 - **Debt recycle**, with its signed difference from the matched Offset.
 
-Every value shown is identified with the configuration that produced it: the Direct-investment owner, and for Debt recycle also the debt-recycled investment owner and the loan-split strategy. A value is never shown without its configuration. The highest of the three selected scenarios is marked; hidden ownership or loan-split configurations never decide it, and ties within $0.005 are all marked.
+Every value shown is identified with the configuration that produced it: the Direct-investment owner, and for Debt recycle also the debt-recycled investment owner and the loan-split strategy. A value is never shown without its configuration. The highest of the three selected scenarios is marked **Highest estimate**; hidden ownership or loan-split configurations never decide it, and ties within $0.005 are all marked. The marker describes a result and is not a recommendation (`MODEL.md` §2.7, §26): it has neutral styling, never a winner treatment, and the cards are followed by one caveat sentence saying that which strategy is highest depends on the assumptions and isn't a recommendation. The cards keep a fixed order and are never reordered. The loan-split comparison (`DEBT_RECYCLING.md` §21.2) never marks its highest row.
 
 `UI_DESIGN.md` §3A defines the layout, labels and wording.
 
@@ -1535,7 +1535,7 @@ The primary results are:
 - selected loan-split strategy;
 - today's-dollar basis.
 
-The marked highest result is the highest of these three selected scenarios (§18).
+The marked highest result, **Highest estimate**, is the highest of these three selected scenarios (§18), shown with neutral styling and followed by the caveat in `UI_DESIGN.md` §3A.
 
 ### 21.2 Loan-split strategy comparison
 
@@ -1608,7 +1608,9 @@ The last row's closing wealth equals the terminal `afterTaxStrategyWealth`. A fa
 
 Today's dollars: the engine accumulates each flow twice, nominal and real, converting each month's amount at that projection month (`MODEL.md` §4.4, as `cumulativeDeductibleInterestReal` already does), and records real closing balances at each anniversary. `changeInEmbeddedCgt` is the same difference of the real embedded CGT balances. The row's `inflationAdjustment = (closingAfterTaxWealthReal − openingAfterTaxWealthReal) − (the real right-hand side)`, so each row adds up within $0.01 on both bases, and it is 0 in nominal dollars.
 
-**Government values and version.** The result carries `modelVersion` (`MODEL.md` §18.1), `asOfDate`, and a `ruleSetSummary` for tax and Medicare in the same shape as FIRE's (`MODEL.md` §18), covering every version the engine resolves, including those used for embedded CGT at each anniversary.
+**Government values and version.** The result carries `modelVersion` (`MODEL.md` §18.1), `asOfDate`, and a `ruleSetSummary` for tax and Medicare in the same shape as FIRE's (`MODEL.md` §18), covering every version the engine resolves, including those used for embedded CGT at each anniversary. It also carries `ruleCurrency: RuleCurrency`, from the same `assessRuleCurrency(asOfDate)` and `RULE_REFRESH` as FIRE (`MODEL.md` §20, Rule refresh), so both calculators show the same rule date and become overdue on the same day. This result has no warnings list, so there is no `RULES_REFRESH_OVERDUE` code here; the UI reads `ruleCurrency.overdue`.
+
+**Assumptions shown.** Every assumption the comparison applies is listed with its value in **Assumptions and limitations**, including the fixed ones that can't be changed in the calculator: investments still held at the comparison date are taxed as if sold after employment income has stopped (§15.4); the loan-split sizes ($25k, $50k, $100k and $200k fixed splits, and Stepped rungs of $25k, $50k, $100k, $200k, $400k and so on, §14); all splits share one interest rate and one maturity date (§10); no lender, split, brokerage, refinance or account fees (§2.4, §10); no borrowing other than the recycled home loan (§2.4); each person's baseline taxable income is the same every year and is treated wholly as labour income for WATO (§5.3, §15.3A); the same return, income share, franking and interest rate every month; and the comparison date (§6.2). The list is shown in `UI_DESIGN.md` §3A. A new fixed assumption is not added without listing it there (`MODEL.md` §2.7).
 
 **Export.** The calculator exports the selected strategies' yearly rows as a CSV in future dollars, and a JSON scenario summary (`UI_DESIGN.md` §3A). The CSV's today's-dollar factor is the one at `periodEnd`; it converts the closing balances, while today's-dollar flows are converted month by month and so are not exactly the future flows times that factor. Both files are made in the browser (`MODEL.md` §25).
 
@@ -1752,6 +1754,8 @@ interface LadderHoldingState {
 The Stepped carry constants (the $25k increment and the more-than-12-month holding test) are fixed rules in §14.4, not fields. The structural split count is `loanSplitsRequired` on each result (§14.1, §14.7). FIRE's debt-recycling inputs are `MortgageInput.debtRecycling` in `src/types/inputs.ts` (`MODEL.md` §5.5).
 
 The planned-split and holding state must not be generalised into arbitrary parcel or lender-account modelling.
+
+`DebtRecyclingScenarioMatrixResult` also carries `ruleCurrency: RuleCurrency` (`MODEL.md` §18, §20; added in M7), alongside the M5 fields below.
 
 
 ### M5 additions
@@ -2225,6 +2229,7 @@ Tax-return reconstruction, audit tracing and lender-specific implementation deta
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **30 November 2026 (M7a, user decisions D28 and D29).** §18 and §21.1: the highest of the three selected strategies is marked **Highest estimate** (was **Highest projected**, D29 B), with neutral styling and a caveat sentence after the cards; the loan-split comparison never marks its highest row. §21.3: the result carries `ruleCurrency` from the shared `assessRuleCurrency` (`MODEL.md` §20); every assumption is listed with its value, including the fixed ones (self-assessment requirement 4). §24: `ruleCurrency` on `DebtRecyclingScenarioMatrixResult`.
 - **27 November 2026 (M5 T5, user decision).** §21.3: `investmentPurchases` counts Debt recycle's strategy cash invested directly once private debt is zero (§13 step 13); wording only, matching the engine.
 - **27 November 2026 (M5 T0, user decisions D24).** §21.3: a yearly breakdown for each strategy shown, on the wealth-chart anniversaries, with closing balances, period flows and a wealth identity; the result carries `modelVersion`, `asOfDate` and a tax and Medicare `ruleSetSummary`; a local CSV and JSON summary export. §24: `DebtRecyclingYearRow`, the matrix result additions and `buildDebtRecyclingYears`. §17.1: the yearly CSV is the one nominal output. §26.23: yearly wealth identity tests.
 - **25 November 2026 (M2b, user decision).** §6.3: the unused part of the final scheduled repayment is invested before the payoff month's investment return and earns that month's return.
