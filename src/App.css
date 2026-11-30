@@ -42,8 +42,8 @@ summary { min-height: 40px; }
 .app-footer { padding: 12px 24px; display: flex; justify-content: flex-end; gap: 18px; color: var(--color-text-muted); border-top: 1px solid var(--color-border); font-size: 12px; }
 .workspace > .app-footer, .dr-workspace > .app-footer { grid-column: 1 / -1; }
 .site-footer { padding: 16px 24px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; color: var(--color-text-muted); border-top: 1px solid var(--color-border); font-size: 14px; }
-.site-footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--brand-navy); }
-.site-footer a:hover { color: var(--brand-navy-hover); }
+.site-footer a, .crash-screen > a { display: inline-flex; align-items: center; min-height: 44px; color: var(--brand-navy); }
+.site-footer a:hover, .crash-screen > a:hover { color: var(--brand-navy-hover); }
 .site-page h2 { margin-top: 28px; }
 .site-page a { color: var(--brand-navy); }
 .site-page a:hover { color: var(--brand-navy-hover); }
@@ -65,7 +65,11 @@ summary { min-height: 40px; }
 .calculator-header p { margin-top: 4px; color: var(--color-text-muted); font-size: 14px; }
 .landing-page, .about-page { max-width: 960px; min-height: calc(100vh - 89px); padding: 48px 32px 64px; margin: 0 auto; }
 .landing-page__intro h1, .about-page h1 { margin-top: 6px; color: var(--brand-navy); font-size: 28px; line-height: 1.2; }
-.landing-page__intro > p:last-child, .about-page > p, .privacy-usage-counts p, .calculator-checks :is(p, ul) { max-width: 720px; margin-top: 10px; color: var(--color-text-muted); font-size: 16px; line-height: 1.55; }
+.landing-page__intro > p:last-child, .about-page > p, .privacy-usage-counts p, .calculator-checks :is(p, ul), :where(.crash-screen) h1 ~ p { max-width: 720px; margin-top: 10px; color: var(--color-text-muted); font-size: 16px; line-height: 1.55; }
+.crash-screen > p:not(.eyebrow) { color: var(--color-text); }
+.crash-screen__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 16px; }
+.crash-screen__actions button { min-height: 44px; cursor: pointer; }
+.crash-screen .crash-screen__failure { color: var(--color-error); }
 .calculator-directory, .fire-methodology, .calculator-checks { margin-top: 40px; }
 .calculator-directory > h2, .fire-methodology h2, .calculator-checks h2 { color: var(--brand-navy); font-size: 18px; }
 .calculator-checks h3 { margin-top: 18px; color: var(--brand-navy); font-size: 16px; }

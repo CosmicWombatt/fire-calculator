@@ -22,9 +22,11 @@ it('holds only the render failure code and renders the fixed fallback silently',
   boundary.state = ErrorBoundary.getDerivedStateFromError()
   boundary.componentDidCatch()
 
-  expect(renderToStaticMarkup(boundary.render())).toContain(
-    '<p role="alert">Something went wrong. Reload the page to try again.</p>',
-  )
+  const html = renderToStaticMarkup(boundary.render()).replaceAll('&#x27;', "'")
+  expect(html).toContain('<div class="crash-screen" role="alert">')
+  expect(html).toContain('<h1 tabindex="-1">Something went wrong</h1>')
+  expect(html).toContain("<p>This page couldn't be shown. Reload the page to try again.</p>")
+  expect(html).toContain('<p>Error code: render-failed</p>')
   expect(analytics.holdError).toHaveBeenCalledExactlyOnceWith('render_failed', 'debt_recycling')
   for (const spy of spies) expect(spy).not.toHaveBeenCalled()
 })

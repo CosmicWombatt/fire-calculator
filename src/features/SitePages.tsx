@@ -3,9 +3,7 @@ import { RULE_REFRESH } from '../engine'
 import { routes, type ProductView } from '../routes'
 import { changes } from './changes'
 import { formatDate } from './formatDate'
-
-const contactAddress = 'ockercalcs@gmail.com'
-export const REPORT_PROBLEM_URL = `mailto:${contactAddress}?subject=Ocker%20Calcs%20problem%20report`
+import { contactAddress, REPORT_PROBLEM_URL } from './reportProblem'
 
 type Navigate = (view: ProductView) => void
 
