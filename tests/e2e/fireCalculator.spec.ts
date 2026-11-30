@@ -50,6 +50,11 @@ async function openFirePlanner(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'FIRE Planner', exact: true })).toBeVisible()
 }
 
+async function reloadFirePlanner(page: Page): Promise<void> {
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'FIRE Planner' })).toBeVisible()
+}
+
 test('shows calculating on first load and the error copy if the worker fails', async ({ page }) => {
   await mockFireWorkerClient(page)
   await openFirePlanner(page)
@@ -494,8 +499,7 @@ test('never calculates or presents a restored invalid draft as current', async (
   await page.getByLabel('Cash currently in offset').fill('1')
   await page.getByLabel('Emergency cash kept aside').fill('75000')
   await page.waitForTimeout(500)
-  await page.reload()
-  await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
+  await reloadFirePlanner(page)
   await expect(page.getByText('Check inputs', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: /Mortgage/ }).click()
   await expect(page.getByLabel('Cash currently in offset')).toHaveValue('1')
@@ -706,8 +710,7 @@ for (const width of [1440, 390]) {
     await waitForRecalculation(page)
     await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible()
 
-    await page.reload()
-    await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
+    await reloadFirePlanner(page)
     await investments.click()
     await expect(partner).toBeChecked()
   })
@@ -748,11 +751,6 @@ test.describe('FIRE Planner saved drafts', () => {
   async function editInvestments(page: Page): Promise<void> {
     await page.getByRole('button', { name: /Investments/ }).click()
     await page.getByRole('textbox', { name: 'Investments outside super', exact: true }).fill('123456')
-  }
-
-  async function reloadFirePlanner(page: Page): Promise<void> {
-    await page.reload()
-    await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
   }
 
   async function resetFirePlanner(page: Page): Promise<string> {
@@ -923,16 +921,13 @@ test('keeps the investment-return migration notice until it is acknowledged', as
     delete current.uiMeta
     localStorage.setItem(key, JSON.stringify(current))
   })
-  await page.reload()
-  await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
+  await reloadFirePlanner(page)
   const notice = page.getByLabel('Investment return assumptions updated')
   await expect(notice).toBeVisible()
-  await page.reload()
-  await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
+  await reloadFirePlanner(page)
   await expect(notice).toBeVisible()
   await notice.getByRole('button', { name: 'Dismiss' }).click()
-  await page.reload()
-  await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
+  await reloadFirePlanner(page)
   await expect(notice).toHaveCount(0)
 })
 

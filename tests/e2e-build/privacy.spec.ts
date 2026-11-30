@@ -116,7 +116,7 @@ test('resetting both calculators clears all saved data and restores examples aft
   expect(await storageLength()).toBe(0)
 
   await page.reload()
-  await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'FIRE Planner' })).toBeVisible()
   await expect(footerLabel).toHaveText('Example figures')
 
   await page.goto('/debt-recycling')

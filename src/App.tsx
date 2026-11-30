@@ -30,6 +30,8 @@ import { YourPlanSection } from './features/calculator/YourPlanSection'
 import { clearCalculatorDraft, loadCalculatorDraftLoadState, saveCalculatorDraft } from './features/calculator/calculatorPersistence'
 import { DebtRecyclingPage } from './features/debt-recycling/DebtRecyclingPage'
 import { formatHeadlineMoney } from './features/displayMoney'
+import { applyView, routes, viewFromPath, type ProductView } from './routes'
+
 const sectionGroups = [
   { label: 'Your situation', sections: [
     ['Household', 'Household'],
@@ -42,13 +44,6 @@ const sectionGroups = [
   { label: 'Your plan', sections: [['Plan', 'Your plan']] },
 ] as const
 type ActiveSection = 'Household' | 'People' | 'Investments' | 'Expenses' | 'Mortgage' | 'Assumptions' | 'Plan'
-type ProductView = 'home' | 'fire' | 'debt-recycling' | 'about'
-
-function viewFromPath(pathname: string): ProductView {
-  if (pathname === '/debt-recycling') return 'debt-recycling'
-  if (pathname === '/about') return 'about'
-  return 'home'
-}
 
 function formatDate(value: string, includeDay = true): string {
   const [year, month, day] = value.split('-').map(Number)
@@ -650,24 +645,31 @@ function App() {
   }[activeSection]
 
   const navigate = (nextView: ProductView, focusTarget = 'main-content') => {
-    const path = ({ home: '/', fire: '/fire', 'debt-recycling': '/debt-recycling', about: '/about' } as const)[nextView]
-    if (window.location.pathname !== path) window.history.pushState({}, '', path)
+    applyView(nextView, 'push')
     setView(nextView)
     focusAfterRender(focusTarget)
   }
+  useLayoutEffect(() => {
+    applyView(viewFromPath(window.location.pathname), 'replace')
+  }, [])
   useEffect(() => {
-    const handlePopState = () => setView(viewFromPath(window.location.pathname))
+    const handlePopState = () => {
+      const nextView = viewFromPath(window.location.pathname)
+      applyView(nextView, 'replace')
+      setView(nextView)
+    }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
   useLayoutEffect(() => {
-    analytics.pageView(view === 'debt-recycling' ? 'debt_recycling' : view)
+    analytics.pageView(routes[view].page)
     if (view === 'fire' && hydratedDraft.fallbackReason !== undefined) {
       analytics.error('saved_draft_unreadable', 'fire')
     }
   }, [view, hydratedDraft.fallbackReason])
   const openMethodology = (focusId: 'fire-methodology' | 'fire-methodology-heading') => {
     analytics.sectionOpened('methodology')
+    applyView('home', 'push')
     setView('home')
     requestAnimationFrame(() => {
       const methodology = document.getElementById('fire-methodology')
@@ -687,6 +689,9 @@ function App() {
         onOpenPrivacy={() => navigate('about', 'privacy-usage-counts')}
       />}
       {view === 'about' && <AboutView {...usageCounts} onUsageCountsChange={updateUsageCounts} />}
+      {view === 'terms' && <main className="about-page" id="main-content" tabIndex={-1}><h1>Terms of use</h1></main>}
+      {view === 'privacy' && <main className="about-page" id="main-content" tabIndex={-1}><h1>Privacy</h1></main>}
+      {view === 'changes' && <main className="about-page" id="main-content" tabIndex={-1}><h1>Changes</h1></main>}
       {view === 'debt-recycling' && <DebtRecyclingPage onOpenChecks={openChecks} />}
       {view === 'fire' && <>
         <div className="calculator-header" id="main-content" tabIndex={-1}>
