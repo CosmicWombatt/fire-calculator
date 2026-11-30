@@ -1,6 +1,12 @@
 import type { UsageCountsChoice } from './consent'
 import { eventUrl, type AnalyticsCalculator, type AnalyticsErrorCode, type AnalyticsPage, type AnalyticsSection } from './events'
 
+export const PRODUCTION_ORIGIN = 'https://ockercalcs.pages.dev'
+
+export function sendsFromOrigin({ dev, origin }: { dev: boolean; origin: string }): boolean {
+  return dev === false && origin === PRODUCTION_ORIGIN
+}
+
 interface AnalyticsOptions {
   send: (url: string) => void
   enabled: boolean

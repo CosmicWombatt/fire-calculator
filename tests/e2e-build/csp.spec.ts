@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, type Page } from '@playwright/test'
-import { test } from './network'
+import { previewOrigin, test } from './network'
 
 const policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://ockercalcs.goatcounter.com/count; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
 
@@ -22,7 +22,7 @@ function readPolicyMeta(page: Page, html: string | null = null) {
 }
 
 test('production HTML and live DOM put the exact CSP after the charset', async ({ page, request }) => {
-  const response = await request.get('/')
+  const response = await request.get(previewOrigin + '/')
   await expect(response).toBeOK()
   const expectedMeta = { contents: [policy], followsCharset: true }
 

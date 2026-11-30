@@ -1,6 +1,8 @@
 import { expect, test as base, type Request } from '@playwright/test'
+import { PRODUCTION_ORIGIN } from '../../src/analytics/track'
 
-export const origin = 'http://127.0.0.1:4173'
+export const previewOrigin = 'http://127.0.0.1:4173'
+export const origin = PRODUCTION_ORIGIN
 export const salary = '123457'
 export const investments = '234568'
 export const loanBalance = '765432'
@@ -59,10 +61,14 @@ export const test = base.extend<{ requests: RecordedRequest[] }>({
       url: request.url(),
       postData: request.postData(),
     }))
-    await context.route('**/*', (route) => {
+    await context.route('**/*', async (route) => {
       const request = route.request()
       const url = new URL(request.url())
-      if (url.origin === origin) return route.continue()
+      if (url.origin === origin) {
+        const response = await route.fetch({ url: previewOrigin + url.pathname + url.search })
+        return route.fulfill({ response })
+      }
+      if (url.origin === previewOrigin) return route.continue()
       if (isAnalyticsRequest(url)) {
         analyticsRequests.push(request)
         return route.fulfill({ status: 200, body: '' })

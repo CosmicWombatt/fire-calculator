@@ -2,7 +2,7 @@ import { afterEach, assertType, describe, expect, it, vi } from 'vitest'
 
 import { browserOptsOut, readUsageCountsChoice, saveUsageCountsChoice } from '../../src/analytics/consent'
 import { eventUrl, pageFromPath, type AnalyticsEvent } from '../../src/analytics/events'
-import { createAnalytics } from '../../src/analytics/track'
+import { createAnalytics, sendsFromOrigin } from '../../src/analytics/track'
 import { sendRequest } from '../../src/analytics/transport'
 
 const endpoint = 'https://ockercalcs.goatcounter.com/count'
@@ -136,6 +136,28 @@ describe('analytics consent', () => {
     expect(saveUsageCountsChoice(true)).toBe(true)
     expect(removeItem).toHaveBeenCalledExactlyOnceWith(storageKey)
     expect(setItem).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('analytics sending origin', () => {
+  it('allows the exact production origin in a production build', () => {
+    expect(sendsFromOrigin({ dev: false, origin: 'https://ockercalcs.pages.dev' })).toBe(true)
+  })
+
+  it('blocks the production origin in development', () => {
+    expect(sendsFromOrigin({ dev: true, origin: 'https://ockercalcs.pages.dev' })).toBe(false)
+  })
+
+  it.each([
+    'http://127.0.0.1:4173',
+    'http://localhost:4173',
+    'https://abc123.ockercalcs.pages.dev',
+    'http://ockercalcs.pages.dev',
+    'https://ockercalcs.pages.dev:8443',
+    'https://ockercalcs.pages.dev.example.com',
+    'null',
+  ])('blocks %s in a production build', (origin) => {
+    expect(sendsFromOrigin({ dev: false, origin })).toBe(false)
   })
 })
 

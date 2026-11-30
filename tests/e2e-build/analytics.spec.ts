@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { editDebtRecyclingInputs, editFireInputs, waitForCurrent } from './calculatorActions'
-import { isAnalyticsRequest, sentinels, test, type RecordedRequest } from './network'
+import { isAnalyticsRequest, previewOrigin, sentinels, test, type RecordedRequest } from './network'
 
 function expectSequence(requests: RecordedRequest[], expected: string[]) {
   return expect.poll(() => requests
@@ -12,6 +12,27 @@ function expectSequence(requests: RecordedRequest[], expected: string[]) {
 function goHome(page: Page) {
   return page.getByRole('button', { name: 'Home', exact: true }).click()
 }
+
+test('the Vite preview origin sends no usage counts', async ({ page, requests }) => {
+  await page.goto(previewOrigin + '/')
+  await page.getByRole('button', { name: 'Open FIRE Planner', exact: true }).click()
+  await waitForCurrent(page)
+  await editFireInputs(page)
+  await page.locator(':focus').blur()
+  await waitForCurrent(page)
+
+  const importantAssumptions = page.locator('summary').filter({ hasText: /^Important assumptions$/ })
+  await importantAssumptions.click()
+  await expect(importantAssumptions.locator('..')).toHaveJSProperty('open', true)
+
+  await page.getByRole('button', { name: 'Debt Recycling', exact: true }).click()
+  await expect(page).toHaveURL(previewOrigin + '/debt-recycling')
+  await page.getByRole('button', { name: 'About', exact: true }).click()
+  await expect(page).toHaveURL(previewOrigin + '/about')
+
+  await page.waitForTimeout(300)
+  expect(requests.map(({ url }) => new URL(url)).filter(isAnalyticsRequest)).toEqual([])
+})
 
 async function seedDraft(page: Page, requests: RecordedRequest[], key: string, value: string) {
   await page.goto('/')

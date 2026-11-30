@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test'
+import { PRODUCTION_ORIGIN } from './src/analytics/track'
 
 export default defineConfig({
   timeout: 30_000,
@@ -12,7 +13,7 @@ export default defineConfig({
     {
       name: 'build',
       testDir: './tests/e2e-build',
-      use: { baseURL: 'http://127.0.0.1:4173' },
+      use: { baseURL: PRODUCTION_ORIGIN },
     },
   ],
   webServer: [
