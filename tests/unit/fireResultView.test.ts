@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { MODEL_VERSION } from '../../src/engine'
+import { assessRuleCurrency, MODEL_VERSION } from '../../src/engine'
 import { buildSecondaryFireResultView, capitalBreakdownUnavailable, solverFailureLines } from '../../src/features/calculator/fireResultView'
 import type { FireResult } from '../../src/types/result'
 import type { ProjectionMonth } from '../../src/types/projection'
@@ -62,6 +62,7 @@ function resultWithGap(signedGap: number, positiveAtFire: number): FireResult {
     sequenceOfReturns: null,
     validation: { authoritativeRetirementSimulationValidated: true },
     ruleSetSummary: emptyRuleSetSummary('2026-01-01', '2060-01-01'),
+    ruleCurrency: assessRuleCurrency('2026-01-01'),
     assumptionsSummary: {}, warnings: [], firstUnfundedMonthInProjection: null, projection: [],
   }
 }

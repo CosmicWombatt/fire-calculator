@@ -10,6 +10,7 @@ import type { ProjectionMonth } from '../types/projection'
 import type { FireCapitalRequirement, FireResult, RuleSetSummary } from '../types/result'
 import type { ModelWarning } from '../types/warnings'
 import { buildWorkingAccumulationPath, type AccumulationMedicareLevyCalculator, type WorkingAccumulationMonth, type WorkingAccumulationPath } from './accumulate'
+import { assessRuleCurrency } from './assessRuleCurrency'
 import { searchEarliestFireDate, type CandidateFireSearchDiagnostics, type CandidateRetirementFeasibilityEvaluator } from './candidateFireSearch'
 import { addCalendarMonths, calculateExactAge, calendarMonthsBetween, compareISODates, firstDayOfMonth, getMonthTargetAgeReached, getProjectionStartMonth } from './dates'
 import type { FireCapitalRequirementCalculation } from './fireCapitalRequirement'
@@ -27,6 +28,7 @@ import { buildWorkingProjectionLedger } from './workingProjectionLedger'
 import { buildRetirementProjectionLedger } from './retirementProjectionLedger'
 
 type FirePlanRuleRepository = RuleRepository<ResidentIncomeTaxRuleSet, SuperRuleSet, PensionRuleSet>
+type FireProjectionResult = Omit<FireResult, 'ruleCurrency'>
 
 export interface CalculateFirePlanOptions {
   rules?: FirePlanRuleRepository
@@ -46,6 +48,18 @@ export class FireInputValidationError extends Error {
 }
 
 export function calculateFirePlan(inputs: FireInputs, options: CalculateFirePlanOptions = {}): FireResult {
+  const result = projectFirePlan(inputs, options)
+  const ruleCurrency = assessRuleCurrency(result.asOfDate)
+  if (ruleCurrency.overdue) {
+    result.warnings.push({
+      code: 'RULES_REFRESH_OVERDUE',
+      message: 'Government rules may be out of date',
+    })
+  }
+  return { ...result, ruleCurrency }
+}
+
+function projectFirePlan(inputs: FireInputs, options: CalculateFirePlanOptions): FireProjectionResult {
   const inputValidation = validateInputs(inputs, options.rules)
   if (!inputValidation.valid) throw new FireInputValidationError(inputValidation.errors)
 
@@ -492,7 +506,7 @@ function buildNoStrategyReadyResult(input: {
   strategySimulationsExecuted: number
   common: Pick<FireResult, 'concessionalCapHeadroomRealByPerson'>
   warnings: ModelWarning[]
-}): FireResult {
+}): FireProjectionResult {
   const warnings = mergeWarnings(input.warnings, [
     ...input.thresholdValidation.warnings,
     ...(input.thresholdValidation.retirementSimulation?.warnings ?? []),

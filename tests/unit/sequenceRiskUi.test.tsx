@@ -6,7 +6,7 @@ import { YourPlanSection } from '../../src/features/calculator/YourPlanSection'
 import { FireOutcome } from '../../src/App'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import { householdDraftFromInputs, prepareFireInputs } from '../../src/features/calculator/householdDraft'
-import { calculateFirePlan, MODEL_VERSION } from '../../src/engine'
+import { assessRuleCurrency, calculateFirePlan, MODEL_VERSION } from '../../src/engine'
 import type {
   FireResult,
   ProjectionMonth,
@@ -63,6 +63,7 @@ function fireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
     sequenceOfReturns: null,
     validation: { authoritativeRetirementSimulationValidated: true },
     ruleSetSummary: emptyRuleSetSummary('2026-01-01', '2080-01-01'),
+    ruleCurrency: assessRuleCurrency('2026-01-01'),
     assumptionsSummary: { retirementCashReserveMonths: 24 },
     warnings: [],
     firstUnfundedMonthInProjection: null,

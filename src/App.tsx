@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 
 import { analytics, changeUsageCounts, usageCountsStatus } from './analytics'
 import ockerCalcsLogo from './assets/brand/ocker-calcs-logo.png'
-import { calculateExactAge, type FireInputs, type FireResult, type ModelWarning } from './engine'
+import { calculateExactAge, type FireInputs, type FireResult, type ModelWarning, type ModelWarningCode } from './engine'
 import type { CalculationPhase } from './features/calculator/calculationLifecycle'
 import { exampleInputs } from './features/calculator/exampleInputs'
 import { buildFireProjectionCsv, buildFireScenarioSummary, fireExportFileName, type FireExportKind } from './features/calculator/fireExport'
@@ -359,7 +359,7 @@ function ImportantAssumptions({ result, lines }: { result: FireResult; lines: re
     'NEGATIVE_INVESTABLE_SURPLUS',
   ])
   const displayWarnings = result.warnings.filter(({ code }, index, warnings) =>
-    warnings.findIndex((warning) => warning.code === code) === index,
+    code !== 'RULES_REFRESH_OVERDUE' && warnings.findIndex((warning) => warning.code === code) === index,
   )
   const attention = displayWarnings.filter(({ code }) => attentionCodes.has(code))
   const notes = displayWarnings.filter(({ code }) => !attentionCodes.has(code) && code !== 'RULES_PROJECTED_BEYOND_KNOWN_HORIZON')
@@ -390,7 +390,7 @@ function ImportantAssumptions({ result, lines }: { result: FireResult; lines: re
   </div>
 }
 
-function warningTitle(code: string): string {
+function warningTitle(code: ModelWarningCode): string {
   return ({
     DIV293_APPLIES: 'Additional tax applies to concessional super contributions',
     DIV296_NOT_MODELLED: 'Tax on large super balances is not included',
@@ -403,9 +403,10 @@ function warningTitle(code: string): string {
     SOLVER_FAILED_TO_BRACKET: 'This result could not be verified reliably',
     UNSUPPORTED_RULE_INDEXATION: 'A future government value could not be estimated',
     RULES_PROJECTED_BEYOND_KNOWN_HORIZON: 'Future government values are estimated',
+    RULES_REFRESH_OVERDUE: 'Government rules may be out of date',
     NEGATIVE_INVESTABLE_SURPLUS: 'Working cash flow is negative',
     CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED: 'Some minimum-rate CGT exemptions are not modelled',
-  } as Record<string, string>)[code] ?? 'Calculation issue'
+  } satisfies Record<ModelWarningCode, string>)[code] ?? 'Calculation issue'
 }
 
 function warningDetail(warning: ModelWarning): string {
@@ -419,12 +420,13 @@ function warningDetail(warning: ModelWarning): string {
     AGE_PENSION_RATE_INDEXATION_APPROXIMATED: 'Rates are projected using your inflation assumption at normal adjustment dates.',
     AGE_PENSION_RESIDENCE_ASSUMED: 'Check that your household meets the residence rules.',
     RULES_PROJECTED_BEYOND_KNOWN_HORIZON: 'Values beyond published schedules use the method shown under Government values used.',
+    RULES_REFRESH_OVERDUE: 'Government rules may be out of date',
     NEGATIVE_INVESTABLE_SURPLUS: 'Income after tax is below current spending and commitments, so accessible investments reduce while you are working.',
     AUTHORITATIVE_SIMULATION_INCONSISTENCY: 'Part of this result could not be checked reliably. Review the inputs before relying on it.',
     SOLVER_FAILED_TO_BRACKET: 'A reliable retirement funding requirement could not be found for these inputs.',
     UNSUPPORTED_RULE_INDEXATION: 'A required future government value could not be estimated using a supported method.',
     CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED: 'The simplified future-CGT calculation may not reproduce exemptions available in some circumstances, including relevant Age Pension cases.',
-  } as Record<string, string>)[code] ?? 'Part of this result could not be calculated reliably. Review the inputs before relying on this result.'
+  } satisfies Record<ModelWarningCode, string>)[code] ?? 'Part of this result could not be calculated reliably. Review the inputs before relying on this result.'
 }
 
 function ProductHeader({ view, onNavigate }: { view: ProductView; onNavigate: (view: ProductView) => void }) {

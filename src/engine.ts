@@ -7,6 +7,8 @@ import type { FireInputs } from './types/inputs'
 import type { FireResult } from './types/result'
 export { getMaximumModelledExtraContribution } from './super/maximumModelledExtraContribution'
 export { calculateExactAge } from './model/dates'
+export { assessRuleCurrency } from './model/assessRuleCurrency'
+export { RULE_REFRESH, type RuleRefreshMetadata } from './rules/refresh'
 export { MODEL_VERSION } from './model/modelVersion'
 export { buildProjectionExport, buildProjectionYears } from './model/projectionYears'
 export type { LedgerAccountYear, ProjectionExportRow, ProjectionYear } from './model/projectionYears'
@@ -35,6 +37,8 @@ export type {
   AssumptionsSummary,
   FireCapitalRequirement,
   FireResult,
+  RuleCurrency,
+  RuleCurrencyReason,
   RuleFamily,
   RuleResolutionSummary,
   RuleSetSummary,

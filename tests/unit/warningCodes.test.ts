@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { assessRuleCurrency, calculateFirePlan as calculateFirePlanFromEngine } from '../../src/engine'
+import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import { buildWorkingAccumulationPath } from '../../src/model/accumulate'
 import * as authoritativeCapital from '../../src/model/authoritativeCapitalRequirement'
 import { calculateFirePlan } from '../../src/model/calculateFirePlan'
@@ -317,6 +319,32 @@ const cases = {
       expect(failed.fireNumberTodayReal).toBeNull()
       expect(bracketed.fireNumberTodayReal).toBeGreaterThan(0)
       expectPair(code, failed, bracketed)
+    })
+  },
+  RULES_REFRESH_OVERDUE: () => {
+    const code = 'RULES_REFRESH_OVERDUE'
+
+    it.each([
+      ['2027-03-19', false, 0],
+      ['2027-03-20', true, 1],
+    ] as const)('reports rule currency for the FIRE example on %s', (asOfDate, overdue, warningCount) => {
+      const result = calculateFirePlanFromEngine({ ...exampleInputs, asOfDate })
+
+      expect(result.ruleCurrency).toEqual(assessRuleCurrency(asOfDate))
+      expect(result.ruleCurrency.overdue).toBe(overdue)
+      expect(codes(result).filter((warningCode) => warningCode === code)).toHaveLength(warningCount)
+      expect(result.projection.flatMap(codes)).not.toContain(code)
+    }, 30_000)
+
+    it('reports overdue rules once when there is no FIRE date', () => {
+      const asOfDate = '2027-03-20'
+      const result = calculateFirePlan({ ...noFireInputs(), asOfDate })
+
+      expect(result.fireDate).toBeNull()
+      expect(result.ruleCurrency).toEqual(assessRuleCurrency(asOfDate))
+      expect(result.ruleCurrency.overdue).toBe(true)
+      expect(codes(result).filter((warningCode) => warningCode === code)).toHaveLength(1)
+      expect(result.projection.flatMap(codes)).not.toContain(code)
     })
   },
 } satisfies Record<ModelWarningCode, () => void>
