@@ -383,6 +383,7 @@ test('renders the agreed primary hierarchy and revised input copy', async ({ pag
     'dr-results__header',
     'dr-outcome-grid',
     'dr-comparison-date',
+    'about-estimates',
     'dr-wealth-chart result-chart',
     'dr-details',
   ])

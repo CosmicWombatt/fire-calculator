@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 
 import { analytics, changeUsageCounts, usageCountsStatus } from './analytics'
 import ockerCalcsLogo from './assets/brand/ocker-calcs-logo.png'
-import { calculateExactAge, type FireInputs, type FireResult, type ModelWarning, type ModelWarningCode } from './engine'
+import { calculateExactAge, RULE_REFRESH, type FireInputs, type FireResult, type ModelWarning, type ModelWarningCode } from './engine'
 import type { CalculationPhase } from './features/calculator/calculationLifecycle'
 import { exampleInputs } from './features/calculator/exampleInputs'
 import { buildFireProjectionCsv, buildFireScenarioSummary, fireExportFileName, type FireExportKind } from './features/calculator/fireExport'
@@ -30,6 +30,9 @@ import { YourPlanSection } from './features/calculator/YourPlanSection'
 import { clearCalculatorDraft, loadCalculatorDraftLoadState, saveCalculatorDraft } from './features/calculator/calculatorPersistence'
 import { DebtRecyclingPage } from './features/debt-recycling/DebtRecyclingPage'
 import { formatHeadlineMoney } from './features/displayMoney'
+import { AboutTheseEstimates, MoneysmartLink, RelianceStatement } from './features/AboutTheseEstimates'
+import { focusAfterRender } from './features/focusAfterRender'
+import { formatDate } from './features/formatDate'
 import { applyView, routes, viewFromPath, type ProductView } from './routes'
 
 const sectionGroups = [
@@ -44,14 +47,6 @@ const sectionGroups = [
   { label: 'Your plan', sections: [['Plan', 'Your plan']] },
 ] as const
 type ActiveSection = 'Household' | 'People' | 'Investments' | 'Expenses' | 'Mortgage' | 'Assumptions' | 'Plan'
-
-function formatDate(value: string, includeDay = true): string {
-  const [year, month, day] = value.split('-').map(Number)
-  const formatted = new Intl.DateTimeFormat('en-AU', {
-    day: includeDay ? 'numeric' : undefined, month: 'short', year: 'numeric', timeZone: 'UTC',
-  }).format(new Date(Date.UTC(year!, month! - 1, day!)))
-  return includeDay ? formatted : formatted.replace(/^Sept /, 'Sep ')
-}
 
 function formatTimeToFire(asOfDate: string, fireDate: string): string {
   const [asYear, asMonth] = asOfDate.split('-').map(Number)
@@ -260,6 +255,12 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
     error: 'Calculation failed — showing the previous result.',
   }[phase]
 
+  const aboutEstimates = <AboutTheseEstimates
+    calculator="fire"
+    ruleCurrency={result.ruleCurrency}
+    focusId="important-assumptions-summary"
+  />
+
   if (result.fireDate === null) {
     return (
       <section className="results-panel" aria-labelledby="result-heading">
@@ -274,6 +275,7 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
         ) : (
           <p className="results-panel__context">Your retirement strategy is ready from {formatDate(result.strategyReadyDate)}, but no final planned retirement date is found within the current plan horizon.</p>
         )}
+        {aboutEstimates}
         <PlanningContext result={result} />
         <ProjectionByYear result={result} />
         <ImportantAssumptions result={result} lines={assumptionLines} />
@@ -323,6 +325,7 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
         )}
       </div>
 
+      {aboutEstimates}
       <SecondaryFireResults result={result} />
       <PlanningContext result={result} />
       <ProjectionByYear result={result} />
@@ -377,13 +380,12 @@ function ImportantAssumptions({ result, lines }: { result: FireResult; lines: re
     <details onToggle={(event) => {
       if (event.currentTarget.open && event.target === event.currentTarget) analytics.sectionOpened('important_assumptions')
     }}>
-      <summary><span>Important assumptions</span></summary>
+      <summary id="important-assumptions-summary"><span>Important assumptions</span></summary>
       <div className="important-assumptions__body">
       {notes.length > 0 && <ul className="model-warning-list">{notes.map((warning) => <li key={`${warning.code}-${warning.message}`}><strong>{warningTitle(warning.code)}</strong><span>{warningDetail(warning)}</span></li>)}</ul>}
       <ul className="assumption-list">
         {lines.map((line) => <li key={line}>{line}</li>)}
       </ul>
-      <p className="reliance-note">These results are estimates based on your inputs and assumptions. They can change if your circumstances, the assumptions or future government rules change. This calculator does not recommend any financial product. For personal tax or financial-product decisions, consider advice from an appropriately licensed professional.</p>
       </div>
     </details>
     <GovernmentValuesUsed summary={result.ruleSetSummary} onOpen={() => analytics.sectionOpened('government_values')} />
@@ -461,10 +463,6 @@ function ProductHeader({ view, onNavigate }: { view: ProductView; onNavigate: (v
   </header>
 }
 
-function focusAfterRender(id = 'main-content') {
-  requestAnimationFrame(() => document.getElementById(id)?.focus())
-}
-
 function HomeView({ onOpenFire, onOpenDebtRecycling, onOpenPrivacy }: {
   onOpenFire: () => void
   onOpenDebtRecycling: () => void
@@ -510,7 +508,9 @@ export function AboutView({ browserOptOut, checked, saved, onUsageCountsChange }
     <p className="eyebrow">About</p>
     <h1>About these calculators</h1>
     <p>This site provides Australian financial planning calculators for exploring possible outcomes using your own figures and assumptions.</p>
-    <p>Calculator drafts are stored in this browser. Results are estimates and should not be relied on alone for financial-product or tax decisions.</p>
+    <RelianceStatement lastConfirmedRefresh={RULE_REFRESH.lastConfirmedRefresh} />
+    <MoneysmartLink />
+    <p>Calculator drafts are stored in this browser.</p>
     <section className="privacy-usage-counts" id="privacy-usage-counts" aria-labelledby="privacy-usage-counts-heading" tabIndex={-1}>
       <h2 id="privacy-usage-counts-heading">Privacy and usage counts</h2>
       <p>This site counts page visits, the website that linked to it (if any), which result sections are opened, exports, resets and errors, to see how the calculators are used. The figures you enter, your results and your household details are never sent. No cookies are used, and nothing that identifies you is stored on this device. The counts go to GoatCounter, which stores them in Finland and Germany. GoatCounter records the visitor's country, but doesn't store IP addresses, and it forgets which browser sent a count after 8 hours.</p>

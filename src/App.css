@@ -626,7 +626,8 @@ div.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 
 .model-warning-list, .assumption-list { margin: 0 0 12px; padding-left: 20px; }
 .model-warning-list li { margin-bottom: 8px; }
 .model-warning-list strong, .model-warning-list span { display: block; }
-.model-warning-list strong { color: var(--warning); font-size: .72rem; letter-spacing: .03em; }
+.model-warning-list strong, .rule-currency-notice strong { color: var(--warning); }
+.model-warning-list strong { font-size: .72rem; letter-spacing: .03em; }
 .rule-provenance { min-width: 0; overflow-wrap: anywhere; font-size: .84rem; }
 .rule-provenance summary { cursor: pointer; color: var(--brand-navy); font-weight: 650; }
 .important-assumptions > .rule-provenance > summary { display: list-item; align-content: center; }
@@ -653,7 +654,18 @@ div.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 
 .rule-provenance td { white-space: nowrap; }
 .rule-provenance ul { margin: 8px 0 0; padding-left: 20px; }
 .rule-provenance li + li { margin-top: 6px; }
-.reliance-note { margin: 12px 0 0; }
+.about-estimates {
+  max-width: 680px; margin-top: 24px; color: var(--color-text); font-size: 16px; line-height: 1.5;
+}
+.about-estimates h3 { margin: 0; color: var(--brand-navy); font-size: 18px; }
+.about-estimates > p { margin-top: 8px; }
+.about-estimates__limits a { white-space: nowrap; }
+.estimate-link { color: var(--brand-navy); }
+.estimate-link:hover { color: var(--brand-navy-hover); }
+.rule-currency-notice {
+  margin-top: 12px; padding: 10px 12px; border-left: 3px solid var(--warning); background: var(--warning-soft);
+}
+.rule-currency-notice p { margin-top: 4px; }
 
 .dr-workspace { display: grid; grid-template-columns: minmax(420px, .78fr) minmax(620px, 1.22fr); align-items: start; }
 .dr-inputs, .dr-results { min-width: 0; padding: 32px; }
@@ -770,6 +782,8 @@ div.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 
   .workspace { display: block !important; }
   .dr-workspace { display: block; }
   .results-panel { position: static !important; max-height: none !important; overflow: visible !important; }
+  .about-estimates h3 { break-after: avoid; }
+  .rule-currency-notice { break-inside: avoid; }
   .results-panel > .projection-by-year { max-width: none; }
   .projection-by-year__body, .dr-yearly-breakdown__body { display: block; }
   :is(.projection-by-year__body, .dr-yearly-breakdown__body) > * + * { margin-top: 8pt; }

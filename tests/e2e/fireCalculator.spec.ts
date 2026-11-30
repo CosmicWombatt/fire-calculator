@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
+import { assessRuleCurrency } from '../../src/engine'
 import { CALCULATOR_STORAGE_KEY, serializeCalculatorDraft } from '../../src/features/calculator/calculatorPersistence'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import { householdDraftFromInputs } from '../../src/features/calculator/householdDraft'
@@ -24,7 +25,7 @@ async function mockFireWorkerClient(page: Page): Promise<void> {
 }
 
 async function resolveNoFireResult(page: Page): Promise<void> {
-  await page.evaluate(() => window.fireWorkerRequests.at(-1)!.resolve({
+  await page.evaluate((ruleCurrency) => window.fireWorkerRequests.at(-1)!.resolve({
     asOfDate: '2026-08-01',
     modelVersion: '2026.11.0',
     projectionEndDate: '2082-04-01',
@@ -35,8 +36,9 @@ async function resolveNoFireResult(page: Page): Promise<void> {
     superAccessByPerson: {},
     projection: [],
     ruleSetSummary: {},
+    ruleCurrency,
     warnings: [],
-  }))
+  }), assessRuleCurrency('2026-08-01'))
 }
 
 async function waitForRecalculation(page: Page): Promise<void> {
@@ -92,7 +94,9 @@ test('restores an invalid draft without submitting a fallback to the worker', as
 test('marks a retained No FIRE result pending on edit and clears it on reset', async ({ page }) => {
   await mockFireWorkerClient(page)
   await openFirePlanner(page)
+  const estimates = page.getByRole('region', { name: 'About these estimates', exact: true })
   await expect(page.getByRole('heading', { name: 'Calculating results' })).toBeVisible()
+  await expect(estimates).toHaveCount(0)
   await resolveNoFireResult(page)
   const status = page.locator('.results-panel').getByRole('status')
   await expect(status.getByText('Results up to date', { exact: true })).toBeVisible()
@@ -117,12 +121,14 @@ test('marks a retained No FIRE result pending on edit and clears it on reset', a
   expect(statusAfterEdit.announcement).toBe('Update pending. Previous results are shown.')
 
   await expect(status).toHaveAttribute('data-phase', 'calculating')
+  await expect(estimates).toBeVisible()
   const requestsBeforeReset = await page.evaluate(() => window.fireWorkerRequests.length)
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Reset calculator to example figures' }).click()
   await expect(page.getByRole('heading', { name: 'Calculating results' })).toBeVisible()
   await expect(status.getByText('Calculating', { exact: true })).toBeVisible()
   await expect(page.locator('.result-freshness')).toHaveCount(0)
+  await expect(estimates).toHaveCount(0)
   expect(await page.evaluate(() => window.fireWorkerRequests.length)).toBe(requestsBeforeReset + 1)
   await page.evaluate(() => window.fireWorkerRequests.at(-2)!.resolve({}))
   await expect(page.getByRole('heading', { name: 'Calculating results' })).toBeVisible()
@@ -284,6 +290,7 @@ test('renders the approved result order and inspectable chart decompositions', a
   await expect(page.locator('body')).not.toContainText('Model current')
   expect(await page.locator('.results-panel h2, .results-panel h3, .important-assumptions > details > summary').allTextContents()).toEqual([
     'Financial independence',
+    'About these estimates',
     'Investments needed when you retire',
     'Retirement funding after super becomes available',
     'Retirement assets',
@@ -312,6 +319,7 @@ test('renders the approved result order and inspectable chart decompositions', a
   const hierarchy = await page.locator('.results-panel').evaluate((panel) => {
     const targets: Array<[string, string]> = [
       ['.fire-result__label', 'Estimated retirement date'],
+      ['h3', 'About these estimates'],
       ['h3', 'Investments needed when you retire'],
       ['h3', 'Retirement funding after super becomes available'],
       ['h3', 'Retirement assets'],

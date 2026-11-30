@@ -34,6 +34,7 @@ import { MoneyInput, PercentInput } from '../calculator/NumericInput'
 import { localTodayISODate } from '../calculator/sessionDate'
 import { formatDetailMoney, formatHeadlineMoney, formatSignedDetailMoney } from '../displayMoney'
 import { downloadFile } from '../downloadFile'
+import { AboutTheseEstimates } from '../AboutTheseEstimates'
 import {
   debtRecyclingInputFromDraft,
   defaultDebtRecyclingDraft,
@@ -229,6 +230,11 @@ export function DebtRecyclingResults({ result, input, phase, announcement, onOpe
       <article className={winningIds.has('debt-recycle') ? 'dr-outcome-card--best' : undefined}><div className="dr-outcome-card__heading"><h3>Debt recycle</h3>{winningIds.has('debt-recycle') && <span>Highest projected</span>}</div><strong>{formatHeadlineMoney(selectedDr.result.afterTaxStrategyWealthReal)}</strong><p>{formatSignedDetailMoney(selectedDr.afterTaxWealthDifferenceVsOffsetReal)} vs Prioritise offset</p><dl className="dr-card-metadata"><div><dt>Loan split strategy</dt><dd>{selectedApproach}</dd></div><div><dt>Direct investments</dt><dd>{ownershipLabel(selectedDr.directOwnership)}</dd></div><div><dt>Debt-recycled investments</dt><dd>{ownershipLabel(selectedDr.debtRecyclingOwnership)}</dd></div></dl></article>
     </div>
     <div className="dr-comparison-date"><span>Compared at</span><strong>{formatMonth(result.comparisonDate)}</strong><small>All three strategies use the same comparison date: the first 12-month anniversary on or after the baseline scheduled mortgage payoff month.</small></div>
+    <AboutTheseEstimates
+      calculator="debt_recycling"
+      ruleCurrency={result.ruleCurrency}
+      focusId="dr-assumptions-and-limitations"
+    />
     <DebtRecyclingWealthChart series={chartSeries} />
     <details className="dr-details" onToggle={(event) => {
       if (event.currentTarget.open && event.target === event.currentTarget) analytics.sectionOpened('details')
@@ -263,7 +269,7 @@ export function DebtRecyclingResults({ result, input, phase, announcement, onOpe
         </details>
         <DebtRecyclingYears series={result.selectedWealthSeries} />
         <GovernmentValuesUsed summary={result.ruleSetSummary} />
-        <section><h3>Assumptions and limitations</h3><ul><li>All three strategies start with the same allocatable cash and monthly excess cash and use the same comparison date.</li><li>Returns are deterministic assumptions, home value is excluded, and lender split fees, brokerage and administration are not modelled.</li><li>The calculator assumes recycled borrowing is kept separate and used only for the modelled investments. It does not determine whether interest on your actual loan is tax deductible.</li><li>Fixed strategies use repeated equal-sized loan splits plus a final residual. Stepped uses at most one $25k, $50k, $100k, $200k, $400k and higher standard split, plus a final residual where required.</li><li>Normal Stepped progression uses another $25k of fresh cash plus eligible lower-rung sale proceeds to carry into the next higher planned split. Every carry holding must be more than 12 months old; otherwise, or when funding is insufficient, cash waits rather than creating a duplicate split.</li><li>The final remainder keeps the loan structure equal to the actual loan balance without duplicate split sizes. It may require more than $25k of fresh cash at the end.</li><li>CGT on investments still held assumes eventual sale after employment income has ceased. An actual Stepped sale uses the entered taxable income for that owner.</li><li>Loan splits required is a structural model indicator, not a guarantee of lender product limits, minimum split sizes or account administration.</li></ul></section>
+        <section><h3 id="dr-assumptions-and-limitations" tabIndex={-1}>Assumptions and limitations</h3><ul><li>All three strategies start with the same allocatable cash and monthly excess cash and use the same comparison date.</li><li>Returns are deterministic assumptions, home value is excluded, and lender split fees, brokerage and administration are not modelled.</li><li>The calculator assumes recycled borrowing is kept separate and used only for the modelled investments. It does not determine whether interest on your actual loan is tax deductible.</li><li>Fixed strategies use repeated equal-sized loan splits plus a final residual. Stepped uses at most one $25k, $50k, $100k, $200k, $400k and higher standard split, plus a final residual where required.</li><li>Normal Stepped progression uses another $25k of fresh cash plus eligible lower-rung sale proceeds to carry into the next higher planned split. Every carry holding must be more than 12 months old; otherwise, or when funding is insufficient, cash waits rather than creating a duplicate split.</li><li>The final remainder keeps the loan structure equal to the actual loan balance without duplicate split sizes. It may require more than $25k of fresh cash at the end.</li><li>CGT on investments still held assumes eventual sale after employment income has ceased. An actual Stepped sale uses the entered taxable income for that owner.</li><li>Loan splits required is a structural model indicator, not a guarantee of lender product limits, minimum split sizes or account administration.</li></ul></section>
         <DebtRecyclingExport result={result} input={input} phase={phase} />
         <button type="button" className="text-action" onClick={onOpenChecks}>How the calculators have been checked</button>
       </div>

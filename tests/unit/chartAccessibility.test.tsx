@@ -5,6 +5,7 @@ import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import { SecondaryFireResults } from '../../src/features/calculator/SecondaryFireResults'
 import { DebtRecyclingResults } from '../../src/features/debt-recycling/DebtRecyclingPage'
 import { debtRecyclingInputFromDraft, defaultDebtRecyclingDraft } from '../../src/features/debt-recycling/debtRecyclingDraft'
+import { presentValueSentence, relianceStatement } from '../helpers/estimateCopy'
 import { calculateDebtRecyclingScenarioMatrix } from '../../src/model/debtRecyclingScenarioMatrix'
 
 function expectSilentReadout(chart: string): void {
@@ -30,14 +31,34 @@ it('names the FIRE retirement charts and gives their silent readouts the slider 
 
 describe('Debt Recycling results accessibility', () => {
   let html: string
+  let overdueHtml: string
 
   beforeAll(() => {
     const submission = debtRecyclingInputFromDraft(defaultDebtRecyclingDraft, '2026-08-01')
     expect.assert(submission.valid)
-    const result = calculateDebtRecyclingScenarioMatrix(submission.input)
-    html = renderToStaticMarkup(
-      <DebtRecyclingResults result={result} input={submission.input} phase="current" announcement="Results updated." onOpenChecks={() => undefined} />,
-    )
+    const { input } = submission
+    const result = calculateDebtRecyclingScenarioMatrix(input)
+    function render(lastConfirmedRefresh: string, overdue: boolean) {
+      const ruleCurrency = { ...result.ruleCurrency, lastConfirmedRefresh, overdue }
+      return renderToStaticMarkup(
+        <DebtRecyclingResults result={{ ...result, ruleCurrency }} input={input} phase="current" announcement="Results updated." onOpenChecks={() => undefined} />,
+      ).replaceAll('&#x27;', "'")
+    }
+    html = render('2026-11-25', false)
+    overdueHtml = render('2027-03-01', true)
+  })
+
+  it('shows the reliance statement without the FIRE present-value sentence', () => {
+    expect(html).toMatch(/<h3[^>]*>About these estimates<\/h3>/)
+    expect(html).toContain(relianceStatement('25 November 2026'))
+    expect(html).not.toContain(presentValueSentence)
+    expect(html).not.toContain('Government rules may be out of date')
+  })
+
+  it('shows the result refresh date in the Debt Recycling reliance statement and overdue notice', () => {
+    expect(overdueHtml).toContain(relianceStatement('1 March 2027'))
+    expect(overdueHtml).toContain('Government rules may be out of date')
+    expect(overdueHtml).toContain('The government rules were last checked on 1 March 2027. Tax or Medicare rules may have changed since then, so these results may not match the rules now in force.')
   })
 
   it('gives the wealth chart slider the date shown in the silent readout', () => {
