@@ -66,8 +66,8 @@ summary { min-height: 40px; }
 .landing-page, .about-page { max-width: 960px; min-height: calc(100vh - 89px); padding: 48px 32px 64px; margin: 0 auto; }
 .landing-page__intro h1, .about-page h1 { margin-top: 6px; color: var(--brand-navy); font-size: 28px; line-height: 1.2; }
 .landing-page__intro > p:last-child, .about-page > p, .privacy-usage-counts p, .calculator-checks :is(p, ul) { max-width: 720px; margin-top: 10px; color: var(--color-text-muted); font-size: 16px; line-height: 1.55; }
-.calculator-directory, .fire-methodology, .privacy-usage-counts, .calculator-checks { margin-top: 40px; }
-.calculator-directory > h2, .fire-methodology h2, .privacy-usage-counts h2, .calculator-checks h2 { color: var(--brand-navy); font-size: 18px; }
+.calculator-directory, .fire-methodology, .calculator-checks { margin-top: 40px; }
+.calculator-directory > h2, .fire-methodology h2, .calculator-checks h2 { color: var(--brand-navy); font-size: 18px; }
 .calculator-checks h3 { margin-top: 18px; color: var(--brand-navy); font-size: 16px; }
 .calculator-checks ul { padding-inline-start: 20px; }
 .calculator-checks li + li { margin-top: 4px; }
@@ -85,8 +85,8 @@ summary { min-height: 40px; }
 .primary-action { min-height: 40px; padding: 9px 14px; flex: 0 0 auto; border: 1px solid var(--brand-navy); border-radius: var(--radius-control); color: white; background: var(--brand-navy); font-weight: 650; }
 .primary-action:hover { background: var(--brand-navy-hover); }
 .local-data { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--color-border); color: var(--color-text-muted); font-size: 13px; }
-.local-data .text-action { padding: 0; text-decoration: underline; }
-.local-data .text-action:hover { color: var(--brand-orange-hover); }
+.local-data a { min-height: 40px; display: inline-flex; align-items: center; color: var(--brand-navy); font-weight: 650; }
+.local-data a:hover { color: var(--brand-orange-hover); }
 .example-scenario {
   padding: 10px 24px; display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline;
   border-bottom: 1px solid var(--color-border); font-size: 13px; line-height: 1.4;
@@ -535,7 +535,7 @@ div.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 
   .product-header { min-height: 72px; padding: 14px 16px; }
   .product-nav--desktop { display: none; }
   .product-menu { display: block; }
-  summary, .example-figures summary, .example-figures-link, .text-action, .expense-remove, .calculator-entry__actions a, .expense-behaviour label { min-height: 44px; }
+  summary, .example-figures summary, .example-figures-link, .text-action, .expense-remove, .calculator-entry__actions a, .expense-behaviour label, .local-data a { min-height: 44px; }
   .workspace { display: block; }
   .section-nav {
     padding: 10px 16px; display: flex; overflow-x: auto;

@@ -9,7 +9,7 @@ export const REPORT_PROBLEM_URL = `mailto:${contactAddress}?subject=Ocker%20Calc
 
 type Navigate = (view: ProductView) => void
 
-function RouteLink({ to, onFollow, children }: {
+export function RouteLink({ to, onFollow, children }: {
   to: ProductView
   onFollow: () => void
   children: ReactNode
@@ -66,6 +66,58 @@ export function TermsPage({ onNavigate, onOpenChecks }: { onNavigate: Navigate; 
 
     <h2>Changes to these terms</h2>
     <p>These terms can change. The date at the top shows when they last changed.</p>
+  </main>
+}
+
+export function PrivacyPage({ browserOptOut, checked, saved, onUsageCountsChange }: {
+  browserOptOut: boolean
+  checked: boolean
+  saved: boolean
+  onUsageCountsChange: (on: boolean) => void
+}) {
+  return <main className="about-page site-page" id="main-content" tabIndex={-1}>
+    <h1>Privacy</h1>
+    <p>Last updated 30 November 2026.</p>
+
+    <h2>Your figures stay on your device</h2>
+    <p>The calculators run entirely in your browser. The figures you enter and your results are never sent to Ocker Calcs or anyone else, and nobody who runs the site can see them.</p>
+
+    <h2>What is saved on this device</h2>
+    <p>After your first edit, each calculator saves your figures in this browser's local storage, so they're still there next time. The calculator then says <strong>Saved on this device</strong>.</p>
+    <p>Your saved figures stay until you reset that calculator or clear this site's data in your browser. Each calculator's reset deletes its saved figures.</p>
+    <p>Saved figures aren't encrypted. Anyone using this browser profile can see them.</p>
+    <p>If you turn usage counts off, that choice is saved on this device too. It holds no identifier.</p>
+    <p>No cookies are used.</p>
+    <p>Files you download from a calculator are made on this device. They contain the figures you entered and aren't sent anywhere.</p>
+
+    <section className="privacy-usage-counts" id="privacy-usage-counts" aria-labelledby="privacy-usage-counts-heading">
+      <h2 id="privacy-usage-counts-heading">Usage counts</h2>
+      <p>This site counts page visits, the website that linked to it (if any), which result sections are opened, exports, resets and errors, to see how the calculators are used. The figures you enter, your results and your household details are never sent. No cookies are used, and nothing that identifies you is stored on this device. The counts go to GoatCounter, which stores them in Finland and Germany. GoatCounter records the visitor's country, but doesn't store IP addresses, and it forgets which browser sent a count after 8 hours.</p>
+      <label className="checkbox-control">
+        <input
+          type="checkbox"
+          checked={checked && !browserOptOut}
+          disabled={browserOptOut}
+          aria-describedby={browserOptOut ? 'privacy-usage-counts-disabled' : undefined}
+          onChange={(event) => onUsageCountsChange(event.currentTarget.checked)}
+        />
+        Send usage counts
+      </label>
+      {browserOptOut && <p id="privacy-usage-counts-disabled">Usage counts are off because your browser asks sites not to track you.</p>}
+      <div role="status">{!saved && <p>This choice couldn't be saved on this device.</p>}</div>
+    </section>
+
+    <h2>Hosting</h2>
+    <p>The site is hosted on Cloudflare Pages. Like any web host, Cloudflare receives your IP address and browser details when your browser loads the site. Cloudflare Web Analytics, which would add a script to the page, is turned off for this site. Cloudflare still handles each request and keeps its own records under its privacy policy.</p>
+
+    <h2>Donations through Ko-fi</h2>
+    <p>The <strong>Donate on Ko-fi</strong> link opens Ko-fi, a separate website run by Ko-fi Labs Limited in the United Kingdom. Nothing from the calculators is sent with the link. If you donate, Ko-fi's privacy policy applies. Ko-fi collects your payment details and identifiers, IP address, device data and cookies, including advertising cookies, keeps purchase records for 7 years, and may transfer data outside the UK and EEA. Ko-fi may share your name, email address, the amount and any message you write with the person who runs Ocker Calcs.</p>
+
+    <h2>Emails</h2>
+    <p>If you email <a href={`mailto:${contactAddress}`}>{contactAddress}</a>, your email is kept in a Gmail account, and Google's terms and privacy policy apply.</p>
+
+    <h2>How these details are used</h2>
+    <p>The person who runs Ocker Calcs uses donor and email details only to reply or to say thanks. They're never shared or sold. To have the copy held by the person who runs Ocker Calcs deleted, email <a href={`mailto:${contactAddress}`}>{contactAddress}</a>. Ko-fi keeps its own records under its privacy policy.</p>
   </main>
 }
 

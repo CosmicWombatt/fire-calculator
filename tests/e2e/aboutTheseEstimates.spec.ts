@@ -62,7 +62,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       await page.goto('/about')
       const main = page.getByRole('main')
       await expect(main.getByText(relianceStatement('25 November 2026'), { exact: true })).toBeVisible()
-      await expect(main.getByText('Calculator drafts are stored in this browser.', { exact: true })).toBeVisible()
+      await expect(main.getByText('Your calculator figures are processed and saved in this browser. No account is required.', { exact: true })).toBeVisible()
       await checkMoneysmartLink(main)
       await assertNoOverflow(page, 'About')
     })

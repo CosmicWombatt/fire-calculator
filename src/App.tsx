@@ -34,7 +34,7 @@ import { ExampleFiguresLink } from './features/AboutTheExampleFigures'
 import { FixedAssumptions } from './features/FixedAssumptions'
 import { AboutTheseEstimates, MoneysmartLink, RelianceStatement } from './features/AboutTheseEstimates'
 import { focusAfterRender } from './features/focusAfterRender'
-import { ChangesPage, SiteFooter, TermsPage } from './features/SitePages'
+import { ChangesPage, PrivacyPage, RouteLink, SiteFooter, TermsPage } from './features/SitePages'
 import { formatDate } from './features/formatDate'
 import { applyView, routes, viewFromPath, type ProductView } from './routes'
 
@@ -467,6 +467,8 @@ function ProductHeader({ view, onNavigate }: { view: ProductView; onNavigate: (v
   </header>
 }
 
+const localDataNote = 'Your calculator figures are processed and saved in this browser. No account is required.'
+
 function HomeView({ onOpenFire, onOpenDebtRecycling, onOpenPrivacy }: {
   onOpenFire: () => void
   onOpenDebtRecycling: () => void
@@ -496,35 +498,21 @@ function HomeView({ onOpenFire, onOpenDebtRecycling, onOpenPrivacy }: {
       <p>Results are estimates and will change with the assumptions you use.</p>
     </section>
     <div className="local-data">
-      <p className="local-data-note">Your calculator figures are processed and saved in this browser. No account is required. Usage counts never include your figures.</p>
-      <button type="button" className="text-action" onClick={onOpenPrivacy}>Privacy and usage counts</button>
+      <p className="local-data-note">{localDataNote}</p>
+      <RouteLink to="privacy" onFollow={onOpenPrivacy}>Privacy and usage counts</RouteLink>
     </div>
   </main>
 }
 
-export function AboutView({ browserOptOut, checked, saved, onUsageCountsChange }: {
-  browserOptOut: boolean
-  checked: boolean
-  saved: boolean
-  onUsageCountsChange: (on: boolean) => void
-}) {
+export function AboutView({ onNavigate }: { onNavigate: (view: ProductView) => void }) {
   return <main className="about-page" id="main-content" tabIndex={-1}>
     <p className="eyebrow">About</p>
     <h1>About these calculators</h1>
     <p>This site provides Australian financial planning calculators for exploring possible outcomes using your own figures and assumptions.</p>
     <RelianceStatement lastConfirmedRefresh={RULE_REFRESH.lastConfirmedRefresh} />
     <MoneysmartLink />
-    <p>Calculator drafts are stored in this browser.</p>
-    <section className="privacy-usage-counts" id="privacy-usage-counts" aria-labelledby="privacy-usage-counts-heading" tabIndex={-1}>
-      <h2 id="privacy-usage-counts-heading">Privacy and usage counts</h2>
-      <p>This site counts page visits, the website that linked to it (if any), which result sections are opened, exports, resets and errors, to see how the calculators are used. The figures you enter, your results and your household details are never sent. No cookies are used, and nothing that identifies you is stored on this device. The counts go to GoatCounter, which stores them in Finland and Germany. GoatCounter records the visitor's country, but doesn't store IP addresses, and it forgets which browser sent a count after 8 hours.</p>
-      <label className="checkbox-control">
-        <input type="checkbox" checked={checked && !browserOptOut} disabled={browserOptOut} onChange={(event) => onUsageCountsChange(event.currentTarget.checked)} />
-        Send usage counts
-      </label>
-      {browserOptOut && <p>Usage counts are off because your browser asks sites not to track you.</p>}
-      <div role="status">{!saved && <p>This choice couldn't be saved on this device.</p>}</div>
-    </section>
+    <p>{localDataNote}</p>
+    <p><RouteLink to="privacy" onFollow={() => onNavigate('privacy')}>Privacy and usage counts</RouteLink></p>
     <section className="calculator-checks" id="calculator-checks" aria-labelledby="calculator-checks-heading" tabIndex={-1}>
       <h2 id="calculator-checks-heading">How the calculators have been checked</h2>
       <h3>Checked against official examples and formulas</h3>
@@ -692,11 +680,11 @@ function App() {
       {view === 'home' && <HomeView
         onOpenFire={() => navigate('fire')}
         onOpenDebtRecycling={() => navigate('debt-recycling')}
-        onOpenPrivacy={() => navigate('about', 'privacy-usage-counts')}
+        onOpenPrivacy={() => navigate('privacy')}
       />}
-      {view === 'about' && <AboutView {...usageCounts} onUsageCountsChange={updateUsageCounts} />}
+      {view === 'about' && <AboutView onNavigate={navigate} />}
       {view === 'terms' && <TermsPage onNavigate={navigate} onOpenChecks={openChecks} />}
-      {view === 'privacy' && <main className="about-page" id="main-content" tabIndex={-1}><h1>Privacy</h1></main>}
+      {view === 'privacy' && <PrivacyPage {...usageCounts} onUsageCountsChange={updateUsageCounts} />}
       {view === 'changes' && <ChangesPage />}
       {view === 'debt-recycling' && <DebtRecyclingPage onOpenChecks={openChecks} />}
       {view === 'fire' && <>
