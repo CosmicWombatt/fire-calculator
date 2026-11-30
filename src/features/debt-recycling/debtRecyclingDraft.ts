@@ -43,7 +43,7 @@ export const defaultDebtRecyclingDraft: DebtRecyclingDraft = {
   yourTaxableIncome: '145000',
   partnerTaxableIncome: '105000',
   currentLoanBalance: '460000',
-  annualInterestRatePercent: '5.8',
+  annualInterestRatePercent: '6.2',
   monthlyRepayment: '3200',
   currentOffsetBalance: '30000',
   monthlyExcessCash: '2000',

@@ -16,7 +16,7 @@ beforeAll(() => {
 it('preserves the example CSV byte for byte', () => {
   const csv = buildFireProjectionCsv(result, exampleInputs)
   expect(createHash('sha256').update(csv).digest('hex'))
-    .toBe('7667b1fdbf74fd4be7475409eac7f2b500962ba901da42cd48c4f8eac8200e11')
+    .toBe('09d9a2b86ef7d4fd309558e0732aac985cdee4d7b418a3216ae5051f9ece5b9d')
 })
 
 it('writes the nominal projection in the specified column order and CSV format', () => {

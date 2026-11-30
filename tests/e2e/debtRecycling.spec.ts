@@ -594,7 +594,7 @@ test('updates repayment atomically while preserving payoff horizon and excess ca
     amortisationTermMonths: initialTerm,
   }
 
-  for (const nextRate of ['6', '6.5', '5.8']) {
+  for (const nextRate of ['6', '6.5', '6.2']) {
     expected = updateDebtRecyclingMortgageDraft(
       expected.draft,
       expected.amortisationTermMonths,

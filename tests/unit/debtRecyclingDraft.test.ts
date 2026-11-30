@@ -225,7 +225,7 @@ describe('standalone debt-recycling draft', () => {
       amortisationTermMonths: initialTerm,
     }
 
-    for (const rate of ['6', '6.5', '5', '5.8']) {
+    for (const rate of ['6', '6.5', '5', '6.2']) {
       current = updateDebtRecyclingMortgageDraft(
         current.draft,
         current.amortisationTermMonths,
