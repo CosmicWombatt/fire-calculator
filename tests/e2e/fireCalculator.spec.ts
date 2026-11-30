@@ -1009,6 +1009,8 @@ for (const { width, salary, maximum, filled } of [
       await page.keyboard.press('Enter')
     }
     await expect(contribution).toHaveValue(filled)
+    await expect(contribution).toBeFocused()
+    await page.keyboard.press('Tab')
     await expect(page.getByText(maximum, { exact: true })).toBeVisible()
     await expect(error).toHaveCount(0)
     await expect(contribution).not.toHaveAttribute('aria-invalid', 'true')

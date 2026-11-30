@@ -25,6 +25,7 @@
   --text-muted: #64748b;
   --border: #e2e8f0;
   --border-strong: #cbd5e1;
+  --border-control: #7c8a9e;
   --danger: #b42318;
   --danger-soft: #fef3f2;
   --warning: #9a5b00;
@@ -45,6 +46,7 @@
   --color-text-subtle: var(--text-muted);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
+  --color-border-control: var(--border-control);
   --color-accent: var(--brand-navy);
   --color-accent-subtle: var(--brand-navy-soft);
   --color-focus: var(--brand-navy);
@@ -58,9 +60,19 @@
 html, body { min-width: 320px; min-height: 100%; background: var(--color-canvas); }
 body { min-height: 100vh; margin: 0; }
 button, input, select, textarea { font: inherit; }
-button, input, [tabindex] {
-  &:focus-visible { outline: 3px solid color-mix(in srgb, var(--color-focus) 35%, transparent); outline-offset: 2px; }
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 h1, h2, p { margin: 0; }
 button { color: inherit; }
 ::selection { color: #fff; background: var(--color-accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

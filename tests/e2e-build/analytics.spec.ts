@@ -110,7 +110,7 @@ test('Debt Recycling sends only the result section opens, exports and confirmed 
   expected.push('?p=dr-section-details&e=true')
   await expectSequence(requests, expected)
 
-  await page.getByText('Compare loan split strategies', { exact: true }).click()
+  await page.locator('.dr-split-comparison > summary').click()
   expected.push('?p=dr-section-loan-split-comparison&e=true')
   await expectSequence(requests, expected)
 

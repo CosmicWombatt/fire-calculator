@@ -50,6 +50,8 @@ export function YourPlanSection({
   ) => validationErrors.find(
     ({ path }) => path === `debts[0].debtRecycling.${field}`,
   )
+  const workingStrategyError = debtRecyclingErrorFor('enabled')
+  const workingStrategyErrorId = workingStrategyError === undefined ? undefined : 'mortgage-working-strategy-error'
 
   return (
     <section className="input-panel plan-panel" aria-labelledby="plan-heading">
@@ -59,7 +61,7 @@ export function YourPlanSection({
         <p>Change these choices to explore how they affect your retirement date.</p>
       </header>
 
-      <fieldset className="input-group plan-group">
+      <fieldset className="input-group plan-group" aria-describedby={draft.extraSuperContributionsEnabled ? undefined : 'extra-super-off-note'}>
         <legend>Extra super contributions</legend>
         <ToggleChoice
           name="extra-super-enabled"
@@ -69,7 +71,7 @@ export function YourPlanSection({
           }
         />
         {!draft.extraSuperContributionsEnabled && (
-          <p className="field-help plan-state-note">
+          <p className="field-help plan-state-note" id="extra-super-off-note">
             Saved contribution amounts are excluded while this is Off.
           </p>
         )}
@@ -88,7 +90,7 @@ export function YourPlanSection({
                   <dd>{maximum === null ? 'Unavailable' : `${formatContributionMaximum(maximum)} / year`}</dd>
                 </div>
               </dl>
-              <p className="field-help">Based on current earnings, employer super and the general concessional cap.</p>
+              <p className="field-help" id={`${id}-maximum-note`}>Based on current earnings, employer super and the general concessional cap.</p>
               <div className="field-row">
                 <label htmlFor={id}>Extra pre-tax super contribution</label>
                 <div className="field-control">
@@ -98,7 +100,7 @@ export function YourPlanSection({
                     syncExternalValue
                     onChange={(annualSalarySacrifice) => updatePerson(index, { ...person, annualSalarySacrifice })}
                     invalid={error !== undefined}
-                    describedBy={`${id}-help${error === undefined ? '' : ` ${id}-error`}`}
+                    describedBy={`${id}-help ${id}-maximum-note${error === undefined ? '' : ` ${id}-error`}`}
                   />
                   <p className="field-help" id={`${id}-help`}>Annual pre-tax contribution in addition to employer super.</p>
                   {error !== undefined && (
@@ -108,10 +110,13 @@ export function YourPlanSection({
                         <button
                           type="button"
                           className="text-action"
-                          onClick={() => updatePerson(index, {
-                            ...person,
-                            annualSalarySacrifice: contributionDraftAtMaximum(maximum),
-                          })}
+                          onClick={() => {
+                            updatePerson(index, {
+                              ...person,
+                              annualSalarySacrifice: contributionDraftAtMaximum(maximum),
+                            })
+                            requestAnimationFrame(() => document.getElementById(id)?.focus())
+                          }}
                         >
                           Use maximum included amount
                         </button>
@@ -138,7 +143,9 @@ export function YourPlanSection({
             name="prioritise-offset"
             label="Prioritise offset"
             enabled={mortgage.prioritiseOffsetDuringAccumulation}
-            disableOn={mortgage.debtRecyclingEnabled}
+            disabledReason={mortgage.debtRecyclingEnabled && !mortgage.prioritiseOffsetDuringAccumulation
+              ? 'Turn off Debt recycling to use Prioritise offset.' : undefined}
+            errorId={workingStrategyErrorId}
             onChange={(prioritiseOffsetDuringAccumulation) =>
               updateMortgage('prioritiseOffsetDuringAccumulation', prioritiseOffsetDuringAccumulation)
             }
@@ -148,7 +155,9 @@ export function YourPlanSection({
             name="fire-debt-recycling"
             label="Debt recycling"
             enabled={mortgage.debtRecyclingEnabled}
-            disableOn={mortgage.prioritiseOffsetDuringAccumulation}
+            disabledReason={mortgage.prioritiseOffsetDuringAccumulation && !mortgage.debtRecyclingEnabled
+              ? 'Turn off Prioritise offset to use Debt recycling.' : undefined}
+            errorId={workingStrategyErrorId}
             onChange={(debtRecyclingEnabled) =>
               updateMortgage('debtRecyclingEnabled', debtRecyclingEnabled)
             }
@@ -182,6 +191,7 @@ export function YourPlanSection({
                       className="segmented-control segmented-control--three"
                       role="radiogroup"
                       aria-labelledby="mortgage-dr-owner-label"
+                      aria-describedby="mortgage-dr-owner-help"
                     >
                       {([
                         ['primary', 'You'],
@@ -200,22 +210,22 @@ export function YourPlanSection({
                         </label>
                       ))}
                     </div>
-                    <p className="field-help">Used for current and future debt-recycled investments and the related deductible-interest tax effect.</p>
+                    <p className="field-help" id="mortgage-dr-owner-help">Used for current and future debt-recycled investments and the related deductible-interest tax effect.</p>
                   </div>
                 </div>
               )}
             </div>
           )}
-          {debtRecyclingErrorFor('enabled') !== undefined && (
-            <p className="field-error" id="mortgage-working-strategy-error">
-              {debtRecyclingErrorFor('enabled')!.message}
+          {workingStrategyError !== undefined && (
+            <p className="field-error" id={workingStrategyErrorId}>
+              {workingStrategyError.message}
             </p>
           )}
         </fieldset>
       )}
 
       {modelsMortgage && (
-        <fieldset className="input-group plan-group mortgage-retirement-group">
+        <fieldset className="input-group plan-group mortgage-retirement-group" aria-describedby="mortgage-retirement-help">
           <legend>At retirement</legend>
           <div className="segmented-control plan-toggle">
             {([
@@ -234,11 +244,11 @@ export function YourPlanSection({
               </label>
             ))}
           </div>
-          <p className="field-help">Applied at the estimated retirement date.</p>
+          <p className="field-help" id="mortgage-retirement-help">Applied at the estimated retirement date.</p>
         </fieldset>
       )}
 
-      <fieldset className="input-group plan-group">
+      <fieldset className="input-group plan-group" aria-describedby={draft.additionalWorkEnabled ? undefined : 'additional-work-off-note'}>
         <legend>Work longer after reaching financial independence</legend>
         <ToggleChoice
           name="additional-work-enabled"
@@ -258,19 +268,19 @@ export function YourPlanSection({
                     assumptions: { ...draft.assumptions, additionalWorkAfterFireMonths },
                   })}
                   invalid={additionalWorkError !== undefined}
-                  describedBy={`plan-additional-work-unit plan-additional-work-help${additionalWorkError === undefined ? '' : ' plan-additional-work-error'}`}
+                  describedBy={`plan-additional-work-unit plan-additional-work-help plan-additional-work-reserve-note${additionalWorkError === undefined ? '' : ' plan-additional-work-error'}`}
                 />
                 <span id="plan-additional-work-unit">months</span>
               </div>
               <p className="field-help" id="plan-additional-work-help">Minimum extra time worked after the plan first reaches core financial independence.</p>
-              <p className="field-help">If your selected retirement cash reserve takes longer to become fully funded, that later date may determine when you retire.</p>
+              <p className="field-help" id="plan-additional-work-reserve-note">If your selected retirement cash reserve takes longer to become fully funded, that later date may determine when you retire.</p>
               {additionalWorkError !== undefined && (
                 <p className="field-error" id="plan-additional-work-error">{additionalWorkError.message}</p>
               )}
             </div>
           </div>
         ) : (
-          <p className="field-help plan-state-note">Saved extra time is excluded while this is Off.</p>
+          <p className="field-help plan-state-note" id="additional-work-off-note">Saved extra time is excluded while this is Off.</p>
         )}
       </fieldset>
 
@@ -291,12 +301,12 @@ export function YourPlanSection({
                   },
                 })}
                 invalid={retirementCashReserveError !== undefined}
-                describedBy={`plan-retirement-cash-reserve-help${retirementCashReserveError === undefined ? '' : ' plan-retirement-cash-reserve-error'}`}
+                describedBy={`plan-retirement-cash-reserve-unit plan-retirement-cash-reserve-help${retirementCashReserveError === undefined ? '' : ' plan-retirement-cash-reserve-error'}`}
                 maximumFractionDigits={2}
                 min={0}
                 step={1}
               />
-              <span>months of retirement spending</span>
+              <span id="plan-retirement-cash-reserve-unit">months of retirement spending</span>
             </div>
             <p className="field-help" id="plan-retirement-cash-reserve-help">
               Held in cash from retirement. A larger reserve may delay retirement.
@@ -371,29 +381,34 @@ function ToggleChoice({
   )
 }
 
-function StrategyToggle({ name, label, enabled, disableOn, onChange, help }: {
+function StrategyToggle({ name, label, enabled, disabledReason, errorId, onChange, help }: {
   name: string
   label: string
   enabled: boolean
-  disableOn: boolean
+  disabledReason?: string
+  errorId?: string
   onChange: (enabled: boolean) => void
   help: string
 }) {
+  const helpId = `${name}-help`
+  const reasonId = disabledReason === undefined ? undefined : `${name}-disabled-reason`
+  const describedBy = [helpId, reasonId, errorId].filter(Boolean).join(' ')
   return (
     <div className="field-row mortgage-strategy-choice">
       <span className="field-label" id={`${name}-label`}>{label}</span>
       <div className="field-control">
-        <div className="segmented-control" role="radiogroup" aria-labelledby={`${name}-label`}>
+        <div className="segmented-control" role="radiogroup" aria-labelledby={`${name}-label`} aria-describedby={describedBy}>
           <label>
             <input type="radio" name={name} checked={!enabled} onChange={() => onChange(false)} />
             <span>Off</span>
           </label>
           <label>
-            <input type="radio" name={name} checked={enabled} disabled={disableOn && !enabled} onChange={() => onChange(true)} />
+            <input type="radio" name={name} checked={enabled} disabled={disabledReason !== undefined} aria-describedby={reasonId} onChange={() => onChange(true)} />
             <span>On</span>
           </label>
         </div>
-        <p className="field-help">{help}</p>
+        {disabledReason !== undefined && <p className="field-help" id={reasonId}>{disabledReason}</p>}
+        <p className="field-help" id={helpId}>{help}</p>
       </div>
     </div>
   )

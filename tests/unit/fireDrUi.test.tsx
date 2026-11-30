@@ -103,7 +103,7 @@ describe('FIRE debt-recycling controls', () => {
       <YourPlanSection draft={draft} onChange={() => undefined} validationErrors={prepared.errors} warnings={[]} />,
     )
     expect(html).toContain(`<label for="${id}">${label}</label>`)
-    expect(html).toContain(`id="${id}" type="text" inputMode="decimal" aria-invalid="true" aria-describedby="${id}-help ${id}-error"`)
+    expect(html).toContain(`id="${id}" type="text" inputMode="decimal" aria-invalid="true" aria-describedby="${id}-unit ${id}-help ${id}-error"`)
     expect(html).toContain(`<p class="field-error" id="${id}-error">${message}</p>`)
   })
 
@@ -115,7 +115,7 @@ describe('FIRE debt-recycling controls', () => {
     expect(html).not.toContain('Debt-recycled investments owner')
     expect(html).not.toContain('Joint 50/50')
     expect(html).toMatch(/name="prioritise-offset"[^>]*checked=""/)
-    expect(html).toMatch(/disabled="" name="prioritise-offset"/)
+    expect(html).toMatch(/disabled="" aria-describedby="prioritise-offset-disabled-reason" name="prioritise-offset"/)
   })
 
   it('shows the optional opening gain with its constrained meaning', () => {

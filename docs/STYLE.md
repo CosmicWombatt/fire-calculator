@@ -216,6 +216,7 @@ The current UI is already mostly neutral. Keep that strength.
 
 --border: #E2E8F0;
 --border-strong: #CBD5E1;
+--border-control: #7C8A9E;
 
 --danger: #B42318;
 --danger-soft: #FEF3F2;
@@ -273,6 +274,7 @@ Recommended:
 
   --border: #E2E8F0;
   --border-strong: #CBD5E1;
+  --border-control: #7C8A9E;
 
   --danger: #B42318;
   --danger-soft: #FEF3F2;
@@ -304,9 +306,11 @@ Each colour has one job:
 - **neutral** and **muted** (`--text`, `--text-muted`) — normal outcomes, information and secondary text;
 - **focus** — keyboard focus indication (section 12).
 
-Apply the existing palette consistently. Do not add theme colours.
+Apply the existing palette consistently. Do not add theme colours. `--border-control` is a neutral boundary shade, not a theme colour: it gives control boundaries the 3:1 contrast section 28 needs, where `--border-strong` (1.48:1 on white) does not. `--border` and `--border-strong` stay for decorative dividers and panel edges.
 
-Use the same accent treatment for active product navigation, active calculator navigation, selected segmented and radio-card controls, interactive disclosure affordances, primary text links and actions, and restrained chart emphasis and event markers. Use the same focus ring for keyboard focus on inputs, segmented controls, links, menu items and disclosure summaries.
+State indicators that identify a selected or active control (the active navigation underline, the current-step left border and the selected segmented inset) use `--brand-orange-hover`, which is 3.48:1 on white and 3.03:1 on `--brand-navy-soft`. `--brand-orange` (2.87:1) stays for decorative emphasis, such as the primary-result accent and chart emphasis.
+
+Use the same accent family (state indicators in `--brand-orange-hover`, decoration in `--brand-orange`) for active product navigation, active calculator navigation, selected segmented and radio-card controls, interactive disclosure affordances, primary text links and actions, and restrained chart emphasis and event markers. Use the same focus ring for keyboard focus on inputs, segmented controls, links, menu items and disclosure summaries.
 
 Do not spread accent colour onto whole Results panels, routine helper text, every divider or large section backgrounds. Large result areas stay mostly neutral.
 
@@ -357,7 +361,7 @@ Retain the existing understated underline treatment, but use the brand accent:
 ```css
 .nav-link[aria-current="page"] {
   color: var(--brand-navy);
-  border-bottom: 2px solid var(--brand-orange);
+  border-bottom: 2px solid var(--brand-orange-hover);
 }
 ```
 
@@ -438,7 +442,7 @@ color: var(--brand-navy);
 Optionally add a restrained accent:
 
 ```css
-border-left: 3px solid var(--brand-orange);
+border-left: 3px solid var(--brand-orange-hover);
 ```
 
 Do not make active steps solid navy or orange.
@@ -512,7 +516,7 @@ Style them as restrained segmented controls.
 Container:
 
 ```css
-border: 1px solid var(--border-strong);
+border: 1px solid var(--border-control);
 border-radius: var(--radius-sm);
 background: white;
 ```
@@ -527,7 +531,7 @@ color: var(--brand-navy);
 Optional selected inset accent:
 
 ```css
-box-shadow: inset 0 -2px 0 var(--brand-orange);
+box-shadow: inset 0 -2px 0 var(--brand-orange-hover);
 ```
 
 Do not use solid orange selected states.
@@ -544,7 +548,7 @@ select,
 textarea {
   background: white;
   color: var(--text);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
 }
 ```
@@ -554,12 +558,17 @@ Focus:
 ```css
 input:focus-visible,
 select:focus-visible,
-textarea:focus-visible {
-  outline: none;
-  border-color: var(--brand-navy);
-  box-shadow: 0 0 0 3px rgba(0, 33, 73, 0.12);
+textarea:focus-visible,
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+[tabindex="0"]:focus-visible {
+  outline: 2px solid var(--brand-navy);
+  outline-offset: 2px;
 }
 ```
+
+This one ring is used for every focusable element: inputs, selects, buttons, links, menu items, disclosure summaries, segmented and radio-card options and focusable table regions. A visually hidden radio shows the ring on its visible option. An input inside a wrapper, such as a number field with a `$` or `%` adornment, shows the ring on the wrapper, and the input itself has no outline. Where an ancestor would clip an outer ring (segmented options, and the section bar while it scrolls sideways on narrow layouts), the ring is drawn 2px inside instead (`outline-offset: -2px`). Do not use a translucent ring or an orange ring: `--brand-navy` is 15.98:1 on white and passes on every surface. Selection stays shown by background and inset accent, so focus and selection remain distinguishable (`UI_DESIGN.md` §11).
 
 Error:
 
@@ -793,7 +802,7 @@ Secondary:
 ```css
 background: white;
 color: var(--text);
-border: 1px solid var(--border-strong);
+border: 1px solid var(--border-control);
 ```
 
 ---
@@ -1008,6 +1017,10 @@ Contrast:
 - at least 3:1 for non-text boundaries and states needed to identify a component, such as focus indicators and control boundaries.
 
 Decorative dividers and borders that do not identify a control, state or meaningful information do not need 3:1.
+
+A unit test reads the tokens in `src/index.css` and checks each pair used for text against 4.5:1 and each focus, control-boundary and state-indicator pair against 3:1 (`UI_DESIGN.md` §21).
+
+Motion: under `prefers-reduced-motion: reduce`, transitions and animations are turned off.
 
 Requirements:
 

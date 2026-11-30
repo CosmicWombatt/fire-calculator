@@ -308,7 +308,7 @@ Do not repeat the detailed FIRE explanation in the workspace.
 
 ### Desktop structure
 
-At widths above approximately 1100px, use a three-region FIRE workspace:
+At 1101px and wider (§17), use a three-region FIRE workspace:
 
 ```text
 ┌──────────────┬───────────────────────┬───────────────────────────┐
@@ -758,7 +758,7 @@ Because Results already establishes today's-dollar treatment, chart helper copy 
 
 Do not repeat full ownership/configuration around the chart.
 
-Retain exact-value inspection, mobile usability, accessible chart naming/description and non-colour line differentiation.
+Retain exact-value inspection, mobile usability, accessible chart naming/description and non-colour line differentiation. The inspection slider follows the FIRE graphs' rules (§15): `aria-valuetext` is the same date text the readout shows (such as **1 Mar 2040**), and the readout is live only while the slider has keyboard focus.
 
 Plot the annual series at 12-month anniversaries from the model start through the common comparison date. Do not append a shorter partial-year terminal interval. The final chart point must reconcile to each terminal scenario result.
 
@@ -925,7 +925,7 @@ The standalone Debt Recycling calculator does not require a calculator-local hor
 
 ### Accessibility
 
-Apply the existing accessibility rules. Ownership and DR approach choices require proper grouped semantics; result meaning must not depend only on colour; methodology/detail must be keyboard accessible; recalculation uses one concise polite status region.
+Apply the existing accessibility rules (§21). Ownership and DR approach choices require proper grouped semantics, with each group's helper tied to its fieldset by `aria-describedby`; result meaning must not depend only on colour; methodology/detail must be keyboard accessible; recalculation uses one concise polite status region. The **Compare loan split strategies** table has a caption, column headers with `scope`, and, because it may scroll sideways on narrow layouts, a focusable region named by its caption (§17). In print, an expanded **Year by year** follows the **Projection by year** print rules (§14A).
 
 ### No FIRE integration in the standalone UI
 
@@ -1531,7 +1531,12 @@ Prioritise offset        Off / On
 Debt recycling           Off / On
 ```
 
-They are mutually exclusive because they are alternative uses of the same working-period cash. While either is On, disable the other's On option. Do not silently switch the other control off. If both arrive On, for example from a restored draft, show an inline validation state and do not calculate until the combination is valid.
+They are mutually exclusive because they are alternative uses of the same working-period cash. While either is On, disable the other's On option. Do not silently switch the other control off. While an On option is disabled, show its reason as visible text below that control, tied by `aria-describedby` to the radiogroup and to the disabled option (§21):
+
+- Prioritise offset, while Debt recycling is On: **Turn off Debt recycling to use Prioritise offset.**
+- Debt recycling, while Prioritise offset is On: **Turn off Prioritise offset to use Debt recycling.**
+
+The text is not shown while the option is enabled. Each toggle's helper is tied to its radiogroup by `aria-describedby`. If both arrive On, for example from a restored draft, show an inline validation state and do not calculate until the combination is valid. The validation message is tied to both radiogroups by `aria-describedby`.
 
 Helper for **Prioritise offset**:
 
@@ -1750,7 +1755,7 @@ Segmented/radio-card controls must share one row height even when option labels 
 
 Use the same geometry for hover, selected and keyboard-focus states. Keyboard focus must remain distinguishable from selection.
 
-Text-only actions such as **Remove**, **Methodology and assumptions** and disclosure summaries must not rely on a tiny text glyph as the entire pointer/touch target.
+Text-only actions such as **Remove**, **Methodology and assumptions** and disclosure summaries must not rely on a tiny text glyph as the entire pointer/touch target. This covers the Government values **Show values** summaries, the Debt Recycling **Investment assumptions** summary and the expense behaviour options. Inline links inside a sentence, such as a Government values **Source** link, are exempt as WCAG 2.2 allows, but each has a target at least 24px high, or a 24px-diameter circle centred on it that intersects no other target (WCAG 2.5.8). Range sliders, such as **Inspect month**, have a hit area at least 24px high.
 
 ### Helper-text rule
 
@@ -2336,7 +2341,7 @@ Do not state or imply ASIC approval or formal compliance with a relief instrumen
 
 The normal browser print flow must remain usable and produce an intelligible result/assumptions summary.
 
-There is no dedicated PDF export or compliance-retention store. The CSV and JSON exports (§16) are the way to keep a result outside the browser. In print, an expanded **Projection by year** shows its table at full width with no scrolling region, in smaller text so it fits the page width, with its header row repeated on each page.
+There is no dedicated PDF export or compliance-retention store. The CSV and JSON exports (§16) are the way to keep a result outside the browser. In print, an expanded **Projection by year** (FIRE) or **Year by year** (Debt Recycling) shows its tables at full width with no scrolling region, in smaller text so they fit the page width, with each header row repeated on each page. Print hides at least the product header, the calculator header, section navigation, the Example scenario notice, the chart inspector, the footer and calculation status, and in FIRE the input panel; Results stay visible. Disclosures print as they are on screen: a closed one stays closed. A print smoke test emulates print for both calculators with the yearly tables open, checks these rules, and makes an A4 PDF (§21).
 
 Do not introduce server-side storage of user financial data to support printing/version retention.
 
@@ -2839,7 +2844,7 @@ The inspector shows the date, each visible series value and the events in that m
 
 If a range/zoom slider is present, style it as a subordinate chart control rather than with the same visual weight as the primary data series. At approximately 1280px and below, allow legends to wrap or reposition cleanly instead of compressing the plot or forcing heading collisions.
 
-Each graph has a keyboard-operable **Inspect month** slider over every monthly point, with a live readout, and a screen-reader summary of the range and events.
+Each graph has a keyboard-operable **Inspect month** slider over every monthly point, with a readout and a screen-reader summary of the range and events. The graph's `svg` has `role="img"` and an accessible name from the graph title, with the summary as its description. The slider's `aria-valuetext` is the same date text the readout shows, such as **1 Mar 2040**. The readout is a live region (`aria-live="polite"`) only while its slider has keyboard focus, and `aria-live="off"` otherwise, so a recalculation never announces it (§21).
 
 Both graphs plot every projected month, so super-access, mortgage-payoff and first Age Pension events are never sampled away.
 
@@ -3032,20 +3037,20 @@ Warnings must be rendered, not merely returned by the engine, through the §14A 
 
 Product-level navigation and calculator-local navigation are different systems and can respond differently.
 
-### Wide desktop — above approximately 1100px
+### Wide desktop — 1101px and wider
 
 Use:
 
 - full product header with direct calculator links;
 - persistent FIRE-local section navigation;
 - active input section and Results visible simultaneously;
-- Results as the widest workspace region;
+- Results as the widest workspace region (just above 1100px the two columns are close to equal width, and Results becomes the wider one from about 1180px);
 - sticky or persistent primary retirement result where useful;
 - projection tables scrolling only within their own region when required.
 
 There is no permanent FIRE explanation above the workspace, so the workspace starts high in the first viewport.
 
-### Compact desktop / tablet — approximately 768px to 1100px
+### Compact desktop / tablet — 801px to 1100px
 
 Do not preserve the desktop side-by-side form/Results layout by shrinking both columns.
 
@@ -3060,7 +3065,7 @@ Use:
 
 Do not introduce Inputs/Results tabs merely to preserve simultaneous access. The stacked flow is simpler at this width.
 
-### Narrow layouts — below approximately 768px
+### Narrow layouts — 800px and narrower
 
 Use:
 
@@ -3071,7 +3076,24 @@ Use:
 - one active input section at a time;
 - Results stacked below inputs;
 - calculation status in the Results region rather than the product header;
+- **Sequence risk** scenario summary rows stacked in one column;
 - vertically structured projections rather than compressed desktop tables; the yearly tables (**Projection by year**, §16, and Debt Recycling **Year by year**, §3A) are the exception: each scrolls sideways inside its own region with the year column fixed, and the page itself never scrolls sideways.
+
+Within the narrow layout, spacing tightens further at 560px and narrower (FIRE) and 650px and narrower (Debt Recycling). These are the existing breakpoints in `src/App.css`, kept as `STYLE.md` §27 asks.
+
+### No sideways page scrolling
+
+At every width the page never scrolls sideways. With every disclosure open (other than the narrow product **Menu**), `document.documentElement.scrollWidth` is no greater than its `clientWidth`, and no visible element extends past the right edge of the viewport by more than 1px, except inside these regions, which scroll sideways on their own:
+
+- the FIRE section bar on narrow layouts;
+- **Projection by year** (§16);
+- Debt Recycling **Year by year** and **Compare loan split strategies** (§3A).
+
+Each region that scrolls sideways is named, and is focusable or contains focusable controls (§21).
+
+### Checked widths
+
+Layouts are checked at 1440×900, 1100×900, 1024×800, 768×1024 and 390×844 (§21, How accessibility is checked).
 
 The application remains desktop-first. Narrow layouts must remain understandable and operable, not merely free of document-level overflow.
 
@@ -3195,12 +3217,42 @@ The UI must support:
 - WCAG 2.2 AA contrast targets defined in the visual system
 - table headers with `scope`, and a focusable, named region for any table that scrolls sideways (§16)
 - a disabled control's reason given as visible text tied to it with `aria-describedby`, not a tooltip
+- every visible helper, unit, note and error inside a field row or fieldset tied to its control or group by `aria-describedby`
+- one `banner` and one `main` landmark per view; the calculator header is not a second `banner` landmark (it is not a `<header>` element)
+- no animation or transition under `prefers-reduced-motion: reduce`
+
+### Focus indicator
+
+Every focusable element shows the same solid 2px Ocker Navy focus ring with a 2px offset (`STYLE.md` §12, §28). A visually hidden radio shows it on its visible option, and a number input shows it on its wrapper.
+
+### Focus management
+
+Focus moves only where the user expects:
+
+| Action | Focus afterwards |
+| --- | --- |
+| A section-navigation button | Stays on the button, which becomes `aria-current="step"`. |
+| Choosing a calculator or page from the product navigation | `#main-content`. On narrow layouts the **Menu** closes first. |
+| Escape while the narrow **Menu** is open | The **Menu** closes and focus returns to its summary. |
+| **Reset**, confirmed or cancelled | Stays on **Reset**. |
+| **Dismiss** on a notice | `#main-content`. |
+| **Use maximum included amount** | The extra contribution input it changed. |
+| **+ Add expense** | The new expense's name field. |
+| **Remove** on an expense | The name field of the expense that takes its place, or of the previous one if it was at the bottom; **+ Add expense** when none remain (as now). |
+| **Methodology and assumptions**, **How the calculators have been checked** | The target section (`#fire-methodology`, `#calculator-checks`), or its heading from the Results foot link, as now. |
+
+Tab order follows the visual order and the DOM order. No element has a positive `tabindex`. There is no skip link: the header has six or fewer tab stops before the calculator, and the landmarks let screen-reader users jump to `main`.
+
+### Units for screen readers
+
+A number input whose visible `$` or `%` adornment is hidden from assistive technology has a visually hidden unit, **dollars** or **percent**, as the first item in its `aria-describedby` (§11).
+
 
 ### Live recalculation and assistive technology
 
 Dynamic recalculation must not cause the entire results workspace to be re-announced by assistive technology on each update.
 
-Use a single concise polite status region, such as `role="status"` or an equivalent `aria-live="polite"` implementation, for meaningful calculation-state or result changes.
+Use a single concise polite status region, such as `role="status"` or an equivalent `aria-live="polite"` implementation, for meaningful calculation-state or result changes. No other polite or assertive region on the page changes on a recalculation. A chart readout is an `<output>`, which is a status region by default, so it has `aria-live="off"` except while its slider has keyboard focus (§15).
 
 Announcements must:
 
@@ -3222,13 +3274,25 @@ The exact content must reflect the importance of the change without becoming noi
 
 Accessibility must be checked as each UI layer is implemented rather than added at the end.
 
+### How accessibility is checked
+
+Playwright, in Chromium, checks:
+
+- **Tab walk.** On Home, About, FIRE Planner and Debt Recycling at 1440px and 390px, Tab moves forward through the page in document order, every stop is visible and shows the focus ring, and the walk reaches **Reset**.
+- **Focus management.** Each row of the table above.
+- **Descriptions.** An audit finds no visible helper, unit, note or error text (`.field-help`, `.field-error` and the other helper, unit and note classes the T2 brief lists) inside a field row or fieldset that is not referenced by `aria-describedby`, and no `aria-describedby` or `aria-labelledby` that points to a missing id. It runs on valid and invalid drafts of both calculators.
+- **Widths.** Every page at each width in §17, with every disclosure open except the narrow product **Menu**, passes the no-sideways-scrolling rule, and its layout matches §17. A full-page screenshot of each page at each width is saved as a test artifact for review. Screenshots are not committed as baselines.
+- **Targets and live regions.** Hit areas meet §11, and after an edit each calculator has exactly one active polite live region. An element counts when its `aria-live` is `polite`, or when it has `role="status"` (an `<output>` counts as `role="status"`) and no `aria-live="off"`.
+- **Print.** The print smoke test in §14A.
+
+A unit test checks the colour-token contrast pairs (`STYLE.md` §28). Automated accessibility engines such as axe-core are not a dependency; they may be run by hand as a discovery pass.
+
 ---
 
 ## 22. Open Design Decisions
 
 The following remain implementation-detail choices rather than unresolved product semantics:
 
-- exact breakpoint at which the wide split workspace becomes the stacked/Results-below layout;
 - whether the compact-width layout uses a simple stack or an Inputs/Results view switch;
 - exact visual treatment of the Example scenario notice;
 - exact accessible affordance used for deeper field methodology.
@@ -3459,7 +3523,7 @@ Implement this new-user UX revision in small, reviewable stages without changing
 
 ### Stage 6 — Responsive comprehension
 
-- retain the split workspace above approximately 1100px;
+- retain the split workspace at 1101px and wider (§17);
 - stop squeezing full form and Results into narrow side-by-side columns below that point;
 - implement the approved stacked or Inputs/Results compact treatment;
 - verify 1024px and 768px comprehension as well as overflow.
@@ -3518,6 +3582,8 @@ React does no arithmetic on engine values except the §15 display derivations (t
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **30 November 2026 (M6 T3).** `STYLE.md` §12: the focus ring is drawn 2px inside where an ancestor would clip it (segmented options, the scrolling section bar).
+- **30 November 2026 (M6 T0, user decisions D27).** §17: exact breakpoints (wide 1101px and wider, compact 801–1100px, narrow 800px and narrower, plus the existing 560px and 650px tightenings), Sequence risk rows stack on narrow layouts, the no-sideways-scrolling rule and its allowed regions, and the checked widths; the breakpoint item leaves §22. §21: helpers, units, notes and errors tied to their controls; one banner and one main landmark; reduced motion; the focus indicator; a focus-management table; units for screen readers; chart readouts live only while their slider has focus; How accessibility is checked. §10A: the disabled strategy option's reason. §11: hit areas for summaries, expense options, inline links and sliders. §15 and §3A: chart names, slider `aria-valuetext` and readout live regions. §3A: the loan-split table's caption, `scope` and focusable region, and Year by year print. §14A: print rules for both calculators and the print smoke test. `STYLE.md` §5, §6, §7, §9, §11, §12, §20 and §28: `--border-control` for control boundaries, `--brand-orange-hover` for state indicators, one solid navy focus ring, the contrast-token test and reduced motion.
 - **27 November 2026 (M5, user decision).** §16: **Projection by year** shows one high-level table (net employment income, Age Pension, total household spending, withdrawals, and closing totals for investments outside super, super, cash and mortgage debt) instead of the Income and tax, Spending and per-account balance tables; the line-label table now serves only the CSV, which keeps every account and line. §14 and §14A wording follows.
 - **27 November 2026 (M5 T0, user decisions D24).** §3: **Calculator version** next to the as-of date; **How the calculators have been checked** on About; the Results foot links. §3A: Debt Recycling **Year by year**, **Government values used** and **Export** inside **Details**. §14A: Government values list every version used with **Source** links, checked dates, use dates and values; Printing mentions the exports. §15: the **How this total adds up** disclosure shows the simulation adjustment; the order adds **Projection by year**, **Export** and the foot links. §16: **Projection by year** (financial-year tables with a today's or future dollars switch, whole dollars) and **Export** (monthly CSV and JSON scenario summary), replacing "no monthly projection table".
 - **26 November 2026 (M4 T5).** §23 Usage counts: the checkbox shows the user's choice and the browser's signal, not whether this build sends counts. Checking it after an unreadable load turns usage counts on for that page load.

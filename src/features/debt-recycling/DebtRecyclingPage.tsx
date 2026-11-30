@@ -152,7 +152,8 @@ function ChoiceGroup<Value extends string>({
   onChange: (value: Value) => void
   help?: string
 }) {
-  return <fieldset className="dr-choice-group">
+  const helpId = help ? `${name}-help` : undefined
+  return <fieldset className="dr-choice-group" aria-describedby={helpId}>
     <legend>{legend}</legend>
     <div className={`dr-choice-grid dr-choice-grid--${options.length}`}>
       {options.map((option) => <label key={option.value}>
@@ -160,7 +161,7 @@ function ChoiceGroup<Value extends string>({
         <span><strong>{option.label}</strong>{option.detail && <small>{option.detail}</small>}</span>
       </label>)}
     </div>
-    {help && <p className="field-help">{help}</p>}
+    {help && <p className="field-help" id={helpId}>{help}</p>}
   </fieldset>
 }
 
@@ -210,6 +211,7 @@ export function DebtRecyclingResults({ result, input, phase, announcement, onOpe
   ]
   const winningIds = new Set(identifyHighestOutcomeIds(visibleOutcomes.map(({ id, wealth }) => ({ id, afterTaxStrategyWealthReal: wealth }))))
   const selectedApproach = trancheLabel(selectedDr.trancheStrategy)
+  const splitComparisonTitle = 'Compare loan split strategies'
   const chartSeries = result.selectedWealthSeries.map((series) => ({ ...series, label: strategyLabel(series) }))
   return <section className="dr-results" aria-labelledby="dr-results-heading">
     <header className="dr-results__header">
@@ -238,13 +240,25 @@ export function DebtRecyclingResults({ result, input, phase, announcement, onOpe
         <details className="dr-split-comparison" onToggle={(event) => {
           if (event.currentTarget.open && event.target === event.currentTarget) analytics.sectionOpened('loan_split_comparison')
         }}>
-          <summary><span>Compare loan split strategies</span><span className="dr-disclosure-chevron" aria-hidden="true">⌄</span></summary>
+          <summary><span>{splitComparisonTitle}</span><span className="dr-disclosure-chevron" aria-hidden="true">⌄</span></summary>
           <div className="dr-split-comparison__content">
             <p>Smaller fixed splits can recycle cash sooner but may require many lender splits. Stepped uses one split at each standard rung and normally progresses with each additional $25k of fresh cash.</p>
-            <div className="dr-split-table-wrap"><table><thead><tr><th>Loan split strategy</th><th>Projected after-tax wealth</th><th>Loan splits required</th></tr></thead><tbody>{split.entries.map((entry) => {
-              const isSelected = trancheStrategyId(entry.trancheStrategy!) === trancheStrategyId(input.recyclingTrancheStrategy)
-              return <tr key={entry.scenarioId}><th scope="row"><span>{trancheLabel(entry.trancheStrategy!)}</span>{isSelected && <small>Selected</small>}</th><td>{formatDetailMoney(entry.afterTaxStrategyWealthReal)}</td><td>{entry.loanSplitsRequired}</td></tr>
-            })}</tbody></table></div>
+            <div className="dr-split-table-wrap" role="region" tabIndex={0} aria-label={splitComparisonTitle}>
+              <table>
+                <caption className="sr-only">{splitComparisonTitle}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Loan split strategy</th>
+                    <th scope="col">Projected after-tax wealth</th>
+                    <th scope="col">Loan splits required</th>
+                  </tr>
+                </thead>
+                <tbody>{split.entries.map((entry) => {
+                  const isSelected = trancheStrategyId(entry.trancheStrategy!) === trancheStrategyId(input.recyclingTrancheStrategy)
+                  return <tr key={entry.scenarioId}><th scope="row"><span>{trancheLabel(entry.trancheStrategy!)}</span>{isSelected && <small>Selected</small>}</th><td>{formatDetailMoney(entry.afterTaxStrategyWealthReal)}</td><td>{entry.loanSplitsRequired}</td></tr>
+                })}</tbody>
+              </table>
+            </div>
           </div>
         </details>
         <DebtRecyclingYears series={result.selectedWealthSeries} />
@@ -354,10 +368,13 @@ export function DebtRecyclingPage({ onOpenChecks }: { onOpenChecks: () => void }
     : `Each time enough cash is available, $${Number(draft.trancheStrategy).toLocaleString('en-AU')} of home-loan debt is converted into a separate investment-purpose loan split.`
 
   return <>
-    <header className="calculator-header" id="main-content" tabIndex={-1}><div><h1>Debt Recycling</h1><p>Compare prioritising your offset, investing directly, and debt recycling using cash available now and each month.</p></div></header>
+    <div className="calculator-header" id="main-content" tabIndex={-1}><div><h1>Debt Recycling</h1><p>Compare prioritising your offset, investing directly, and debt recycling using cash available now and each month.</p></div></div>
     {storageNotice !== undefined && <aside className="migration-notice" aria-label={storageNotice}>
       <div><span>{storageNotice}</span></div>
-      <button type="button" className="text-action" onClick={() => setStorageNotice(undefined)}>Dismiss</button>
+      <button type="button" className="text-action" onClick={() => {
+        setStorageNotice(undefined)
+        requestAnimationFrame(() => document.getElementById('main-content')?.focus())
+      }}>Dismiss</button>
     </aside>}
     <main className="dr-workspace">
       <section className="dr-inputs" aria-labelledby="dr-input-heading" key={formVersion}>
