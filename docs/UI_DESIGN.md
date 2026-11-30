@@ -623,13 +623,13 @@ A small panel, the same in both calculators and on About. It is plain text and o
 
 The cost sentences tie the ask to the real work of keeping the rules current, because hosting costs about nothing (roadmap D28 (8)); no dollar figure is claimed. If a real running cost arises later, a cost claim must state the actual figure.
 
-**Link.** **Donate on Ko-fi** is an `<a>` styled as our own secondary button, with `href="{KO_FI_URL}"`, a fixed `https://ko-fi.com/...` address with no query string or fragment, `target="_blank"` and `rel="noopener noreferrer"`, and a visually hidden **(opens in a new tab)**. Nothing from inputs, results or the page goes into the link. It sends no usage count (`MODEL.md` §25.1). `{KO_FI_URL}` stays a placeholder until the person who runs the site supplies it, before M7b T6. The Ko-fi page itself takes one-off donations only, with memberships, shop and commissions off, Contributor status off, no rewards, and its text within this panel's wording rules (self-assessment requirements 18 and 19).
+**Link.** **Donate on Ko-fi** is an `<a>` styled as our own secondary button, with `href="https://ko-fi.com/ockercalcs"`, a fixed address with no query string or fragment, `target="_blank"` and `rel="noopener noreferrer"`, and a visually hidden **(opens in a new tab)**. Nothing from inputs, results or the page goes into the link. It sends no usage count (`MODEL.md` §25.1). `{KO_FI_URL}` stays a placeholder until the person who runs the site supplies it, before M7b T6. The Ko-fi page itself takes one-off donations only, with memberships, shop and commissions off, Contributor status off, no rewards, and its text within this panel's wording rules (self-assessment requirements 18 and 19).
 
-Ko-fi fees confirmed: {date}, {figures}. (Filled in by the person who runs the site at M7 T0, from Ko-fi's fee pages and their dashboard.)
+Ko-fi fees confirmed: 30 November 2026, 0% Ko-fi fee on one-off donations (Contributor status off; memberships, shop and commissions off), confirmed by the person who runs the site in their Ko-fi dashboard. Stripe's card processing fee still applies to each donation.
 
 **Wording rules.** The panel leads with what the visitor got, makes one specific ask with the $5, $10 and $20 anchors, and has one action. It uses no "you should", guilt, pressure, countdown or progress bar, and nothing links a donation to any result or input.
 
-**Tests.** The panel appears in the three places above and nowhere else, not before a result; the link's `href` is exactly `{KO_FI_URL}` with `target="_blank"` and `rel="noopener noreferrer"`; nothing is requested from `ko-fi.com` while either calculator loads and calculates; and the `MODEL.md` §25 network test passes unchanged.
+**Tests.** The panel appears in the three places above and nowhere else, not before a result; the link's `href` is exactly `https://ko-fi.com/ockercalcs` with `target="_blank"` and `rel="noopener noreferrer"`; nothing is requested from `ko-fi.com` while either calculator loads and calculates; and the `MODEL.md` §25 network test passes unchanged.
 
 ## 3A. Debt Recycling Calculator
 
