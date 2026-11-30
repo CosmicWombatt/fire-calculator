@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 
-import { calculateFirePlan, validateInputs } from '../../src/engine'
+import { calculateFirePlan, RULE_REFRESH, validateInputs } from '../../src/engine'
 import {
   debtRecyclingInputFromDraft,
   defaultDebtRecyclingDraft,
@@ -193,6 +193,10 @@ function expectRuleMetadata(metadata: RuleMetadata, path: string) {
       `${path}.effectiveTo precedes effectiveFrom`,
     ).toBeGreaterThanOrEqual(0)
   }
+  expect(
+    compareISODates(RULE_REFRESH.lastConfirmedRefresh, metadata.retrievedAt),
+    `${path}.retrievedAt postdates the confirmed refresh`,
+  ).toBeGreaterThanOrEqual(0)
 }
 
 describe('MODEL §29 item 39 rule metadata contract', () => {

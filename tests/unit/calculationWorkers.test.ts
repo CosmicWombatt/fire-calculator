@@ -26,6 +26,21 @@ const clients = [
   ['Debt Recycling', 'debt_recycling', () => calculateDebtRecyclingInWorker({} as Parameters<typeof calculateDebtRecyclingInWorker>[0])],
 ] as const
 
+it.each(clients)('%s client identifies workers that cannot start and holds a worker error', async (_name, page, calculate) => {
+  class UnavailableWorker {
+    constructor() {
+      throw new DOMException('Workers are disabled', 'SecurityError')
+    }
+  }
+
+  for (const worker of [undefined, UnavailableWorker]) {
+    vi.stubGlobal('Worker', worker)
+    await expect(calculate()).rejects.toMatchObject({ kind: 'no-workers' })
+    expect(analytics.holdError).toHaveBeenCalledExactlyOnceWith('worker_failed', page)
+    vi.mocked(analytics.holdError).mockClear()
+  }
+})
+
 class FakeWorker {
   static instance: FakeWorker
   onmessage?: (event: MessageEvent) => void

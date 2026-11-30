@@ -1,6 +1,8 @@
 import { expect, test as base, type Request } from '@playwright/test'
+import { PRODUCTION_ORIGIN } from '../../src/analytics/track'
 
-export const origin = 'http://127.0.0.1:4173'
+export const previewOrigin = 'http://127.0.0.1:4173'
+export const origin = PRODUCTION_ORIGIN
 export const salary = '123457'
 export const investments = '234568'
 export const loanBalance = '765432'
@@ -12,7 +14,7 @@ export const sentinels = [
 ]
 
 const analyticsEndpoint = 'https://ockercalcs.goatcounter.com/count'
-const analyticsSearch = /^\?p=(\/|\/fire|\/debt-recycling|\/about|fire-section-(important-assumptions|government-values|projection-by-year|methodology)|dr-section-(details|loan-split-comparison|yearly-breakdown)|(fire|dr)-reset|(fire|dr)-export-(csv|summary)|error-[a-z]+(-[a-z]+)*-(home|fire|dr|about))(&e=true)?(&r=https?%3A%2F%2F[^&]+)?$/
+const analyticsSearch = /^\?p=(\/|\/fire|\/debt-recycling|\/about|\/terms|\/privacy|\/changes|fire-section-(important-assumptions|government-values|projection-by-year|methodology)|dr-section-(details|loan-split-comparison|yearly-breakdown)|(fire|dr)-reset|(fire|dr)-export-(csv|summary)|error-[a-z]+(-[a-z]+)*-(home|fire|dr|about|terms|privacy|changes))(&e=true)?(&r=https?%3A%2F%2F[^&]+)?$/
 
 export interface RecordedRequest {
   method: string
@@ -59,10 +61,14 @@ export const test = base.extend<{ requests: RecordedRequest[] }>({
       url: request.url(),
       postData: request.postData(),
     }))
-    await context.route('**/*', (route) => {
+    await context.route('**/*', async (route) => {
       const request = route.request()
       const url = new URL(request.url())
-      if (url.origin === origin) return route.continue()
+      if (url.origin === origin) {
+        const response = await route.fetch({ url: previewOrigin + url.pathname + url.search })
+        return route.fulfill({ response })
+      }
+      if (url.origin === previewOrigin) return route.continue()
       if (isAnalyticsRequest(url)) {
         analyticsRequests.push(request)
         return route.fulfill({ status: 200, body: '' })

@@ -12,6 +12,7 @@ export type ModelWarningCode =
   | 'SOLVER_FAILED_TO_BRACKET'
   | 'UNSUPPORTED_RULE_INDEXATION'
   | 'CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED'
+  | 'RULES_REFRESH_OVERDUE'
 
 export interface ModelWarning {
   code: ModelWarningCode

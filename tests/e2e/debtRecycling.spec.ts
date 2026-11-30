@@ -14,6 +14,7 @@ import { localTodayISODate } from '../../src/features/calculator/sessionDate'
 import { formatDetailMoney, formatHeadlineMoney } from '../../src/features/displayMoney'
 import { calculateDebtRecyclingScenarioMatrix } from '../../src/model/debtRecyclingScenarioMatrix'
 import type { DebtRecyclingComparisonInput } from '../../src/types/debtRecycling'
+import { blockStorage } from './storageUnavailable'
 
 declare global {
   interface Window {
@@ -177,17 +178,16 @@ test.describe('Debt Recycling saved drafts', () => {
   })
 
   test('calculates when localStorage access throws and labels edits as unsaved', async ({ page }) => {
-    await page.addInitScript(() => {
-      Object.defineProperty(window, 'localStorage', {
-        get() { throw new DOMException('Storage is unavailable', 'SecurityError') },
-      })
-    })
+    const pageErrors: Error[] = []
+    page.on('pageerror', (error) => pageErrors.push(error))
+    await blockStorage(page)
     await openDebtRecycling(page)
     await waitForCurrent(page)
     await expect(footerLabel(page)).toHaveText('Example figures')
     await loanBalance(page).fill('500000')
     await expect(footerLabel(page)).toHaveText('Not saved on this device')
     await expect(page.locator('.dr-example-label')).toHaveCount(0)
+    expect(pageErrors).toEqual([])
   })
 
   test('labels edits as unsaved when setItem throws', async ({ page }) => {
@@ -382,9 +382,12 @@ test('renders the agreed primary hierarchy and revised input copy', async ({ pag
   expect(directChildren).toEqual([
     'dr-results__header',
     'dr-outcome-grid',
+    'dr-highest-caveat',
     'dr-comparison-date',
+    'about-estimates',
     'dr-wealth-chart result-chart',
     'dr-details',
+    'support-panel',
   ])
 
   await expect(page.locator('.dr-outcome-grid h3')).toHaveText(['Prioritise offset', 'Invest directly', 'Debt recycle'])
@@ -399,6 +402,10 @@ test('renders the agreed primary hierarchy and revised input copy', async ({ pag
   await expect(page.getByText('Scenario comparison', { exact: true })).toHaveCount(0)
   await expect(page.locator('.dr-best-summary')).toHaveCount(0)
   await expect(page.getByText('Highest projected outcome', { exact: true })).toHaveCount(0)
+  for (const name of ['Highest projected outcome', 'Highest estimate']) {
+    await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(0)
+    await expect(page.getByRole('region', { name, exact: true })).toHaveCount(0)
+  }
   await expect(page.getByText('Breakeven investment return', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /breakeven/i })).toHaveCount(0)
   await expect(page.getByText(/Ownership outcomes depend on income, distributions and franking/)).toHaveCount(0)
@@ -412,7 +419,7 @@ test('renders the agreed primary hierarchy and revised input copy', async ({ pag
   await expect(details.getByRole('heading', { name: 'Explore alternatives' })).toHaveCount(0)
 })
 
-test('chooses the best projected result from only the three visible selected cases', async ({ page }) => {
+test('marks the highest estimate from only the three visible selected cases', async ({ page }) => {
   await openDebtRecycling(page)
   await waitForCurrent(page)
   const matrix = matrixFor(defaultDebtRecyclingDraft)
@@ -424,12 +431,30 @@ test('chooses the best projected result from only the three visible selected cas
 
   const cards = page.locator('.dr-outcome-grid article')
   await expect(cards).toHaveCount(3)
-  await expect(cards.nth(2)).toHaveClass(/dr-outcome-card--best/)
-  await expect(cards.nth(2)).toContainText('Highest projected')
+  await expect(cards.nth(2)).toHaveClass(/dr-outcome-card--highest/)
+  await expect(cards.nth(2)).toContainText('Highest estimate')
   await expect(cards.nth(2)).toContainText(formatHeadlineMoney(selectedWealth))
   await expect(page.locator('.dr-outcome-grid')).not.toContainText(formatHeadlineMoney(hiddenGlobalWealth))
-  await expect(cards.nth(0)).not.toHaveClass(/dr-outcome-card--best/)
-  await expect(page.getByText('Highest projected', { exact: true })).toHaveCount(1)
+  await expect(cards.nth(0)).not.toHaveClass(/dr-outcome-card--highest/)
+  await expect(page.getByText('Highest estimate', { exact: true })).toHaveCount(1)
+  await expect(page.getByText(/Highest projected/)).toHaveCount(0)
+
+  // UI_DESIGN §3A neutral styling: the marked card looks like the others.
+  const cardStyle = (index: number) => cards.nth(index).evaluate((element) => {
+    const style = getComputedStyle(element)
+    return { border: style.borderColor, shadow: style.boxShadow, background: style.backgroundColor }
+  })
+  expect(await cardStyle(2)).toEqual(await cardStyle(0))
+
+  // The caveat appears once, directly after the cards and before Compared at.
+  const caveat = page.getByText("Which strategy has the highest estimate depends on the assumptions entered, especially the investment return and interest rate. It isn't a recommendation of a strategy or financial product.", { exact: true })
+  await expect(caveat).toHaveCount(1)
+  const order = await page.evaluate(() => {
+    const grid = document.querySelector('.dr-outcome-grid')!
+    const caveatElement = grid.nextElementSibling
+    return { caveatClass: caveatElement?.className, next: caveatElement?.nextElementSibling?.className }
+  })
+  expect(order).toEqual({ caveatClass: 'dr-highest-caveat', next: 'dr-comparison-date' })
 })
 
 test('renders and reselects exactly three accessible current-strategy wealth series', async ({ page }) => {
@@ -537,8 +562,8 @@ test('presents a tie between visible scenarios truthfully', async ({ page }) => 
   await page.getByLabel('Expected annual investment return').fill('0')
   await page.getByLabel('Inflation').fill('0')
   await waitForCurrent(page)
-  await expect(page.locator('.dr-outcome-card--best')).toHaveCount(3)
-  await expect(page.getByText('Highest projected', { exact: true })).toHaveCount(3)
+  await expect(page.locator('.dr-outcome-card--highest')).toHaveCount(3)
+  await expect(page.getByText('Highest estimate', { exact: true })).toHaveCount(3)
 })
 
 test('migrates obsolete saved state and uses context-sensitive approach help', async ({ page }) => {
@@ -594,7 +619,7 @@ test('updates repayment atomically while preserving payoff horizon and excess ca
     amortisationTermMonths: initialTerm,
   }
 
-  for (const nextRate of ['6', '6.5', '5.8']) {
+  for (const nextRate of ['6', '6.5', '6.2']) {
     expected = updateDebtRecyclingMortgageDraft(
       expected.draft,
       expected.amortisationTermMonths,

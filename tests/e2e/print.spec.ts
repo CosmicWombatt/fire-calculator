@@ -1,13 +1,14 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
 import { openDebtRecycling, openFirePlanner, waitForCurrent } from './a11yHelpers'
+import { debtRecyclingLimits, fireLimits, relianceStatement } from '../helpers/estimateCopy'
 
 test.use({ viewport: { width: 794, height: 1123 } })
 
 test.beforeEach(async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-08-01T12:00:00'))
+  await page.clock.setFixedTime(new Date('2027-03-20T12:00:00'))
 })
 
-const sharedChrome = ['.product-header', '.calculator-header', '.app-footer', '.calculation-status', '.chart-inspector']
+const sharedChrome = ['.product-header', '.calculator-header', '.app-footer', '.site-footer', '.calculation-status', '.chart-inspector']
 
 async function checkPrintLayout(page: Page, chrome: string[], yearlyRegions: Locator, closedDisclosure: Locator) {
   await expect(closedDisclosure).toHaveJSProperty('open', false)
@@ -39,6 +40,16 @@ async function checkPrintLayout(page: Page, chrome: string[], yearlyRegions: Loc
   await expect(closedDisclosure).toHaveJSProperty('open', false)
 }
 
+async function checkPrintedEstimates(page: Page, limits: string, changedRules: string) {
+  const block = page.getByRole('region', { name: 'About these estimates', exact: true })
+  await expect(block.getByText(relianceStatement('25 November 2026'), { exact: true })).toBeVisible()
+  await expect(block.getByText('Main limits:', { exact: true })).toBeVisible()
+  await expect(block.getByText(limits)).toBeVisible()
+  await expect(block.getByRole('link', { name: 'All assumptions and limits' })).toBeVisible()
+  await expect(block.getByText('Government rules may be out of date', { exact: true })).toBeVisible()
+  await expect(block.getByText(`The government rules were last checked on 25 November 2026. ${changedRules} may have changed since then, so these results may not match the rules now in force.`, { exact: true })).toBeVisible()
+}
+
 async function attachPrintPdf(page: Page, testInfo: TestInfo, name: string) {
   const pdf = await page.pdf({ format: 'A4', printBackground: false })
   expect(pdf.subarray(0, 4).toString()).toBe('%PDF')
@@ -58,6 +69,7 @@ test('prints FIRE Planner results and the yearly projection', async ({ page }, t
     page.locator('summary').filter({ hasText: /^How this total adds up$/ }).locator('..'),
   )
   await expect(page.getByRole('heading', { name: 'Financial independence', exact: true })).toBeVisible()
+  await checkPrintedEstimates(page, fireLimits, 'Tax, super or Age Pension rules')
   await attachPrintPdf(page, testInfo, 'fire-planner')
 })
 
@@ -78,5 +90,6 @@ test('prints Debt Recycling results, inputs and yearly tables', async ({ page },
   await expect(page.locator('.dr-inputs')).toBeVisible()
   await expect(page.locator('.dr-split-table-wrap')).toHaveCSS('overflow-x', 'visible')
   await expect(page.locator('.dr-split-table-wrap table')).toHaveCSS('min-width', '0px')
+  await checkPrintedEstimates(page, debtRecyclingLimits, 'Tax or Medicare rules')
   await attachPrintPdf(page, testInfo, 'debt-recycling')
 })

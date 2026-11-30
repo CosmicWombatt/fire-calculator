@@ -53,6 +53,18 @@ export interface RuleSetSummary<F extends RuleFamily = RuleFamily> {
 }
 export type AssumptionsSummary = Record<string, unknown>
 
+export type RuleCurrencyReason =
+  | 'refresh_older_than_six_months'
+  | 'known_change_date_passed'
+
+export interface RuleCurrency {
+  lastConfirmedRefresh: ISODate
+  staleAfter: ISODate
+  knownChangeDates: ISODate[]
+  overdue: boolean
+  overdueReasons: RuleCurrencyReason[]
+}
+
 export type SequenceOfReturnsScenarioId =
   | 'expected'
   | 'early_downturn'
@@ -164,6 +176,7 @@ export interface FireResult {
   }
 
   ruleSetSummary: RuleSetSummary
+  ruleCurrency: RuleCurrency
   assumptionsSummary: AssumptionsSummary
 
   warnings: ModelWarning[]

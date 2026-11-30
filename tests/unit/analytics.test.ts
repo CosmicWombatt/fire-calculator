@@ -2,7 +2,7 @@ import { afterEach, assertType, describe, expect, it, vi } from 'vitest'
 
 import { browserOptsOut, readUsageCountsChoice, saveUsageCountsChoice } from '../../src/analytics/consent'
 import { eventUrl, pageFromPath, type AnalyticsEvent } from '../../src/analytics/events'
-import { createAnalytics } from '../../src/analytics/track'
+import { createAnalytics, sendsFromOrigin } from '../../src/analytics/track'
 import { sendRequest } from '../../src/analytics/transport'
 
 const endpoint = 'https://ockercalcs.goatcounter.com/count'
@@ -19,8 +19,12 @@ describe('analytics pages from paths', () => {
     ['/fire', 'fire'],
     ['/debt-recycling', 'debt_recycling'],
     ['/about', 'about'],
+    ['/terms', 'terms'],
+    ['/privacy', 'privacy'],
+    ['/changes', 'changes'],
     ['/', 'home'],
     ['/unknown', 'home'],
+    ['/nope', 'home'],
     ['/fire/extra', 'home'],
     ['/fire/', 'home'],
     ['', 'home'],
@@ -35,6 +39,9 @@ describe('analytics event URLs', () => {
     { event: { type: 'page_view', page: 'fire' }, query: '?p=/fire' },
     { event: { type: 'page_view', page: 'debt_recycling' }, query: '?p=/debt-recycling' },
     { event: { type: 'page_view', page: 'about' }, query: '?p=/about' },
+    { event: { type: 'page_view', page: 'terms' }, query: '?p=/terms' },
+    { event: { type: 'page_view', page: 'privacy' }, query: '?p=/privacy' },
+    { event: { type: 'page_view', page: 'changes' }, query: '?p=/changes' },
     { event: { type: 'section_opened', section: 'important_assumptions' }, query: '?p=fire-section-important-assumptions&e=true' },
     { event: { type: 'section_opened', section: 'government_values' }, query: '?p=fire-section-government-values&e=true' },
     { event: { type: 'section_opened', section: 'methodology' }, query: '?p=fire-section-methodology&e=true' },
@@ -49,6 +56,9 @@ describe('analytics event URLs', () => {
     { event: { type: 'export', calculator: 'debt_recycling', format: 'summary' }, query: '?p=dr-export-summary&e=true' },
     { event: { type: 'error', code: 'calculation_failed', page: 'debt_recycling' }, query: '?p=error-calculation-failed-dr&e=true' },
     { event: { type: 'error', code: 'render_failed', page: 'home' }, query: '?p=error-render-failed-home&e=true' },
+    { event: { type: 'error', code: 'render_failed', page: 'terms' }, query: '?p=error-render-failed-terms&e=true' },
+    { event: { type: 'error', code: 'render_failed', page: 'privacy' }, query: '?p=error-render-failed-privacy&e=true' },
+    { event: { type: 'error', code: 'render_failed', page: 'changes' }, query: '?p=error-render-failed-changes&e=true' },
     { event: { type: 'error', code: 'worker_failed', page: 'about' }, query: '?p=error-worker-failed-about&e=true' },
     { event: { type: 'error', code: 'saved_draft_unreadable', page: 'fire' }, query: '?p=error-saved-draft-unreadable-fire&e=true' },
     { event: { type: 'error', code: 'storage_unavailable', page: 'fire' }, query: '?p=error-storage-unavailable-fire&e=true' },
@@ -126,6 +136,28 @@ describe('analytics consent', () => {
     expect(saveUsageCountsChoice(true)).toBe(true)
     expect(removeItem).toHaveBeenCalledExactlyOnceWith(storageKey)
     expect(setItem).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('analytics sending origin', () => {
+  it('allows the exact production origin in a production build', () => {
+    expect(sendsFromOrigin({ dev: false, origin: 'https://ockercalcs.pages.dev' })).toBe(true)
+  })
+
+  it('blocks the production origin in development', () => {
+    expect(sendsFromOrigin({ dev: true, origin: 'https://ockercalcs.pages.dev' })).toBe(false)
+  })
+
+  it.each([
+    'http://127.0.0.1:4173',
+    'http://localhost:4173',
+    'https://abc123.ockercalcs.pages.dev',
+    'http://ockercalcs.pages.dev',
+    'https://ockercalcs.pages.dev:8443',
+    'https://ockercalcs.pages.dev.example.com',
+    'null',
+  ])('blocks %s in a production build', (origin) => {
+    expect(sendsFromOrigin({ dev: false, origin })).toBe(false)
   })
 })
 

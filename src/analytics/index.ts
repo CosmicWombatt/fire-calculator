@@ -1,5 +1,5 @@
 import { browserOptsOut, readUsageCountsChoice, saveUsageCountsChoice } from './consent'
-import { createAnalytics } from './track'
+import { createAnalytics, sendsFromOrigin } from './track'
 import { sendRequest } from './transport'
 
 export type { UsageCountsChoice } from './consent'
@@ -12,7 +12,7 @@ let instance: Analytics | undefined
 function getAnalytics(): Analytics {
   return instance ??= createAnalytics({
     send: sendRequest,
-    enabled: !import.meta.env.DEV,
+    enabled: sendsFromOrigin({ dev: import.meta.env.DEV, origin: location.origin }),
     browserOptOut: browserOptsOut(navigator),
     choice: readUsageCountsChoice(),
     referrer: document.referrer,

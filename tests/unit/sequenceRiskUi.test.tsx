@@ -6,7 +6,7 @@ import { YourPlanSection } from '../../src/features/calculator/YourPlanSection'
 import { FireOutcome } from '../../src/App'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import { householdDraftFromInputs, prepareFireInputs } from '../../src/features/calculator/householdDraft'
-import { calculateFirePlan, MODEL_VERSION } from '../../src/engine'
+import { assessRuleCurrency, calculateFirePlan, MODEL_VERSION } from '../../src/engine'
 import type {
   FireResult,
   ProjectionMonth,
@@ -15,6 +15,7 @@ import type {
 } from '../../src/engine'
 import { ledgerAccount } from '../../src/model/workingProjectionLedger'
 import { emptyRuleSetSummary } from '../helpers/emptyRuleSetSummary'
+import { presentValueSentence, relianceStatement } from '../helpers/estimateCopy'
 
 const solverWarning = { code: 'SOLVER_FAILED_TO_BRACKET', message: 'Solver diagnostic.' } as const
 const planningHelper = 'Core accessible investments required if retirement began today, before any selected retirement cash reserve.'
@@ -63,6 +64,7 @@ function fireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
     sequenceOfReturns: null,
     validation: { authoritativeRetirementSimulationValidated: true },
     ruleSetSummary: emptyRuleSetSummary('2026-01-01', '2080-01-01'),
+    ruleCurrency: assessRuleCurrency('2026-01-01'),
     assumptionsSummary: { retirementCashReserveMonths: 24 },
     warnings: [],
     firstUnfundedMonthInProjection: null,
@@ -154,18 +156,39 @@ describe('result assumptions and warnings', () => {
   it.each([
     ['FIRE', fireResultFixture],
     ['no-FIRE', noFireResultFixture],
-  ] as const)('shows the supplied assumptions and reliance note on a %s result', (_, fixture) => {
+  ] as const)('shows the supplied assumptions and About these estimates on a %s result', (_, fixture) => {
     const lines = ['First supplied assumption.', 'Second supplied assumption.']
     const html = renderFireOutcome(fixture({
       warnings: [{ code: 'MLS_NOT_MODELLED', message: 'Surcharge diagnostic.' }],
-    }), lines)
+      ruleCurrency: { ...assessRuleCurrency('2027-03-19'), lastConfirmedRefresh: '2026-11-25', overdue: false },
+    }), lines).replaceAll('&#x27;', "'")
 
     expect(html).toContain(
       '<strong>Medicare Levy Surcharge is not included</strong><span>Your actual tax may be higher if the surcharge applies.</span></li></ul>' +
       '<ul class="assumption-list"><li>First supplied assumption.</li><li>Second supplied assumption.</li></ul>' +
-      '<p class="reliance-note">These results are estimates based on your inputs and assumptions. They can change if your circumstances, the assumptions or future government rules change. This calculator does not recommend any financial product. For personal tax or financial-product decisions, consider advice from an appropriately licensed professional.</p>',
+      `<p><strong>These assumptions are fixed and can't be changed in the calculator:</strong></p><ul>` +
+      `<li><strong>National wage growth:</strong> wage-linked caps, such as the concessional cap, are projected to rise with Inflation plus 1.2% a year.</li>` +
+      `<li><strong>Sequence risk scenarios:</strong> Early downturn is −10% then 0%; Market crash is −40%; Extended downturn is −13%, −17% then −20%. Each starts in the first year of retirement, later returns bring the first 10 years back to the normal average, and the normal return applies after that.</li>` +
+      `<li><strong>Super access:</strong> stopping work is assumed to meet the retirement condition of release once a person reaches preservation age, and super is available to everyone from age 65.</li>` +
+      `<li><strong>Age Pension residence:</strong> each person is assumed to meet the Age Pension residence requirements.</li>` +
+      `</ul>`,
     )
+    expect(html).toMatch(/<h3[^>]*>About these estimates<\/h3>/)
+    expect(html).toContain(presentValueSentence)
+    expect(html).toContain(relianceStatement('25 November 2026'))
+    expect(html).not.toContain('Government rules may be out of date')
+    expect(html).not.toContain('These results are estimates based on your inputs and assumptions.')
     expect(html).not.toContain('Do not rely on it alone for a financial-product or tax decision')
+  })
+
+  it('shows the result refresh date in the FIRE reliance statement and overdue notice', () => {
+    const html = renderFireOutcome(fireResultFixture({
+      ruleCurrency: { ...assessRuleCurrency('2027-03-20'), lastConfirmedRefresh: '2027-03-01', overdue: true },
+    })).replaceAll('&#x27;', "'")
+
+    expect(html).toContain(relianceStatement('1 March 2027'))
+    expect(html).toContain('Government rules may be out of date')
+    expect(html).toContain('The government rules were last checked on 1 March 2027. Tax, super or Age Pension rules may have changed since then, so these results may not match the rules now in force.')
   })
 
   it('counts negative working cash flow under Needs attention and omits the rule horizon warning', () => {
@@ -189,7 +212,7 @@ function expectNoFirePlanningDetails(html: string): void {
   expect(html).toContain('<h3 id="planning-context-heading">Planning context</h3>')
   expect(html).toContain(`<span>Investments needed to retire today<small>${planningHelper}</small></span><strong>$900,000</strong>`)
   expect(html).toContain('<span>Plan runs until age</span><strong>Age 95</strong>')
-  expect(html).toContain('<summary><span>Important assumptions</span></summary>')
+  expect(html).toMatch(/<summary(?: [^>]*)?><span>Important assumptions<\/span><\/summary>/)
   expect(html).toContain('<summary>Government values used</summary>')
 }
 

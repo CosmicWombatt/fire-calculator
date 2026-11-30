@@ -1,4 +1,6 @@
-export type AnalyticsPage = 'home' | 'fire' | 'debt_recycling' | 'about'
+import { routes, type ProductView } from '../routes'
+
+export type AnalyticsPage = typeof routes[ProductView]['page']
 export type AnalyticsCalculator = 'fire' | 'debt_recycling'
 export type AnalyticsSection =
   | 'important_assumptions'
@@ -26,19 +28,17 @@ export type AnalyticsEvent =
 export const ANALYTICS_ENDPOINT = 'https://ockercalcs.goatcounter.com/count'
 
 export function pageFromPath(pathname: string): AnalyticsPage {
-  switch (pathname) {
-    case '/fire': return 'fire'
-    case '/debt-recycling': return 'debt_recycling'
-    case '/about': return 'about'
-    default: return 'home'
-  }
+  return Object.values(routes).find((route) => route.path === pathname)?.page ?? routes.home.page
 }
 
 const pagePaths = {
-  home: '/',
-  fire: '/fire',
-  debt_recycling: '/debt-recycling',
-  about: '/about',
+  home: routes.home.path,
+  fire: routes.fire.path,
+  debt_recycling: routes['debt-recycling'].path,
+  about: routes.about.path,
+  terms: routes.terms.path,
+  privacy: routes.privacy.path,
+  changes: routes.changes.path,
 } satisfies Record<AnalyticsPage, string>
 
 const sectionNames = {
@@ -75,6 +75,9 @@ const errorPages = {
   fire: 'fire',
   debt_recycling: 'dr',
   about: 'about',
+  terms: 'terms',
+  privacy: 'privacy',
+  changes: 'changes',
 } satisfies Record<AnalyticsPage, string>
 
 export function eventName(event: AnalyticsEvent): string {

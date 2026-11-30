@@ -4,8 +4,8 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 
 import { analytics, changeUsageCounts, usageCountsStatus } from './analytics'
 import ockerCalcsLogo from './assets/brand/ocker-calcs-logo.png'
-import { calculateExactAge, type FireInputs, type FireResult, type ModelWarning } from './engine'
-import type { CalculationPhase } from './features/calculator/calculationLifecycle'
+import { calculateExactAge, RULE_REFRESH, type FireInputs, type FireResult, type ModelWarning, type ModelWarningCode } from './engine'
+import { noWorkersMessage, type CalculationPhase } from './features/calculator/calculationLifecycle'
 import { exampleInputs } from './features/calculator/exampleInputs'
 import { buildFireProjectionCsv, buildFireScenarioSummary, fireExportFileName, type FireExportKind } from './features/calculator/fireExport'
 import { downloadFile } from './features/downloadFile'
@@ -15,7 +15,7 @@ import {
   withYourHome,
   type HouseholdDraft,
 } from './features/calculator/householdDraft'
-import { importantAssumptionLines } from './features/calculator/resultAssumptions'
+import { fixedFireAssumptions, importantAssumptionLines } from './features/calculator/resultAssumptions'
 import { useFireCalculation } from './features/calculator/useFireCalculation'
 import { PeopleSection } from './features/calculator/PeopleSection'
 import { InvestmentsSection } from './features/calculator/InvestmentsSection'
@@ -30,6 +30,15 @@ import { YourPlanSection } from './features/calculator/YourPlanSection'
 import { clearCalculatorDraft, loadCalculatorDraftLoadState, saveCalculatorDraft } from './features/calculator/calculatorPersistence'
 import { DebtRecyclingPage } from './features/debt-recycling/DebtRecyclingPage'
 import { formatHeadlineMoney } from './features/displayMoney'
+import { ExampleFiguresLink } from './features/AboutTheExampleFigures'
+import { FixedAssumptions } from './features/FixedAssumptions'
+import { AboutTheseEstimates, MoneysmartLink, RelianceStatement } from './features/AboutTheseEstimates'
+import { focusAfterRender } from './features/focusAfterRender'
+import { ChangesPage, PrivacyPage, RouteLink, SiteFooter, TermsPage } from './features/SitePages'
+import { SupportPanel } from './features/SupportPanel'
+import { formatDate } from './features/formatDate'
+import { applyView, routes, viewFromPath, type ProductView } from './routes'
+
 const sectionGroups = [
   { label: 'Your situation', sections: [
     ['Household', 'Household'],
@@ -42,21 +51,6 @@ const sectionGroups = [
   { label: 'Your plan', sections: [['Plan', 'Your plan']] },
 ] as const
 type ActiveSection = 'Household' | 'People' | 'Investments' | 'Expenses' | 'Mortgage' | 'Assumptions' | 'Plan'
-type ProductView = 'home' | 'fire' | 'debt-recycling' | 'about'
-
-function viewFromPath(pathname: string): ProductView {
-  if (pathname === '/debt-recycling') return 'debt-recycling'
-  if (pathname === '/about') return 'about'
-  return 'home'
-}
-
-function formatDate(value: string, includeDay = true): string {
-  const [year, month, day] = value.split('-').map(Number)
-  const formatted = new Intl.DateTimeFormat('en-AU', {
-    day: includeDay ? 'numeric' : undefined, month: 'short', year: 'numeric', timeZone: 'UTC',
-  }).format(new Date(Date.UTC(year!, month! - 1, day!)))
-  return includeDay ? formatted : formatted.replace(/^Sept /, 'Sep ')
-}
 
 function formatTimeToFire(asOfDate: string, fireDate: string): string {
   const [asYear, asMonth] = asOfDate.split('-').map(Number)
@@ -265,6 +259,12 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
     error: 'Calculation failed — showing the previous result.',
   }[phase]
 
+  const aboutEstimates = <AboutTheseEstimates
+    calculator="fire"
+    ruleCurrency={result.ruleCurrency}
+    focusId="important-assumptions-summary"
+  />
+
   if (result.fireDate === null) {
     return (
       <section className="results-panel" aria-labelledby="result-heading">
@@ -279,11 +279,13 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
         ) : (
           <p className="results-panel__context">Your retirement strategy is ready from {formatDate(result.strategyReadyDate)}, but no final planned retirement date is found within the current plan horizon.</p>
         )}
+        {aboutEstimates}
         <PlanningContext result={result} />
         <ProjectionByYear result={result} />
         <ImportantAssumptions result={result} lines={assumptionLines} />
         <FireExport result={result} inputs={resultInputs} phase={phase} />
         <ResultsFoot onOpenMethodology={onOpenMethodology} onOpenChecks={onOpenChecks} />
+        <SupportPanel heading="h3" />
       </section>
     )
   }
@@ -328,12 +330,14 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
         )}
       </div>
 
+      {aboutEstimates}
       <SecondaryFireResults result={result} />
       <PlanningContext result={result} />
       <ProjectionByYear result={result} />
       <ImportantAssumptions result={result} lines={assumptionLines} />
       <FireExport result={result} inputs={resultInputs} phase={phase} />
       <ResultsFoot onOpenMethodology={onOpenMethodology} onOpenChecks={onOpenChecks} />
+      <SupportPanel heading="h3" />
     </section>
   )
 }
@@ -364,7 +368,7 @@ function ImportantAssumptions({ result, lines }: { result: FireResult; lines: re
     'NEGATIVE_INVESTABLE_SURPLUS',
   ])
   const displayWarnings = result.warnings.filter(({ code }, index, warnings) =>
-    warnings.findIndex((warning) => warning.code === code) === index,
+    code !== 'RULES_REFRESH_OVERDUE' && warnings.findIndex((warning) => warning.code === code) === index,
   )
   const attention = displayWarnings.filter(({ code }) => attentionCodes.has(code))
   const notes = displayWarnings.filter(({ code }) => !attentionCodes.has(code) && code !== 'RULES_PROJECTED_BEYOND_KNOWN_HORIZON')
@@ -382,20 +386,20 @@ function ImportantAssumptions({ result, lines }: { result: FireResult; lines: re
     <details onToggle={(event) => {
       if (event.currentTarget.open && event.target === event.currentTarget) analytics.sectionOpened('important_assumptions')
     }}>
-      <summary><span>Important assumptions</span></summary>
+      <summary id="important-assumptions-summary"><span>Important assumptions</span></summary>
       <div className="important-assumptions__body">
       {notes.length > 0 && <ul className="model-warning-list">{notes.map((warning) => <li key={`${warning.code}-${warning.message}`}><strong>{warningTitle(warning.code)}</strong><span>{warningDetail(warning)}</span></li>)}</ul>}
       <ul className="assumption-list">
         {lines.map((line) => <li key={line}>{line}</li>)}
       </ul>
-      <p className="reliance-note">These results are estimates based on your inputs and assumptions. They can change if your circumstances, the assumptions or future government rules change. This calculator does not recommend any financial product. For personal tax or financial-product decisions, consider advice from an appropriately licensed professional.</p>
+      <FixedAssumptions lines={fixedFireAssumptions} />
       </div>
     </details>
     <GovernmentValuesUsed summary={result.ruleSetSummary} onOpen={() => analytics.sectionOpened('government_values')} />
   </div>
 }
 
-function warningTitle(code: string): string {
+function warningTitle(code: ModelWarningCode): string {
   return ({
     DIV293_APPLIES: 'Additional tax applies to concessional super contributions',
     DIV296_NOT_MODELLED: 'Tax on large super balances is not included',
@@ -408,9 +412,10 @@ function warningTitle(code: string): string {
     SOLVER_FAILED_TO_BRACKET: 'This result could not be verified reliably',
     UNSUPPORTED_RULE_INDEXATION: 'A future government value could not be estimated',
     RULES_PROJECTED_BEYOND_KNOWN_HORIZON: 'Future government values are estimated',
+    RULES_REFRESH_OVERDUE: 'Government rules may be out of date',
     NEGATIVE_INVESTABLE_SURPLUS: 'Working cash flow is negative',
     CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED: 'Some minimum-rate CGT exemptions are not modelled',
-  } as Record<string, string>)[code] ?? 'Calculation issue'
+  } satisfies Record<ModelWarningCode, string>)[code] ?? 'Calculation issue'
 }
 
 function warningDetail(warning: ModelWarning): string {
@@ -424,12 +429,13 @@ function warningDetail(warning: ModelWarning): string {
     AGE_PENSION_RATE_INDEXATION_APPROXIMATED: 'Rates are projected using your inflation assumption at normal adjustment dates.',
     AGE_PENSION_RESIDENCE_ASSUMED: 'Check that your household meets the residence rules.',
     RULES_PROJECTED_BEYOND_KNOWN_HORIZON: 'Values beyond published schedules use the method shown under Government values used.',
+    RULES_REFRESH_OVERDUE: 'Government rules may be out of date',
     NEGATIVE_INVESTABLE_SURPLUS: 'Income after tax is below current spending and commitments, so accessible investments reduce while you are working.',
     AUTHORITATIVE_SIMULATION_INCONSISTENCY: 'Part of this result could not be checked reliably. Review the inputs before relying on it.',
     SOLVER_FAILED_TO_BRACKET: 'A reliable retirement funding requirement could not be found for these inputs.',
     UNSUPPORTED_RULE_INDEXATION: 'A required future government value could not be estimated using a supported method.',
     CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED: 'The simplified future-CGT calculation may not reproduce exemptions available in some circumstances, including relevant Age Pension cases.',
-  } as Record<string, string>)[code] ?? 'Part of this result could not be calculated reliably. Review the inputs before relying on this result.'
+  } satisfies Record<ModelWarningCode, string>)[code] ?? 'Part of this result could not be calculated reliably. Review the inputs before relying on this result.'
 }
 
 function ProductHeader({ view, onNavigate }: { view: ProductView; onNavigate: (view: ProductView) => void }) {
@@ -464,9 +470,7 @@ function ProductHeader({ view, onNavigate }: { view: ProductView; onNavigate: (v
   </header>
 }
 
-function focusAfterRender(id = 'main-content') {
-  requestAnimationFrame(() => document.getElementById(id)?.focus())
-}
+const localDataNote = 'Your calculator figures are processed and saved in this browser. No account is required.'
 
 function HomeView({ onOpenFire, onOpenDebtRecycling, onOpenPrivacy }: {
   onOpenFire: () => void
@@ -497,33 +501,21 @@ function HomeView({ onOpenFire, onOpenDebtRecycling, onOpenPrivacy }: {
       <p>Results are estimates and will change with the assumptions you use.</p>
     </section>
     <div className="local-data">
-      <p className="local-data-note">Your calculator figures are processed and saved in this browser. No account is required. Usage counts never include your figures.</p>
-      <button type="button" className="text-action" onClick={onOpenPrivacy}>Privacy and usage counts</button>
+      <p className="local-data-note">{localDataNote}</p>
+      <RouteLink to="privacy" onFollow={onOpenPrivacy}>Privacy and usage counts</RouteLink>
     </div>
   </main>
 }
 
-export function AboutView({ browserOptOut, checked, saved, onUsageCountsChange }: {
-  browserOptOut: boolean
-  checked: boolean
-  saved: boolean
-  onUsageCountsChange: (on: boolean) => void
-}) {
+export function AboutView({ onNavigate }: { onNavigate: (view: ProductView) => void }) {
   return <main className="about-page" id="main-content" tabIndex={-1}>
     <p className="eyebrow">About</p>
     <h1>About these calculators</h1>
     <p>This site provides Australian financial planning calculators for exploring possible outcomes using your own figures and assumptions.</p>
-    <p>Calculator drafts are stored in this browser. Results are estimates and should not be relied on alone for financial-product or tax decisions.</p>
-    <section className="privacy-usage-counts" id="privacy-usage-counts" aria-labelledby="privacy-usage-counts-heading" tabIndex={-1}>
-      <h2 id="privacy-usage-counts-heading">Privacy and usage counts</h2>
-      <p>This site counts page visits, the website that linked to it (if any), which result sections are opened, exports, resets and errors, to see how the calculators are used. The figures you enter, your results and your household details are never sent. No cookies are used, and nothing that identifies you is stored on this device. The counts go to GoatCounter, which stores them in Finland and Germany. GoatCounter records the visitor's country, but doesn't store IP addresses, and it forgets which browser sent a count after 8 hours.</p>
-      <label className="checkbox-control">
-        <input type="checkbox" checked={checked && !browserOptOut} disabled={browserOptOut} onChange={(event) => onUsageCountsChange(event.currentTarget.checked)} />
-        Send usage counts
-      </label>
-      {browserOptOut && <p>Usage counts are off because your browser asks sites not to track you.</p>}
-      <div role="status">{!saved && <p>This choice couldn't be saved on this device.</p>}</div>
-    </section>
+    <RelianceStatement lastConfirmedRefresh={RULE_REFRESH.lastConfirmedRefresh} />
+    <MoneysmartLink />
+    <p>{localDataNote}</p>
+    <p><RouteLink to="privacy" onFollow={() => onNavigate('privacy')}>Privacy and usage counts</RouteLink></p>
     <section className="calculator-checks" id="calculator-checks" aria-labelledby="calculator-checks-heading" tabIndex={-1}>
       <h2 id="calculator-checks-heading">How the calculators have been checked</h2>
       <h3>Checked against official examples and formulas</h3>
@@ -551,6 +543,7 @@ export function AboutView({ browserOptOut, checked, saved, onUsageCountsChange }
       <p><time dateTime="2026-11-25">25 November 2026</time></p>
       <p>These checks describe how the calculators are tested. They don't confirm the result for any household.</p>
     </section>
+    <SupportPanel heading="h2" />
   </main>
 }
 
@@ -650,24 +643,31 @@ function App() {
   }[activeSection]
 
   const navigate = (nextView: ProductView, focusTarget = 'main-content') => {
-    const path = ({ home: '/', fire: '/fire', 'debt-recycling': '/debt-recycling', about: '/about' } as const)[nextView]
-    if (window.location.pathname !== path) window.history.pushState({}, '', path)
+    applyView(nextView, 'push')
     setView(nextView)
     focusAfterRender(focusTarget)
   }
+  useLayoutEffect(() => {
+    applyView(viewFromPath(window.location.pathname), 'replace')
+  }, [])
   useEffect(() => {
-    const handlePopState = () => setView(viewFromPath(window.location.pathname))
+    const handlePopState = () => {
+      const nextView = viewFromPath(window.location.pathname)
+      applyView(nextView, 'replace')
+      setView(nextView)
+    }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
   useLayoutEffect(() => {
-    analytics.pageView(view === 'debt-recycling' ? 'debt_recycling' : view)
+    analytics.pageView(routes[view].page)
     if (view === 'fire' && hydratedDraft.fallbackReason !== undefined) {
       analytics.error('saved_draft_unreadable', 'fire')
     }
   }, [view, hydratedDraft.fallbackReason])
   const openMethodology = (focusId: 'fire-methodology' | 'fire-methodology-heading') => {
     analytics.sectionOpened('methodology')
+    applyView('home', 'push')
     setView('home')
     requestAnimationFrame(() => {
       const methodology = document.getElementById('fire-methodology')
@@ -684,16 +684,22 @@ function App() {
       {view === 'home' && <HomeView
         onOpenFire={() => navigate('fire')}
         onOpenDebtRecycling={() => navigate('debt-recycling')}
-        onOpenPrivacy={() => navigate('about', 'privacy-usage-counts')}
+        onOpenPrivacy={() => navigate('privacy')}
       />}
-      {view === 'about' && <AboutView {...usageCounts} onUsageCountsChange={updateUsageCounts} />}
+      {view === 'about' && <AboutView onNavigate={navigate} />}
+      {view === 'terms' && <TermsPage onNavigate={navigate} onOpenChecks={openChecks} />}
+      {view === 'privacy' && <PrivacyPage {...usageCounts} onUsageCountsChange={updateUsageCounts} />}
+      {view === 'changes' && <ChangesPage />}
       {view === 'debt-recycling' && <DebtRecyclingPage onOpenChecks={openChecks} />}
       {view === 'fire' && <>
         <div className="calculator-header" id="main-content" tabIndex={-1}>
           <div><h1>FIRE Planner</h1><p>Estimate when your household could retire.</p></div>
           <button type="button" className="text-action" onClick={() => openMethodology('fire-methodology')}>Methodology and assumptions</button>
         </div>
-        {exampleScenario && <aside className="example-scenario"><strong>Example figures are shown.</strong><span>Edit any field to start your plan.</span></aside>}
+        {exampleScenario && <aside className="example-scenario">
+          <strong>Example figures are shown.</strong><span>Edit any field to start your plan.</span>
+          <ExampleFiguresLink calculator="fire" onOpenSection={() => setActiveSection('Assumptions')} />
+        </aside>}
         {showInvestmentMigrationNotice && <aside className="migration-notice" aria-label="Investment return assumptions updated"><div><strong>Investment return assumptions updated</strong><span>Review Returns &amp; horizon. Investment tax is now estimated separately from the return you enter.</span></div><button type="button" className="text-action" onClick={dismissInvestmentMigrationNotice}>Dismiss</button></aside>}
         {storageNotice !== undefined && <aside className="migration-notice" aria-label={storageNotice}>
           <div><span>{storageNotice}</span></div>
@@ -721,12 +727,17 @@ function App() {
                   {calculation.phase === 'invalid' || calculation.phase === 'error' ? 'Results unavailable' : 'Calculating results'}
                 </h2>
                 {calculation.phase === 'invalid' && <p className="results-panel__context">Correct the highlighted inputs to see results.</p>}
-                {calculation.phase === 'error' && <p className="results-panel__context">The calculation couldn't be completed. Check your inputs or reset to the example figures.</p>}
+                {calculation.phase === 'error' && <p className="results-panel__context">
+                  {calculation.calculationErrorKind === 'no-workers'
+                    ? noWorkersMessage
+                    : "The calculation couldn't be completed. Check your inputs or reset to the example figures."}
+                </p>}
               </section>
             )}
+          <footer className="app-footer"><span>{draftStorageLabels[draftStorageStatus]}</span><button type="button" className="text-action" onClick={resetCalculator}>Reset calculator to example figures</button></footer>
         </main>
-        <footer className="app-footer"><span>{draftStorageLabels[draftStorageStatus]}</span><button type="button" className="text-action" onClick={resetCalculator}>Reset calculator to example figures</button></footer>
       </>}
+      <SiteFooter onNavigate={navigate} />
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import {
+  assessRuleCurrency,
   buildProjectionExport,
   buildProjectionYears,
   calculateFirePlan,
@@ -79,6 +80,7 @@ function result(projection = [
     concessionalCapHeadroomRealByPerson: {}, superAccessByPerson: {}, sequenceOfReturns: null,
     validation: { authoritativeRetirementSimulationValidated: null },
     ruleSetSummary: emptyRuleSetSummary(projectionStartDate, projectionEndDate),
+    ruleCurrency: assessRuleCurrency(projectionStartDate),
     assumptionsSummary: {}, warnings: [], firstUnfundedMonthInProjection: '2027-07-01', projection,
   }
 }

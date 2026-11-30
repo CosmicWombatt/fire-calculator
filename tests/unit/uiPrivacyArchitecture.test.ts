@@ -4,6 +4,7 @@ import { relative, resolve, sep } from 'node:path'
 import { expect, it } from 'vitest'
 
 const SRC = resolve(import.meta.dirname, '../../src')
+const ROUTES = resolve(SRC, 'routes.ts')
 const ENGINE_ENTRIES = new Set(['engine.ts', 'model', 'tax', 'super', 'pension', 'rules', 'types'])
 const WORKERS = new Set([
   'features/calculator/fireCalculation.worker.ts',
@@ -16,8 +17,6 @@ const forbiddenApis = [
   /\bconsole\./,
   /\bURLSearchParams\b/,
   /\blocation\.(search|hash|href)\b/,
-  /\breplaceState\s*\(/,
-  /\bdocument\.title/,
   /\bsessionStorage\b/,
   /\bindexedDB\b/,
   /\bdocument\.cookie/,
@@ -26,6 +25,8 @@ const forbiddenApis = [
   /\bEventSource\b/,
   /\bsendBeacon\b/,
 ]
+
+const routeApis = [/\bdocument\.title\b/, /\breplaceState\b/, /\bpushState\b/]
 
 function sourceFiles(directory = SRC): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -51,17 +52,32 @@ it('scans UI entry points and detects URL-state access in a fixture', () => {
   expect(forbiddenApis.some((pattern) => pattern.test('new URLSearchParams(location.search)'))).toBe(true)
 })
 
-it('restricts UI use of logging, URL state, page title, storage and network APIs', () => {
+it('restricts UI use of logging, URL state, storage and network APIs', () => {
   const violations = uiSourceFiles().flatMap((path) => {
     const source = readFileSync(path, 'utf8')
     const patterns = [...forbiddenApis]
-    if (path !== resolve(SRC, 'App.tsx')) patterns.push(/\bpushState\b/)
     if (path !== resolve(SRC, 'features/savedDraftStorage.ts')) patterns.push(/\blocalStorage\b/)
     return patterns.filter((pattern) => pattern.test(source))
       .map((pattern) => `${relative(SRC, path)} matches ${pattern}`)
   })
 
   expect(violations).toEqual([])
+})
+
+it('restricts page title and history writes to the route module', () => {
+  const violations = sourceFiles().filter((path) => /\.tsx?$/.test(path) && path !== ROUTES)
+    .flatMap((path) => {
+      const source = readFileSync(path, 'utf8')
+      return routeApis.filter((pattern) => pattern.test(source))
+        .map((pattern) => `${relative(SRC, path)} matches ${pattern}`)
+    })
+  expect(violations).toEqual([])
+})
+
+it('sets the title once from the selected route in the route table', () => {
+  const source = readFileSync(ROUTES, 'utf8')
+  expect(source.match(/\bdocument\.title\s*=(?!=)/g)).toHaveLength(1)
+  expect(source).toMatch(/\bconst (\w+) = routes\[view\][\s\S]*?\bdocument\.title = \1\.title\b/)
 })
 
 it('restricts fetch calls and the analytics storage key to their designated files', () => {

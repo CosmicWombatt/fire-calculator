@@ -57,7 +57,7 @@ export const exampleInputs: FireInputs = {
       type: 'mortgage',
       currentPrincipalBalance: 460_000,
       scheduledMonthlyRepaymentExcludingFees: 3_200,
-      annualInterestRate: 0.058,
+      annualInterestRate: 0.062,
       annualFees: 0,
       repaymentType: 'principalAndInterest',
       currentOffsetBalance: 30_000,

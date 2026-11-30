@@ -9,13 +9,19 @@ const debtReset = 'Reset Debt Recycling calculator'
 const views: Array<{ name: string; open: (page: Page) => Promise<void>; resetLabel?: string }> = [
   { name: 'Home', open: async (page) => { await page.goto('/') } },
   { name: 'About', open: async (page) => { await page.goto('/about') } },
+  { name: 'Terms of use', open: async (page) => { await page.goto('/terms') } },
+  { name: 'Privacy', open: async (page) => { await page.goto('/privacy') } },
+  { name: 'Changes', open: async (page) => { await page.goto('/changes') } },
   { name: 'FIRE Planner', open: openFirePlanner, resetLabel: fireReset },
   { name: 'Debt Recycling', open: openDebtRecycling, resetLabel: debtReset },
 ]
 
+const fireSectionStops = [
+  'Household', 'Income & super', 'Investments', 'Mortgage', 'Spending', 'Returns & horizon', 'Your plan',
+]
 const desktopFireStops = [
   'Ocker Calcs home', 'Home', 'FIRE Planner', 'Debt Recycling', 'About', 'Methodology and assumptions',
-  'Household', 'Income & super', 'Investments', 'Mortgage', 'Spending', 'Returns & horizon', 'Your plan',
+  'About the example figures', ...fireSectionStops,
 ]
 
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
@@ -71,9 +77,9 @@ test('the narrow section navigation scrolls each focused button fully into view'
   await page.setViewportSize({ width: 390, height: 844 })
   await openFirePlanner(page)
   await waitForCurrent(page)
-  await page.getByRole('button', { name: 'Methodology and assumptions', exact: true }).focus()
+  await page.getByRole('link', { name: 'About the example figures', exact: true }).focus()
   const sections = page.getByRole('navigation', { name: 'Calculator sections' })
-  for (const name of desktopFireStops.slice(6)) {
+  for (const name of fireSectionStops) {
     await page.keyboard.press('Tab')
     const button = sections.getByRole('button', { name, exact: true })
     await expect(button).toBeFocused()

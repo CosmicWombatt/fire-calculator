@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { editDebtRecyclingInputs, editFireInputs, waitForCurrent } from './calculatorActions'
-import { isAnalyticsRequest, sentinels, test, type RecordedRequest } from './network'
+import { isAnalyticsRequest, previewOrigin, sentinels, test, type RecordedRequest } from './network'
 
 function expectSequence(requests: RecordedRequest[], expected: string[]) {
   return expect.poll(() => requests
@@ -13,11 +13,52 @@ function goHome(page: Page) {
   return page.getByRole('button', { name: 'Home', exact: true }).click()
 }
 
+test('the Vite preview origin sends no usage counts', async ({ page, requests }) => {
+  await page.goto(previewOrigin + '/')
+  await page.getByRole('button', { name: 'Open FIRE Planner', exact: true }).click()
+  await waitForCurrent(page)
+  await editFireInputs(page)
+  await page.locator(':focus').blur()
+  await waitForCurrent(page)
+
+  const importantAssumptions = page.locator('summary').filter({ hasText: /^Important assumptions$/ })
+  await importantAssumptions.click()
+  await expect(importantAssumptions.locator('..')).toHaveJSProperty('open', true)
+
+  await page.getByRole('button', { name: 'Debt Recycling', exact: true }).click()
+  await expect(page).toHaveURL(previewOrigin + '/debt-recycling')
+  await page.getByRole('button', { name: 'About', exact: true }).click()
+  await expect(page).toHaveURL(previewOrigin + '/about')
+
+  await page.waitForTimeout(300)
+  expect(requests.map(({ url }) => new URL(url)).filter(isAnalyticsRequest)).toEqual([])
+})
+
 async function seedDraft(page: Page, requests: RecordedRequest[], key: string, value: string) {
   await page.goto('/')
   await expectSequence(requests, ['?p=/'])
   await page.evaluate(({ key, value }) => localStorage.setItem(key, value), { key, value })
   requests.splice(0)
+}
+
+for (const path of ['/fire', '/debt-recycling']) {
+  test(`opening About the example figures on ${path} sends no usage count`, async ({ page, requests }) => {
+    await page.goto(path)
+    const expected = [`?p=${path}`]
+    await expectSequence(requests, expected)
+
+    await page.getByRole('link', { name: 'About the example figures', exact: true }).click()
+    const summary = page.locator('summary', { hasText: /^About the example figures$/ })
+    await expect(summary).toBeFocused()
+    await expect(summary.locator('..')).toHaveJSProperty('open', true)
+    await page.keyboard.press('Enter')
+    await expect(summary.locator('..')).toHaveJSProperty('open', false)
+    await page.keyboard.press('Enter')
+    await expect(summary.locator('..')).toHaveJSProperty('open', true)
+
+    await goHome(page)
+    await expectSequence(requests, [...expected, '?p=/'])
+  })
 }
 
 test('FIRE sends page views, result section opens and confirmed resets in order', async ({ page, requests }) => {
@@ -326,4 +367,24 @@ test('FIRE downloads send exactly one event per click without transmitting enter
     expect(postData).toBeNull()
     for (const sentinel of sentinels) expect(decodeURIComponent(url)).not.toContain(sentinel)
   }
+})
+
+test('footer navigation sends only the destination page views', async ({ page, requests }) => {
+  await page.goto('/')
+  const expected = ['?p=/']
+  await expectSequence(requests, expected)
+  const footer = page.getByRole('contentinfo')
+
+  for (const [label, path] of [['Terms', '/terms'], ['Privacy', '/privacy'], ['Changes', '/changes']]) {
+    await footer.getByRole('link', { name: label, exact: true }).click()
+    expected.push(`?p=${path}`)
+    await expectSequence(requests, expected)
+  }
+
+  // Cancel the mail app launch while letting the page's click handlers run.
+  await page.evaluate(() => document.addEventListener('click', (event) => event.preventDefault(), { once: true }))
+  await footer.getByRole('link', { name: 'Report a problem', exact: true }).click()
+  await goHome(page)
+  expected.push('?p=/')
+  await expectSequence(requests, expected)
 })
