@@ -211,6 +211,7 @@ export function DebtRecyclingResults({ result, input, phase, announcement, onOpe
   ]
   const winningIds = new Set(identifyHighestOutcomeIds(visibleOutcomes.map(({ id, wealth }) => ({ id, afterTaxStrategyWealthReal: wealth }))))
   const selectedApproach = trancheLabel(selectedDr.trancheStrategy)
+  const splitComparisonTitle = 'Compare loan split strategies'
   const chartSeries = result.selectedWealthSeries.map((series) => ({ ...series, label: strategyLabel(series) }))
   return <section className="dr-results" aria-labelledby="dr-results-heading">
     <header className="dr-results__header">
@@ -239,13 +240,25 @@ export function DebtRecyclingResults({ result, input, phase, announcement, onOpe
         <details className="dr-split-comparison" onToggle={(event) => {
           if (event.currentTarget.open && event.target === event.currentTarget) analytics.sectionOpened('loan_split_comparison')
         }}>
-          <summary><span>Compare loan split strategies</span><span className="dr-disclosure-chevron" aria-hidden="true">⌄</span></summary>
+          <summary><span>{splitComparisonTitle}</span><span className="dr-disclosure-chevron" aria-hidden="true">⌄</span></summary>
           <div className="dr-split-comparison__content">
             <p>Smaller fixed splits can recycle cash sooner but may require many lender splits. Stepped uses one split at each standard rung and normally progresses with each additional $25k of fresh cash.</p>
-            <div className="dr-split-table-wrap"><table><thead><tr><th>Loan split strategy</th><th>Projected after-tax wealth</th><th>Loan splits required</th></tr></thead><tbody>{split.entries.map((entry) => {
-              const isSelected = trancheStrategyId(entry.trancheStrategy!) === trancheStrategyId(input.recyclingTrancheStrategy)
-              return <tr key={entry.scenarioId}><th scope="row"><span>{trancheLabel(entry.trancheStrategy!)}</span>{isSelected && <small>Selected</small>}</th><td>{formatDetailMoney(entry.afterTaxStrategyWealthReal)}</td><td>{entry.loanSplitsRequired}</td></tr>
-            })}</tbody></table></div>
+            <div className="dr-split-table-wrap" role="region" tabIndex={0} aria-label={splitComparisonTitle}>
+              <table>
+                <caption className="sr-only">{splitComparisonTitle}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Loan split strategy</th>
+                    <th scope="col">Projected after-tax wealth</th>
+                    <th scope="col">Loan splits required</th>
+                  </tr>
+                </thead>
+                <tbody>{split.entries.map((entry) => {
+                  const isSelected = trancheStrategyId(entry.trancheStrategy!) === trancheStrategyId(input.recyclingTrancheStrategy)
+                  return <tr key={entry.scenarioId}><th scope="row"><span>{trancheLabel(entry.trancheStrategy!)}</span>{isSelected && <small>Selected</small>}</th><td>{formatDetailMoney(entry.afterTaxStrategyWealthReal)}</td><td>{entry.loanSplitsRequired}</td></tr>
+                })}</tbody>
+              </table>
+            </div>
           </div>
         </details>
         <DebtRecyclingYears series={result.selectedWealthSeries} />

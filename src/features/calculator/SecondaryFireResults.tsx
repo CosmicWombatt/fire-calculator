@@ -17,6 +17,7 @@ function ResultsChart({ title, context, points, events, firstLabel, secondLabel,
   const titleId = useId()
   const summaryId = useId()
   const [selected, setSelected] = useState(Math.max(0, points.length - 1))
+  const [isSliderFocused, setIsSliderFocused] = useState(false)
   const width = 640, height = 250
   const plot = { left: 54, right: 12, top: 24, bottom: 34 }
   const max = Math.max(1, ...points.flatMap(({ first, second, third }) => [first, second, third ?? 0]))
@@ -27,16 +28,30 @@ function ResultsChart({ title, context, points, events, firstLabel, secondLabel,
   const selectedIndex = Math.min(selected, Math.max(0, points.length - 1))
   const point = points[selectedIndex]
   if (point === undefined) return null
+  const dateText = formatDate(point.date, true)
   return <section className="result-chart" aria-labelledby={titleId}>
     <header><div><h3 id={titleId}>{title}</h3>{context && <p>{context}</p>}</div><ul className="chart-legend" aria-label="Series"><li><span className="chart-key chart-key--primary" />{firstLabel}</li><li><span className="chart-key chart-key--secondary" />{secondLabel}</li>{thirdLabel && <li><span className="chart-key chart-key--cash" />{thirdLabel}</li>}</ul></header>
-    <div className="chart-frame"><svg viewBox={`0 0 ${width} ${height}`} role="img" aria-describedby={summaryId}>
+    <div className="chart-frame"><svg viewBox={`0 0 ${width} ${height}`} role="img" aria-labelledby={titleId} aria-describedby={summaryId}>
       {[0, .5, 1].map((fraction) => { const lineY = y(max * fraction); return <g key={fraction}><line className="chart-grid" x1={plot.left} x2={width - plot.right} y1={lineY} y2={lineY} /><text className="chart-axis" x={plot.left - 8} y={lineY + 4}>{compactMoney(max * fraction)}</text></g> })}
       <path className="chart-line chart-line--secondary" d={path('second')} />{thirdLabel && <path className="chart-line chart-line--cash" d={points.map((item, index) => `${index === 0 ? 'M' : 'L'}${x(index).toFixed(1)},${y(item.third ?? 0).toFixed(1)}`).join(' ')} />}<path className="chart-line chart-line--primary" d={path('first')} />
       {eventPositions.map(({ event, index }) => <line key={`${event.label}-${event.date}`} className={`chart-event chart-event--${event.kind}`} x1={x(index)} x2={x(index)} y1={plot.top} y2={height - plot.bottom}><title>{`${event.label}: ${formatDate(event.date, true)}`}</title></line>)}
       <line className="chart-cursor" x1={x(selectedIndex)} x2={x(selectedIndex)} y1={plot.top} y2={height - plot.bottom} /><circle className="chart-dot chart-dot--primary" cx={x(selectedIndex)} cy={y(point.first)} r="4" /><circle className="chart-dot chart-dot--secondary" cx={x(selectedIndex)} cy={y(point.second)} r="4" />
       <text className="chart-axis" x={plot.left} y={height - 8}>{formatDate(points[0]!.date)}</text><text className="chart-axis chart-axis--end" x={width - plot.right} y={height - 8}>{formatDate(points.at(-1)!.date)}</text>
-    </svg><output className="chart-tooltip" aria-live="polite"><strong>{formatDate(point.date, true)}</strong><span>{firstLabel} <b>{formatDetailMoney(point.first)}</b></span>{point.firstDetails?.filter(({ value }) => value !== 0).map((detail) => <span className="chart-tooltip__detail" key={detail.label}>{detail.label} <b>{formatDetailMoney(detail.value)}</b></span>)}<span>{secondLabel} <b>{formatDetailMoney(point.second)}</b></span>{thirdLabel && <><span>{thirdLabel} <b>{formatDetailMoney(point.third ?? 0)}</b></span>{point.thirdDetails?.filter(({ value }) => value !== 0).map((detail) => <span className="chart-tooltip__detail" key={detail.label}>{detail.label} <b>{formatDetailMoney(detail.value)}</b></span>)}</>}{eventPositions.filter(({ index }) => index === selectedIndex).map(({ event }) => <em key={event.label}>{event.label}</em>)}</output></div>
-    <label className="chart-inspector"><span>Inspect month</span><input type="range" min="0" max={points.length - 1} value={selectedIndex} onChange={(event) => setSelected(Number(event.target.value))} aria-describedby={summaryId} /></label>
+    </svg><output className="chart-tooltip" aria-live={isSliderFocused ? 'polite' : 'off'}><strong>{dateText}</strong><span>{firstLabel} <b>{formatDetailMoney(point.first)}</b></span>{point.firstDetails?.filter(({ value }) => value !== 0).map((detail) => <span className="chart-tooltip__detail" key={detail.label}>{detail.label} <b>{formatDetailMoney(detail.value)}</b></span>)}<span>{secondLabel} <b>{formatDetailMoney(point.second)}</b></span>{thirdLabel && <><span>{thirdLabel} <b>{formatDetailMoney(point.third ?? 0)}</b></span>{point.thirdDetails?.filter(({ value }) => value !== 0).map((detail) => <span className="chart-tooltip__detail" key={detail.label}>{detail.label} <b>{formatDetailMoney(detail.value)}</b></span>)}</>}{eventPositions.filter(({ index }) => index === selectedIndex).map(({ event }) => <em key={event.label}>{event.label}</em>)}</output></div>
+    <label className="chart-inspector">
+      <span>Inspect month</span>
+      <input
+        type="range"
+        min="0"
+        max={points.length - 1}
+        value={selectedIndex}
+        aria-describedby={summaryId}
+        aria-valuetext={dateText}
+        onChange={(event) => setSelected(Number(event.target.value))}
+        onFocus={() => setIsSliderFocused(true)}
+        onBlur={() => setIsSliderFocused(false)}
+      />
+    </label>
     <p id={summaryId} className="sr-only">Interactive line chart from {formatDate(points[0]!.date)} to {formatDate(points.at(-1)!.date)}. Use the Inspect month slider to hear projected amounts. Events: {events.map(({ label, date }) => `${label}, ${formatDate(date, true)}`).join('; ')}.</p>
   </section>
 }
