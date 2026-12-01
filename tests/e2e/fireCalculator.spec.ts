@@ -386,19 +386,15 @@ test('edits the retirement reserve and exposes accessible Sequence risk details'
   await expect(sequence.getByRole('heading', { name: 'Sequence risk' })).toBeVisible()
   await expect(sequence.locator('.sequence-risk__scenario summary')).toHaveText([
     /Expected returns/,
-    /Early downturn/,
-    /Market crash/,
-    /Extended downturn/,
+    /Early downturn \(−10%, 0%\)/,
+    /Market crash \(−40%\)/,
+    /Extended downturn \(−13%, −17%, −20%\)/,
   ])
   await sequence.locator('.sequence-risk__scenario summary').first().focus()
   await page.keyboard.press('Enter')
   await expect(sequence.getByText('Retirement cash used').first()).toBeVisible()
-  const methodology = sequence.locator('.sequence-risk__methodology')
-  await methodology.locator('summary').focus()
-  await page.keyboard.press('Enter')
-  await expect(methodology.getByText(/fixed poor-return paths from the retirement date/)).toBeVisible()
-  await expect(methodology.getByText(/deterministic stress tests, not probabilities/)).toBeVisible()
-  await expect(methodology).not.toContainText(/used (first )?(only )?during negative-return/i)
+  await expect(sequence.getByText('How these stress tests work')).toHaveCount(0)
+  await expect(sequence).not.toContainText(/used (first )?(only )?during negative-return/i)
   await expect(sequence).toContainText('Retirement cash reserve')
   await expect(sequence).not.toContainText(/ of .* target/)
   await expect(page.locator('.result-chart h3')).toHaveText([

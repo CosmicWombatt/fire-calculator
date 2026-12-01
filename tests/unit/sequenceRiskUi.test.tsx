@@ -268,7 +268,7 @@ describe('SequenceRisk', () => {
     const html = renderToStaticMarkup(
       <SequenceRisk sequenceOfReturns={sequenceResult()} targetEndingBalanceReal={100_000} />,
     )
-    const labels = ['Expected returns', 'Early downturn', 'Market crash', 'Extended downturn']
+    const labels = ['Expected returns', 'Early downturn (−10%, 0%)', 'Market crash (−40%)', 'Extended downturn (−13%, −17%, −20%)']
     expect(labels.map((label) => html.indexOf(label))).toEqual(
       [...labels.map((label) => html.indexOf(label))].sort((a, b) => a - b),
     )
@@ -302,24 +302,44 @@ describe('SequenceRisk', () => {
     expect(html).not.toContain('class="sequence-risk__scenario"')
   })
 
-  it('uses native keyboard-accessible disclosures and renders diagnostics and methodology', () => {
+  it('uses native keyboard-accessible disclosures with the returns in each label and no methodology disclosure', () => {
     const html = renderToStaticMarkup(
       <SequenceRisk sequenceOfReturns={sequenceResult()} targetEndingBalanceReal={100_000} />,
     )
-    expect(html.match(/<details/g)).toHaveLength(5)
-    expect(html).toContain('aria-label="Market crash: Runs short at age 81"')
+    expect(html.match(/<details/g)).toHaveLength(4)
+    expect(html).toContain('<p>Stress-tests your retirement date against poor returns early in retirement. The returns in brackets apply from the first year of retirement; later returns bring the first 10 years back to your expected average. These are fixed scenarios, not forecasts or probabilities.</p>')
+    expect(html).toContain('aria-label="Expected returns: Pass"')
+    expect(html).toContain('aria-label="Early downturn (−10%, 0%): Below ending-balance target"')
+    expect(html).toContain('aria-label="Market crash (−40%): Runs short at age 81"')
+    expect(html).toContain('<span>Extended downturn (−13%, −17%, −20%)</span>')
     for (const label of [
       'Retirement cash used', 'Cash reserve exhausted', 'Lowest invested balance',
       'Projected ending assets', 'First funding shortfall', 'Target ending balance',
-      'How these stress tests work', '-10%, 0%', '-40%', '-13%, -17%, -20%',
     ]) expect(html).toContain(label)
-    expect(html).toContain('fixed poor-return paths from the retirement date')
-    expect(html).toContain('deterministic stress tests, not probabilities')
-    expect(html).toContain('remains below its retirement starting level')
-    expect(html).toContain('normal investment withdrawals resume')
-    expect(html).toContain('<dd>-13%, -17%, -20%</dd></div></dl><p>These are stylised global-equity stress scenarios, not forecasts or probabilities.</p>')
+    expect(html).not.toContain('How these stress tests work')
+    expect(html).not.toContain('sequence-risk__methodology')
+    expect(html).not.toContain('-10%')
+    expect(html).not.toContain('stylised global-equity')
     expect(html).not.toContain('referenceMarketIndex')
     expect(html).not.toMatch(/used (first )?(only )?during negative-return/i)
+  })
+
+  it('shows the retirement cash rows only when a retirement cash reserve is selected', () => {
+    const withReserve = renderToStaticMarkup(
+      <SequenceRisk sequenceOfReturns={sequenceResult()} targetEndingBalanceReal={100_000} />,
+    )
+    expect(withReserve.match(/<dt>Retirement cash used<\/dt>/g)).toHaveLength(4)
+    expect(withReserve.match(/<dt>Cash reserve exhausted<\/dt>/g)).toHaveLength(4)
+
+    const noReserve = { ...sequenceResult(), retirementCashReserveMonths: 0 }
+    const html = renderToStaticMarkup(
+      <SequenceRisk sequenceOfReturns={noReserve} targetEndingBalanceReal={100_000} />,
+    )
+    expect(html).not.toContain('Retirement cash used')
+    expect(html).not.toContain('Cash reserve exhausted')
+    expect(html).not.toContain('Retirement cash reserve')
+    expect(html.match(/<dt>Lowest invested balance<\/dt>/g)).toHaveLength(4)
+    expect(html.match(/<dt>Projected ending assets<\/dt>/g)).toHaveLength(4)
   })
 
   it('renders nothing for a null SOR result and no aggregate score language', () => {
