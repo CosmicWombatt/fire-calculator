@@ -90,15 +90,18 @@ function noFireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
 
 function renderFireOutcome(result: FireResult, assumptionLines: readonly string[] = []): string {
   return renderToStaticMarkup(
-    <FireOutcome result={result} resultInputs={exampleInputs} assumptionLines={assumptionLines} phase="current" exampleScenario={false} statusLabel="Results up to date" announcement="Results updated." onOpenMethodology={() => undefined} onOpenChecks={() => undefined} />,
+    <FireOutcome result={result} resultInputs={exampleInputs} assumptionLines={assumptionLines} phase="current" exampleScenario={false} statusLabel="Results up to date" announcement="Results updated." onOpenChecks={() => undefined} />,
   )
 }
 
-describe('result metadata, reconciliation and methodology', () => {
-  it.each([fireResultFixture, noFireResultFixture])('shows the result date and version together, and the method link at the foot', (fixture) => {
+describe('result metadata, reconciliation and foot', () => {
+  it.each([fireResultFixture, noFireResultFixture])('shows the result date and version together, and only the checks control at the foot', (fixture) => {
     const html = renderFireOutcome(fixture({ asOfDate: '2026-08-20', modelVersion: '2026.11.0' }))
     expect(html).toContain('As at <strong>20 Aug 2026</strong> · Calculator version <strong>2026.11.0</strong>')
-    expect(html).toMatch(/Government values used.*<button [^>]*>How this is calculated<\/button>/)
+    const resultsFoot = html.match(/<footer class="results-foot">.*?<\/footer>/)?.[0] ?? ''
+    expect(html.indexOf(resultsFoot)).toBeGreaterThan(html.indexOf('Government values used'))
+    const controls = [...resultsFoot.matchAll(/<(a|button) [^>]*>(.*?)<\/\1>/g)]
+    expect(controls.map(([, , label]) => label)).toEqual(['How the calculators have been checked'])
     expect(html).toContain('The same inputs give the same results in the same browser, on the same calculator version and as-at date.')
     expect(renderFireOutcome(fixture({ modelVersion: '2099.01.2' }))).toContain('Calculator version <strong>2099.01.2</strong>')
   })

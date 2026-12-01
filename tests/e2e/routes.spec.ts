@@ -59,7 +59,7 @@ test('replaces the unknown path in browser history', async ({ page }) => {
 test('pushes the Home route and focuses the methodology section', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
-  await page.getByRole('button', { name: 'Methodology and assumptions' }).click()
+  await page.getByRole('button', { name: 'How the calculation works', exact: true }).click()
   await expectRoute(page, home)
   await expect(page.locator('#fire-methodology')).toBeFocused()
   await page.goBack()

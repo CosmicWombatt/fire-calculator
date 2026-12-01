@@ -20,7 +20,7 @@ const fireSectionStops = [
   'Household', 'Income & super', 'Investments', 'Mortgage', 'Spending', 'Returns & horizon', 'Your plan',
 ]
 const desktopFireStops = [
-  'Ocker Calcs home', 'Home', 'FIRE Planner', 'Debt Recycling', 'About', 'Methodology and assumptions',
+  'Ocker Calcs home', 'Home', 'FIRE Planner', 'Debt Recycling', 'About', 'How the calculation works',
   'About the example figures', ...fireSectionStops,
 ]
 
@@ -211,13 +211,15 @@ test('adding and removing expenses focuses the neighboring name or Add expense',
   await expect(add).toBeFocused()
 })
 
-test('FIRE methodology actions focus the section or heading', async ({ page }) => {
+test('FIRE and Home methodology controls focus the explanation section', async ({ page }) => {
   await openFirePlanner(page)
-  await page.getByRole('button', { name: 'Methodology and assumptions', exact: true }).click()
+  await page.getByRole('button', { name: 'How the calculation works', exact: true }).click()
   await expect(page.locator('#fire-methodology')).toBeFocused()
 
-  await openFirePlanner(page)
-  await waitForCurrent(page)
-  await page.getByRole('button', { name: 'How this is calculated', exact: true }).click()
-  await expect(page.locator('#fire-methodology-heading')).toBeFocused()
+  const homeLink = page.getByRole('link', { name: 'How the FIRE calculation works', exact: true })
+  await expect(homeLink).toHaveAttribute('href', '#fire-methodology')
+  await homeLink.focus()
+  await expect(homeLink).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#fire-methodology')).toBeFocused()
 })

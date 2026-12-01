@@ -255,7 +255,7 @@ test('provides a restrained product Home and preserves the FIRE draft across nav
 })
 
 for (const width of [1440, 768]) {
-  test(`opens the reconciliation and follows the Results method link at ${width}px`, async ({ page }) => {
+  test(`opens the reconciliation and follows the FIRE header methodology button at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await openFirePlanner(page)
     await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
@@ -269,8 +269,13 @@ for (const width of [1440, 768]) {
       await disclosure.evaluate((element) => element.clientWidth),
     )
 
-    await page.locator('.results-panel').getByRole('button', { name: 'How this is calculated', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'How the FIRE calculation works' })).toBeFocused()
+    const methodologyButton = page.getByRole('button', { name: 'How the calculation works', exact: true })
+    await expect(methodologyButton).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await methodologyButton.press('Enter')
+    await expect(page.locator('#fire-methodology')).toBeFocused()
+    await expect(page.getByRole('heading', { name: 'How the FIRE calculation works' })).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     await expect(page.getByRole('heading', { name: 'Available calculators' })).toBeVisible()
     await expect(page.locator('.results-panel')).toHaveCount(0)
 
@@ -335,7 +340,7 @@ test('renders the approved result order and inspectable chart decompositions', a
       ['.important-assumptions summary', 'Important assumptions'],
       ['.important-assumptions summary', 'Government values used'],
       ['h3', 'Export'],
-      ['.results-foot button', 'How this is calculated'],
+      ['.results-foot button', 'How the calculators have been checked'],
     ]
     const descendants = Array.from(panel.querySelectorAll('*'))
     return targets.map(([selector, label]) => descendants.findIndex((element) => {
