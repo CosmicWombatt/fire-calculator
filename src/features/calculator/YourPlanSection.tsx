@@ -3,6 +3,7 @@ import { MoneyInput, NumberInput } from './NumericInput'
 import {
   contributionDraftAtMaximum,
   formatContributionMaximum,
+  maxSuperContributionThisYearForDraftPerson,
   maximumModelledExtraContributionForDraftPerson,
   type HouseholdDraft,
   type MortgageDraft,
@@ -76,7 +77,10 @@ export function YourPlanSection({
           </p>
         )}
         {draft.extraSuperContributionsEnabled && visiblePeople.map((person, index) => {
-          const maximum = maximumModelledExtraContributionForDraftPerson(draft, index)
+          const maxSuper = person.extraContributionMode === 'maxSuper'
+          const maximum = maxSuper
+            ? maxSuperContributionThisYearForDraftPerson(draft, index)
+            : maximumModelledExtraContributionForDraftPerson(draft, index)
           const error = validationErrors.find(
             ({ path }) => path === `people[${index}].annualSalarySacrifice`,
           )
@@ -84,47 +88,78 @@ export function YourPlanSection({
           return (
             <section className="plan-person" key={person.id} aria-labelledby={`${id}-heading`}>
               <h3 id={`${id}-heading`}>{index === 0 ? 'You' : 'Partner'}</h3>
-              <dl className="plan-derived-value">
-                <div>
-                  <dt>Maximum extra contribution included</dt>
-                  <dd>{maximum === null ? 'Unavailable' : `${formatContributionMaximum(maximum)} / year`}</dd>
-                </div>
-              </dl>
-              <p className="field-help" id={`${id}-maximum-note`}>Based on current earnings, employer super and the general concessional cap.</p>
-              <div className="field-row">
-                <label htmlFor={id}>Extra pre-tax super contribution</label>
-                <div className="field-control">
-                  <MoneyInput
-                    id={id}
-                    value={person.annualSalarySacrifice}
-                    syncExternalValue
-                    onChange={(annualSalarySacrifice) => updatePerson(index, { ...person, annualSalarySacrifice })}
-                    invalid={error !== undefined}
-                    describedBy={`${id}-help ${id}-maximum-note${error === undefined ? '' : ` ${id}-error`}`}
-                  />
-                  <p className="field-help" id={`${id}-help`}>Annual pre-tax contribution in addition to employer super.</p>
-                  {error !== undefined && (
-                    <div className="field-error" id={`${id}-error`}>
-                      <p>{error.message}</p>
-                      {maximum !== null && (
-                        <button
-                          type="button"
-                          className="text-action"
-                          onClick={() => {
-                            updatePerson(index, {
-                              ...person,
-                              annualSalarySacrifice: contributionDraftAtMaximum(maximum),
-                            })
-                            requestAnimationFrame(() => document.getElementById(id)?.focus())
-                          }}
-                        >
-                          Use maximum included amount
-                        </button>
-                      )}
-                    </div>
-                  )}
+              <div className="field-row plan-contribution-choice">
+                <span className="field-label" id={`${id}-mode-label`}>Contribution</span>
+                <div
+                  className="segmented-control plan-toggle"
+                  role="radiogroup"
+                  aria-labelledby={`${id}-mode-label`}
+                  aria-describedby={maxSuper ? `${id}-max-super-help` : undefined}
+                >
+                  {([
+                    ['amount', 'Amount'],
+                    ['maxSuper', 'Max super'],
+                  ] as const).map(([value, label]) => (
+                    <label key={value}>
+                      <input
+                        type="radio"
+                        name={`${id}-mode`}
+                        value={value}
+                        checked={person.extraContributionMode === value}
+                        onChange={() => updatePerson(index, { ...person, extraContributionMode: value })}
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
                 </div>
               </div>
+              <dl className="plan-derived-value">
+                <div>
+                  <dt>{maxSuper ? 'Max super' : 'Maximum extra contribution included'}</dt>
+                  <dd>{maximum === null ? 'Unavailable' : `${formatContributionMaximum(maximum)}${maxSuper ? ' this year' : ' / year'}`}</dd>
+                </div>
+              </dl>
+              {maxSuper ? (
+                <p className="field-help" id={`${id}-max-super-help`}>Each year's amount is the general concessional cap less expected employer super, so it changes as pay and the cap change. Carry-forward cap amounts aren't included.</p>
+              ) : (
+                <>
+                  <p className="field-help" id={`${id}-maximum-note`}>Based on current earnings, employer super and the general concessional cap.</p>
+                  <div className="field-row">
+                    <label htmlFor={id}>Extra pre-tax super contribution</label>
+                    <div className="field-control">
+                      <MoneyInput
+                        id={id}
+                        value={person.annualSalarySacrifice}
+                        syncExternalValue
+                        onChange={(annualSalarySacrifice) => updatePerson(index, { ...person, annualSalarySacrifice })}
+                        invalid={error !== undefined}
+                        describedBy={`${id}-help ${id}-maximum-note${error === undefined ? '' : ` ${id}-error`}`}
+                      />
+                      <p className="field-help" id={`${id}-help`}>Annual pre-tax contribution in addition to employer super.</p>
+                      {error !== undefined && (
+                        <div className="field-error" id={`${id}-error`}>
+                          <p>{error.message}</p>
+                          {maximum !== null && (
+                            <button
+                              type="button"
+                              className="text-action"
+                              onClick={() => {
+                                updatePerson(index, {
+                                  ...person,
+                                  annualSalarySacrifice: contributionDraftAtMaximum(maximum),
+                                })
+                                requestAnimationFrame(() => document.getElementById(id)?.focus())
+                              }}
+                            >
+                              Use maximum included amount
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
             </section>
           )
         })}

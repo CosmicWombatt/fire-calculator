@@ -791,7 +791,7 @@ test('keeps a pre-v6 saved draft until the first edit and the notice until dismi
   const investments = page.getByRole('textbox', { name: 'Investments outside super', exact: true })
   await expect(investments).toHaveValue('420000')
   await investments.fill('123456')
-  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).version, key)).toBe(10)
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).version, key)).toBe(11)
   await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible()
   await expect(notice).toBeVisible()
   await notice.getByRole('button', { name: 'Dismiss' }).click()
@@ -823,20 +823,24 @@ test.describe('FIRE Planner saved drafts', () => {
 
   for (const [description, seed] of [
     ['corrupt JSON', '{bad'],
-    ['an unknown schema version', '{"version":11,"draft":{}}'],
-    ['an invalid ownership field', null],
+    ['an unknown schema version', '{"version":12,"draft":{}}'],
+    ['an invalid ownership field', 'invalidOwnership'],
+    ['a missing contribution mode', 'missingMode'],
+    ['an unknown contribution mode', 'unknownMode'],
   ] as const) {
     test(`preserves ${description} until the first edit and keeps the notice until dismissed`, async ({ page }) => {
       await openFirePlanner(page)
-      if (seed === null) {
+      if (!seed.startsWith('{')) {
         await editInvestments(page)
         await expect.poll(() => readSaved(page)).not.toBeNull()
       }
       const storedSeed = await page.evaluate(({ key, seed }) => {
-        let value: string | null = seed
-        if (value === null) {
+        let value: string = seed
+        if (!seed.startsWith('{')) {
           const saved = JSON.parse(localStorage.getItem(key)!)
-          saved.draft.nonSuperOwnershipShareForPrimaryPerson = 50
+          if (seed === 'invalidOwnership') saved.draft.nonSuperOwnershipShareForPrimaryPerson = 50
+          if (seed === 'missingMode') delete saved.draft.people[1].extraContributionMode
+          if (seed === 'unknownMode') saved.draft.people[1].extraContributionMode = 'unknown'
           value = JSON.stringify(saved)
         }
         localStorage.setItem(key, value)
@@ -854,7 +858,7 @@ test.describe('FIRE Planner saved drafts', () => {
       await editInvestments(page)
       await expect(footerLabel(page)).toHaveText('Saved on this device')
       const saved = JSON.parse((await readSaved(page))!)
-      expect(saved.version).toBe(10)
+      expect(saved.version).toBe(11)
       expect(saved.draft.nonSuperBalance).toBe('123456')
       expect(saved.draft.nonSuperOwnershipShareForPrimaryPerson).toEqual(expect.any(String))
       await expect(page.getByText('Example figures are shown.', { exact: true })).toHaveCount(0)
@@ -871,11 +875,11 @@ test.describe('FIRE Planner saved drafts', () => {
     expect(await readSaved(page)).toBeNull()
   })
 
-  test('labels a restored v10 draft as saved before any edit', async ({ page }) => {
+  test('labels a restored v11 draft as saved before any edit', async ({ page }) => {
     await openFirePlanner(page)
     await editInvestments(page)
     await expect.poll(() => readSaved(page)).not.toBeNull()
-    expect(JSON.parse((await readSaved(page))!).version).toBe(10)
+    expect(JSON.parse((await readSaved(page))!).version).toBe(11)
     await reloadFirePlanner(page)
 
     await expect(footerLabel(page)).toHaveText('Saved on this device')
@@ -906,7 +910,7 @@ test.describe('FIRE Planner saved drafts', () => {
     await expect(footerLabel(page)).toHaveText('Not saved on this device')
   })
 
-  test('uses the session as-of date when restoring a v10 draft', async ({ page }) => {
+  test('uses the session as-of date when restoring a v11 draft', async ({ page }) => {
     await page.clock.setFixedTime(new Date(2026, 11, 1, 10))
     await openFirePlanner(page)
     await editInvestments(page)
@@ -1004,6 +1008,63 @@ test('uses one household Division 293 source and public contribution wording', a
   await expect(page.getByLabel('Pay Division 293 tax from').locator('option')).toHaveText(['Household cash', "Each affected person's super"])
   await expect(page.getByText("This choice applies to both people. If super is selected, each affected person's Division 293 tax is deducted from their own super balance.")).toBeVisible()
 })
+
+for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]] as const) {
+  test(`uses and restores Max super for one person at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.clock.setFixedTime(new Date(2026, 11, 1, 10))
+    await openFirePlanner(page)
+    const upToDate = page.getByText('Results up to date', { exact: true })
+    await expect(upToDate).toBeVisible({ timeout: 15_000 })
+    const openPlan = () => page.getByRole('button', { name: /Your plan/ }).click()
+    await openPlan()
+
+    const extraSuper = page.getByRole('group', { name: 'Extra super contributions', exact: true })
+    const you = extraSuper.getByRole('region', { name: 'You', exact: true })
+    const partner = extraSuper.getByRole('region', { name: 'Partner', exact: true })
+    const youChoice = you.getByRole('radiogroup', { name: 'Contribution', exact: true })
+    const youAmount = youChoice.getByRole('radio', { name: 'Amount', exact: true })
+    const youMaxSuper = youChoice.getByRole('radio', { name: 'Max super', exact: true })
+    const amountField = 'Extra pre-tax super contribution'
+    const maxThisYear = you.getByText('$15,100 this year', { exact: true })
+    const off = extraSuper.getByRole('radio', { name: 'Off', exact: true })
+    const on = extraSuper.getByRole('radio', { name: 'On', exact: true })
+
+    await expect(youAmount).toBeChecked()
+    await on.focus()
+    await page.keyboard.press('Tab')
+    await expect(youAmount).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await expect(youMaxSuper).toBeFocused()
+    await expect(youMaxSuper).toBeChecked()
+    await expect(youMaxSuper.locator('xpath=following-sibling::span')).toHaveCSS('outline-width', '2px')
+    await expect(youChoice).toHaveAccessibleDescription(/Each year's amount is the general concessional cap/)
+    await waitForRecalculation(page)
+    await expect(maxThisYear).toBeVisible()
+    await expect(you.getByRole('textbox', { name: amountField })).toHaveCount(0)
+    await expect(partner.getByRole('radio', { name: 'Amount', exact: true })).toBeChecked()
+    await expect(partner.getByText('$19,900 / year', { exact: true })).toBeVisible()
+    await expect(partner.getByRole('textbox', { name: amountField })).toHaveValue('5000')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+
+    await reloadFirePlanner(page)
+    await expect(upToDate).toBeVisible({ timeout: 15_000 })
+    await openPlan()
+    await expect(youMaxSuper).toBeChecked()
+    await expect(maxThisYear).toBeVisible()
+
+    await off.check()
+    await expect(extraSuper.getByRole('radiogroup', { name: 'Contribution' })).toHaveCount(0)
+    await expect(extraSuper.getByText('Saved contribution amounts are excluded while this is Off.')).toBeVisible()
+    await waitForRecalculation(page)
+    await on.check()
+    await expect(youMaxSuper).toBeChecked()
+    await expect(maxThisYear).toBeVisible()
+    await waitForRecalculation(page)
+    await youAmount.check()
+    await expect(you.getByRole('textbox', { name: amountField })).toHaveValue('10000')
+  })
+}
 
 test('uses the bonus super choice for current-year contribution headroom', async ({ page }) => {
   await openFirePlanner(page)

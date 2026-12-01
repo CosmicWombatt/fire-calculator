@@ -6,6 +6,7 @@ import {
   type InputValidationError,
   type MortgageInput,
   type PersonInputs,
+  getMaxSuperContributionThisYear,
   getMaximumModelledExtraContribution,
 } from '../../engine'
 import { exampleInputs } from './exampleInputs'
@@ -25,6 +26,7 @@ export interface PersonDraft {
   annualSalaryExcludingSuper: string
   annualBonus: string
   bonusQualifiesForSuper: boolean
+  extraContributionMode: 'amount' | 'maxSuper'
   annualSalarySacrifice: string
   annualTaxDeductions: string
   employerSuperRate: string
@@ -196,7 +198,8 @@ export function householdDraftFromInputs(inputs: FireInputs): HouseholdDraft {
       ? null
       : mortgageDraftFromInput(inputs.debts[0], inputs.people.map(({ id }) => id)),
     extraSuperContributionsEnabled: inputs.people.some(
-      ({ annualSalarySacrifice }) => annualSalarySacrifice > 0,
+      ({ annualSalarySacrifice, extraContributionMode }) =>
+        extraContributionMode === 'max_super' || annualSalarySacrifice > 0,
     ),
     additionalWorkEnabled:
       inputs.assumptions.additionalWorkAfterFireMonths > 0,
@@ -297,6 +300,7 @@ function personDraftFromInputs(person: PersonInputs): PersonDraft {
     annualSalaryExcludingSuper: editableMoney(person.annualSalaryExcludingSuper),
     annualBonus: editableMoney(person.annualBonus),
     bonusQualifiesForSuper: person.bonusQualifiesForSuper,
+    extraContributionMode: person.extraContributionMode === 'max_super' ? 'maxSuper' : 'amount',
     annualSalarySacrifice: editableMoney(person.annualSalarySacrifice),
     annualTaxDeductions: editableMoney(person.annualTaxDeductions),
     employerSuperRate:
@@ -427,7 +431,7 @@ export function prepareFireInputs(
     Number.isFinite(assumptions.inflation)
   ) {
     people.forEach((person, index) => {
-      if (!Number.isFinite(person.annualSalarySacrifice)) return
+      if (person.extraContributionMode !== 'amount' || !Number.isFinite(person.annualSalarySacrifice)) return
       try {
         const maximum = getMaximumModelledExtraContribution({
           asOfDate: draft.asOfDate,
@@ -609,6 +613,7 @@ function preparePerson(
   division293PaymentSource: 'cash' | 'super',
 ): PersonInputs {
   const prefix = `people[${index}]`
+  const maxSuper = extraSuperContributionsEnabled && draft.extraContributionMode === 'maxSuper'
   const additiveMoney = (field: keyof PersonDraft): number => {
     if (String(draft[field]).trim() === '') return 0
     const parsed = parseMoneyDraft(String(draft[field]))
@@ -638,7 +643,8 @@ function preparePerson(
     superBalance: additiveMoney('superBalance'),
     annualSalaryExcludingSuper: additiveMoney('annualSalaryExcludingSuper'),
     annualBonus: additiveMoney('annualBonus'),
-    annualSalarySacrifice: extraSuperContributionsEnabled
+    extraContributionMode: maxSuper ? 'max_super' : 'amount',
+    annualSalarySacrifice: extraSuperContributionsEnabled && !maxSuper
       ? additiveMoney('annualSalarySacrifice')
       : 0,
     annualTaxDeductions: additiveMoney('annualTaxDeductions'),
@@ -664,6 +670,21 @@ export function maximumModelledExtraContributionForDraftPerson(
   draft: HouseholdDraft,
   personIndex: number,
 ): number | null {
+  return contributionEstimateForDraftPerson(draft, personIndex, getMaximumModelledExtraContribution)
+}
+
+export function maxSuperContributionThisYearForDraftPerson(
+  draft: HouseholdDraft,
+  personIndex: number,
+): number | null {
+  return contributionEstimateForDraftPerson(draft, personIndex, getMaxSuperContributionThisYear)
+}
+
+function contributionEstimateForDraftPerson(
+  draft: HouseholdDraft,
+  personIndex: number,
+  estimate: typeof getMaximumModelledExtraContribution,
+): number | null {
   const person = draft.people[personIndex]
   if (person === undefined || draft.asOfDate.trim() === '') return null
   const salary = parseMoneyDraft(person.annualSalaryExcludingSuper)
@@ -679,7 +700,7 @@ export function maximumModelledExtraContributionForDraftPerson(
     (employerRate !== null && !employerRate.valid)
   ) return null
   try {
-    return getMaximumModelledExtraContribution({
+    return estimate({
       asOfDate: draft.asOfDate,
       inflation: inflation.value / 100,
       person: {

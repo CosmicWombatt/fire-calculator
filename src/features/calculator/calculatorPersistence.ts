@@ -3,11 +3,14 @@ import { yourHomeFromHomeownership, type HouseholdDraft } from './householdDraft
 
 export const CALCULATOR_STORAGE_KEY = 'fire-calculator:scenario'
 type PersistedDraft = Omit<HouseholdDraft, 'asOfDate'>
-type LegacyPersistedDraft = Omit<PersistedDraft, 'yourHome' | 'nonSuperFutureAdditionsOwner'> & {
+type PersistedDraftV10 = Omit<PersistedDraft, 'people'> & {
+  people: Omit<PersistedDraft['people'][number], 'extraContributionMode'>[]
+}
+type LegacyPersistedDraft = Omit<PersistedDraftV10, 'yourHome' | 'nonSuperFutureAdditionsOwner'> & {
   homeownership: unknown
   nonSuperFutureAdditionsOwner?: unknown
 }
-interface PersistedCalculatorStateV10 { version: 10; draft: PersistedDraft; uiMeta?: { investmentReturnMigrationAcknowledged: boolean } }
+interface PersistedCalculatorStateV11 { version: 11; draft: PersistedDraft; uiMeta?: { investmentReturnMigrationAcknowledged: boolean } }
 export interface HydratedCalculatorDraft {
   draft: HouseholdDraft
   investmentReturnsMigrated: boolean
@@ -49,6 +52,13 @@ function isFutureAdditionsOwner(value: unknown): value is HouseholdDraft['nonSup
 }
 
 export function isPersistedDraft(value: unknown): value is PersistedDraft {
+  return isPersistedDraftV10(value) && value.people.every(
+    (person) => 'extraContributionMode' in person &&
+      (person.extraContributionMode === 'amount' || person.extraContributionMode === 'maxSuper'),
+  )
+}
+
+function isPersistedDraftV10(value: unknown): value is PersistedDraftV10 {
   return isRecord(value) && !('homeownership' in value) &&
     (value.yourHome === 'renting' || value.yourHome === 'ownOutright' ||
       (value.yourHome === 'ownWithMortgage' && value.mortgage !== null)) &&
@@ -62,7 +72,7 @@ function isLegacyPersistedDraft(value: unknown, requireFireDrState = false): val
     isPersistedDraftShape(value, requireFireDrState)
 }
 
-function migrateLegacyHome(draft: LegacyPersistedDraft): PersistedDraft {
+function migrateLegacyHome(draft: LegacyPersistedDraft): PersistedDraftV10 {
   const { homeownership, nonSuperFutureAdditionsOwner, ...rest } = draft
   return {
     ...rest,
@@ -78,7 +88,7 @@ function migrateLegacyHome(draft: LegacyPersistedDraft): PersistedDraft {
 
 export function serializeCalculatorDraft(draft: HouseholdDraft, investmentReturnMigrationPending = false): string {
   const { asOfDate: _sessionDate, ...persistedDraft } = draft
-  return JSON.stringify({ version: 10, draft: persistedDraft, uiMeta: { investmentReturnMigrationAcknowledged: !investmentReturnMigrationPending } } satisfies PersistedCalculatorStateV10)
+  return JSON.stringify({ version: 11, draft: persistedDraft, uiMeta: { investmentReturnMigrationAcknowledged: !investmentReturnMigrationPending } } satisfies PersistedCalculatorStateV11)
 }
 
 function migrateLegacyInvestmentReturns(value: unknown, defaults: HouseholdDraft): LegacyPersistedDraft | null {
@@ -166,7 +176,7 @@ export function hydrateCalculatorDraftState(serialized: string | null, defaults:
     if (typeof parsed.version === 'number' && Number.isInteger(parsed.version) && parsed.version >= 1 && parsed.version <= 5) {
       return { draft: defaults, investmentReturnsMigrated: false, fallbackReason: 'pre-v6' }
     }
-    const migratedInvestmentReturns = parsed.version === 6 || ([7, 8, 9, 10].includes(Number(parsed.version)) && isRecord(parsed.uiMeta) && parsed.uiMeta.investmentReturnMigrationAcknowledged === false)
+    const migratedInvestmentReturns = parsed.version === 6 || ([7, 8, 9, 10, 11].includes(Number(parsed.version)) && isRecord(parsed.uiMeta) && parsed.uiMeta.investmentReturnMigrationAcknowledged === false)
     const draft = readPersistedDraft(parsed, defaults)
     return draft === null ? unreadable : { draft: {
       ...withFireDrDefaults(draft),
@@ -183,8 +193,17 @@ export function hydrateCalculatorDraftState(serialized: string | null, defaults:
 }
 
 function readPersistedDraft(parsed: Record<string, unknown>, defaults: HouseholdDraft): PersistedDraft | null {
+  if (parsed.version === 11) return isPersistedDraft(parsed.draft) ? parsed.draft : null
+  const olderDraft = readOlderPersistedDraft(parsed, defaults)
+  return olderDraft === null ? null : {
+    ...olderDraft,
+    people: olderDraft.people.map((person) => ({ ...person, extraContributionMode: 'amount' })),
+  }
+}
+
+function readOlderPersistedDraft(parsed: Record<string, unknown>, defaults: HouseholdDraft): PersistedDraftV10 | null {
   const { version, draft } = parsed
-  if (version === 10) return isPersistedDraft(draft) ? draft : null
+  if (version === 10) return isPersistedDraftV10(draft) ? draft : null
   if (version === 6) {
     const migrated = migrateLegacyInvestmentReturns(draft, defaults)
     return migrated === null ? null : migrateLegacyHome(migrated)
