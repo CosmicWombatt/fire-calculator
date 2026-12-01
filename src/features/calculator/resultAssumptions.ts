@@ -14,7 +14,7 @@ export function importantAssumptionLines(inputs: FireInputs | null): string[] {
     ...(hasMortgage ? [
       "Emergency cash is kept aside and is never used for retirement spending or the retirement cash reserve.",
     ] : []),
-    "Amounts are in today's dollars and rounded for display.",
+    "Amounts are in today's dollars, meaning future amounts converted back to today's value using your Inflation assumption, and are rounded for display.",
     "Investment tax uses simplified franking and future capital gains estimates, not tax-lot accounting. Gains already in your current investments count only through Current unrealised capital gain, if entered, and the benefit of deferring capital gains tax is not captured.",
     "The first part-year of retirement counts only investment income earned after you retire. It does not rebuild tax on salary earned earlier that year.",
     "Your deductions are one yearly total. The minimum work deduction and the Working Australians Tax Offset (WATO) are applied to it as an approximation.",

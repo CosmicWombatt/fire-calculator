@@ -2542,7 +2542,7 @@ Use this return-language sentence:
 2. Sequence risk scenarios keep the tax built into their returns and are not taxed again under the progressive retirement tax.
 3. Core financial independence is calculated separately from the selected retirement cash reserve. A reserve may delay the estimated retirement date, while Sequence risk outcomes do not move it. Once used, the reserve is not topped up again.
 4. Emergency cash is kept aside and is never used for retirement spending or the retirement cash reserve.
-5. Amounts are in today's dollars and rounded for display.
+5. Amounts are in today's dollars, meaning future amounts converted back to today's value using your Inflation assumption, and are rounded for display. This is FIRE's definition of today's dollars (self-assessment requirement 6; roadmap D34).
 6. Investment tax uses simplified franking and future capital gains estimates, not tax-lot accounting. Gains already in your current investments count only through Current unrealised capital gain, if entered, and the benefit of deferring capital gains tax is not captured.
 7. The first part-year of retirement counts only investment income earned after you retire. It does not rebuild tax on salary earned earlier that year.
 8. Your deductions are one yearly total. The minimum work deduction and the Working Australians Tax Offset (WATO) are applied to it as an approximation.
@@ -2607,9 +2607,9 @@ Both calculators show an **About these estimates** block in Results (self-assess
 **Contents, in this order:**
 
 1. The heading **About these estimates**, one level below the Results heading.
-2. FIRE Planner, whenever the capital summary's note isn't shown (a result with no FIRE date, or one whose capital requirement couldn't be calculated, §14A Needs attention), the present-value sentence, in plain text (self-assessment requirement 6). Otherwise it is the note under **Investments needed when you retire** instead (§15; roadmap D33 (13)). Debt Recycling's subtitle carries it (§3A).
+2. FIRE Planner, whenever the capital summary's note isn't shown (a result with no FIRE date, or one whose capital requirement couldn't be calculated, §14A Needs attention), the today's-dollars sentence, in plain text. Otherwise it is the note under **Investments needed when you retire** instead (§15; roadmap D33 (13)). It doesn't define today's dollars; **Important assumptions** line 5 does (roadmap D34). Debt Recycling's subtitle carries the full definition (§3A).
 
-   > Amounts are in today's dollars: future amounts converted back to today's value using your Inflation assumption.
+   > Amounts are in today's dollars.
 
 3. The reliance statement, the same in both calculators:
 
@@ -2671,14 +2671,14 @@ UI labels differ from engine field names where `MODEL.md` §26 says so. Do not r
 
 Present one clear capital breakdown beneath the primary outcome. The numbers shown to the user must add exactly to the one authoritative headline total.
 
-The explanations are written for readers new to FIRE (roadmap M8 item 2). Intro under the heading:
+The explanations are written for readers new to FIRE (roadmap M8 item 2). The two "To cover" row labels say that each row is an amount invested at retirement, not a cost (roadmap D34). Intro under the heading:
 
 **Super generally can't be withdrawn until age 60. Retiring before then means living mostly on money held outside super until super can be withdrawn. This is how much of that money the plan needs on your retirement date.**
 
 Use:
 
-- **Living costs before super is available**
-- **Mortgage costs before super is available**
+- **To cover living costs until super is available**
+- **To cover mortgage costs until super is available**
 - **Extra capital needed after super access**
 - **Total investments needed at retirement**
 
@@ -2689,21 +2689,21 @@ Representative structure:
 ```text
 Investments needed when you retire
 
-Living costs before super is available       $642,000
-Mortgage costs before super is available      $180,000
-Extra capital needed after super access       $140,000
-                                             ─────────
-Total investments needed at retirement        $962,000
+To cover living costs until super is available      $642,000
+To cover mortgage costs until super is available     $180,000
+Extra capital needed after super access              $140,000
+                                                    ─────────
+Total investments needed at retirement               $962,000
 
-Emergency cash kept aside                      $80,000
+Emergency cash kept aside                             $80,000
 Kept separately and never used for retirement spending.
 ```
 
-Notes under the total, in plain text, shown whenever the total is shown, including when only the total row is shown (§14A):
+Note under the total, in plain text, shown whenever the total is shown, including when only the total row is shown (§14A):
 
-**Amounts are in today's dollars: future amounts converted back to today's value using your Inflation assumption. The total comes from a month-by-month projection to the end of your plan, including tax on investment income.**
+**Amounts are in today's dollars.**
 
-The first sentence is the present-value sentence (self-assessment requirement 6; §14A, About these estimates).
+It is the today's-dollars sentence of §14A, About these estimates (roadmap D34).
 
 The engine still retains the analytical living/mortgage/post-super components and internal `simulationAdjustmentReal` for diagnostics. For presentation only, absorb the entire simulation adjustment into the first displayed row while keeping its existing label:
 
@@ -2730,7 +2730,7 @@ The protected Emergency fund / Emergency cash kept aside is shown separately and
 
 Use the engine's authoritative total and analytical component outputs as the source of truth. Presentation code combines those outputs only as specified above; it must not independently re-solve FIRE capital.
 
-### Living costs before super is available
+### To cover living costs until super is available
 
 This is the first presentation component of the authoritative retirement-date capital requirement. It includes the internal simulation reconciliation so the user-facing breakdown adds exactly to the full retirement result.
 
@@ -2738,7 +2738,7 @@ Helper:
 
 **Covers your living costs from your retirement date until super can be withdrawn. It includes the effect of tax, investment returns, timing, any Age Pension and the amount to leave at the end, from the full month-by-month projection.**
 
-### Mortgage costs before super is available
+### To cover mortgage costs until super is available
 
 This is the modelled mortgage capital requirement before first super access under the selected mortgage plan.
 
@@ -4002,6 +4002,7 @@ React does no arithmetic on engine values except the §15 display derivations (t
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **1 December 2026 (M8b wording review, user decision D34).** §14A and §15: the today's-dollars sentence is shortened to **Amounts are in today's dollars.**, and the capital summary's second note sentence is removed; the definition moves into Important assumptions line 5; the first two capital rows are **To cover living costs until super is available** and **To cover mortgage costs until super is available**.
 - **1 December 2026 (M8a, user decisions D32 and D33).** §2: the Privacy page names GoatCounter and Ko-fi only. §3: Home links to **How the FIRE calculation works**; the FIRE header link is **How the calculation works**; the Results foot drops **How this is calculated**; the Privacy page drops **Hosting**, **Emails** and **How these details are used**; the Support anchors are $10, $20 and $50; the status line sits under the **As at** line in both calculators. §3A: the investment assumptions use FIRE's order, labels and helpers; the 8.0% default return explained from index history; the **Highest estimate** card has its accent back; the chart comes before **About these estimates**; **Details** uses the native disclosure marker. §9: **Mortgage fees per year** always shown, with a helper; the interest rate shows two decimals. §10: income share moves to **Advanced**; the returns help line; About the example figures explains the 8.0% return and drops the plan-through bullet. §10A: **Max super**. §11: interest rates show two decimals. §14: the badge uses the accent. §14A: **About these estimates** is compact, its present-value sentence moves to the capital summary except on a no-FIRE result, and the Moneysmart link joins the limits line; **Needs attention** and **Important assumptions** show the native marker; preservation age shows **60** only. §15: explanations rewritten for readers new to FIRE; **How this total adds up** and **Plan runs until the younger person reaches** removed; Export before the assumptions disclosures; Sequence risk labels carry their returns, the methodology disclosure is removed and the diagnostics use reachable money (`MODEL.md` §6.1.6). §23: FIRE draft v11.
 - **30 November 2026 (M7b T10).** §13: the slow-phone budget is 2.5 seconds, from the measured `/fire` median of 1.563 seconds.
 - **30 November 2026 (M7b T7b, user decision).** §3 About and §23 Usage counts: About's privacy paragraph is Home's local-data note; that note drops "Usage counts never include your figures."

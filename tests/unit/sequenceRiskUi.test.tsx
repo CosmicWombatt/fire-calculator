@@ -27,7 +27,7 @@ const capitalRowHelpers = [
 const superPositionHelper = 'Once super can be withdrawn, it adds to your other investments to pay for retirement. This shows whether the projection has more than the later years need, or needs extra at retirement.'
 
 const capitalIntro = 'Super generally can&#x27;t be withdrawn until age 60. Retiring before then means living mostly on money held outside super until super can be withdrawn. This is how much of that money the plan needs on your retirement date.'
-const capitalNote = presentValueSentence + ' The total comes from a month-by-month projection to the end of your plan, including tax on investment income.'
+const capitalNote = presentValueSentence
 
 function fireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
   return {
@@ -493,7 +493,7 @@ describe('reserve-aware retirement date presentation', () => {
     expect(html).not.toContain('Total investments needed at retirement')
     const copy = html.replaceAll('&#x27;', "'")
     expect(copy).toContain('>About these estimates</h3><p>' + presentValueSentence + '</p>')
-    expect(copy).not.toContain(capitalNote)
+    expect(copy).not.toContain('<p class="result-note">' + capitalNote)
     expect(html).not.toContain('Retirement funding after super becomes available')
   })
 
@@ -509,7 +509,7 @@ describe('reserve-aware retirement date presentation', () => {
 
     expect(html).toContain('<dl class="capital-breakdown"><div class="capital-breakdown__total"><dt>Total investments needed at retirement</dt><dd>$650,000</dd></div></dl>')
     expect(html.replaceAll('&#x27;', "'")).toContain('<p class="result-note">' + capitalNote + '</p>')
-    expect(html.match(/Amounts are in today&#x27;s dollars:/g)).toHaveLength(1)
+    expect(html.match(/Amounts are in today&#x27;s dollars\./g)).toHaveLength(1)
     for (const helper of capitalRowHelpers) expect(html).not.toContain(helper)
     expect(html).not.toContain('The displayed capital components do not match the calculated total.')
     expect(html).not.toContain('Retirement funding after super becomes available')
@@ -530,7 +530,7 @@ describe('reserve-aware retirement date presentation', () => {
     expect(html).toMatch(new RegExp('>Investments needed when you retire</h3><p[^>]*>' + capitalIntro + '</p>'))
     expect(html.replaceAll('&#x27;', "'")).toContain('<p class="result-note">' + capitalNote + '</p>')
     expect(html).not.toContain('How this total adds up')
-    const labels = ['Living costs before super is available', 'Mortgage costs before super is available', 'Extra capital needed after super access']
+    const labels = ['To cover living costs until super is available', 'To cover mortgage costs until super is available', 'Extra capital needed after super access']
     labels.forEach((label, index) => {
       expect(html).toContain(`<dt>${label}<small class="detail-value-help">${capitalRowHelpers[index]}</small></dt>`)
     })
