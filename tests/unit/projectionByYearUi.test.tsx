@@ -34,7 +34,7 @@ it('renders a collapsed disclosure with a labelled basis control and one accessi
 it.each([false, true])('places the disclosure between Planning context and assumptions (no FIRE date: %s)', (noFireDate) => {
   const html = renderToStaticMarkup(<FireOutcome
     result={noFireDate ? { ...result, fireDate: null } : result}
-    resultInputs={exampleInputs} assumptionLines={[]} phase="current" exampleScenario statusLabel="" announcement="" onOpenMethodology={() => {}} onOpenChecks={() => undefined}
+    resultInputs={exampleInputs} assumptionLines={[]} phase="current" exampleScenario statusLabel="" announcement="" onOpenChecks={() => undefined}
   />)
   const index = html.indexOf('<summary>Projection by year</summary>')
   expect(html.indexOf('Planning context</h3>')).toBeGreaterThan(-1)
@@ -47,11 +47,12 @@ it.each([false, true])('renders export controls for all result phases (no FIRE d
     const html = renderToStaticMarkup(<FireOutcome
       result={noFireDate ? { ...result, fireDate: null } : result}
       resultInputs={exampleInputs}
-      assumptionLines={[]} phase={phase} exampleScenario statusLabel="" announcement="" onOpenMethodology={() => {}} onOpenChecks={() => undefined}
+      assumptionLines={[]} phase={phase} exampleScenario statusLabel="" announcement="" onOpenChecks={() => undefined}
     />).replaceAll('&#x27;', "'")
     const exportHeading = html.indexOf('>Export</h3>')
-    expect(exportHeading).toBeGreaterThan(html.indexOf('Important assumptions</span>'))
-    expect(html.indexOf('How this is calculated</button>')).toBeGreaterThan(exportHeading)
+    expect(exportHeading).toBeGreaterThan(html.indexOf('<summary>Projection by year</summary>'))
+    expect(html.indexOf('Important assumptions</span>')).toBeGreaterThan(exportHeading)
+    expect(html.indexOf('How the calculators have been checked</button>')).toBeGreaterThan(exportHeading)
     expect(html).toContain("These files contain the figures you entered, including dates of birth. They're created on this device and aren't sent anywhere.")
     for (const label of ['Download monthly projection (CSV)', 'Download scenario summary']) {
       const button = [...html.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].find((match) => match[2] === label)?.[1]

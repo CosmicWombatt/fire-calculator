@@ -66,7 +66,7 @@ test('prints FIRE Planner results and the yearly projection', async ({ page }, t
     page,
     [...sharedChrome, '.section-nav', '.input-panel', '.example-scenario'],
     page.locator('.projection-by-year__region'),
-    page.locator('summary').filter({ hasText: /^How this total adds up$/ }).locator('..'),
+    page.locator('summary').filter({ hasText: /^Important assumptions$/ }).locator('..'),
   )
   await expect(page.getByRole('heading', { name: 'Financial independence', exact: true })).toBeVisible()
   await checkPrintedEstimates(page, fireLimits, 'Tax, super or Age Pension rules')

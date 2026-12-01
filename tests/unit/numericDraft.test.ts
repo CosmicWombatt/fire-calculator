@@ -46,6 +46,15 @@ describe('numeric draft behaviour', () => {
     expect(parseMoneyDraft('$5,421.50')).toEqual({ valid: true, value: 5_421.5 })
   })
 
+  it('pads and rounds the display when a minimum of two decimal places is requested', () => {
+    expect(formatNumericDraft('6.2', 2, 'percent', 2)).toBe('6.20')
+    expect(formatNumericDraft('6', 2, 'percent', 2)).toBe('6.00')
+    expect(formatNumericDraft('6.25', 2, 'percent', 2)).toBe('6.25')
+    expect(formatNumericDraft('6.255', 2, 'percent', 2)).toBe('6.26')
+    expect(formatNumericDraft('6.2')).toBe('6.2')
+    expect(formatNumericDraft('6..2', 2, 'percent', 2)).toBe('6..2')
+  })
+
   it('limits percentage presentation to two decimals without changing parsed precision', () => {
     expect(formatNumericDraft('5', 2, 'percent')).toBe('5')
     expect(formatNumericDraft('5.5', 2, 'percent')).toBe('5.5')

@@ -59,6 +59,11 @@ describe('Field descriptions', () => {
     }
   })
 
+  it('displays the Debt Recycling interest rate with two decimals and keeps the editable value', () => {
+    const html = renderToStaticMarkup(<DebtRecyclingPage onOpenChecks={() => undefined} />)
+    expect(html).toMatch(/<input id="dr-annualInterestRatePercent"[^>]*value="6\.2"[^>]*><span class="numeric-control__display" aria-hidden="true">6\.20<\/span>/)
+  })
+
   it('describes the Debt Recycling choice fieldsets using only their own help', () => {
     const html = renderToStaticMarkup(<DebtRecyclingPage onOpenChecks={() => undefined} />)
     for (const legend of ['Owner of direct investments', 'Owner of debt-recycled investments', 'Loan split strategy']) {

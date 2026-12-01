@@ -26,6 +26,22 @@ const renderPlan = (mutate?: (draft: ReturnType<typeof householdDraftFromInputs>
 }
 
 describe('FIRE debt-recycling controls', () => {
+  it('displays a fixed two-decimal interest rate and keeps the editable value', () => {
+    const html = renderMortgage((draft) => { draft.mortgage!.annualInterestRate = '6.2' })
+    expect(html).toMatch(/<input id="mortgage-interest-rate"[^>]*value="6\.2"[^>]*><span class="numeric-control__display" aria-hidden="true">6\.20<\/span>/)
+  })
+
+  it('places mortgage fees directly after the rate with an accessible helper', () => {
+    const html = renderMortgage()
+    expect(html).not.toContain('Advanced mortgage assumptions')
+    const fieldIds = Array.from(html.matchAll(/<input id="([^"]+)"/g), ([, id]) => id)
+    const rateIndex = fieldIds.indexOf('mortgage-interest-rate')
+    expect(rateIndex).toBeGreaterThanOrEqual(0)
+    expect(fieldIds[rateIndex + 1]).toBe('mortgage-annual-fees')
+    expect(html).toMatch(/<input id="mortgage-annual-fees"[^>]*aria-describedby="mortgage-annual-fees-unit mortgage-annual-fees-help"/)
+    expect(html).toContain('id="mortgage-annual-fees-help">Yearly fees charged on the loan, such as a package fee.</p>')
+  })
+
   it.each(['renting', 'ownOutright', 'ownWithMortgage'] as const)(
     'shows the mortgage strategies and debt-recycling help only when the home has a mortgage (%s)',
     (yourHome) => {

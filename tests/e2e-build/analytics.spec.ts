@@ -98,21 +98,7 @@ test('FIRE sends page views, result section opens and confirmed resets in order'
   expected.push('?p=fire-section-projection-by-year&e=true')
   await expectSequence(requests, expected)
 
-  await page.getByRole('button', { name: 'Methodology and assumptions' }).click()
-  expected.push('?p=fire-section-methodology&e=true', '?p=/')
-  await expectSequence(requests, expected)
-
-  await openFire.click()
-  expected.push('?p=/fire')
-  await expectSequence(requests, expected)
-
-  await waitForCurrent(page)
-  const reconciliation = page.locator('summary').filter({ hasText: /^How this total adds up$/ })
-  await expect(reconciliation.locator('..')).toHaveJSProperty('open', false)
-  await reconciliation.focus()
-  await page.keyboard.press('Enter')
-  await expect(reconciliation.locator('..')).toHaveJSProperty('open', true)
-  await page.getByRole('button', { name: 'How this is calculated', exact: true }).click()
+  await page.getByRole('button', { name: 'How the calculation works', exact: true }).click()
   expected.push('?p=fire-section-methodology&e=true', '?p=/')
   await expectSequence(requests, expected)
 
@@ -200,7 +186,7 @@ test('Back sends a page view for the restored view', async ({ page, requests }) 
 
 test('Home methodology link sends a section open without another page view', async ({ page, requests }) => {
   await page.goto('/')
-  await page.getByRole('link', { name: 'Methodology and assumptions' }).click()
+  await page.getByRole('link', { name: 'How the FIRE calculation works', exact: true }).click()
   await expectSequence(requests, ['?p=/', '?p=fire-section-methodology&e=true'])
   await page.getByRole('button', { name: 'Open FIRE Planner' }).click()
   await expectSequence(requests, ['?p=/', '?p=fire-section-methodology&e=true', '?p=/fire'])

@@ -74,10 +74,8 @@ describe('Government values used', () => {
       '$2,100,000.00', '$3,000,000.00', '10%', '65 years']) {
       expect(superRules).toContain(`<dd>${value}</dd>`)
     }
-    for (const [year, age] of [[1964, 60], [1963, 59], [1962, 58], [1961, 57], [1960, 56]]) {
-      expect(superRules).toContain(labelledRow(`Born on or after 1 Jul ${year}`, `${age} years`))
-    }
-    expect(superRules).toContain(labelledRow('Born before 1 Jul 1960', '55 years'))
+    expect(superRules.match(/<dt>Preservation age<\/dt><dd>60<\/dd>/g)).toHaveLength(1)
+    expect(superRules).not.toMatch(/Born (on or after|before)/)
   })
 
   it('shows the as-of Age Pension values and the later fortnightly rates', () => {
@@ -119,7 +117,7 @@ describe('Government values used', () => {
     const html = renderToStaticMarkup(
       <DebtRecyclingResults result={{ ...result, asOfDate: '2026-08-20', modelVersion: '2026.11.0' }} input={submission.input} phase="current" announcement="Results updated." onOpenChecks={() => undefined} />,
     )
-    expect(html).toMatch(/Projected after-tax wealth in today&#x27;s dollars\. Today&#x27;s dollars are future amounts converted back to today&#x27;s value using your Inflation assumption\.<\/p><p[^>]*>As at <strong>20 Aug 2026<\/strong> · Calculator version <strong>2026.11.0<\/strong>/)
+    expect(html).toMatch(/Projected after-tax wealth in today&#x27;s dollars\. Today&#x27;s dollars are future amounts converted back to today&#x27;s value using your Inflation assumption\.<\/p><div class="result-meta"><p>As at <strong>20 Aug 2026<\/strong> · Calculator version <strong>2026.11.0<\/strong>/)
     const details = html.split('<details class="dr-details">')[1]!
     expect(details).toMatch(/Compare loan split strategies.*Government values used.*Assumptions and limitations/)
     expect(details.match(/<h3>(Income tax|Medicare levy|Super rules|Age Pension)<\/h3>/g)).toEqual([

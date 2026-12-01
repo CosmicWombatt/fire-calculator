@@ -5,20 +5,12 @@ export interface CapitalRequirementRow {
   label: 'Living costs before super is available' | 'Mortgage costs before super is available' | 'Extra capital needed after super access'
   value: number
 }
-interface CapitalReconciliationRow {
-  label: Exclude<CapitalRequirementRow['label'], 'Living costs before super is available'>
-    | 'Living costs before super is available (quick estimate)'
-    | 'Adjustment from the full retirement projection'
-    | 'Total investments needed at retirement'
-  value: number
-}
 export interface ResultEvent { date: string; label: string; kind: 'fire' | 'super' | 'mortgage' | 'pension' }
 export interface AssetChartPoint { date: string; accessible: number; nonSuper: number; cashReserves: number; retirementReserve: number; emergencyFund: number; excessOffset: number }
 export interface FundingChartPoint { date: string; householdSpending: number; livingExpenses: number; mortgage: number; portfolioFunding: number }
 
 export interface SecondaryFireResultView {
   rows: CapitalRequirementRow[]
-  reconciliationRows: CapitalReconciliationRow[]
   totalRequiredAtFire: number | null
   capitalRowsReconcile: boolean | null
   emergencyFund: number | null
@@ -73,7 +65,6 @@ export function buildSecondaryFireResultView(result: FireResult): SecondaryFireR
   const requirement = result.capitalRequirementAtFire
   const displayedTotal = requirement === null ? null : roundHeadlineAmount(requirement.totalRequiredAccessibleCapitalAtFireReal)
   const rows: CapitalRequirementRow[] = []
-  const reconciliationRows: CapitalReconciliationRow[] = []
   let capitalRowsReconcile: boolean | null = null
   let superFundingSurplus: number | null = null
   if (requirement !== null && displayedTotal !== null && !capitalBreakdownUnavailable(result)) {
@@ -84,19 +75,6 @@ export function buildSecondaryFireResultView(result: FireResult): SecondaryFireR
     if (displayedMortgage !== 0) rows.push({ label: 'Mortgage costs before super is available', value: displayedMortgage })
     if (displayedPostSuper > 0) rows.push({ label: 'Extra capital needed after super access', value: displayedPostSuper })
     capitalRowsReconcile = rows.reduce((sum, row) => sum + row.value, 0) === displayedTotal
-
-    const quickEstimateLiving = roundDetailAmount(requirement.preSuperLivingCapitalAtFireReal)
-    reconciliationRows.push({ label: 'Living costs before super is available (quick estimate)', value: quickEstimateLiving })
-    for (const row of rows) {
-      if (row.label !== 'Living costs before super is available') {
-        reconciliationRows.push({ label: row.label, value: row.value })
-      }
-    }
-    const quickEstimate = reconciliationRows.reduce((sum, row) => sum + row.value, 0)
-    reconciliationRows.push(
-      { label: 'Adjustment from the full retirement projection', value: displayedTotal - quickEstimate },
-      { label: 'Total investments needed at retirement', value: displayedTotal },
-    )
 
     if (requirement.postSuperFundingGapAtFirstAccessReal < 0) {
       superFundingSurplus = Math.abs(requirement.postSuperFundingGapAtFirstAccessReal)
@@ -121,7 +99,6 @@ export function buildSecondaryFireResultView(result: FireResult): SecondaryFireR
 
   return {
     rows,
-    reconciliationRows,
     totalRequiredAtFire: displayedTotal,
     capitalRowsReconcile,
     emergencyFund: result.ringfencedOffsetEmergencyCashAtFireReal > 0 ? result.ringfencedOffsetEmergencyCashAtFireReal : null,

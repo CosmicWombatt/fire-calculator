@@ -75,7 +75,7 @@ export function PrivacyPage({ browserOptOut, checked, saved, onUsageCountsChange
 }) {
   return <main className="about-page site-page" id="main-content" tabIndex={-1}>
     <h1>Privacy</h1>
-    <p>Last updated 30 November 2026.</p>
+    <p>Last updated 1 December 2026.</p>
 
     <h2>Your figures stay on your device</h2>
     <p>The calculators run entirely in your browser. The figures you enter and your results are never sent to Ocker Calcs or anyone else, and nobody who runs the site can see them.</p>
@@ -105,17 +105,8 @@ export function PrivacyPage({ browserOptOut, checked, saved, onUsageCountsChange
       <div role="status">{!saved && <p>This choice couldn't be saved on this device.</p>}</div>
     </section>
 
-    <h2>Hosting</h2>
-    <p>The site is hosted on Cloudflare Pages. Like any web host, Cloudflare receives your IP address and browser details when your browser loads the site. Cloudflare Web Analytics, which would add a script to the page, is turned off for this site. Cloudflare still handles each request and keeps its own records under its privacy policy.</p>
-
     <h2>Donations through Ko-fi</h2>
     <p>The <strong>Donate on Ko-fi</strong> link opens Ko-fi, a separate website run by Ko-fi Labs Limited in the United Kingdom. Nothing from the calculators is sent with the link. If you donate, Ko-fi's privacy policy applies. Ko-fi collects your payment details and identifiers, IP address, device data and cookies, including advertising cookies, keeps purchase records for 7 years, and may transfer data outside the UK and EEA. Ko-fi may share your name, email address, the amount and any message you write with the person who runs Ocker Calcs.</p>
-
-    <h2>Emails</h2>
-    <p>If you email <a href={`mailto:${contactAddress}`}>{contactAddress}</a>, your email is kept in a Gmail account, and Google's terms and privacy policy apply.</p>
-
-    <h2>How these details are used</h2>
-    <p>The person who runs Ocker Calcs uses donor and email details only to reply or to say thanks. They're never shared or sold. To have the copy held by the person who runs Ocker Calcs deleted, email <a href={`mailto:${contactAddress}`}>{contactAddress}</a>. Ko-fi keeps its own records under its privacy policy.</p>
   </main>
 }
 

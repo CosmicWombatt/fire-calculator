@@ -20,7 +20,7 @@ Each milestone is one branch and one pull request. Start each by checking the cu
 | M7b. Release readiness: build | Done (PR #12) |
 | M7c. Release readiness: go live and testing with real people | Done (PR #13) |
 | M8a. Post-release feedback: spec and wording | Done (PR #14) |
-| M8b. Post-release feedback: layout and wording build | Planned |
+| M8b. Post-release feedback: layout and wording build | Done (PR #15) |
 | M8c. Post-release feedback: model and defaults | Planned |
 | R. Rule refresh | Recurring |
 
@@ -350,6 +350,8 @@ M2 is delivered as M2a, M2b and M2c (D15). M2a (PR #3) covered item 1 and the en
 - **M8c. Model and defaults** (`m8c/model`). Item 3's diagnostics (MODEL §6.1.6), Max super, the default returns rule file (both calculators, D33 (7)) and plan age 92. One `MODEL_VERSION` bump, one Changes entry, and one list of rebaselined values.
 
 **M8a progress (1 December 2026).** Branch `m8a/spec`. Claude planned M8 with a high-effort planning subagent, confirmed the default-return figures against the 2026 Vanguard Index Chart's yearly table (Andex Charts, June 2026) and RBA Table G1, and wrote D33 and every M8 item into UI_DESIGN (§2, §3, §3A, §9, §10, §10A, §11, §14, §14A, §15, §23), MODEL (§2.7, §4.6, §5.2, §6, new §6.1.6, §9.3 Max super, §18, §23.1, §25.1, §26, §28, §30), DEBT_RECYCLING (§15.3A, §18, §21.1), STYLE (accent uses) and the self-assessment (requirements 1, 5, 8, 9 and 17, sections 4, 5 and 10, Decision A, risk 3). Two one-off spec reviews (UI_DESIGN; the other files) found 5 must-fix and 18 should-fix items, all fixed: the Off state sends `'amount'`, the engine exposes `maxSuperContributionThisYear`, unfunded cash flow is defined by `unfundedCashFlowReal`, example-dependent test outcomes are pinned in the M8c brief, franking about 70%, the today's-dollars sentence shows whenever the capital note doesn't, one definition of the disclosure marker (§11), and the v11 list order. `pnpm check:spec-refs` reports the same 31 unresolved references as `main`. The user approves the wording in the built pages (D33 (20)).
+
+**M8b progress (1 December 2026).** Branch `m8b/ui`. Five tasks: b-T1 site-wide (Privacy sections removed, link renames, Support anchors, Results foot), b-T2 FIRE results (compact About these estimates, today's-dollars note in the capital summary, rewritten explanations, removals, Export before the assumptions disclosures, native markers, preservation age 60), b-T3 Sequence risk (returns in the labels, new intro, methodology disclosure removed, reserve rows only with a reserve; Claude did it), b-T4 FIRE inputs (two-decimal interest rates in both calculators, mortgage fees always shown, income share in Advanced), b-T5 Debt Recycling (FIRE's assumption order and labels, status under As at, Highest estimate accent, About after the chart, native markers). Codex ran b-T1, b-T2, b-T4 and b-T5 at Sol Medium. model-reviewer (medium) passed b-T1 for privacy and analytics. No result, expected value or `MODEL_VERSION` changed. Claude checked both calculators in the browser at 375px, 768px and 1440px. Found but left for later: the Debt Recycling caveat sentence after the cards has no styling (full-size text, no gap above), as on `main`.
 
 **How to check.** On the live preview, walk through both calculators at phone and desktop widths and tick off each item; load the example and confirm the sequence-risk diagnostics differ between scenarios, or are gone.
 

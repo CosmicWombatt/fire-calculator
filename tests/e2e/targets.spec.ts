@@ -125,13 +125,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
   })
 }
 
-test('disclosure chevrons respect reduced motion', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await openDebtRecycling(page)
-  await waitForCurrent(page)
-  await expect(page.locator('.dr-disclosure-chevron').first()).toHaveCSS('transition-duration', '0s')
-})
-
 test('FIRE uses the control and state contrast colours', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await openFirePlanner(page)

@@ -25,7 +25,7 @@ import { ExpensesSection } from './features/calculator/ExpensesSection'
 import { localTodayISODate } from './features/calculator/sessionDate'
 import { ProjectionByYear } from './features/calculator/ProjectionByYear'
 import { SecondaryFireResults } from './features/calculator/SecondaryFireResults'
-import { solverFailureLines } from './features/calculator/fireResultView'
+import { buildSecondaryFireResultView, solverFailureLines } from './features/calculator/fireResultView'
 import { YourPlanSection } from './features/calculator/YourPlanSection'
 import { clearCalculatorDraft, loadCalculatorDraftLoadState, saveCalculatorDraft } from './features/calculator/calculatorPersistence'
 import { DebtRecyclingPage } from './features/debt-recycling/DebtRecyclingPage'
@@ -229,18 +229,14 @@ function FireExport({ result, inputs, phase }: { result: FireResult; inputs: Fir
   </section>
 }
 
-function ResultsFoot({ onOpenMethodology, onOpenChecks }: {
-  onOpenMethodology: () => void
-  onOpenChecks: () => void
-}) {
+function ResultsFoot({ onOpenChecks }: { onOpenChecks: () => void }) {
   return <footer className="results-foot">
-    <button type="button" className="text-action" onClick={onOpenMethodology}>How this is calculated</button>
     <button type="button" className="text-action" onClick={onOpenChecks}>How the calculators have been checked</button>
     <p>The same inputs give the same results in the same browser, on the same calculator version and as-at date.</p>
   </footer>
 }
 
-export function FireOutcome({ result, resultInputs, assumptionLines, phase, exampleScenario, statusLabel, announcement, onOpenMethodology, onOpenChecks }: {
+export function FireOutcome({ result, resultInputs, assumptionLines, phase, exampleScenario, statusLabel, announcement, onOpenChecks }: {
   result: FireResult
   resultInputs: FireInputs | null
   assumptionLines: readonly string[]
@@ -248,7 +244,6 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
   exampleScenario: boolean
   statusLabel: string
   announcement: string
-  onOpenMethodology: () => void
   onOpenChecks: () => void
 }) {
   const previousResultMessage = {
@@ -259,10 +254,12 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
     error: 'Calculation failed — showing the previous result.',
   }[phase]
 
+  const secondaryView = buildSecondaryFireResultView(result)
   const aboutEstimates = <AboutTheseEstimates
     calculator="fire"
     ruleCurrency={result.ruleCurrency}
     focusId="important-assumptions-summary"
+    showPresentValue={secondaryView === null || secondaryView.totalRequiredAtFire === null}
   />
 
   if (result.fireDate === null) {
@@ -282,9 +279,9 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
         {aboutEstimates}
         <PlanningContext result={result} />
         <ProjectionByYear result={result} />
-        <ImportantAssumptions result={result} lines={assumptionLines} />
         <FireExport result={result} inputs={resultInputs} phase={phase} />
-        <ResultsFoot onOpenMethodology={onOpenMethodology} onOpenChecks={onOpenChecks} />
+        <ImportantAssumptions result={result} lines={assumptionLines} />
+        <ResultsFoot onOpenChecks={onOpenChecks} />
         <SupportPanel heading="h3" />
       </section>
     )
@@ -331,30 +328,24 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
       </div>
 
       {aboutEstimates}
-      <SecondaryFireResults result={result} />
+      <SecondaryFireResults result={result} view={secondaryView} />
       <PlanningContext result={result} />
       <ProjectionByYear result={result} />
-      <ImportantAssumptions result={result} lines={assumptionLines} />
       <FireExport result={result} inputs={resultInputs} phase={phase} />
-      <ResultsFoot onOpenMethodology={onOpenMethodology} onOpenChecks={onOpenChecks} />
+      <ImportantAssumptions result={result} lines={assumptionLines} />
+      <ResultsFoot onOpenChecks={onOpenChecks} />
       <SupportPanel heading="h3" />
     </section>
   )
 }
 
 function PlanningContext({ result }: { result: FireResult }) {
-  const personCount = result.superAccessByPerson
-    ? Object.keys(result.superAccessByPerson).length
-    : result.projection[0]?.people.length ?? 0
-
   return (
     <section className="secondary-detail secondary-detail--tertiary planning-context" aria-labelledby="planning-context-heading">
       <h3 id="planning-context-heading">Planning context</h3>
       <div className="result-basis">
         <span>Investments needed to retire today<small>Core accessible investments required if retirement began today, before any selected retirement cash reserve.</small></span>
         <strong>{result.fireNumberTodayReal === null ? 'Not available' : formatHeadlineMoney(result.fireNumberTodayReal)}</strong>
-        <span>{personCount > 1 ? 'Plan runs until the younger person reaches' : 'Plan runs until age'}</span>
-        <strong>Age {result.targetAge}</strong>
       </div>
     </section>
   )
@@ -374,7 +365,7 @@ function ImportantAssumptions({ result, lines }: { result: FireResult; lines: re
   const notes = displayWarnings.filter(({ code }) => !attentionCodes.has(code) && code !== 'RULES_PROJECTED_BEYOND_KNOWN_HORIZON')
   return <div className="important-assumptions">
     {attention.length > 0 && <details className="attention-disclosure">
-      <summary><span>Needs attention</span><strong>{attention.length}</strong></summary>
+      <summary><span><span>Needs attention</span><strong>{attention.length}</strong></span></summary>
       <ul className="model-warning-list">{attention.map((warning) => {
         const lines = warning.code === 'SOLVER_FAILED_TO_BRACKET' ? solverFailureLines(result) : []
         return <li key={warning.code}>
@@ -487,7 +478,7 @@ function HomeView({ onOpenFire, onOpenDebtRecycling, onOpenPrivacy }: {
       <h2 id="available-calculators-heading">Available calculators</h2>
       <article className="calculator-entry">
         <div><h3>FIRE Planner</h3><p>Estimate when your household could retire using income, spending, investments, super and mortgage.</p></div>
-        <div className="calculator-entry__actions"><button type="button" className="primary-action" onClick={onOpenFire}>Open FIRE Planner</button><a href="#fire-methodology" onClick={() => analytics.sectionOpened('methodology')}>Methodology and assumptions</a></div>
+        <div className="calculator-entry__actions"><button type="button" className="primary-action" onClick={onOpenFire}>Open FIRE Planner</button><a href="#fire-methodology" onClick={() => analytics.sectionOpened('methodology')}>How the FIRE calculation works</a></div>
       </article>
       <article className="calculator-entry">
         <div><h3>Debt Recycling</h3><p>Compare offsetting your mortgage, investing directly and debt recycling using the same monthly excess cash.</p></div>
@@ -495,7 +486,7 @@ function HomeView({ onOpenFire, onOpenDebtRecycling, onOpenPrivacy }: {
       </article>
     </section>
     <section className="fire-methodology" id="fire-methodology" aria-labelledby="fire-methodology-heading" tabIndex={-1}>
-      <h2 id="fire-methodology-heading" tabIndex={-1}>How the FIRE calculation works</h2>
+      <h2 id="fire-methodology-heading">How the FIRE calculation works</h2>
       <p>The calculator projects your household month by month using the income, spending, investments, super, mortgage and assumptions you enter. It tracks the period before each person can access super, then continues through retirement to the plan-through age and ending balance you choose.</p>
       <p>For each possible retirement month, it runs the retirement plan forward and checks whether accessible investments can cover every required month through the planning horizon, including Australian tax and Age Pension rules where relevant. The result comes from that projection, with no fixed safe-withdrawal-rate or 25× expenses shortcut.</p>
       <p>Results are estimates and will change with the assumptions you use.</p>
@@ -665,13 +656,13 @@ function App() {
       analytics.error('saved_draft_unreadable', 'fire')
     }
   }, [view, hydratedDraft.fallbackReason])
-  const openMethodology = (focusId: 'fire-methodology' | 'fire-methodology-heading') => {
+  const openMethodology = () => {
     analytics.sectionOpened('methodology')
     applyView('home', 'push')
     setView('home')
     requestAnimationFrame(() => {
       const methodology = document.getElementById('fire-methodology')
-      document.getElementById(focusId)?.focus({ preventScroll: true })
+      methodology?.focus({ preventScroll: true })
       methodology?.scrollIntoView({ block: 'start' })
     })
   }
@@ -694,7 +685,7 @@ function App() {
       {view === 'fire' && <>
         <div className="calculator-header" id="main-content" tabIndex={-1}>
           <div><h1>FIRE Planner</h1><p>Estimate when your household could retire.</p></div>
-          <button type="button" className="text-action" onClick={() => openMethodology('fire-methodology')}>Methodology and assumptions</button>
+          <button type="button" className="text-action" onClick={openMethodology}>How the calculation works</button>
         </div>
         {exampleScenario && <aside className="example-scenario">
           <strong>Example figures are shown.</strong><span>Edit any field to start your plan.</span>
@@ -717,7 +708,6 @@ function App() {
               exampleScenario={exampleScenario}
               statusLabel={statusLabel}
               announcement={calculation.announcement}
-              onOpenMethodology={() => openMethodology('fire-methodology-heading')}
               onOpenChecks={openChecks}
             />
             : (

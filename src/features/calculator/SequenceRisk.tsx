@@ -6,9 +6,9 @@ import { formatDetailMoney } from '../displayMoney'
 
 const scenarioLabels: Record<SequenceOfReturnsScenarioResult['id'], string> = {
   expected: 'Expected returns',
-  early_downturn: 'Early downturn',
-  market_crash: 'Market crash',
-  extended_downturn: 'Extended downturn',
+  early_downturn: 'Early downturn (−10%, 0%)',
+  market_crash: 'Market crash (−40%)',
+  extended_downturn: 'Extended downturn (−13%, −17%, −20%)',
 }
 
 const scenarioOrder: SequenceOfReturnsScenarioResult['id'][] = [
@@ -38,16 +38,17 @@ export function SequenceRisk({
   targetEndingBalanceReal: number
 }) {
   if (sequenceOfReturns === null) return null
+  const hasReserve = sequenceOfReturns.retirementCashReserveMonths > 0
   const scenarios = orderedSequenceScenarios(sequenceOfReturns.scenarios)
 
   return (
     <section className="sequence-risk" aria-labelledby="sequence-risk-heading">
       <header>
         <h3 id="sequence-risk-heading">Sequence risk</h3>
-        <p>Stress-tests your retirement date against poor returns early in retirement.</p>
+        <p>Stress-tests your retirement date against poor returns early in retirement. The returns in brackets apply from the first year of retirement; later returns bring the first 10 years back to your expected average. These are fixed scenarios, not forecasts or probabilities.</p>
       </header>
 
-      {sequenceOfReturns.retirementCashReserveMonths > 0 && (
+      {hasReserve && (
         <dl className="sequence-risk__reserve">
           <div>
             <dt>Retirement cash reserve</dt>
@@ -69,8 +70,10 @@ export function SequenceRisk({
                 <strong>{status}</strong>
               </summary>
               <dl className="sequence-risk__diagnostics">
-                <Diagnostic label="Retirement cash used" value={formatDetailMoney(scenario.retirementCashUsedReal)} />
-                <Diagnostic label="Cash reserve exhausted" value={scenario.retirementCashExhausted ? 'Yes' : 'No'} />
+                {hasReserve && <>
+                  <Diagnostic label="Retirement cash used" value={formatDetailMoney(scenario.retirementCashUsedReal)} />
+                  <Diagnostic label="Cash reserve exhausted" value={scenario.retirementCashExhausted ? 'Yes' : 'No'} />
+                </>}
                 <Diagnostic label="Lowest invested balance" value={formatDetailMoney(scenario.minimumInvestedAssetsReal)} />
                 <Diagnostic label="Projected ending assets" value={formatDetailMoney(scenario.projectedEndingAssetsReal)} />
                 {scenario.failureReason === 'unfunded_month' && scenario.failureDate !== null && (
@@ -84,19 +87,6 @@ export function SequenceRisk({
           )
         })}
       </div>}
-
-      <details className="sequence-risk__methodology">
-        <summary>How these stress tests work</summary>
-        <div>
-          <p>Sequence risk applies fixed poor-return paths from the retirement date. Where a retirement cash reserve is selected, the reserve is used while the stressed reference market remains below its retirement starting level; normal investment withdrawals resume after first recovery. The scenarios are deterministic stress tests, not probabilities.</p>
-          <dl>
-            <div><dt>Early downturn</dt><dd>-10%, 0%</dd></div>
-            <div><dt>Market crash</dt><dd>-40%</dd></div>
-            <div><dt>Extended downturn</dt><dd>-13%, -17%, -20%</dd></div>
-          </dl>
-          <p>These are stylised global-equity stress scenarios, not forecasts or probabilities.</p>
-        </div>
-      </details>
     </section>
   )
 }

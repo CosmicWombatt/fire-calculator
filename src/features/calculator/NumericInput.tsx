@@ -12,6 +12,7 @@ export interface NumericInputProps {
   unit?: '$' | '%'
   invalid?: boolean
   describedBy?: string
+  minimumFractionDigits?: number
   maximumFractionDigits?: number
   min?: number
   step?: number
@@ -25,6 +26,7 @@ function NumericInput({
   unit,
   invalid,
   describedBy,
+  minimumFractionDigits,
   maximumFractionDigits = 2,
   min,
   step,
@@ -64,7 +66,7 @@ function NumericInput({
       />
       {!focused && (
         <span className="numeric-control__display" aria-hidden="true">
-          {formatNumericDraft(editValue, maximumFractionDigits, kind)}
+          {formatNumericDraft(editValue, maximumFractionDigits, kind, minimumFractionDigits)}
         </span>
       )}
       {unit === '%' && <span className="numeric-control__suffix" aria-hidden="true">%</span>}
@@ -79,6 +81,10 @@ export function MoneyInput(props: Omit<NumericInputProps, 'unit'>) {
 
 export function PercentInput(props: Omit<NumericInputProps, 'unit'>) {
   return <NumericInput {...props} unit="%" maximumFractionDigits={2} />
+}
+
+export function RateInput(props: Omit<NumericInputProps, 'unit'>) {
+  return <PercentInput {...props} minimumFractionDigits={2} />
 }
 
 export function NumberInput(props: Omit<NumericInputProps, 'unit'>) {

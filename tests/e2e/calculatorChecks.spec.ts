@@ -18,10 +18,7 @@ for (const width of [1280, 768]) {
         await expect(details.getByRole('region', { name: 'Export', exact: true })).toBeVisible()
         await expect(details.locator('.dr-export + button:last-child')).toHaveText(checksHeading)
       } else {
-        await expect(page.locator('.results-foot').getByRole('button')).toHaveText([
-          'How this is calculated',
-          checksHeading,
-        ])
+        await expect(page.locator('.results-foot').getByRole('button')).toHaveText([checksHeading])
       }
 
       await checksLink.press('Enter')

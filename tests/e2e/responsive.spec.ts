@@ -100,7 +100,9 @@ for (const [width, height] of CHECKED_VIEWPORTS) {
         const scenarios = page.locator('.sequence-risk__scenario > summary')
         expect(await scenarios.count()).toBeGreaterThan(0)
         for (const scenario of await scenarios.all()) {
-          await expect(scenario).toHaveCSS('grid-template-columns', /^\d+(?:\.\d+)?px$/)
+          await expect(scenario).toHaveCSS('display', 'list-item')
+          await expect(scenario.locator('strong')).toHaveCSS('display', 'block')
+          await expect(scenario.locator('strong')).toHaveCSS('float', 'none')
         }
       }
 

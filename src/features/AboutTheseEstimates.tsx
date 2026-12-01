@@ -2,6 +2,8 @@ import type { RuleCurrency } from '../engine'
 import { focusAfterRender } from './focusAfterRender'
 import { formatDate } from './formatDate'
 
+export const presentValueSentence = "Amounts are in today's dollars: future amounts converted back to today's value using your Inflation assumption."
+
 const calculatorCopy = {
   fire: {
     limits: "The estimate uses the same investment return every year, but real returns rise and fall, so actual results will differ. It doesn't model HELP/HECS, the Medicare Levy Surcharge, one partner retiring before the other, or minimum pension drawdowns from super.",
@@ -18,22 +20,27 @@ export function RelianceStatement({ lastConfirmedRefresh }: Pick<RuleCurrency, '
 }
 
 export function MoneysmartLink() {
-  return <p><a className="estimate-link" href="https://moneysmart.gov.au/financial-advice/choosing-a-financial-adviser" target="_blank" rel="noopener noreferrer">
-    Choosing a financial adviser (Moneysmart)<span className="sr-only"> (opens in a new tab)</span>
-  </a></p>
+  return <p><InlineMoneysmartLink /></p>
 }
 
-export function AboutTheseEstimates({ calculator, ruleCurrency, focusId }: {
+function InlineMoneysmartLink() {
+  return <a className="estimate-link" href="https://moneysmart.gov.au/financial-advice/choosing-a-financial-adviser" target="_blank" rel="noopener noreferrer">
+    Choosing a financial adviser (Moneysmart)<span className="sr-only"> (opens in a new tab)</span>
+  </a>
+}
+
+export function AboutTheseEstimates({ calculator, ruleCurrency, focusId, showPresentValue = false }: {
   calculator: keyof typeof calculatorCopy
   ruleCurrency: RuleCurrency
   focusId: string
+  showPresentValue?: boolean
 }) {
   const { limits, changedRules } = calculatorCopy[calculator]
   const { lastConfirmedRefresh, overdue } = ruleCurrency
 
   return <section className="about-estimates" aria-labelledby="about-estimates-heading">
     <h3 id="about-estimates-heading">About these estimates</h3>
-    {calculator === 'fire' && <p><strong>Headline amounts are in today's dollars: future amounts converted back to today's value using your Inflation assumption.</strong></p>}
+    {showPresentValue && <p>{presentValueSentence}</p>}
     <RelianceStatement lastConfirmedRefresh={lastConfirmedRefresh} />
     <p className="about-estimates__limits"><strong>Main limits:</strong> {limits}{' '}
       <a className="estimate-link" href={`#${focusId}`} onClick={(event) => {
@@ -43,9 +50,8 @@ export function AboutTheseEstimates({ calculator, ruleCurrency, focusId }: {
           disclosure.open = true
           focusAfterRender(focusId)
         }
-      }}>All assumptions and limits</a>
+      }}>All assumptions and limits</a>{' · '}<InlineMoneysmartLink />
     </p>
-    <MoneysmartLink />
     {overdue && <div className="rule-currency-notice">
       <strong>Government rules may be out of date</strong>
       <p>The government rules were last checked on {formatDate(lastConfirmedRefresh, true, 'long')}. {changedRules} may have changed since then, so these results may not match the rules now in force.</p>
