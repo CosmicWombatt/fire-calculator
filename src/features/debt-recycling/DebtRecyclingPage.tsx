@@ -31,7 +31,7 @@ import {
 } from '../calculator/calculationLifecycle'
 import { calculateDebtRecyclingInWorker } from './debtRecyclingCalculationClient'
 import { GovernmentValuesUsed } from '../calculator/GovernmentValuesUsed'
-import { MoneyInput, PercentInput } from '../calculator/NumericInput'
+import { MoneyInput, PercentInput, RateInput } from '../calculator/NumericInput'
 import { localTodayISODate } from '../calculator/sessionDate'
 import { formatDetailMoney, formatHeadlineMoney, formatSignedDetailMoney } from '../displayMoney'
 import { downloadFile } from '../downloadFile'
@@ -196,17 +196,18 @@ function DraftField({
   draft: DebtRecyclingDraft
   error?: DebtRecyclingDraftError
   onChange: (field: keyof DebtRecyclingDraft, value: string) => void
-  kind?: 'money' | 'percent'
+  kind?: 'money' | 'percent' | 'rate'
   help?: string
   syncExternalValue?: boolean
 }) {
   const id = `dr-${field}`
   const describedBy = [help && `${id}-help`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
   const props = { id, value: String(draft[field]), onChange: (value: string) => onChange(field, value), invalid: error !== undefined, describedBy, syncExternalValue }
+  const Input = kind === 'money' ? MoneyInput : kind === 'rate' ? RateInput : PercentInput
   return <div className="field-row">
     <label htmlFor={id}>{label}</label>
     <div className="field-control">
-      {kind === 'money' ? <MoneyInput {...props} /> : <PercentInput {...props} />}
+      <Input {...props} />
       {help && <p className="field-help" id={`${id}-help`}>{help}</p>}
       {error && <p className="field-error" id={`${id}-error`}>{error.message}</p>}
     </div>
@@ -423,7 +424,7 @@ export function DebtRecyclingPage({ onOpenChecks }: { onOpenChecks: () => void }
         </header>
         <form>
           <fieldset className="dr-input-group"><legend>Household</legend><ChoiceGroup legend="Household type" name="dr-household" value={draft.relationshipStatus} options={[{ value: 'single', label: 'Single' }, { value: 'couple', label: 'Couple' }]} onChange={(value) => changeDraft({ ...draft, relationshipStatus: value })} /><DraftField field="yourTaxableIncome" label="Your annual taxable income" draft={draft} error={errorFor('yourTaxableIncome')} onChange={update} help="Excludes income from the investments modelled here." />{draft.relationshipStatus === 'couple' && <DraftField field="partnerTaxableIncome" label="Partner annual taxable income" draft={draft} error={errorFor('partnerTaxableIncome')} onChange={update} help="Excludes income from the investments modelled here." />}</fieldset>
-          <fieldset className="dr-input-group"><legend>Mortgage and cash available now</legend><DraftField field="currentLoanBalance" label="Current home loan balance" draft={draft} error={errorFor('currentLoanBalance')} onChange={update} /><DraftField field="annualInterestRatePercent" label="Annual mortgage interest rate" kind="percent" draft={draft} error={errorFor('annualInterestRatePercent')} onChange={update} /><DraftField field="monthlyRepayment" label="Required monthly mortgage repayment" draft={draft} error={errorFor('monthlyRepayment')} onChange={update} help="Changing the interest rate updates this repayment to keep the scheduled loan end month the same. Editing the repayment sets a new end month." syncExternalValue /><DraftField field="currentOffsetBalance" label="Offset cash available to allocate" draft={draft} error={errorFor('currentOffsetBalance')} onChange={update} help="Cash in your offset that you are willing to use in this comparison. Exclude cash you want to keep aside." /><DraftField field="monthlyExcessCash" label="Monthly excess cash" draft={draft} error={errorFor('monthlyExcessCash')} onChange={update} help="What you can consistently allocate each month after normal spending and your required mortgage repayment." /></fieldset>
+          <fieldset className="dr-input-group"><legend>Mortgage and cash available now</legend><DraftField field="currentLoanBalance" label="Current home loan balance" draft={draft} error={errorFor('currentLoanBalance')} onChange={update} /><DraftField field="annualInterestRatePercent" label="Annual mortgage interest rate" kind="rate" draft={draft} error={errorFor('annualInterestRatePercent')} onChange={update} /><DraftField field="monthlyRepayment" label="Required monthly mortgage repayment" draft={draft} error={errorFor('monthlyRepayment')} onChange={update} help="Changing the interest rate updates this repayment to keep the scheduled loan end month the same. Editing the repayment sets a new end month." syncExternalValue /><DraftField field="currentOffsetBalance" label="Offset cash available to allocate" draft={draft} error={errorFor('currentOffsetBalance')} onChange={update} help="Cash in your offset that you are willing to use in this comparison. Exclude cash you want to keep aside." /><DraftField field="monthlyExcessCash" label="Monthly excess cash" draft={draft} error={errorFor('monthlyExcessCash')} onChange={update} help="What you can consistently allocate each month after normal spending and your required mortgage repayment." /></fieldset>
           <details className="dr-input-group dr-input-disclosure">
             <summary>Investment assumptions</summary>
             <DraftField field="expectedInvestmentReturnPercent" label="Expected annual investment return" kind="percent" draft={draft} error={errorFor('expectedInvestmentReturnPercent')} onChange={update} help="After investment fees and before personal tax." />

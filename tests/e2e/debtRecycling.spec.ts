@@ -603,6 +603,25 @@ test('uses final loan split terminology and aligned result-card metadata', async
   await expect(debtMetadata.locator('dd')).toHaveCount(3)
 })
 
+test('shows two mortgage rate decimals on blur without changing the editable draft', async ({ page }) => {
+  await openDebtRecycling(page)
+  const rate = page.getByLabel('Annual mortgage interest rate')
+  const display = rate.locator('..').locator('.numeric-control__display')
+  const repayment = page.getByLabel('Required monthly mortgage repayment')
+  for (const width of [1440, 768]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(display).toBeVisible()
+    await expect(display).toHaveText('6.20')
+    await rate.focus()
+    await expect(rate).toHaveValue('6.2')
+    await expect(display).toHaveCount(0)
+    await page.keyboard.press('Tab')
+    await expect(repayment).toBeFocused()
+    await expect(display).toHaveText('6.20')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  }
+})
+
 test('updates repayment atomically while preserving payoff horizon and excess cash', async ({ page }) => {
   await openDebtRecycling(page)
   await waitForCurrent(page)

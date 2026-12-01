@@ -1,5 +1,6 @@
 import { RULE_REFRESH } from '../engine'
 import { exampleInputs } from './calculator/exampleInputs'
+import { formatNumericDraft } from './calculator/numericDraft'
 import { defaultDebtRecyclingDraft } from './debt-recycling/debtRecyclingDraft'
 import { formatMoney } from './displayMoney'
 import { formatPercentage } from './displayPercent'
@@ -47,7 +48,7 @@ export function AboutTheExampleFigures({ calculator }: { calculator: Calculator 
     </ul> : <ul>
       <li><strong>Inflation {debtRecycling.inflationPercent}%</strong> is the middle of the Reserve Bank of Australia's 2–3% inflation target. It is also the default inflation rate ASIC sets for financial calculators.</li>
       <li><strong>Expected annual investment return {debtRecycling.expectedInvestmentReturnPercent}%</strong>, with <strong>{debtRecycling.incomeReturnSharePercent}%</strong> paid as income and franking credits of <strong>{debtRecycling.frankingCreditRatePercent}%</strong> of distributions, are long-run assumptions for a diversified portfolio invested mostly in shares, after fees and before tax. They aren't a forecast and don't describe any particular fund or product.</li>
-      <li><strong>Interest rate {debtRecycling.annualInterestRatePercent}%</strong> is the Reserve Bank's average variable rate on owner-occupier home loans for September 2026 (RBA Table F6, published 6 November 2026). Your own rate may differ; replace it with your own. The repayment is an example.</li>
+      <li><strong>Interest rate {formatNumericDraft(debtRecycling.annualInterestRatePercent, 2, 'percent', 2)}%</strong> is the Reserve Bank's average variable rate on owner-occupier home loans for September 2026 (RBA Table F6, published 6 November 2026). Your own rate may differ; replace it with your own. The repayment is an example.</li>
       <li>Tax rates and the Medicare levy come from the official sources listed under <strong>Government values used</strong>, current to {date}.</li>
       <li>The incomes, loan balance, offset cash and monthly excess cash are made up to show how the calculator works. Replace them with your own figures.</li>
     </ul>}

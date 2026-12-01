@@ -9,7 +9,6 @@ const returnFields = [
   ['inflation', 'Inflation', 'Expected average annual increase in prices and living costs.'],
   ['nonSuperNominalReturnAfterFeesBeforeTax', 'Investment return outside super', 'Expected annual return before personal investment tax and inflation.'],
   ['superNominalReturnAfterFeesBeforeTax', 'Super investment return', 'Expected annual return before super investment tax and inflation.'],
-  ['incomeReturnShare', 'Income share of investment return', 'Share of the return paid as income; the remainder is capital growth.'],
 ] as const
 
 export function AssumptionsSection({ draft, onChange, validationErrors }: {
@@ -38,12 +37,13 @@ export function AssumptionsSection({ draft, onChange, validationErrors }: {
           {returnFields.map(([field, label, help]) => (
             <AssumptionField key={field} field={field} label={label} value={draft.assumptions[field]} error={errorFor(field)} onChange={(value) => update(field, value)} kind="percent" help={help} />
           ))}
-          <dl className="derived-percentages" aria-label="Investment return composition">
-            <div><dt>Income</dt><dd>{incomeShare === null ? 'Not available' : formatPercentage(incomeShare)}</dd></div>
-            <div><dt>Capital growth</dt><dd>{capitalGrowthShare === null ? 'Not available' : formatPercentage(capitalGrowthShare)}</dd></div>
-          </dl>
           <details className="inline-detail returns-advanced">
             <summary>Advanced</summary>
+            <AssumptionField field="incomeReturnShare" label="Income share of investment return" value={draft.assumptions.incomeReturnShare} error={errorFor('incomeReturnShare')} onChange={(value) => update('incomeReturnShare', value)} kind="percent" help="Share of the return paid as income; the remainder is capital growth." />
+            <dl className="derived-percentages" aria-label="Investment return composition">
+              <div><dt>Income</dt><dd>{incomeShare === null ? 'Not available' : formatPercentage(incomeShare)}</dd></div>
+              <div><dt>Capital growth</dt><dd>{capitalGrowthShare === null ? 'Not available' : formatPercentage(capitalGrowthShare)}</dd></div>
+            </dl>
             <AssumptionField field="frankingCreditRate" label="Franking credits relative to distributions" value={draft.assumptions.frankingCreditRate} error={errorFor('frankingCreditRate')} onChange={(value) => update('frankingCreditRate', value)} kind="percent" help="Estimated franking credits as a percentage of cash investment income." additionalDescriptionId="franking-credit-note" />
             <p className="field-help" id="franking-credit-note">Franking credits are modelled separately from the return above.</p>
           </details>

@@ -81,6 +81,21 @@ describe('FIRE input copy', () => {
     expect(html).not.toContain('Target balance at the end of the plan')
   })
 
+  it('keeps income share and its derived context inside the closed Advanced disclosure before franking', () => {
+    const html = renderToStaticMarkup(<AssumptionsSection {...sectionProps()} />)
+    const advanced = html.match(/<details([^>]*)><summary>Advanced<\/summary>(.*?)<\/details>/)
+    expect(advanced?.[1]).toBeDefined()
+    expect(advanced?.[1]).not.toMatch(/\bopen=/)
+    expect(advanced?.[2]).toMatch(/>Income share of investment return<\/label>.*>Share of the return paid as income; the remainder is capital growth\.<\/p>.*<dt>Income<\/dt><dd>35%<\/dd>.*<dt>Capital growth<\/dt><dd>65%<\/dd>.*>Franking credits relative to distributions<\/label>/)
+  })
+
+  it('continues to display inflation without a trailing zero', () => {
+    const props = sectionProps()
+    props.draft.assumptions.inflation = '2.5'
+    const html = renderToStaticMarkup(<AssumptionsSection {...props} />)
+    expect(html).toMatch(/<input id="assumption-inflation"[^>]*value="2\.5"[^>]*><span class="numeric-control__display" aria-hidden="true">2\.5<\/span>/)
+  })
+
   it('explains investment tax, the first retirement part-year and the future CGT method', () => {
     const html = renderToStaticMarkup(<AssumptionsSection {...sectionProps()} />).replaceAll('&#x27;', "'")
     const methodology = html.match(/<summary>Return methodology<\/summary>(.*?)<\/details>/)?.[1]

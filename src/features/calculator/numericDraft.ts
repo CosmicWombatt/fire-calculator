@@ -111,6 +111,7 @@ export function formatNumericDraft(
   draft: string,
   maximumFractionDigits = 2,
   kind: NumericDraftKind = 'plain',
+  minimumFractionDigits = 0,
 ): string {
   const parsed = kind === 'money'
     ? parseMoneyDraft(draft, null)
@@ -119,6 +120,7 @@ export function formatNumericDraft(
       : parseNumericDraft(draft)
   if (!parsed.valid) return draft
   return new Intl.NumberFormat('en-AU', {
+    minimumFractionDigits,
     maximumFractionDigits,
     useGrouping: true,
   }).format(parsed.value)
