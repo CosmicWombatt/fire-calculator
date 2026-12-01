@@ -34,6 +34,26 @@ function withoutContributionModes<T extends Pick<ReturnType<typeof defaults>, 'p
 describe('calculator draft storage', () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  it('restores saved v10 returns and plan age without a notice', () => {
+    const example = defaults()
+    const draft = {
+      ...example,
+      assumptions: {
+        ...example.assumptions,
+        nonSuperNominalReturnAfterFeesBeforeTax: '5.5',
+        superNominalReturnAfterFeesBeforeTax: '6.5',
+        targetAge: '95',
+      },
+    }
+    vi.stubGlobal('localStorage', {
+      getItem: () => JSON.stringify({ version: 10, draft: withoutContributionModes(draft) }),
+    })
+
+    expect(loadCalculatorDraftLoadState(example)).toStrictEqual({
+      draft, investmentReturnsMigrated: false, storage: 'available', saved: true,
+    })
+  })
+
   it('loads the example when reading the storage global throws', () => {
     vi.stubGlobal('localStorage', undefined)
     Object.defineProperty(globalThis, 'localStorage', {
@@ -344,8 +364,8 @@ describe('calculator persistence', () => {
 
   it('uses the versioned product return values for the example', () => {
     expect(productReturnDefaults.values).toEqual({
-      nonSuperNominalReturnAfterFeesBeforeTax: 0.055,
-      superNominalReturnAfterFeesBeforeTax: 0.065,
+      nonSuperNominalReturnAfterFeesBeforeTax: 0.08,
+      superNominalReturnAfterFeesBeforeTax: 0.08,
       incomeReturnShare: 0.35,
       frankingCreditRate: 0.17,
     })

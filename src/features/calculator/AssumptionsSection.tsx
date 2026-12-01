@@ -1,5 +1,5 @@
 import type { InputValidationError } from '../../engine'
-import { AboutTheExampleFigures } from '../AboutTheExampleFigures'
+import { AboutTheExampleFigures, ExampleFiguresLink, exampleReturnPeriod } from '../AboutTheExampleFigures'
 import { formatPercentage } from '../displayPercent'
 import { MoneyInput, NumberInput, PercentInput } from './NumericInput'
 import type { AssumptionsDraft, HouseholdDraft } from './householdDraft'
@@ -34,6 +34,7 @@ export function AssumptionsSection({ draft, onChange, validationErrors }: {
         <fieldset className="input-group" aria-describedby="returns-guidance">
           <legend>Returns and inflation</legend>
           <p className="shared-input-guidance" id="returns-guidance">Returns are entered after investment fees and before investment tax.</p>
+          <p className="example-returns-guidance">The example returns are based on share index returns over the {exampleReturnPeriod}. See <ExampleFiguresLink calculator="fire" />.</p>
           {returnFields.map(([field, label, help]) => (
             <AssumptionField key={field} field={field} label={label} value={draft.assumptions[field]} error={errorFor(field)} onChange={(value) => update(field, value)} kind="percent" help={help} />
           ))}

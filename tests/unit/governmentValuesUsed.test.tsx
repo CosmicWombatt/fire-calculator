@@ -52,7 +52,7 @@ describe('Government values used', () => {
     expect(asOf).toContain('<dt>Working Australians Tax Offset (WATO)</dt><dd>Up to $250.00 a year (not in effect)</dd>')
     expect(asOf).toContain('<dt>Standard work-expense deduction</dt><dd>Up to $1,000.00 a year</dd>')
     expect(asOf).toContain('<dt>Minimum tax rate on capital gains</dt><dd>30%</dd>')
-    for (const line of ['1 Jul 2027 to 30 Jun 2028', 'Source checked 24 Nov 2026', 'Used from Jul 2027 to Apr 2082']) {
+    for (const line of ['1 Jul 2027 to 30 Jun 2028', 'Source checked 24 Nov 2026', 'Used from Jul 2027 to Apr 2079']) {
       expect(asOf).toContain(line)
     }
     expect(later.split('</details>')[0]).toContain('<dt>Working Australians Tax Offset (WATO)</dt><dd>Up to $250.00 a year</dd>')
@@ -62,7 +62,7 @@ describe('Government values used', () => {
   it('shows Medicare rates and yearly thresholds', () => {
     const medicare = family(markup, 'Medicare levy')
     expect(medicare.match(/>Source<\/a>/g)).toHaveLength(1)
-    expect(medicare).toContain('Used from Aug 2026 to Apr 2082')
+    expect(medicare).toContain('Used from Aug 2026 to Apr 2079')
     for (const value of ['2%', '10%', '$28,011.00 a year', '$35,013.00 a year', '$47,238.00 a year']) {
       expect(medicare).toContain(`<dd>${value}</dd>`)
     }
@@ -83,7 +83,7 @@ describe('Government values used', () => {
     const [asOf, later] = pension.split('<details><summary>Show values</summary>') as [string, string]
     expect(pension.match(/>Source<\/a>/g)).toHaveLength(2)
     for (const line of ['1 Jul 2026 to 19 Sep 2026', 'Used from Aug 2026 to Sep 2026',
-      '20 Sep 2026 to 30 Jun 2027', 'Used from Oct 2026 to Apr 2082']) {
+      '20 Sep 2026 to 30 Jun 2027', 'Used from Oct 2026 to Apr 2079']) {
       expect(asOf).toContain(line)
     }
     for (const value of ['67 years', '1.25%', '3.25%']) expect(asOf).toContain(`<dd>${value}</dd>`)

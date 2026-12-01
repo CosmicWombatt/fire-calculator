@@ -25,7 +25,7 @@ it('renders a collapsed disclosure with a labelled basis control and one accessi
   expect([...html.matchAll(/<table>/g)]).toHaveLength(1)
   expect(html).not.toContain('<colgroup')
   expect([...html.matchAll(/<th scope="col">([^<]+)<\/th>/g)].map((match) => match[1])).toEqual([
-    'Year', 'Employment income after tax', 'Age Pension', 'Total household spending', 'Withdrawn from investments and super',
+    'Year', 'Employment income after tax', 'Total household spending', 'Withdrawn from investments and super',
     'Investments outside super', 'Super', 'Cash', 'Mortgage debt',
   ])
   expect(html).toContain('<th scope="row">2026–27 (from Aug 2026)')

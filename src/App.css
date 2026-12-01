@@ -196,7 +196,8 @@ div.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 
   font-size: 14px;
 }
 .field-help { margin-top: 6px; color: var(--color-text-muted); font-size: 13px; line-height: 1.4; }
-.shared-input-guidance { margin: 4px 0 2px; color: var(--color-text-muted); font-size: 13px; line-height: 1.45; }
+.shared-input-guidance, .example-returns-guidance { margin: 4px 0 2px; color: var(--color-text-muted); font-size: 13px; line-height: 1.45; }
+.example-returns-guidance .example-figures-link { min-height: 24px; }
 .field-error { margin-top: 5px; color: var(--color-error); font-size: 13px; font-weight: 600; line-height: 1.4; }
 .field-error p { margin: 0 0 5px; }
 .field-control input[aria-invalid="true"] { border-color: var(--color-error); }

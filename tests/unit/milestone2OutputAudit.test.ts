@@ -12,23 +12,23 @@ it('audits the Milestone 5 authoritative-capital production output', () => {
     accessibleNonSuperAtFireReal: result.accessibleNonSuperAtFireReal,
     capitalRequirementAtFire: result.capitalRequirementAtFire,
   }).toEqual({
-    financialIndependenceDate: '2033-12-01',
-    strategyReadyDate: '2033-12-01',
-    fireDate: '2033-12-01',
-    fireNumberTodayReal: 1_550_838.4323120117,
-    accessibleNonSuperAtFireReal: 999_614.507547466,
+    financialIndependenceDate: '2032-10-01',
+    strategyReadyDate: '2032-10-01',
+    fireDate: '2032-10-01',
+    fireNumberTodayReal: 1_318_097.1908569336,
+    accessibleNonSuperAtFireReal: 972_837.1058635383,
     capitalRequirementAtFire: {
-      preSuperLivingCapitalAtFireReal: 727_905.3086261187,
-      preSuperMortgageCapitalAtFireReal: 264_215.2659661856,
-      postSuperFundingGapAtFirstAccessReal: -455_314.1422091807,
+      preSuperLivingCapitalAtFireReal: 707_699.4889438321,
+      preSuperMortgageCapitalAtFireReal: 262_761.9007451597,
+      postSuperFundingGapAtFirstAccessReal: -819_822.5105590593,
       positivePostSuperGapCapitalAtFireReal: 0,
-      analyticalTotalRequiredAccessibleCapitalAtFireReal: 992_120.5745923042,
-      simulationAdjustmentReal: -369.41721259464975,
-      totalRequiredAccessibleCapitalAtFireReal: 991_751.1573797095,
+      analyticalTotalRequiredAccessibleCapitalAtFireReal: 970_461.3896889918,
+      simulationAdjustmentReal: -711.4377082058927,
+      totalRequiredAccessibleCapitalAtFireReal: 969_749.9519807859,
     },
   })
   expect(result.projectedEndingBalanceAtFireReal).toBeCloseTo(
-    577_111.424093659,
+    3_630_583.6375994254,
     8,
   )
   expect(
@@ -43,10 +43,10 @@ it('audits the Milestone 5 authoritative-capital production output', () => {
     retirementPortfolioWithdrawalsReal:
       firstRetiredMonth.retirementPortfolioWithdrawalsReal,
   }).toEqual({
-    nonSuperBalanceReal: 994_924.3255102017,
-    debtBalanceReal: 291_868.7041342888,
+    nonSuperBalanceReal: 969_606.7289844605,
+    debtBalanceReal: 318_304.4485519888,
     retirementCashReserveReal: 0,
-    retirementPortfolioWithdrawalsReal: 9_169.981786383356,
+    retirementPortfolioWithdrawalsReal: 9_248.017379702973,
   })
   expect(result.sequenceOfReturns!.scenarios.map((scenario) => ({
     id: scenario.id,
@@ -54,15 +54,15 @@ it('audits the Milestone 5 authoritative-capital production output', () => {
     failureDate: scenario.failureDate,
   }))).toEqual([
     { id: 'expected', passed: true, failureDate: null },
-    { id: 'early_downturn', passed: false, failureDate: '2043-06-01' },
-    { id: 'market_crash', passed: false, failureDate: '2041-01-01' },
-    { id: 'extended_downturn', passed: false, failureDate: '2040-06-01' },
+    { id: 'early_downturn', passed: false, failureDate: '2042-09-01' },
+    { id: 'market_crash', passed: false, failureDate: '2040-01-01' },
+    { id: 'extended_downturn', passed: false, failureDate: '2039-03-01' },
   ])
   const expectedScenarioEndings = [
-    577_111.424093659,
-    569_658.8489231619,
-    569_658.848923174,
-    569_658.8489231765,
+    3_630_583.6375994254,
+    3_590_954.9051782764,
+    3_590_954.9051782405,
+    3_590_954.905178111,
   ]
   result.sequenceOfReturns!.scenarios.forEach((scenario, index) => {
     expect(scenario.projectedEndingAssetsReal).toBeCloseTo(

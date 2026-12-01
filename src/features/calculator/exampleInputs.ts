@@ -11,7 +11,7 @@ export const exampleInputs: FireInputs = {
   assumptions: {
     inflation: 0.025,
     ...productReturnDefaults.values,
-    targetAge: 95,
+    targetAge: 92,
     targetEndingBalanceReal: 100_000,
     additionalWorkAfterFireMonths: 0,
     retirementCashReserveMonths: 0,
