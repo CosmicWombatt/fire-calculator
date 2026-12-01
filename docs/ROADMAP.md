@@ -19,7 +19,7 @@ Each milestone is one branch and one pull request. Start each by checking the cu
 | M7a. Release readiness: legal position and wording | Done (PR #11) |
 | M7b. Release readiness: build | Done (PR #12) |
 | M7c. Release readiness: go live and testing with real people | Done (PR #13) |
-| M8a. Post-release feedback: spec and wording | Done (PR pending) |
+| M8a. Post-release feedback: spec and wording | Done (PR #14) |
 | M8b. Post-release feedback: layout and wording build | Planned |
 | M8c. Post-release feedback: model and defaults | Planned |
 | R. Rule refresh | Recurring |
