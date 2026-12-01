@@ -108,6 +108,6 @@ it('writes the reproducible scenario summary with engine inputs and unrounded se
 })
 
 it('names the files with the as-of date and model version', () => {
-  expect(debtRecyclingExportFileName('csv', result)).toBe('ocker-calcs-debt-recycling-yearly-2027-03-15-v2026.12.0.csv')
-  expect(debtRecyclingExportFileName('summary', result)).toBe('ocker-calcs-debt-recycling-summary-2027-03-15-v2026.12.0.json')
+  expect(debtRecyclingExportFileName('csv', result)).toBe('ocker-calcs-debt-recycling-yearly-2027-03-15-v2026.12.1.csv')
+  expect(debtRecyclingExportFileName('summary', result)).toBe('ocker-calcs-debt-recycling-summary-2027-03-15-v2026.12.1.json')
 })

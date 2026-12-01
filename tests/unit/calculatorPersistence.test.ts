@@ -11,7 +11,7 @@ import {
   saveCalculatorDraft,
   serializeCalculatorDraft,
 } from '../../src/features/calculator/calculatorPersistence'
-import { householdDraftFromInputs } from '../../src/features/calculator/householdDraft'
+import { householdDraftFromInputs, prepareFireInputs } from '../../src/features/calculator/householdDraft'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import { productReturnDefaults } from '../../src/features/calculator/returnDefaults'
 
@@ -24,11 +24,35 @@ function legacyDraft(draft = defaults(), homeownership = 'homeowner') {
     nonSuperFutureAdditionsOwner: _owner,
     ...legacy
   } = draft
-  return { ...legacy, homeownership }
+  return { ...withoutContributionModes(legacy), homeownership }
+}
+
+function withoutContributionModes<T extends Pick<ReturnType<typeof defaults>, 'people'>>(draft: T) {
+  return { ...draft, people: draft.people.map(({ extraContributionMode: _mode, ...person }) => person) }
 }
 
 describe('calculator draft storage', () => {
   afterEach(() => vi.unstubAllGlobals())
+
+  it('restores saved v10 returns and plan age without a notice', () => {
+    const example = defaults()
+    const draft = {
+      ...example,
+      assumptions: {
+        ...example.assumptions,
+        nonSuperNominalReturnAfterFeesBeforeTax: '5.5',
+        superNominalReturnAfterFeesBeforeTax: '6.5',
+        targetAge: '95',
+      },
+    }
+    vi.stubGlobal('localStorage', {
+      getItem: () => JSON.stringify({ version: 10, draft: withoutContributionModes(draft) }),
+    })
+
+    expect(loadCalculatorDraftLoadState(example)).toStrictEqual({
+      draft, investmentReturnsMigrated: false, storage: 'available', saved: true,
+    })
+  })
 
   it('loads the example when reading the storage global throws', () => {
     vi.stubGlobal('localStorage', undefined)
@@ -75,7 +99,7 @@ describe('calculator draft storage', () => {
     expect(getItem).toHaveBeenCalledExactlyOnceWith(CALCULATOR_STORAGE_KEY)
   })
 
-  it('restores a saved v10 draft with one read', () => {
+  it('restores a saved v11 draft with one read', () => {
     const draft = { ...defaults(), nonSuperBalance: '123456' }
     const getItem = vi.fn(() => serializeCalculatorDraft(draft))
     vi.stubGlobal('localStorage', { getItem })
@@ -86,12 +110,13 @@ describe('calculator draft storage', () => {
   })
 
   it('reports successful saves and clears', () => {
-    const setItem = vi.fn()
+    const setItem = vi.fn<(key: string, value: string) => void>()
     const removeItem = vi.fn()
     vi.stubGlobal('localStorage', { setItem, removeItem })
     const draft = defaults()
     expect(saveCalculatorDraft(draft)).toBe(true)
     expect(setItem).toHaveBeenCalledExactlyOnceWith(CALCULATOR_STORAGE_KEY, serializeCalculatorDraft(draft))
+    expect(JSON.parse(setItem.mock.calls[0]![1]).version).toBe(11)
     expect(clearCalculatorDraft()).toBe(true)
     expect(removeItem).toHaveBeenCalledExactlyOnceWith(CALCULATOR_STORAGE_KEY)
   })
@@ -107,13 +132,17 @@ describe('calculator draft storage', () => {
 })
 
 describe('calculator persistence', () => {
-  it.each([6, 7, 8, 9, 10])('rejects a numeric ownership share in v%i', (version) => {
-    const draft = { ...(version === 10 ? defaults() : legacyDraft()), nonSuperOwnershipShareForPrimaryPerson: 50 }
+  const draftForVersion = (version: number) => version === 11
+    ? defaults()
+    : version === 10 ? withoutContributionModes(defaults()) : legacyDraft()
+
+  it.each([6, 7, 8, 9, 10, 11])('rejects a numeric ownership share in v%i', (version) => {
+    const draft = { ...draftForVersion(version), nonSuperOwnershipShareForPrimaryPerson: 50 }
     expect(hydrateCalculatorDraftState(JSON.stringify({ version, draft }), defaults()).fallbackReason).toBe('unreadable')
   })
 
-  it.each([6, 7, 8, 9, 10])('rejects numeric retirement cash reserve months in v%i', (version) => {
-    const base = version === 10 ? defaults() : legacyDraft()
+  it.each([6, 7, 8, 9, 10, 11])('rejects numeric retirement cash reserve months in v%i', (version) => {
+    const base = draftForVersion(version)
     const draft = { ...base, assumptions: { ...base.assumptions, retirementCashReserveMonths: 6 } }
     expect(hydrateCalculatorDraftState(JSON.stringify({ version, draft }), defaults()).fallbackReason).toBe('unreadable')
   })
@@ -142,18 +171,23 @@ describe('calculator persistence', () => {
     expect(hydrated.people[0]!.bonusQualifiesForSuper).toBe(true)
     expect(hydrated.mortgage!.currentOffsetBalance).toBe('75000')
     const persisted = JSON.parse(serializeCalculatorDraft(draft))
-    expect(persisted).toMatchObject({ version: 10, draft: { division293PaymentSource: 'cash', assumptions: { retirementCashReserveMonths: '0' } } })
+    expect(persisted).toMatchObject({ version: 11, draft: { division293PaymentSource: 'cash', assumptions: { retirementCashReserveMonths: '0' } } })
     expect(persisted.draft.people.every((person: Record<string, unknown>) => !('division293PaymentSource' in person))).toBe(true)
     expect(persisted.draft.people[0].bonusQualifiesForSuper).toBe(true)
   })
 
-  it('round-trips v10 Your home and future-investments ownership with a retained mortgage', () => {
+  it('round-trips v11 contribution modes, Your home and future-investments ownership with a retained mortgage', () => {
     const draft = { ...defaults(), yourHome: 'renting', nonSuperFutureAdditionsOwner: 'partner' } as const
+    draft.people[0]!.extraContributionMode = 'maxSuper'
     const serialized = serializeCalculatorDraft(draft)
     const persisted = JSON.parse(serialized)
     expect(persisted).toMatchObject({
-      version: 10,
-      draft: { yourHome: 'renting', nonSuperFutureAdditionsOwner: 'partner' },
+      version: 11,
+      draft: {
+        yourHome: 'renting',
+        nonSuperFutureAdditionsOwner: 'partner',
+        people: [{ extraContributionMode: 'maxSuper' }, { extraContributionMode: 'amount' }],
+      },
     })
     expect(persisted.draft).not.toHaveProperty('homeownership')
     expect(hydrateCalculatorDraftState(serialized, defaults())).toEqual({
@@ -162,16 +196,28 @@ describe('calculator persistence', () => {
     })
   })
 
+  it.each([undefined, 'unknown'])('rejects a v11 person with contribution mode %s', (extraContributionMode) => {
+    const example = defaults()
+    const draft = { ...example, nonSuperBalance: '123456' }
+    const people = [draft.people[0], { ...draft.people[1], extraContributionMode }]
+    expect(hydrateCalculatorDraftState(JSON.stringify({ version: 11, draft: { ...draft, people } }), example)).toEqual({
+      draft: example,
+      investmentReturnsMigrated: false,
+      fallbackReason: 'unreadable',
+    })
+  })
+
   it.each([
-    ['homeowner', true, 'ownWithMortgage'],
-    ['homeowner', false, 'ownOutright'],
-    ['nonHomeowner', true, 'renting'],
-    ['nonHomeowner', false, 'renting'],
-  ] as const)('maps a v9 %s with mortgage present=%s to %s', (homeownership, hasMortgage, yourHome) => {
-    const draft = legacyDraft(defaults(), homeownership)
-    draft.nonSuperOwnershipShareForPrimaryPerson = '70'
-    draft.mortgage = hasMortgage ? draft.mortgage : null
-    const hydrated = hydrateCalculatorDraftState(JSON.stringify({ version: 9, draft }), defaults())
+    [9, 'homeowner', true, 'ownWithMortgage'],
+    [9, 'homeowner', false, 'ownOutright'],
+    [9, 'nonHomeowner', true, 'renting'],
+    [9, 'nonHomeowner', false, 'renting'],
+    [10, 'homeowner', true, 'ownWithMortgage'],
+  ] as const)('restores v%i (%s, mortgage present=%s) as %s with both people in Amount mode', (version, homeownership, hasMortgage, yourHome) => {
+    const expected = { ...defaults(), yourHome, nonSuperOwnershipShareForPrimaryPerson: '70' }
+    expected.mortgage = hasMortgage ? expected.mortgage : null
+    const draft = version === 9 ? legacyDraft(expected, homeownership) : withoutContributionModes(expected)
+    const hydrated = hydrateCalculatorDraftState(JSON.stringify({ version, draft }), defaults())
     expect(hydrated.fallbackReason).toBeUndefined()
     expect(hydrated.draft).toMatchObject({
       yourHome,
@@ -180,6 +226,18 @@ describe('calculator persistence', () => {
       mortgage: draft.mortgage,
     })
     expect(hydrated.draft).not.toHaveProperty('homeownership')
+    expect(hydrated.draft.people.map((person) => person.extraContributionMode)).toEqual(['amount', 'amount'])
+    const expectedInputs = prepareFireInputs(exampleInputs, expected)
+    expect(expectedInputs.valid).toBe(true)
+    expect(prepareFireInputs(exampleInputs, hydrated.draft)).toStrictEqual(expectedInputs)
+  })
+
+  it('restores a v10 person holding a stray Max super choice in Amount mode', () => {
+    const draft = withoutContributionModes(defaults())
+    const people = draft.people.map((person) => ({ ...person, extraContributionMode: 'maxSuper' }))
+    const hydrated = hydrateCalculatorDraftState(JSON.stringify({ version: 10, draft: { ...draft, people } }), defaults())
+    expect(hydrated.fallbackReason).toBeUndefined()
+    expect(hydrated.draft.people.map((person) => person.extraContributionMode)).toEqual(['amount', 'amount'])
   })
 
   it.each([
@@ -189,7 +247,7 @@ describe('calculator persistence', () => {
     { nonSuperFutureAdditionsOwner: 'unknown' },
     { nonSuperFutureAdditionsOwner: undefined },
   ])('rejects invalid v10 fields %j', (fields) => {
-    const draft = { ...defaults(), nonSuperBalance: '123456', ...fields }
+    const draft = { ...withoutContributionModes(defaults()), nonSuperBalance: '123456', ...fields }
     expect(hydrateCalculatorDraftState(JSON.stringify({ version: 10, draft }), defaults())).toEqual({
       draft: defaults(),
       investmentReturnsMigrated: false,
@@ -306,8 +364,8 @@ describe('calculator persistence', () => {
 
   it('uses the versioned product return values for the example', () => {
     expect(productReturnDefaults.values).toEqual({
-      nonSuperNominalReturnAfterFeesBeforeTax: 0.055,
-      superNominalReturnAfterFeesBeforeTax: 0.065,
+      nonSuperNominalReturnAfterFeesBeforeTax: 0.08,
+      superNominalReturnAfterFeesBeforeTax: 0.08,
       incomeReturnShare: 0.35,
       frankingCreditRate: 0.17,
     })

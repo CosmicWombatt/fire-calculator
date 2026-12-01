@@ -141,7 +141,7 @@ describe('standalone debt-recycling draft', () => {
     expect(submission.valid).toBe(true)
     if (!submission.valid) return
     expect(submission.input.asOfDate).toBe('2026-08-28')
-    expect(submission.input.assumptions.nonSuperNominalReturnAfterFeesBeforeTax).toBe(0.055)
+    expect(submission.input.assumptions.nonSuperNominalReturnAfterFeesBeforeTax).toBe(0.08)
     expect(submission.input.recyclingTrancheStrategy).toEqual({ type: 'fixed', trancheNominal: 50_000 })
   })
 

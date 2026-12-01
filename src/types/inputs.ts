@@ -28,6 +28,12 @@ export interface PersonInputs {
   annualSalaryExcludingSuper: number
   annualBonus: number
   annualSalarySacrifice: number
+  // How the extra concessional contribution is set (§9.3). 'amount' (the
+  // default when absent) uses annualSalarySacrifice. 'max_super' ignores
+  // annualSalarySacrifice (the adapter sends 0) and contributes up to the
+  // general concessional cap each month. The TypeScript type is the only
+  // guard on its value, as for division293PaymentSource (MODEL §19).
+  extraContributionMode?: 'amount' | 'max_super'
   annualTaxDeductions: number
   employerSuperRate?: number
   bonusQualifiesForSuper: boolean

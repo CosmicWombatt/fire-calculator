@@ -16,7 +16,7 @@ beforeAll(() => {
 it('preserves the example CSV byte for byte', () => {
   const csv = buildFireProjectionCsv(result, exampleInputs)
   expect(createHash('sha256').update(csv).digest('hex'))
-    .toBe('09d9a2b86ef7d4fd309558e0732aac985cdee4d7b418a3216ae5051f9ece5b9d')
+    .toBe('4bc67e6a9cabf9d439216c5bbea593bc7e38d028924239fd25fc47818e56b97f')
 })
 
 it('writes the nominal projection in the specified column order and CSV format', () => {
@@ -124,6 +124,6 @@ it('writes a reproducible summary with the versioned rule values, engine inputs 
 })
 
 it('names the downloads with only fixed text, the as-of date and calculator version', () => {
-  expect(fireExportFileName('csv', result)).toBe('ocker-calcs-fire-projection-2026-08-01-v2026.12.0.csv')
-  expect(fireExportFileName('summary', result)).toBe('ocker-calcs-fire-summary-2026-08-01-v2026.12.0.json')
+  expect(fireExportFileName('csv', result)).toBe('ocker-calcs-fire-projection-2026-08-01-v2026.12.1.csv')
+  expect(fireExportFileName('summary', result)).toBe('ocker-calcs-fire-summary-2026-08-01-v2026.12.1.json')
 })

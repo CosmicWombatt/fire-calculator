@@ -196,7 +196,8 @@ div.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 
   font-size: 14px;
 }
 .field-help { margin-top: 6px; color: var(--color-text-muted); font-size: 13px; line-height: 1.4; }
-.shared-input-guidance { margin: 4px 0 2px; color: var(--color-text-muted); font-size: 13px; line-height: 1.45; }
+.shared-input-guidance, .example-returns-guidance { margin: 4px 0 2px; color: var(--color-text-muted); font-size: 13px; line-height: 1.45; }
+.example-returns-guidance .example-figures-link { min-height: 24px; }
 .field-error { margin-top: 5px; color: var(--color-error); font-size: 13px; font-weight: 600; line-height: 1.4; }
 .field-error p { margin: 0 0 5px; }
 .field-control input[aria-invalid="true"] { border-color: var(--color-error); }
@@ -345,6 +346,7 @@ div.result-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 
 .plan-state-note { margin-bottom: 8px; }
 .plan-person { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--color-border); }
 .plan-person h3 { margin-bottom: 8px; font-size: 15px; }
+.plan-contribution-choice { margin-bottom: 12px; padding: 0 0 12px; }
 .plan-estimate-detail { margin-top: 16px; }
 .plan-derived-value { margin: 0; font-variant-numeric: tabular-nums; }
 .plan-derived-value > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; }

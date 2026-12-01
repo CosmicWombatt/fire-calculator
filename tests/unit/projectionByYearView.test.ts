@@ -19,18 +19,18 @@ describe('Projection by year view', () => {
     const { table } = view
     expect(table.caption).toBe('Projection by year')
     expect(table.columns).toEqual([
-      'Employment income after tax', 'Age Pension', 'Total household spending',
+      'Employment income after tax', 'Total household spending',
       'Withdrawn from investments and super', 'Investments outside super', 'Super', 'Cash', 'Mortgage debt',
     ])
     expect(table.rows).toHaveLength(years.length)
     expect(table.rows[0]).toMatchObject({ year: '2026–27 (from Aug 2026)', ages: 'You 42 · Partner 40' })
-    expect(table.rows.at(-1)!.year).toBe('2081–82 (to Apr 2082)')
-    expect(table.rows.flatMap(({ markers }) => markers)).toEqual(['Estimated retirement: Dec 2033'])
+    expect(table.rows.at(-1)!.year).toBe('2078–79 (to Apr 2079)')
+    expect(table.rows.flatMap(({ markers }) => markers)).toEqual(['Estimated retirement: Oct 2032'])
     expect(view.unfundedHelp).toBeNull()
     for (const index of [0, Math.floor(years.length / 2), years.length - 1]) {
       const { household, closingTotals } = years[index]!
       expect(table.rows[index]!.cells).toEqual([
-        household.employmentIncome, household.agePension, household.householdSpending,
+        household.employmentIncome, household.householdSpending,
         household.retirementPortfolioWithdrawals, closingTotals.outsideSuper, closingTotals.super,
         closingTotals.cash, closingTotals.mortgageDebt,
       ].map(formatWholeDollars))
@@ -64,11 +64,12 @@ describe('Projection by year view', () => {
       ...year, financialYearEnding: 2060, firstMonth: '2059-07-01', lastMonth: '2060-06-01', firstUnfundedMonth: null,
       accounts: { ...year.accounts, emergencyFund: { ...zero, closing: 0.1 } },
       closingTotals: { ...year.closingTotals, cash: 0.1 },
+      household: { ...year.household, agePension: 50 },
     }
     const { table, unfundedHelp } = buildProjectionByYearView([year, nextYear], [{ id: 'you' }])
     expect(unfundedHelp).toBe("From this month, the projection can't fund every cost. Later rows assume the shortfall stays unpaid.")
     expect(table.rows[0]).toMatchObject({ ages: 'Age 62', markers: ['First unfunded month: Aug 2058'] })
-    expect(table.columns).toEqual(['Total household spending', 'Cash'])
-    expect(table.rows.map(({ cells }) => cells)).toEqual([['$100', '$0'], ['$100', '$0']])
+    expect(table.columns).toEqual(['Age Pension', 'Total household spending', 'Cash'])
+    expect(table.rows.map(({ cells }) => cells)).toEqual([['$0', '$100', '$0'], ['$50', '$100', '$0']])
   })
 })

@@ -4,6 +4,45 @@ import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import { householdDraftFromInputs, prepareFireInputs } from '../../src/features/calculator/householdDraft'
 
 describe('People draft conversion', () => {
+  it('turns extra contributions on when the input uses Max super with no fixed contributions', () => {
+    const draft = householdDraftFromInputs({
+      ...exampleInputs,
+      people: exampleInputs.people.map((person, index) => ({
+        ...person,
+        extraContributionMode: index === 0 ? 'max_super' : 'amount',
+        annualSalarySacrifice: 0,
+      })),
+    })
+    expect(draft.extraSuperContributionsEnabled).toBe(true)
+    expect(draft.people.map((person) => person.extraContributionMode)).toEqual(['maxSuper', 'amount'])
+  })
+
+  it.each([
+    [true, '10000', 'max_super', 5_000],
+    [false, '10000', 'amount', 0],
+    [true, 'abc', 'max_super', 5_000],
+    [true, '999999', 'max_super', 5_000],
+  ] as const)('prepares a mixed-mode couple with contributions enabled=%s and a retained draft of %s', (enabled, retainedAmount, youMode, partnerAmount) => {
+    const draft = householdDraftFromInputs(exampleInputs)
+    expect(draft.people.map((person) => person.extraContributionMode)).toEqual(['amount', 'amount'])
+    draft.extraSuperContributionsEnabled = enabled
+    draft.people[0]!.extraContributionMode = 'maxSuper'
+    draft.people[0]!.annualSalarySacrifice = retainedAmount
+
+    const prepared = prepareFireInputs(exampleInputs, draft)
+    expect(prepared).toMatchObject({
+      valid: true,
+      inputs: {
+        people: [
+          { extraContributionMode: youMode, annualSalarySacrifice: 0 },
+          { extraContributionMode: 'amount', annualSalarySacrifice: partnerAmount },
+        ],
+      },
+    })
+    expect(draft.people[0]!.extraContributionMode).toBe('maxSuper')
+    expect(draft.people[0]!.annualSalarySacrifice).toBe(retainedAmount)
+  })
+
   it('converts money and percentage drafts to exact domain values', () => {
     const draft = householdDraftFromInputs(exampleInputs)
     draft.division293PaymentSource = 'super'

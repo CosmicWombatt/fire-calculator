@@ -766,10 +766,10 @@ After these fields, a collapsed **About the example figures** disclosure, always
 > - **Interest rate 6.20%** is the Reserve Bank's average variable rate on owner-occupier home loans for September 2026 (RBA Table F6, published 6 November 2026). Your own rate may differ; replace it with your own. The repayment is an example.
 > - Tax rates and the Medicare levy come from the official sources listed under **Government values used**, current to {rule refresh date}.
 > - The incomes, loan balance, offset cash and monthly excess cash are made up to show how the calculator works. Replace them with your own figures.
-
-The return, income share and franking defaults, and the index figures in the text, come from the return assumptions rule file (`src/rules/returnAssumptions`, `MODEL.md` §6; roadmap D33 (7)), and a test fails if they differ from this text.
 >
 > Every example figure can be changed.
+
+The return, income share and franking defaults, and the index figures in the text, come from the return assumptions rule file (`src/rules/returnAssumptions`, `MODEL.md` §6; roadmap D33 (7)), and a test fails if they differ from this text.
 
 The bold values are the defaults in `src/features/debt-recycling/debtRecyclingDraft.ts` (`defaultDebtRecyclingDraft`). A test fails if a default changes without this text.
 

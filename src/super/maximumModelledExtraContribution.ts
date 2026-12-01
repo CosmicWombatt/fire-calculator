@@ -27,3 +27,12 @@ export function getMaximumModelledExtraContribution(
   }
   return calculateMaximumModelledExtraContribution(input.person, resolution.value)
 }
+
+export function getMaxSuperContributionThisYear(
+  input: MaximumModelledExtraContributionInput,
+): number {
+  return Math.min(
+    getMaximumModelledExtraContribution(input),
+    input.person.annualSalaryExcludingSuper + input.person.annualBonus,
+  )
+}

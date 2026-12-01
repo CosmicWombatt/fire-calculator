@@ -456,11 +456,11 @@ describe('section 24 calculation-engine performance structure', () => {
       sorRuns: diagnostics.sorRuns,
       totalRetirementSimulations: diagnostics.totalRetirementSimulations,
     }).toEqual({
-      candidateRetirementSimulations: 89,
+      candidateRetirementSimulations: 75,
       capitalRequirementAtFireSimulations: 22,
       fireNumberTodaySimulations: 24,
       sorRuns: 4,
-      totalRetirementSimulations: 141,
+      totalRetirementSimulations: 127,
     })
   }, 30_000)
 })

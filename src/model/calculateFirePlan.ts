@@ -9,7 +9,7 @@ import type { FireInputs, ISODate } from '../types/inputs'
 import type { ProjectionMonth } from '../types/projection'
 import type { FireCapitalRequirement, FireResult, RuleSetSummary } from '../types/result'
 import type { ModelWarning } from '../types/warnings'
-import { buildWorkingAccumulationPath, type AccumulationMedicareLevyCalculator, type WorkingAccumulationMonth, type WorkingAccumulationPath } from './accumulate'
+import { buildWorkingAccumulationPath, nominalEmploymentInputs, type AccumulationMedicareLevyCalculator, type WorkingAccumulationMonth, type WorkingAccumulationPath } from './accumulate'
 import { assessRuleCurrency } from './assessRuleCurrency'
 import { searchEarliestFireDate, type CandidateFireSearchDiagnostics, type CandidateRetirementFeasibilityEvaluator } from './candidateFireSearch'
 import { addCalendarMonths, calculateExactAge, calendarMonthsBetween, compareISODates, firstDayOfMonth, getMonthTargetAgeReached, getProjectionStartMonth } from './dates'
@@ -25,6 +25,7 @@ import { validateFireDate } from './validateFireDate'
 import { validateInputs, type InputValidationError } from './validateInputs'
 import { cloneFireMortgageDebtCharacterState, cloneFireNonSuperState } from './fireInfrastructureState'
 import { buildWorkingProjectionLedger } from './workingProjectionLedger'
+import { closingAccessibleAssetsNominal } from './retirementAccessibleAssets'
 import { buildRetirementProjectionLedger } from './retirementProjectionLedger'
 
 type FirePlanRuleRepository = RuleRepository<ResidentIncomeTaxRuleSet, SuperRuleSet, PensionRuleSet>
@@ -599,7 +600,11 @@ function buildNoStrategyReadyResult(input: {
 }
 
 function calculateHeadroom(inputs: FireInputs, superRules: SuperRuleSet): Record<string, number> {
-  return Object.fromEntries(inputs.people.map((person) => [person.id, calculateContributions(person, superRules).additionalConcessionalContributionHeadroom]))
+  const asOfMonth = firstDayOfMonth(inputs.asOfDate)
+  return Object.fromEntries(inputs.people.map((person) => {
+    const asOfEmployment = nominalEmploymentInputs(person, inputs, asOfMonth, superRules)
+    return [person.id, calculateContributions(asOfEmployment, superRules).additionalConcessionalContributionHeadroom]
+  }))
 }
 
 function buildRuleSetSummary(
@@ -701,7 +706,6 @@ function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPa
       Object.entries(month.closingNonSuperBalanceByPersonNominal)
         .map(([id, balance]) => [id, real(balance)]),
     )
-    const accessibleSuper = month.people.reduce((sum, person) => sum + (person.superAccessibleForEndOfMonth ? person.closingAccumulationSuperBalanceNominal + person.closingRetirementPhaseSuperBalanceNominal : 0), 0)
     return {
       date: month.month,
       people: month.people.map((person) => ({
@@ -749,11 +753,7 @@ function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPa
           month.mortgageExcessOffsetNominal +
           month.closingRetirementCashReserveNominal,
       ),
-      accessibleInvestableAssetsReal: real(
-        sumNonSuperLedger(month.closingNonSuperBalanceByPersonNominal) +
-          accessibleSuper +
-          month.closingRetirementCashReserveNominal,
-      ),
+      accessibleInvestableAssetsReal: real(closingAccessibleAssetsNominal(month)),
       totalInvestableAssetsReal: real(
         month.closingInvestableAssetsNominal +
           month.closingRetirementCashReserveNominal,

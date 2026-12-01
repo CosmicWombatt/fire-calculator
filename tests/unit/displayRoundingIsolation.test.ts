@@ -48,7 +48,8 @@ describe('display rounding stays out of calculations (MODEL §22.41 and §29.30)
       sequence.openingRetirementCashReserveAtFireReal,
       ...sequence.scenarios.flatMap((scenario) => [
         scenario.retirementCashUsedReal,
-        scenario.minimumInvestedAssetsReal,
+        scenario.minimumAccessibleAssetsReal,
+        scenario.unfundedSpendingReal,
         scenario.projectedEndingAssetsReal,
       ]),
       result.targetEndingBalanceReal,

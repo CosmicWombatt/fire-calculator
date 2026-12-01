@@ -129,12 +129,15 @@ describe('MODEL §22 item 67 / §23.1 S34 sequence-of-returns result contract', 
       'failureDate',
       'failureReason',
       'id',
-      'minimumInvestedAssetsReal',
+      'minimumAccessibleAssetsMonth',
+      'minimumAccessibleAssetsReal',
       'passed',
       'projectedEndingAssetsReal',
       'retirementCashExhausted',
       'retirementCashRemainingReal',
       'retirementCashUsedReal',
+      'unfundedMonthCount',
+      'unfundedSpendingReal',
     ])
   })
 })
@@ -249,6 +252,7 @@ const nonMoneyFields = new Set([
   'yearsToFire', // Time in years until FIRE.
   'additionalWorkAfterFireMonths', // Months of continued work.
   'retirementCashReserveMonths', // Reserve duration in months.
+  'unfundedMonthCount', // Months with an unfunded cash flow in a scenario.
   'inflation', // Annual inflation rate.
   'nonSuperNominalReturnAfterFeesBeforeTax', // Annual non-super investment return rate.
   'superNominalReturnAfterFeesBeforeTax', // Annual super investment return rate.

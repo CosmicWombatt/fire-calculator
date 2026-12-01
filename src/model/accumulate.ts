@@ -5,7 +5,7 @@ import type {
 } from '../rules/repository'
 import { australianRuleRepository } from '../rules/repository'
 import { ProjectionRuleGapError } from '../rules/ruleGapError'
-import { calculateContributions } from '../super/calculateContributions'
+import { calculateContributions, calculateMaxSuperSalarySacrifice } from '../super/calculateContributions'
 import { calculateDivision293 } from '../super/calculateDivision293'
 import { calculateEmploymentCashflow } from '../tax/calculateEmploymentCashflow'
 import { calculateMedicareLevy as calculateProductionMedicareLevy } from '../tax/calculateMedicareLevy'
@@ -241,10 +241,11 @@ function addRuleResolutionWarnings<T>(
   }
 }
 
-function nominalEmploymentInputs(
+export function nominalEmploymentInputs(
   person: PersonInputs,
   inputs: FireInputs,
   month: ISODate,
+  superRules: SuperRuleSet,
 ): PersonInputs {
   const monthsFromAsOfDate = calendarMonthsBetween(
     firstDayOfMonth(inputs.asOfDate),
@@ -256,7 +257,7 @@ function nominalEmploymentInputs(
   // MODEL §4.6: bonus uses the same additive growth as salary.
   const bonusNominalGrowth = salaryNominalGrowth
 
-  return {
+  const nominalPerson = {
     ...person,
     annualSalaryExcludingSuper: toNominalAtDate(
       person.annualSalaryExcludingSuper,
@@ -268,17 +269,16 @@ function nominalEmploymentInputs(
       yearsFromAsOfDate,
       bonusNominalGrowth,
     ),
-    annualSalarySacrifice: toNominalAtDate(
-      person.annualSalarySacrifice,
-      yearsFromAsOfDate,
-      inputs.assumptions.inflation,
-    ),
     annualTaxDeductions: toNominalAtDate(
       person.annualTaxDeductions,
       yearsFromAsOfDate,
       inputs.assumptions.inflation,
     ),
   }
+  nominalPerson.annualSalarySacrifice = person.extraContributionMode === 'max_super'
+    ? calculateMaxSuperSalarySacrifice(nominalPerson, superRules)
+    : toNominalAtDate(person.annualSalarySacrifice, yearsFromAsOfDate, inputs.assumptions.inflation)
+  return nominalPerson
 }
 
 function requireFiniteState(value: number, name: string): number {
@@ -452,7 +452,7 @@ export function buildWorkingAccumulationPath(
     addRuleResolutionWarnings(warnings, superResolution)
     if (medicareResolution !== undefined) addRuleResolutionWarnings(warnings, medicareResolution)
 
-    const peopleForMonth = new Map(inputs.people.map((person) => [person.id, nominalEmploymentInputs(person, inputs, month)]))
+    const peopleForMonth = new Map(inputs.people.map((person) => [person.id, nominalEmploymentInputs(person, inputs, month, superRules)]))
     const householdTaxableIncome = [...peopleForMonth.values()].reduce((sum, person) => {
       const gross = person.annualSalaryExcludingSuper + person.annualBonus - person.annualSalarySacrifice
       const standard = taxRules.standardWorkExpenseDeduction.value

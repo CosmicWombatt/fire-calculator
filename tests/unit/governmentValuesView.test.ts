@@ -63,7 +63,7 @@ describe('government values view', () => {
   it('keeps all formatters available for every version used, in rule-file key order', () => {
     const { families } = buildGovernmentValuesView(result.ruleSetSummary)
     expect(result.asOfDate).toBe('2026-08-01')
-    expect(result.projectionEndDate).toBe('2082-04-01')
+    expect(result.projectionEndDate).toBe('2079-04-01')
     for (const [familyIndex, versions] of Object.values(result.ruleSetSummary.versionsUsed).entries()) {
       const displayedVersions = families[familyIndex]!.versions
       expect(displayedVersions).toHaveLength(versions.length)

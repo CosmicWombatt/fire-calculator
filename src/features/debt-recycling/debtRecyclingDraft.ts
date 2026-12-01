@@ -9,7 +9,8 @@ import {
   calculateMortgageRepaymentForTerm,
   deriveMortgageAmortisationTermMonths,
 } from '../../model/debt'
-import { parseMoneyDraft, parsePercentDraft } from '../calculator/numericDraft'
+import { currentReturnAssumptions } from '../../rules/returnAssumptions'
+import { editablePercent, parseMoneyDraft, parsePercentDraft } from '../calculator/numericDraft'
 
 export interface DebtRecyclingDraft {
   relationshipStatus: 'single' | 'couple'
@@ -47,7 +48,7 @@ export const defaultDebtRecyclingDraft: DebtRecyclingDraft = {
   monthlyRepayment: '3200',
   currentOffsetBalance: '30000',
   monthlyExcessCash: '2000',
-  expectedInvestmentReturnPercent: '5.5',
+  expectedInvestmentReturnPercent: editablePercent(currentReturnAssumptions.defaults.debtRecyclingExpectedReturn),
   incomeReturnSharePercent: '35',
   frankingCreditRatePercent: '17',
   inflationPercent: '2.5',

@@ -1,5 +1,5 @@
 export const modelVersionFingerprint = {
-  modelVersion: '2026.12.0',
-  fireExampleFingerprint: '0bfa071f6000082712d0397d02af269736051031f2b22b5df2e5394a22dcc25a',
-  debtRecyclingExampleFingerprint: 'a8c97926a26bc13a57a1347ec7a1222fb271a10c7745e3268a48f30105e98ba0',
+  modelVersion: '2026.12.1',
+  fireExampleFingerprint: 'adfe20a85df0d567e23eab3d2ac632da00846fcec09920b5de167983138beb7a',
+  debtRecyclingExampleFingerprint: '91985a8eb924ecab34ef97a68907f3a722a96c25f627073d067d3ece951ed12f',
 }
