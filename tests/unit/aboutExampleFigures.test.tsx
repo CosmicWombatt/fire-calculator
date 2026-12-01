@@ -54,7 +54,7 @@ it('shows the verbatim Debt Recycling example figures for the shipped defaults b
   )
   expectExampleFigures(html, [
     `<strong>Inflation 2.5%</strong> is the middle of the Reserve Bank of Australia's 2–3% inflation target. It is also the default inflation rate ASIC sets for financial calculators.`,
-    `<strong>Expected annual investment return 5.5%</strong>, with <strong>35%</strong> paid as income and franking credits of <strong>17%</strong> of distributions, are long-run assumptions for a diversified portfolio invested mostly in shares, after fees and before tax. They aren't a forecast and don't describe any particular fund or product.`,
+    `<strong>Investment return 5.5%</strong>, with <strong>35%</strong> paid as income and franking credits of <strong>17%</strong> of distributions, are long-run assumptions for a diversified portfolio invested mostly in shares, after fees and before tax. They aren't a forecast and don't describe any particular fund or product.`,
     `<strong>Interest rate 6.20%</strong> is the Reserve Bank's average variable rate on owner-occupier home loans for September 2026 (RBA Table F6, published 6 November 2026). Your own rate may differ; replace it with your own. The repayment is an example.`,
     `Tax rates and the Medicare levy come from the official sources listed under <strong>Government values used</strong>, current to 25 November 2026.`,
     `The incomes, loan balance, offset cash and monthly excess cash are made up to show how the calculator works. Replace them with your own figures.`,

@@ -11,7 +11,7 @@ export function DebtRecyclingYears({ series }: { series: DebtRecyclingStrategyWe
     <details className="dr-yearly-breakdown" onToggle={(event) => {
       if (event.currentTarget.open && event.target === event.currentTarget) analytics.sectionOpened('yearly_breakdown')
     }}>
-      <summary><span>Year by year</span><span className="dr-disclosure-chevron" aria-hidden="true">⌄</span></summary>
+      <summary>Year by year</summary>
       <div className="dr-yearly-breakdown__body">
         <p>Each row adds up: opening wealth plus the flows equals closing wealth. Cash put in is the scheduled mortgage repayments plus monthly excess cash. Inflation adjustment shows the effect of valuing each month in today's dollars. Home value is excluded.</p>
         {tables.map(({ caption, columns, rows }) => (

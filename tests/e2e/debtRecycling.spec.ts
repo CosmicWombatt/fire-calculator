@@ -384,8 +384,8 @@ test('renders the agreed primary hierarchy and revised input copy', async ({ pag
     'dr-outcome-grid',
     'dr-highest-caveat',
     'dr-comparison-date',
-    'about-estimates',
     'dr-wealth-chart result-chart',
+    'about-estimates',
     'dr-details',
     'support-panel',
   ])
@@ -412,12 +412,54 @@ test('renders the agreed primary hierarchy and revised input copy', async ({ pag
 
   const details = page.locator('.dr-details')
   await expect(details).not.toHaveAttribute('open', '')
-  await expect(details.locator('summary').first()).toContainText('⌄')
   await details.locator('summary').first().click()
   await expect(details.getByRole('heading', { name: 'Outcome' })).toBeVisible()
   await expect(details.getByRole('heading', { name: 'Selected setup' })).toHaveCount(0)
   await expect(details.getByRole('heading', { name: 'Explore alternatives' })).toHaveCount(0)
 })
+
+for (const width of [375, 768, 1440]) {
+  test(`stacks result metadata and fits native disclosure rows at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await openDebtRecycling(page)
+    await waitForCurrent(page)
+
+    const asAt = page.locator('.dr-results__header .result-meta > p').filter({ hasText: /^As at / })
+    const status = page.locator('.dr-results__header .result-meta > [role="status"]')
+    const asAtBox = (await asAt.boundingBox())!
+    const statusBox = (await status.boundingBox())!
+    expect(statusBox.y).toBeGreaterThanOrEqual(asAtBox.y + asAtBox.height)
+    expect(statusBox.x).toBe(asAtBox.x)
+
+    const assumptions = page.locator('.dr-input-disclosure > summary')
+    await assumptions.press('Enter')
+    await expect(page.getByLabel('Franking credits relative to distributions')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await assumptions.press('Enter')
+
+    const details = page.locator('.dr-details > summary')
+    await details.press('Enter')
+    for (const summary of [
+      details,
+      page.locator('.dr-split-comparison > summary'),
+      page.locator('.dr-yearly-breakdown > summary'),
+      page.locator('.dr-details .rule-provenance > summary'),
+    ]) {
+      await expect(summary).toHaveCSS('display', 'list-item')
+      await expect(summary).toHaveCSS('list-style-type', /disclosure-(open|closed)/)
+      const fits = await summary.evaluate((element) => {
+        const row = element.getBoundingClientRect()
+        return element.scrollWidth <= element.clientWidth && row.left >= 0 && row.right <= document.documentElement.clientWidth
+      })
+      expect(fits).toBe(true)
+    }
+    const compare = page.locator('.dr-split-comparison > summary')
+    await compare.press('Enter')
+    await expect(compare).toBeFocused()
+    await expect(compare).toHaveCSS('outline-style', 'solid')
+    await expect(page.getByRole('region', { name: 'Compare loan split strategies' })).toBeVisible()
+  })
+}
 
 test('marks the highest estimate from only the three visible selected cases', async ({ page }) => {
   await openDebtRecycling(page)
@@ -439,12 +481,20 @@ test('marks the highest estimate from only the three visible selected cases', as
   await expect(page.getByText('Highest estimate', { exact: true })).toHaveCount(1)
   await expect(page.getByText(/Highest projected/)).toHaveCount(0)
 
-  // UI_DESIGN §3A neutral styling: the marked card looks like the others.
-  const cardStyle = (index: number) => cards.nth(index).evaluate((element) => {
-    const style = getComputedStyle(element)
-    return { border: style.borderColor, shadow: style.boxShadow, background: style.backgroundColor }
+  const accent = await cards.nth(2).evaluate((element) => {
+    const sample = document.createElement('span')
+    sample.style.color = 'var(--brand-orange-hover)'
+    element.append(sample)
+    const colour = getComputedStyle(sample).color
+    sample.remove()
+    return colour
   })
-  expect(await cardStyle(2)).toEqual(await cardStyle(0))
+  await expect(cards.nth(2)).toHaveCSS('border-color', accent)
+  await expect(cards.nth(2)).toHaveCSS('box-shadow', `${accent} 0px 3px 0px 0px inset`)
+  for (const card of [cards.nth(0), cards.nth(1)]) {
+    await expect(card).not.toHaveCSS('border-color', accent)
+    await expect(card).toHaveCSS('box-shadow', 'none')
+  }
 
   // The caveat appears once, directly after the cards and before Compared at.
   const caveat = page.getByText("Which strategy has the highest estimate depends on the assumptions entered, especially the investment return and interest rate. It isn't a recommendation of a strategy or financial product.", { exact: true })
@@ -559,7 +609,7 @@ test('presents a tie between visible scenarios truthfully', async ({ page }) => 
   await openDebtRecycling(page)
   await page.getByLabel('Annual mortgage interest rate').fill('0')
   await page.getByText('Investment assumptions', { exact: true }).click()
-  await page.getByLabel('Expected annual investment return').fill('0')
+  await page.getByLabel('Investment return', { exact: true }).fill('0')
   await page.getByLabel('Inflation').fill('0')
   await waitForCurrent(page)
   await expect(page.locator('.dr-outcome-card--highest')).toHaveCount(3)

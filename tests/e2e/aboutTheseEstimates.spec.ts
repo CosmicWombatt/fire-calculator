@@ -45,7 +45,7 @@ for (const [width, height] of [[1440, 900], [768, 900], [375, 844]] as const) {
         await assertNoOverflow(page, calculator)
 
         const previous = block.locator('xpath=preceding-sibling::*[1]')
-        await expect(previous).toContainText(fire ? 'Estimated retirement date' : 'Compared at')
+        await expect(previous).toContainText(fire ? 'Estimated retirement date' : 'Projected after-tax wealth over time')
         if (fire) {
           await expect(block).not.toContainText(presentValueSentence)
           await expect(block.locator('xpath=following-sibling::*[1]')).toContainText('Investments needed when you retire')

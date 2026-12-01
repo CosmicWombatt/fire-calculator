@@ -55,6 +55,29 @@ describe('Debt Recycling results accessibility', () => {
     expect(html).not.toContain('Government rules may be out of date')
   })
 
+  it('stacks the live status directly after the as-at line inside the Results metadata', () => {
+    const header = html.match(/<header class="dr-results__header">(.*?)<\/header>/)?.[1]
+    expect(header).toMatch(/<div class="result-meta"><p>As at <strong>.*?<\/strong> · Calculator version <strong>.*?<\/strong><\/p><p class="calculation-status"[^>]*role="status" aria-live="polite" aria-atomic="true">.*?Results up to date.*?<\/p><\/div>/)
+  })
+
+  it('renders the cards, caveat, comparison date, chart, estimates and Details in order', () => {
+    expect(html.match(/class="(?:dr-outcome-grid|dr-highest-caveat|dr-comparison-date|dr-wealth-chart result-chart|about-estimates|dr-details)"/g)).toEqual([
+      'class="dr-outcome-grid"',
+      'class="dr-highest-caveat"',
+      'class="dr-comparison-date"',
+      'class="dr-wealth-chart result-chart"',
+      'class="about-estimates"',
+      'class="dr-details"',
+    ])
+  })
+
+  it('renders Details and its nested disclosures without custom chevrons', () => {
+    for (const label of ['Details', 'Compare loan split strategies', 'Year by year', 'Government values used']) {
+      expect(html).toContain(`<summary>${label}</summary>`)
+    }
+    expect(html).not.toContain('dr-disclosure-chevron')
+  })
+
   it('shows the result refresh date in the Debt Recycling reliance statement and overdue notice', () => {
     expect(overdueHtml).toContain(relianceStatement('1 March 2027'))
     expect(overdueHtml).toContain('Government rules may be out of date')
