@@ -1276,7 +1276,7 @@ For Joint 50/50 ownership, investment income, franking credits and deductible in
 
 Actual Stepped consolidation gains are excluded from this ordinary accumulator and remain governed by §15.4.
 
-The investment-distribution model remains intentionally generic. The user supplies **Return paid as income** and **Franking credits as a percentage of distributions**. V1 does not separately model foreign-income tax offsets, fund-distributed capital gains, or AMIT tax-statement cost-base adjustments. These omissions are accepted simplifications, not additional hidden inputs, and are not approximated as extra tax credits or parcel events. Because ownership results can be sensitive to the income/franking assumptions, the calculator must not present the selected owner as universally tax-optimal for a specific ETF or fund.
+The investment-distribution model remains intentionally generic. The user supplies **Income share of investment return** and **Franking credits relative to distributions** (the FIRE labels, roadmap D33 (21)). V1 does not separately model foreign-income tax offsets, fund-distributed capital gains, or AMIT tax-statement cost-base adjustments. These omissions are accepted simplifications, not additional hidden inputs, and are not approximated as extra tax credits or parcel events. Because ownership results can be sensitive to the income/franking assumptions, the calculator must not present the selected owner as universally tax-optimal for a specific ETF or fund.
 
 ### 15.4 CGT tax context: actual Stepped sales vs embedded buy-and-hold liability
 
@@ -1424,7 +1424,7 @@ The headline result is the projected after-tax strategy wealth of the three sele
 - **Invest directly**, with its signed difference from the matched Offset;
 - **Debt recycle**, with its signed difference from the matched Offset.
 
-Every value shown is identified with the configuration that produced it: the Direct-investment owner, and for Debt recycle also the debt-recycled investment owner and the loan-split strategy. A value is never shown without its configuration. The highest of the three selected scenarios is marked **Highest estimate**; hidden ownership or loan-split configurations never decide it, and ties within $0.005 are all marked. The marker describes a result and is not a recommendation (`MODEL.md` §2.7, §26): it has neutral styling, never a winner treatment, and the cards are followed by one caveat sentence saying that which strategy is highest depends on the assumptions and isn't a recommendation. The cards keep a fixed order and are never reordered. The loan-split comparison (`DEBT_RECYCLING.md` §21.2) never marks its highest row.
+Every value shown is identified with the configuration that produced it: the Direct-investment owner, and for Debt recycle also the debt-recycled investment owner and the loan-split strategy. A value is never shown without its configuration. The highest of the three selected scenarios is marked **Highest estimate**; hidden ownership or loan-split configurations never decide it, and ties within $0.005 are all marked. The marker describes a result and is not a recommendation (`MODEL.md` §2.7, §26): the marked card has the accent border and top bar (`UI_DESIGN.md` §3A; roadmap D32 (1)), the badge's words are the non-colour cue, it never uses "best", "winner", "recommended" or "optimal", and the cards are followed by one caveat sentence saying that which strategy is highest depends on the assumptions and isn't a recommendation. The cards keep a fixed order and are never reordered. The loan-split comparison (`DEBT_RECYCLING.md` §21.2) never marks its highest row.
 
 `UI_DESIGN.md` §3A defines the layout, labels and wording.
 
@@ -1535,7 +1535,7 @@ The primary results are:
 - selected loan-split strategy;
 - today's-dollar basis.
 
-The marked highest result, **Highest estimate**, is the highest of these three selected scenarios (§18), shown with neutral styling and followed by the caveat in `UI_DESIGN.md` §3A.
+The marked highest result, **Highest estimate**, is the highest of these three selected scenarios (§18), shown with the accent border and top bar and followed by the caveat in `UI_DESIGN.md` §3A.
 
 ### 21.2 Loan-split strategy comparison
 
@@ -2229,6 +2229,7 @@ Tax-return reconstruction, audit tracing and lender-specific implementation deta
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **1 December 2026 (M8a, user decisions D32 and D33).** §18 and §21.1: the **Highest estimate** card has its accent border and top bar back (D32 (1)); the caveat sentence and fixed order stay. §15.3A: the distribution inputs use FIRE's labels. The example's expected return becomes 8.0% from share index history (`MODEL.md` §6; D33 (7)).
 - **30 November 2026 (M7a, user decisions D28 and D29).** §18 and §21.1: the highest of the three selected strategies is marked **Highest estimate** (was **Highest projected**, D29 B), with neutral styling and a caveat sentence after the cards; the loan-split comparison never marks its highest row. §21.3: the result carries `ruleCurrency` from the shared `assessRuleCurrency` (`MODEL.md` §20); every assumption is listed with its value, including the fixed ones (self-assessment requirement 4). §24: `ruleCurrency` on `DebtRecyclingScenarioMatrixResult`.
 - **27 November 2026 (M5 T5, user decision).** §21.3: `investmentPurchases` counts Debt recycle's strategy cash invested directly once private debt is zero (§13 step 13); wording only, matching the engine.
 - **27 November 2026 (M5 T0, user decisions D24).** §21.3: a yearly breakdown for each strategy shown, on the wealth-chart anniversaries, with closing balances, period flows and a wealth identity; the result carries `modelVersion`, `asOfDate` and a tax and Medicare `ruleSetSummary`; a local CSV and JSON summary export. §24: `DebtRecyclingYearRow`, the matrix result additions and `buildDebtRecyclingYears`. §17.1: the yearly CSV is the one nominal output. §26.23: yearly wealth identity tests.

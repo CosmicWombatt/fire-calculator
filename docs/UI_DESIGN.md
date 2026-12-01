@@ -193,8 +193,8 @@ instrument, anywhere on the site, in the Terms or in the README. No financial
 product, fund, investment platform, lender or adviser is named or linked, other
 than government sources and Moneysmart, and there are no ads, affiliate links,
 sponsorship, referral fees or commissions. The **Support Ocker Calcs** link to
-Ko-fi and the service providers named on the Privacy page (Cloudflare,
-GoatCounter, Ko-fi and Google) are not financial products and are exempt. No lender or loan product is named,
+Ko-fi and the service providers named on the Privacy page (GoatCounter and
+Ko-fi) are not financial products and are exempt. No lender or loan product is named,
 and nothing suggests applying for, increasing or keeping a loan or split with
 any provider. The site never offers tax help.
 
@@ -326,7 +326,7 @@ Use:
 
 The body is the `MODEL.md` §26 product explanation; the heading names the FIRE Planner because Home lists more than one calculator.
 
-Provide a calculator-specific **Methodology and assumptions** link for users who want deeper detail.
+The FIRE Planner's card on Home links to this section with **How the FIRE calculation works**, the heading it opens (roadmap D33 (14)).
 
 Do not place this multi-paragraph explanation above the active FIRE workspace.
 
@@ -340,7 +340,7 @@ The active calculator screen begins with:
 
 ```text
 FIRE Planner
-Estimate when your household could retire.      Methodology
+Estimate when your household could retire.      How the calculation works
 ```
 
 The one-line description may be omitted if the calculator identity is already obvious at the target viewport.
@@ -413,6 +413,8 @@ The as-of date is established once from the user's local calendar date when a ca
 
 Use **Results up to date** for a result that corresponds to the current visible valid inputs.
 
+In both calculators the status line sits directly under the **As at** line, as shown above, not beside the Results heading (roadmap M8 item 5).
+
 Never expose **Model current**, including in screen-reader-only announcements.
 
 `Results up to date` describes input/result freshness only. It does not imply that all future government values are officially published.
@@ -483,9 +485,9 @@ It describes the checks, not their outcome for any household, and uses no wordin
 
 #### Results foot links
 
-The foot of FIRE Results, after the disclosure group (§15 order), shows two low-prominence links: **How this is calculated** (to **How the FIRE calculation works** on Home, sending `methodology`, `MODEL.md` §25.1) and **How the calculators have been checked** (to About). The Debt Recycling Results show the second link last in **Details**, after **Export**. Export sits inside **Details** in Debt Recycling deliberately, to keep its Results short.
+The foot of FIRE Results, after the disclosure group (§15 order), shows one low-prominence link: **How the calculators have been checked** (to About). **How this is calculated** was removed in M8 (roadmap D33). The Debt Recycling Results show **How the calculators have been checked** last in **Details**, after **Export**. Export sits inside **Details** in Debt Recycling deliberately, to keep its Results short.
 
-FIRE Planner must expose a low-prominence **Methodology** or **Methodology and assumptions** link from the calculator heading/Results assumptions area.
+The FIRE Planner's heading has a low-prominence **How the calculation works** link to **How the FIRE calculation works** on Home, sending `methodology` (`MODEL.md` §25.1; roadmap D33 (14)).
 
 Detailed tax, super, Age Pension, projection and rule-source material belongs there or in the existing progressive disclosures, not in the global product header.
 
@@ -547,7 +549,7 @@ The two bracketed page names link to About's **How the calculators have been che
 
 > **Privacy**
 >
-> Last updated 30 November 2026.
+> Last updated *(the M8b release date, roadmap D33 (22))*.
 >
 > **Your figures stay on your device**
 >
@@ -571,23 +573,11 @@ The two bracketed page names link to About's **How the calculators have been che
 >
 > *(The Usage counts note, the **Send usage counts** checkbox and its messages, exactly as in §23, Usage counts.)*
 >
-> **Hosting**
->
-> The site is hosted on Cloudflare Pages. Like any web host, Cloudflare receives your IP address and browser details when your browser loads the site. Cloudflare Web Analytics, which would add a script to the page, is turned off for this site. Cloudflare still handles each request and keeps its own records under its privacy policy.
->
 > **Donations through Ko-fi**
 >
 > The **Donate on Ko-fi** link opens Ko-fi, a separate website run by Ko-fi Labs Limited in the United Kingdom. Nothing from the calculators is sent with the link. If you donate, Ko-fi's privacy policy applies. Ko-fi collects your payment details and identifiers, IP address, device data and cookies, including advertising cookies, keeps purchase records for 7 years, and may transfer data outside the UK and EEA. Ko-fi may share your name, email address, the amount and any message you write with the person who runs Ocker Calcs.
->
-> **Emails**
->
-> If you email [ockercalcs@gmail.com], your email is kept in a Gmail account, and Google's terms and privacy policy apply.
->
-> **How these details are used**
->
-> The person who runs Ocker Calcs uses donor and email details only to reply or to say thanks. They're never shared or sold. To have the copy held by the person who runs Ocker Calcs deleted, email [ockercalcs@gmail.com]. Ko-fi keeps its own records under its privacy policy.
 
-Each address is a plain link to `mailto:ockercalcs@gmail.com`, with no subject. Ko-fi, Google and Cloudflare are named here only to say whose terms apply; none is linked.
+Ko-fi is named here only to say whose privacy policy applies; it isn't linked. The page doesn't describe hosting or the feedback inbox (roadmap D32 (3)).
 
 ### Changes page
 
@@ -617,7 +607,7 @@ A small panel, the same in both calculators and on About. It is plain text and o
 
 > **Help keep Ocker Calcs free**
 >
-> Ocker Calcs is free for every Australian, with no ads, and your figures never leave your device. If it's been useful, consider supporting it: a gift of $5, $10 or $20 helps keep the tax, super and Age Pension rules up to date and the calculators free for everyone. Donations are optional gifts made through Ko-fi. They aren't tax deductible and don't buy advice, support or features. Thanks for using Ocker Calcs, whether you donate or not.
+> Ocker Calcs is free for every Australian, with no ads, and your figures never leave your device. If it's been useful, consider supporting it: a gift of $10, $20 or $50 helps keep the tax, super and Age Pension rules up to date and the calculators free for everyone. Donations are optional gifts made through Ko-fi. They aren't tax deductible and don't buy advice, support or features. Thanks for using Ocker Calcs, whether you donate or not.
 >
 > [Donate on Ko-fi]
 
@@ -627,7 +617,7 @@ The ask is tied to the real work of keeping the rules current, because hosting c
 
 Ko-fi fees confirmed: 30 November 2026, 0% Ko-fi fee on one-off donations (Contributor status off; memberships, shop and commissions off), confirmed by the person who runs the site in their Ko-fi dashboard. Stripe's card processing fee still applies to each donation.
 
-**Wording rules.** The panel leads with what the visitor got, makes one specific ask with the $5, $10 and $20 anchors, and has one action. It uses no "you should", guilt, pressure, countdown or progress bar, and nothing links a donation to any result or input.
+**Wording rules.** The panel leads with what the visitor got, makes one specific ask with the $10, $20 and $50 anchors, and has one action. It uses no "you should", guilt, pressure, countdown or progress bar, and nothing links a donation to any result or input.
 
 **Tests.** The panel appears in the three places above and nowhere else, not before a result; the link's `href` is exactly `https://ko-fi.com/ockercalcs` with `target="_blank"` and `rel="noopener noreferrer"`; nothing is requested from `ko-fi.com` while either calculator loads and calculates; and the `MODEL.md` §25 network test passes unchanged.
 
@@ -676,9 +666,9 @@ Results
   Debt recycle
   Highest estimate sentence
   Compared at
-  About these estimates
   Projected after-tax wealth over time
-  Details ▾
+  About these estimates
+  Details ▸
     Outcome
     Tax effects
     Compare loan split strategies ▸
@@ -754,24 +744,30 @@ Do not ask for original/remaining loan term, loan end date, interest-only status
 
 #### Investment assumptions
 
-Show these inside a disclosure that starts closed:
+Show these inside a disclosure that starts closed, in FIRE's order and with FIRE's labels and helpers (§10; roadmap D33 (21)), except that the single return is labelled **Investment return**, because Debt Recycling has no super (the user's call, 1 December 2026):
 
-- **Expected annual investment return**
-- **Return paid as income**
-- **Franking credits as a percentage of distributions**
+**Returns are entered after investment fees and before investment tax.**
+
 - **Inflation**
+  - Helper: **Expected average annual increase in prices and living costs.**
+- **Investment return**
+  - Helper: **Expected annual return before personal investment tax and inflation.**
+- **Income share of investment return**
+  - Helper: **Share of the return paid as income; the remainder is capital growth.**
+- **Franking credits relative to distributions**
+  - Helper: **Estimated franking credits as a percentage of cash investment income.**
 
-Helper for expected return:
-
-**After investment fees and before personal tax.**
+The interest rate field (Mortgage) shows two decimal places when not focused, as in FIRE (§11).
 
 After these fields, a collapsed **About the example figures** disclosure, always present (self-assessment requirement 5; ASIC Instrument 2026/41 s8(1)(d)). It sends no usage count. The date is read from `RULE_REFRESH.lastConfirmedRefresh` (`MODEL.md` §20), so it shows before the first result too. Exact text:
 
 > - **Inflation 2.5%** is the middle of the Reserve Bank of Australia's 2–3% inflation target. It is also the default inflation rate ASIC sets for financial calculators.
-> - **Expected annual investment return 5.5%**, with **35%** paid as income and franking credits of **17%** of distributions, are long-run assumptions for a diversified portfolio invested mostly in shares, after fees and before tax. They aren't a forecast and don't describe any particular fund or product.
-> - **Interest rate 6.2%** is the Reserve Bank's average variable rate on owner-occupier home loans for September 2026 (RBA Table F6, published 6 November 2026). Your own rate may differ; replace it with your own. The repayment is an example.
+> - **Investment return of 8.0% a year** is based on index returns over the 30 years to 30 June 2026: Australian shares 9.0% a year and international shares 8.6%, before fees, while inflation averaged 2.7%. A mix of 40% Australian and 60% international shares, rebalanced each year, returned about 6.1% a year above inflation. Adding the 2.5% Inflation assumption and allowing 0.3% a year for fees gives about 8.4%, rounded down to the nearest 0.5%. Past returns aren't a forecast. **35%** paid as income and franking credits of **17%** of income are estimates for the same mix. They don't describe any particular fund or product.
+> - **Interest rate 6.20%** is the Reserve Bank's average variable rate on owner-occupier home loans for September 2026 (RBA Table F6, published 6 November 2026). Your own rate may differ; replace it with your own. The repayment is an example.
 > - Tax rates and the Medicare levy come from the official sources listed under **Government values used**, current to {rule refresh date}.
 > - The incomes, loan balance, offset cash and monthly excess cash are made up to show how the calculator works. Replace them with your own figures.
+
+The return, income share and franking defaults, and the index figures in the text, come from the return assumptions rule file (`src/rules/returnAssumptions`, `MODEL.md` §6; roadmap D33 (7)), and a test fails if they differ from this text.
 >
 > Every example figure can be changed.
 
@@ -879,7 +875,7 @@ Do not use hidden ownership or loan-split configurations to determine this badge
 
 If scenarios tie within the existing tolerance, every tied card shows the badge.
 
-Neutral styling (self-assessment requirement 8): the marked card has the same border, background and shadow as the other two, with no orange or accent border and no inset bar. The badge is the existing neutral pill (subtle surface, navy text) and its words are the non-colour cue. Nothing else on the card changes. The badge and the caveat below never use "best", "winner", "recommended" or "optimal" (`MODEL.md` §26).
+Accent styling (roadmap D32 (1)): the marked card has a `--brand-orange-hover` border and a 3px inset top bar in the same colour; the other cards keep the neutral border. Tied cards all get the accent. The badge is the existing neutral pill (subtle surface, navy text) and its words are the non-colour cue. Nothing else on the card changes. The badge and the caveat below never use "best", "winner", "recommended" or "optimal" (`MODEL.md` §26).
 
 Directly after the three cards, before **Compared at**, one sentence in normal body text, shown whenever the cards are:
 
@@ -945,13 +941,9 @@ One concise helper explains that all three strategies use the same comparison da
 
 Do not repeat the explanation elsewhere.
 
-### About these estimates
-
-Place immediately after **Compared at**. The block defined in §14A (About these estimates), with the Debt Recycling limits line. It is not inside **Details**.
-
 ### Projected after-tax wealth over time
 
-Place immediately after **About these estimates**.
+Place immediately after **Compared at**.
 
 Show exactly:
 
@@ -977,18 +969,21 @@ Retain exact-value inspection, mobile usability, accessible chart naming/descrip
 
 Plot the annual series at 12-month anniversaries from the model start through the common comparison date. Do not append a shorter partial-year terminal interval. The final chart point must reconcile to each terminal scenario result.
 
+### About these estimates
+
+Place immediately after the chart, before **Details** (roadmap D33 (17)). The block defined in §14A (About these estimates), with the Debt Recycling limits line. It is not inside **Details**.
+
 ### Details disclosure
 
-Use one collapsed **Details** disclosure after the chart.
+Use one collapsed **Details** disclosure after **About these estimates**.
 
 It must look unmistakably interactive rather than like an ordinary section heading.
 
 Use a full-width clickable summary row with:
 
-- visible chevron/caret;
-- clear hover/focus treatment;
-- suitable top/bottom boundary or equivalent visual affordance; and
-- chevron rotation/state change when expanded.
+- the native disclosure marker before the label, the same as the FIRE Results disclosures (§11, Disclosure marker) (roadmap D33 (16)), also used by the nested **Compare loan split strategies**, **Year by year** and **Government values used**;
+- clear hover/focus treatment; and
+- suitable top/bottom boundary or equivalent visual affordance.
 
 Do not create a separate **Selected setup** group. The controls and Debt recycle card already show those settings.
 
@@ -1517,6 +1512,11 @@ Do not use a generic SaaS-style “Add mortgage” interaction for the primary m
 - **Monthly repayment, excluding fees**
   - Helper: **Your required repayment, excluding voluntary extra repayments.**
 - **Interest rate**
+  - Shows two decimal places when not focused, for example **6.20%** (§11).
+- **Mortgage fees per year**
+  - Helper: **Yearly fees charged on the loan, such as a package fee.**
+
+**Mortgage fees per year** is always shown; there is no **Advanced mortgage assumptions** disclosure (roadmap M8 item 4).
 
 The retirement mortgage choice is a strategy lever and belongs in **Your plan**.
 
@@ -1530,10 +1530,6 @@ Keep these visible by default when a mortgage is present:
   - Helper: **Minimum offset cash permanently protected from retirement spending and mortgage payoff.**
 
 These values materially affect mortgage interest, accessible retirement capital and the retirement payoff strategy. Do not hide them behind **Advanced** merely to reduce form length.
-
-### Advanced
-
-- **Mortgage fees per year**
 
 Engine field names (`currentOffsetBalance`, `minimumRingfencedOffsetBalance`, `MODEL.md` §5.5) are not shown to users. Use the user-facing labels **Cash currently in offset** and **Emergency cash kept aside** in normal forms.
 
@@ -1620,12 +1616,20 @@ Then use:
   - Helper: **Expected annual return before personal investment tax and inflation.**
 - **Super investment return**
   - Helper: **Expected annual return before super investment tax and inflation.**
-- **Income share of investment return**
-  - Helper: **Share of the return paid as income; the remainder is capital growth.**
 - **Plan runs until age**
   - Helper: **The calculation continues until the younger person reaches this age.**
 - **Amount to leave at the end**
   - Helper: **Assets you want remaining at the plan-through age, in today's dollars.**
+
+Directly after the shared returns line and before **Inflation**, one help line: **The example returns are based on share index returns over the 30 years to 30 June 2026. See About the example figures.** (roadmap D32 (2), D33 (6)).
+
+### Advanced
+
+The **Advanced** disclosure in **Returns & horizon**, closed by default, holds, in this order (roadmap M8 item 4):
+
+- **Income share of investment return**
+  - Helper: **Share of the return paid as income; the remainder is capital growth.**
+- **Franking credits relative to distributions** (below)
 
 Show concise derived context beneath **Income share of investment return**:
 
@@ -1641,16 +1645,17 @@ Only Income is editable; Capital growth is `100% - Income`.
 At the end of **Returns & horizon**, a collapsed **About the example figures** disclosure, always present (self-assessment requirement 5). The Example figures notice links to it (§3). It sends no usage count. The date is read from `RULE_REFRESH.lastConfirmedRefresh` (`MODEL.md` §20), so it shows before the first result too. Exact text:
 
 > - **Inflation 2.5%** is the middle of the Reserve Bank of Australia's 2–3% inflation target.
-> - **Investment returns of 5.5% a year outside super and 6.5% in super**, with **35%** paid as income and franking credits of **17%** of income, are example long-run assumptions for a diversified portfolio invested mostly in shares, after fees and before tax. Both returns are before tax: the calculator works out tax inside and outside super itself. The super figure is an example rate; replace it with your own. They aren't a forecast and don't describe any particular fund or product.
-> - **Plan runs until age 95.** This is longer than the age 92 ASIC uses for super calculators, so the plan allows for a longer than average life.
+> - **Investment returns of 8.0% a year outside super and in super** are based on index returns over the 30 years to 30 June 2026: Australian shares 9.0% a year and international shares 8.6%, before fees, while inflation averaged 2.7%. A mix of 40% Australian and 60% international shares, rebalanced each year, returned about 6.1% a year above inflation. Adding the 2.5% Inflation assumption and allowing 0.3% a year for fees gives about 8.4%, rounded down to the nearest 0.5%. Both returns are before tax: the calculator works out tax inside and outside super itself. Past returns aren't a forecast. **35%** paid as income and franking credits of **17%** of income are estimates for the same mix. They don't describe any particular fund or product.
 > - Tax, Medicare, super and Age Pension values come from the official sources listed under **Government values used**, current to {rule refresh date}.
 > - The household's ages, incomes, super, investments, spending, mortgage and the **$100,000** to leave at the end are made up to show how the calculator works. Replace them with your own figures.
 >
 > Every example figure can be changed.
 
-The bold values are the defaults in `src/features/calculator/exampleInputs.ts` and `returnDefaults.ts`. A test fails if a default changes without this text. No product is named: the DHHF reference stays in code and spec metadata (`MODEL.md` §28).
+The bold values are the defaults in `src/features/calculator/exampleInputs.ts` and `returnDefaults.ts`, which reads the return assumptions rule file (`src/rules/returnAssumptions`, `MODEL.md` §6). The index returns, inflation, mix and the about-8.4% figure in the text must match that rule file. The text is exact for the current rule file, and a test fails if a default or rule-file figure changes without this text. No product or publisher is named: the source stays in the rule file and `MODEL.md` §28 (roadmap D33 (6)). The plan-through age (92, the age ASIC uses for super calculators) has no bullet (roadmap D32 (5), D33 (18)).
 
 ### Advanced investment-tax assumption
+
+In the **Advanced** disclosure, after **Income share of investment return**:
 
 - **Franking credits relative to distributions**
   - Helper: **Estimated franking credits as a percentage of cash investment income.**
@@ -1669,7 +1674,7 @@ Expanded methodology must explain that, for simplicity, the FIRE engine uses the
 
 The standalone Debt Recycling calculator is different: it keeps gross buy-and-hold investment state and calculates explicit embedded CGT for reporting. For those unsold holdings, assume eventual disposal after employment/baseline labour income has ceased. Actual Stepped sales during the standalone projection use the entered taxable-income context.
 
-Built-in example return values use DHHF as a reference diversified-growth portfolio (`MODEL.md` §6, §28). Keep those defaults editable and identify them as assumptions, not recommendations. Do not mention DHHF as though the calculator requires or recommends that ETF.
+Built-in example return values come from long-run share index history (`MODEL.md` §6, §28; roadmap D32 (2), D33 (4)). Keep those defaults editable and identify them as assumptions, not recommendations. Do not name a fund, ETF or publisher in the UI.
 
 Do not imply that the Retirement funding graph separately calculates a transaction-level tax gross-up when moving from non-super to super.
 
@@ -1735,6 +1740,26 @@ Primary helper for the contribution input:
 **Annual pre-tax contribution in addition to employer super.**
 
 For couples, keep independent amounts and independent headroom for **You** and **Partner**.
+
+#### Max super
+
+Under the household **On**, each person has a two-option choice (roadmap D32 (4), D33 (10)):
+
+```text
+You
+
+Contribution                    Amount / Max super
+```
+
+**Amount** is the behaviour above. With **Max super**, the amount field is hidden (its draft value is kept, as with Off) and the person's rows read:
+
+```text
+Max super                        $15,100 this year
+```
+
+Helper: **Each year's amount is the general concessional cap less expected employer super, so it changes as pay and the cap change. Carry-forward cap amounts aren't included.**
+
+The amount shown is the engine's `maxSuperContributionThisYear` (`MODEL.md` §9.3, Max super): the current-year headroom used for **Maximum extra contribution included**, limited to the person's current salary plus bonus. The engine recalculates it each month (`MODEL.md` §9.3, Max super); the UI does no maths. The above-headroom validation doesn't apply to a person in **Max super**. The draft value `maxSuper` maps to the engine's `'max_super'`, and the adapter sends `annualSalarySacrifice` 0 for that person. **Maximum extra contribution included** isn't shown for a person in **Max super**; the amount is whole dollars rounded down, as that row (§14). **Off** still sends zero, and `extraContributionMode` as `amount`, for everyone, and keeps each person's choice. A saved draft from before this choice existed loads as **Amount** (§23).
 
 #### Above-headroom input
 
@@ -1995,7 +2020,7 @@ Segmented/radio-card controls must share one row height even when option labels 
 
 Use the same geometry for hover, selected and keyboard-focus states. Keyboard focus must remain distinguishable from selection.
 
-Text-only actions such as **Remove**, **Methodology and assumptions** and disclosure summaries must not rely on a tiny text glyph as the entire pointer/touch target. This covers the Government values **Show values** summaries, the Debt Recycling **Investment assumptions** summary and the expense behaviour options. Inline links inside a sentence, such as a Government values **Source** link, are exempt as WCAG 2.2 allows, but each has a target at least 24px high, or a 24px-diameter circle centred on it that intersects no other target (WCAG 2.5.8). Range sliders, such as **Inspect month**, have a hit area at least 24px high.
+Text-only actions such as **Remove**, **How the calculation works** and disclosure summaries must not rely on a tiny text glyph as the entire pointer/touch target. This covers the Government values **Show values** summaries, the Debt Recycling **Investment assumptions** summary and the expense behaviour options. Inline links inside a sentence, such as a Government values **Source** link, are exempt as WCAG 2.2 allows, but each has a target at least 24px high, or a 24px-diameter circle centred on it that intersects no other target (WCAG 2.5.8). Range sliders, such as **Inspect month**, have a hit area at least 24px high.
 
 ### Helper-text rule
 
@@ -2158,6 +2183,12 @@ Examples:
 5.430000000000000604    →   5.43%
 ```
 
+Exception: an interest rate (FIRE **Interest rate**, Debt Recycling's **Annual mortgage interest rate**) always shows exactly 2 decimal places when not focused, so **6.2** shows **6.20%** and **6** shows **6.00%** (roadmap D33 (15)). Editing is unchanged.
+
+#### Disclosure marker
+
+Every `<details>` disclosure in both calculators' Results, and Debt Recycling's **Details** and its nested disclosures, shows the browser's native disclosure marker (a triangle pointing right, ▸, pointing down when open) before its label (roadmap D33 (16)). No summary hides it (for example with `display: flex` on the summary) or replaces it with a custom chevron. A summary that needs flex layout for a count or badge keeps `display: list-item` and puts the extra content in an inner span.
+
 This is display formatting only. Do not round or truncate the value passed to the engine merely to match the visual presentation.
 
 
@@ -2189,7 +2220,7 @@ Once the current draft differs from the built-in example state, remove the **Exa
 
 The Example scenario context follows the saved-draft state in §23: it shows while the example is displayed because there is no restorable draft (nothing saved yet, after reset, or a draft that can't be restored) and is removed at the first edit. It is UI state, not financial state.
 
-The initial example values are demonstration inputs, not recommendations. Why the example assumptions are reasonable is shown in **About the example figures** (§10 for FIRE Planner, §3A for Debt Recycling), linked from each calculator's Example figures notice. The DHHF reference for the investment-return defaults (`MODEL.md` §28) is methodology/default metadata only and does not imply a product recommendation.
+The initial example values are demonstration inputs, not recommendations. Why the example assumptions are reasonable is shown in **About the example figures** (§10 for FIRE Planner, §3A for Debt Recycling), linked from each calculator's Example figures notice. The index-history source for the investment-return defaults (`src/rules/returnAssumptions`, `MODEL.md` §6 and §28) is default metadata only; the UI names the index types and period, not the publisher (roadmap D33 (6)), and nothing implies a product recommendation.
 
 For a saved draft created before the retirement cash reserve existed, migrate:
 
@@ -2311,12 +2342,12 @@ Do not introduce a card around every tier. Use typography, whitespace and select
 
 `MODEL.md` §4.8 sets the precision; this list says which amounts are which (decided 26 November 2026).
 
-- **Headline, 3 significant figures:** **Total investments needed at retirement**, **Investments needed to retire today**, and each strategy card's **Projected after-tax wealth** in the standalone Debt Recycling calculator (§3A). A card's signed difference from **Prioritise offset** is detail: it is calculated from the unrounded values and shown to $100. The **Highest estimate** badge follows the unrounded values, even when two cards display the same amount, and is styled neutrally with the caveat sentence after the cards (§3A).
+- **Headline, 3 significant figures:** **Total investments needed at retirement**, **Investments needed to retire today**, and each strategy card's **Projected after-tax wealth** in the standalone Debt Recycling calculator (§3A). A card's signed difference from **Prioritise offset** is detail: it is calculated from the unrounded values and shown to $100. The **Highest estimate** badge follows the unrounded values, even when two cards display the same amount, and uses the accent styling of §3A (roadmap D32 (1)), with the caveat sentence after the cards.
 - **Detail, nearest $100:** every other projected amount in the results, charts and tables of both calculators.
 - **Whole dollars:** inputs, current balances, and **Maximum extra contribution included** (§10A), which is shown rounded down so it never exceeds the limit.
 - **Yearly tables, whole dollars:** the FIRE **Projection by year** summary (§16) and the Debt Recycling **Year by year** reconciliation tables (§3A), whose rows a user can add up. The CSV exports are to the cent, and the FIRE monthly CSV is where every FIRE account reconciles (§16).
 
-Rounding is half away from zero, and an amount that rounds to zero shows as $0 with no minus sign or plus sign. A headline amount under $100 shows to the nearest $1, because three significant figures never go finer than whole dollars. Rows that add to a headline total (§15) show the total at 3 significant figures and the other rows to $100; the derived row (the first row of the main breakdown, the adjustment in **How this total adds up**) is the displayed total less the other displayed rows, so the displayed rows add exactly. Rounded values are display only and never feed back into the calculation or the draft.
+Rounding is half away from zero, and an amount that rounds to zero shows as $0 with no minus sign or plus sign. A headline amount under $100 shows to the nearest $1, because three significant figures never go finer than whole dollars. Rows that add to a headline total (§15) show the total at 3 significant figures and the other rows to $100; the derived row (the first row of the main breakdown) is the displayed total less the other displayed rows, so the displayed rows add exactly. Rounded values are display only and never feed back into the calculation or the draft.
 
 ### Level 1 — Primary outcome
 
@@ -2467,7 +2498,7 @@ Show only items that require the user's attention or materially undermine the cu
 - `NEGATIVE_INVESTABLE_SURPLUS` — working cash flow is negative, so accessible investments fall while working (`MODEL.md` §13.4);
 - `RULES_REFRESH_OVERDUE` — the government rules may be out of date (`MODEL.md` §20). It is shown as the **Government rules may be out of date** notice inside **About these estimates** (below), near the top of Results, and is not repeated in this list. Debt Recycling shows the same notice from `ruleCurrency.overdue`.
 
-Use restrained but noticeable warning styling. The title is plain language, never the raw code.
+Use restrained but noticeable warning styling. The title is plain language, never the raw code. Its summary shows the native disclosure marker (§11, Disclosure marker), with the count in the label (roadmap D33 (16)).
 
 `SOLVER_FAILED_TO_BRACKET` takes its detail from the result (`MODEL.md` §14.7; decided 26 November 2026):
 
@@ -2481,7 +2512,7 @@ Input problems, such as an extra super contribution above the maximum included o
 
 ### Important assumptions
 
-Show applicable limitations and assumptions in a compact, collapsed disclosure. It lists these warnings from `MODEL.md` §19 when the result carries them: `DIV293_APPLIES`, `DIV296_NOT_MODELLED`, `MLS_NOT_MODELLED`, `HELP_NOT_MODELLED`, `AGE_PENSION_TAX_APPROXIMATED`, `AGE_PENSION_RATE_INDEXATION_APPROXIMATED`, `AGE_PENSION_RESIDENCE_ASSUMED` and `CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED`. `RULES_PROJECTED_BEYOND_KNOWN_HORIZON` is covered by **Government values used**. It then gives these notes where relevant:
+Show applicable limitations and assumptions in a compact, collapsed disclosure. Its summary shows the native disclosure marker (§11, Disclosure marker; roadmap M8 item 2). It lists these warnings from `MODEL.md` §19 when the result carries them: `DIV293_APPLIES`, `DIV296_NOT_MODELLED`, `MLS_NOT_MODELLED`, `HELP_NOT_MODELLED`, `AGE_PENSION_TAX_APPROXIMATED`, `AGE_PENSION_RATE_INDEXATION_APPROXIMATED`, `AGE_PENSION_RESIDENCE_ASSUMED` and `CGT_MINIMUM_RATE_EXEMPTION_NOT_MODELLED`. `RULES_PROJECTED_BEYOND_KNOWN_HORIZON` is covered by **Government values used**. It then gives these notes where relevant:
 
 - the base retirement estimate uses the normal deterministic return assumptions and progressive ordinary investment tax after retirement,
 - Sequence risk uses fixed deterministic stress paths rather than probabilities; stressed paths retain their effective-return tax treatment and are not progressively taxed a second time,
@@ -2528,7 +2559,7 @@ Use this return-language sentence:
 19. **Super access:** stopping work is assumed to meet the retirement condition of release once a person reaches preservation age, and super is available to everyone from age 65.
 20. **Age Pension residence:** each person is assumed to meet the Age Pension residence requirements.
 
-Do not repeat detailed reserve trigger, recovery, replenishment or candidate-search mechanics in **Important assumptions** when they are already available in **Your plan**, **Sequence risk** or Methodology.
+Do not repeat detailed reserve trigger, recovery, replenishment or candidate-search mechanics in **Important assumptions** when they are already available in **Your plan**.
 
 Do not count every routine note as an “active warning”.
 
@@ -2563,7 +2594,7 @@ Source names, links, dates, values and detailed rounding methodology belong in t
 
 Layout: for each rule family, list every version in its `versionsUsed` (`MODEL.md` §18), in date order. For each version show its source name as a **Source** link to `sourceUrl` (new tab, `rel="noopener noreferrer"`), its effective dates, **Source checked** with its `retrievedAt` date, and when the projection uses it (**Used from Jul 2027 to Jun 2028**). Under the version in force at the as-of date, list each value with its name as in `MODEL.md` §27 and its `value` in the units of its rule file: dollar amounts to the cent with their period (**$1,178.70 a fortnight**), rates as percentages at the stored precision, ages in years and months, and a schedule such as tax brackets or pension thresholds by relationship as a small table. Each later version shows its own `values` (`MODEL.md` §18) under a collapsed **Show values**. Values are formatted only; nothing is converted, indexed or totalled in the UI (§25). Under the versions, one line for each value that is not a known legislated value at the projection end, read from that value's own status and `explicitHorizonEnd` in `ruleSetSummary` (`MODEL.md` §18): the value's name as in `MODEL.md` §27, how it is projected (the translations above, with `approximated` shown as **Estimated using an approximation**), **from** the day after its `explicitHorizonEnd`, the proxy used and the rounding method. A family with no version in force at the as-of date shows **Not available** in place of its values, never **Known legislated value**.
 
-Value formats (M5 T6). Dollar amounts show to the cent (**$32,500.00**). **a year** follows income thresholds, caps on yearly amounts and yearly offsets (tax, Medicare, the concessional cap, the maximum contribution base, the Division 293 threshold); balance thresholds (transfer balance cap, Division 296 threshold, deeming and assets thresholds) carry no period; Age Pension amounts stored per fortnight say **a fortnight**. Rates show as percentages with only the digits stored (**1.75%**, **12%**). An offset or deduction with a maximum shows **Up to $250.00 a year**, followed by **(not in effect)** when its version has it switched off. The tax schedule is a table (**Taxable income over**, **Tax on income up to that amount**, **Rate above that amount**); LITO lists its maximum, full-offset limit, taper ends and taper rates; preservation age is a table of **Born on or after** dates and ages, with the earliest cohort as **Born before** the next cohort's date; pension values by relationship are a small table (**Single**, **Couple combined** or **Couple, each**; assets thresholds add **Homeowner** and **Not a homeowner** rows). The Age Pension tapers follow Services Australia's wording for the stored per-partner values: **Income taper for each age-eligible partner in a couple**: **$0.25 for each $1 over the income free area**; **Assets taper for each age-eligible partner in a couple**: **$1.50 a fortnight for each $1,000 over the threshold**. A value the UI has no format for shows under **Other government value** with its stored numbers unformatted, and a test fails if any current rule-file value lacks a format. The Debt Recycling disclosure sends no usage count.
+Value formats (M5 T6). Dollar amounts show to the cent (**$32,500.00**). **a year** follows income thresholds, caps on yearly amounts and yearly offsets (tax, Medicare, the concessional cap, the maximum contribution base, the Division 293 threshold); balance thresholds (transfer balance cap, Division 296 threshold, deeming and assets thresholds) carry no period; Age Pension amounts stored per fortnight say **a fortnight**. Rates show as percentages with only the digits stored (**1.75%**, **12%**). An offset or deduction with a maximum shows **Up to $250.00 a year**, followed by **(not in effect)** when its version has it switched off. The tax schedule is a table (**Taxable income over**, **Tax on income up to that amount**, **Rate above that amount**); LITO lists its maximum, full-offset limit, taper ends and taper rates; preservation age shows only the age of the newest cohort in the rule file, **60**, because everyone born before that cohort's start date has already reached their preservation age (roadmap D33 (19)); the older cohorts stay in the rule file and the engine; pension values by relationship are a small table (**Single**, **Couple combined** or **Couple, each**; assets thresholds add **Homeowner** and **Not a homeowner** rows). The Age Pension tapers follow Services Australia's wording for the stored per-partner values: **Income taper for each age-eligible partner in a couple**: **$0.25 for each $1 over the income free area**; **Assets taper for each age-eligible partner in a couple**: **$1.50 a fortnight for each $1,000 over the threshold**. A value the UI has no format for shows under **Other government value** with its stored numbers unformatted, and a test fails if any current rule-file value lacks a format. The Debt Recycling disclosure sends no usage count.
 
 Raw internal identifiers such as `RULES_PROJECTED_BEYOND_KNOWN_HORIZON`, `DIV296_NOT_MODELLED`, `statutory_indexation` or repository family keys must not be the primary text shown to ordinary users.
 
@@ -2571,14 +2602,14 @@ Raw internal identifiers such as `RULES_PROJECTED_BEYOND_KNOWN_HORIZON`, `DIV296
 
 Both calculators show an **About these estimates** block in Results (self-assessment requirements 1, 3, 6, 13 and 22; Instrument 2026/41 s8(1)(e); Instrument 2022/603 s7(1)(f)). It replaces the 26 November 2026 reliance wording, which was inside **Important assumptions**.
 
-**Placement.** FIRE Planner: directly after the primary retirement outcome and before **Investments needed when you retire** (§15 order), on every result, including a No-FIRE result. Debt Recycling: directly after **Compared at** (§3A). It shows whenever Results show a result, current or retained, including the example figures. It isn't shown in the no-result states of §13, where there is no estimate. It is never collapsed, uses normal body text at full contrast, has no warning styling except the notice below, and prints (Printing, below).
+**Placement.** FIRE Planner: directly after the primary retirement outcome and before **Investments needed when you retire** (§15 order), on every result, including a No-FIRE result. Debt Recycling: directly after the chart, before **Details** (§3A; roadmap D33 (17)). It shows whenever Results show a result, current or retained, including the example figures. It isn't shown in the no-result states of §13, where there is no estimate. It is never collapsed, uses text at full contrast, has no warning styling except the notice below, and prints (Printing, below). It is compact so the results come first (roadmap M8 item 2, D33 (12)): body text 14px, heading 16px, and a 16px top margin.
 
 **Contents, in this order:**
 
 1. The heading **About these estimates**, one level below the Results heading.
-2. FIRE Planner only, the present-value sentence (self-assessment requirement 6; Debt Recycling's subtitle carries it, §3A):
+2. FIRE Planner, whenever the capital summary's note isn't shown (a result with no FIRE date, or one whose capital requirement couldn't be calculated, §14A Needs attention), the present-value sentence, in plain text (self-assessment requirement 6). Otherwise it is the note under **Investments needed when you retire** instead (§15; roadmap D33 (13)). Debt Recycling's subtitle carries it (§3A).
 
-   > **Headline amounts are in today's dollars: future amounts converted back to today's value using your Inflation assumption.**
+   > Amounts are in today's dollars: future amounts converted back to today's value using your Inflation assumption.
 
 3. The reliance statement, the same in both calculators:
 
@@ -2602,7 +2633,7 @@ Both calculators show an **About these estimates** block in Results (self-assess
 
    Opening a disclosure this way counts as opening it (`MODEL.md` §25.1).
 
-5. A plain link, **Choosing a financial adviser (Moneysmart)**, to `https://moneysmart.gov.au/financial-advice/choosing-a-financial-adviser`, opening in a new tab with `rel="noopener noreferrer"` and a visually hidden **(opens in a new tab)** (self-assessment requirement 22; RG 276.98). About shows the same link after its copy of the statement. It sends no usage count.
+5. On the same line as the limits line's **All assumptions and limits** link, separated by " · " (roadmap D33 (12)), a plain link, **Choosing a financial adviser (Moneysmart)**, to `https://moneysmart.gov.au/financial-advice/choosing-a-financial-adviser`, opening in a new tab with `rel="noopener noreferrer"` and a visually hidden **(opens in a new tab)** (self-assessment requirement 22; RG 276.98). About shows the same link after its copy of the statement. It sends no usage count.
 
 6. When the result's `ruleCurrency.overdue` is true, the **Needs attention** notice for rule currency (self-assessment requirement 13; RG 276.218–RG 276.222; M7 item 4), with the restrained warning styling of **Needs attention**:
 
@@ -2640,6 +2671,10 @@ UI labels differ from engine field names where `MODEL.md` §26 says so. Do not r
 
 Present one clear capital breakdown beneath the primary outcome. The numbers shown to the user must add exactly to the one authoritative headline total.
 
+The explanations are written for readers new to FIRE (roadmap M8 item 2). Intro under the heading:
+
+**Super generally can't be withdrawn until age 60. Retiring before then means living mostly on money held outside super until super can be withdrawn. This is how much of that money the plan needs on your retirement date.**
+
 Use:
 
 - **Living costs before super is available**
@@ -2647,7 +2682,7 @@ Use:
 - **Extra capital needed after super access**
 - **Total investments needed at retirement**
 
-Do **not** show `Projection and tax adjustment` as a row of this breakdown. The adjustment appears only in **How this total adds up**, below.
+Do **not** show `Projection and tax adjustment` as a row of this breakdown, or anywhere else. **How this total adds up** was removed in M8 (roadmap D33, superseding D24 (1)).
 
 Representative structure:
 
@@ -2663,6 +2698,12 @@ Total investments needed at retirement        $962,000
 Emergency cash kept aside                      $80,000
 Kept separately and never used for retirement spending.
 ```
+
+Notes under the total, in plain text, shown whenever the total is shown, including when only the total row is shown (§14A):
+
+**Amounts are in today's dollars: future amounts converted back to today's value using your Inflation assumption. The total comes from a month-by-month projection to the end of your plan, including tax on investment income.**
+
+The first sentence is the present-value sentence (self-assessment requirement 6; §14A, About these estimates).
 
 The engine still retains the analytical living/mortgage/post-super components and internal `simulationAdjustmentReal` for diagnostics. For presentation only, absorb the entire simulation adjustment into the first displayed row while keeping its existing label:
 
@@ -2683,19 +2724,6 @@ displayedLivingCostsBeforeSuper =
 
 Do not clamp the adjustment or show it in the main breakdown. It is not a tax bill and must not appear as one.
 
-**How this total adds up.** A collapsed disclosure at the foot of the breakdown, shown whenever the breakdown is shown, except when only the breakdown failed (§14A). It is sent no analytics event (`MODEL.md` §25.1). Its helper: **The quick estimate adds up three parts. The full month-by-month retirement projection then corrects it for what the quick estimate leaves out, such as progressive tax, timing, Age Pension and the balance you want left at the end. The adjustment is that correction. It is not a tax or a fee.** Rows:
-
-```text
-Living costs before super is available (quick estimate)    $598,000
-Mortgage costs before super is available                    $180,000
-Extra capital needed after super access                     $140,000
-Adjustment from the full retirement projection              +$44,000
-                                                           ─────────
-Total investments needed at retirement                      $962,000
-```
-
-The first row is `preSuperLivingCapitalAtFireReal`. When the post-super gap is negative, the third row is not shown, as in the main breakdown, and a mortgage or after-super row that rounds to $0 is not shown. The adjustment is signed (**+$44,000** or **−$12,000**) and is shown even when it rounds to $0, as **$0** with no sign (§14). At display precision the rows add exactly: the total, mortgage and after-super rows are rounded as in the main breakdown, the first row is rounded to $100, and the displayed adjustment is the displayed total less the other displayed rows. The UI derives these displayed rows only by this display rule, from engine fields (§25).
-
 At display precision (§14 **Display precision of results**) the rendered rows must also add exactly: round the total to 3 significant figures and the mortgage and after-super rows to $100, then derive the displayed first row as the displayed total less the other displayed rows. A mortgage row or after-super row that rounds to zero is not shown. When only the breakdown failed, only the total row is shown (§14A).
 
 The protected Emergency fund / Emergency cash kept aside is shown separately and is not added to `totalRequiredAccessibleCapitalAtFireReal`.
@@ -2708,7 +2736,7 @@ This is the first presentation component of the authoritative retirement-date ca
 
 Helper:
 
-**Estimated accessible investments needed before the first super balance becomes available, after allowing for the full retirement projection.**
+**Covers your living costs from your retirement date until super can be withdrawn. It includes the effect of tax, investment returns, timing, any Age Pension and the amount to leave at the end, from the full month-by-month projection.**
 
 ### Mortgage costs before super is available
 
@@ -2716,7 +2744,7 @@ This is the modelled mortgage capital requirement before first super access unde
 
 Helper:
 
-**Accessible investments needed for mortgage costs before the first super balance becomes available.**
+**Covers your mortgage repayments, or paying off the loan, from your retirement date until super can be withdrawn.**
 
 ### Extra capital needed after super access
 
@@ -2724,7 +2752,7 @@ When the analytical signed later-retirement funding gap is positive, include its
 
 Helper:
 
-**Extra capital needed at retirement for the later years as super becomes available for withdrawals.**
+**Super isn't projected to cover all later spending on its own, so this extra amount is needed at retirement for those later years.**
 
 Do not label this as a contribution recommendation.
 
@@ -2742,7 +2770,7 @@ Use this heading for the household-level later-retirement funding position. It c
 
 Helper beneath the heading:
 
-**Covers the later retirement years as each person's super becomes available and can be withdrawn.**
+**Once super can be withdrawn, it adds to your other investments to pay for retirement. This shows whether the projection has more than the later years need, or needs extra at retirement.**
 
 Only the household-level later-retirement funding position sits above the Retirement assets graph.
 
@@ -2758,7 +2786,7 @@ Where a later-retirement top-up is required, show a compact confirmation:
 Retirement funding after super becomes available
 
 Extra capital needed              $6,100
-Included in Investments needed when you retire.
+Already included in Investments needed when you retire.
 ```
 
 The amount is the displayed **Extra capital needed after super access** row.
@@ -2775,8 +2803,8 @@ Show:
 Retirement funding after super becomes available
 
 Estimated surplus                 $65,000
-Projected funding exceeds the estimated later-retirement requirement.
-It does not reduce the investments needed before super becomes available.
+Projected super and other investments are more than the later years need.
+This surplus can't be spent before super can be withdrawn, so it doesn't reduce the investments needed when you retire.
 ```
 
 Use the absolute value of `postSuperFundingGapAtFirstAccessReal`.
@@ -2807,16 +2835,18 @@ Show **Sequence risk** after both retirement graphs and before person-specific *
 
 Intro copy:
 
-**Stress-tests your retirement date against poor returns early in retirement.**
+**Stress-tests your retirement date against poor returns early in retirement. The returns in brackets apply from the first year of retirement; later returns bring the first 10 years back to your expected average. These are fixed scenarios, not forecasts or probabilities.**
 
-Show exactly four rows in this order:
+Show exactly four rows in this order, each scenario's fixed early returns in brackets after its name (roadmap M8 item 3), with a typographic minus:
 
 ```text
 Expected returns
-Early downturn
-Market crash
-Extended downturn
+Early downturn (−10%, 0%)
+Market crash (−40%)
+Extended downturn (−13%, −17%, −20%)
 ```
+
+Each row's accessible name uses the same label.
 
 Status wording:
 
@@ -2834,42 +2864,38 @@ Retirement cash reserve       $120,000
 
 This is the full selected reserve. Never include Emergency cash and never present a partial target as successful.
 
-Each scenario row expands to show:
+Each scenario row expands to show its diagnostics (`MODEL.md` §6.1.6; roadmap D33 (2), (3)). All amounts are in today's dollars.
+
+A scenario that runs short:
 
 ```text
+First funding shortfall       Jun 2043
+Spending not covered          $395,000 over 46 months
 Retirement cash used          $82,000
 Cash reserve exhausted        Yes
-Lowest invested balance       $214,000
-Projected ending assets       $530,000
 ```
 
-For an unfunded scenario also show the first funding shortfall. For an ending-balance-only failure show projected ending assets and the target ending balance.
-
-Provide a low-prominence disclosure:
-
-**How these stress tests work**
-
-Explanation:
-
-> Sequence risk applies fixed poor-return paths from the retirement date. Where a retirement cash reserve is selected, the reserve is used while the stressed reference market remains below its retirement starting level; normal investment withdrawals resume after first recovery. The scenarios are deterministic stress tests, not probabilities.
-
-Keep same-10-year-factor arithmetic, recovery-rate detail and other implementation methodology on the dedicated Methodology page rather than in the normal Results flow.
-
-Show the fixed early paths:
+A scenario where every month is funded (**Pass** or **Below ending-balance target**):
 
 ```text
-Early downturn       -10%, 0%
-Market crash         -40%
-Extended downturn    -13%, -17%, -20%
+Lowest assets available to spend   $10,800 (Oct 2044)
+Projected ending assets            $530,000
+Target ending balance              $600,000
+Retirement cash used               $82,000
+Cash reserve exhausted             No
 ```
 
-Add:
+- **First funding shortfall** is `failureDate`, as month and year.
+- **Spending not covered** is `unfundedSpendingReal` with `unfundedMonthCount` (**over 1 month** in the singular).
+- **Lowest assets available to spend** shows only when every month is funded. It is `minimumAccessibleAssetsReal` with `minimumAccessibleAssetsMonth`: money that can be reached at that date (outside super, the retirement cash reserve, and super of each person who can access it), never locked super.
+- **Projected ending assets** isn't shown for a scenario that runs short, because it assumes unpaid spending stays unpaid.
+- **Target ending balance** (the **Amount to leave at the end** input, in today's dollars) shows only for **Below ending-balance target**.
+- **Retirement cash used** and **Cash reserve exhausted** show only when a retirement cash reserve is selected.
+- **Lowest invested balance** is removed.
 
-> These are stylised global-equity stress scenarios, not forecasts or probabilities.
+There is no **How these stress tests work** disclosure (removed in M8). The reserve's behaviour is explained in **Your plan** (§10A, Retirement cash reserve) and **Important assumptions**, and the fixed paths are in the row labels.
 
-If more detail is shown inline, limit it to one sentence: **Cash protection ends after the stressed reference market first recovers to its retirement starting level.**
-
-Do not expose internal `referenceMarketIndex` state or calculated recovery-rate arithmetic by default.
+Do not expose internal `referenceMarketIndex` state or calculated recovery-rate arithmetic.
 
 A failed stress scenario remains informational. It does not move or invalidate the base Estimated retirement date and does not trigger a generic calculation-error banner.
 
@@ -2897,10 +2923,9 @@ Super access — person-specific access dates and balances
 Later-life outlook / Age Pension
 Planning context
   Investments needed to retire today
-  Plan runs until the younger person reaches [age]
 Projection by year
-Assumptions / warnings / government-rule detail
 Export
+Assumptions / warnings / government-rule detail
 Results foot links (§3)
 Support Ocker Calcs (§3)
 ```
@@ -3145,14 +3170,13 @@ Use a compact tertiary block:
 Planning context
 
 Investments needed to retire today                 $X
-Plan runs until the younger person reaches         Age X
 ```
 
-For a single-person household, use the equivalent single-person horizon wording.
+**Plan runs until the younger person reaches** was removed in M8; the plan-through age is an input (§10).
 
 Do not show **Amount to leave at the end** as a standalone Results row. The target remains an input and part of FIRE and Sequence-risk feasibility, and appears in the detail of a **Below ending-balance target** scenario result.
 
-Do not duplicate either Planning-context value in the primary retirement outcome.
+Do not duplicate the Planning-context value in the primary retirement outcome.
 
 ### Person-specific Super access detail
 
@@ -3281,7 +3305,7 @@ Amounts are whole dollars, an exception to the $100 detail rounding (§14, `MODE
 
 ### Export
 
-An **Export** group at the foot of Results holds two buttons and one line of text:
+An **Export** group, after **Projection by year** and before the assumptions disclosure group (§15 order), holds two buttons and one line of text:
 
 - **Download monthly projection (CSV)** saves `ocker-calcs-fire-projection-<asOf>-v<version>.csv`;
 - **Download scenario summary** saves `ocker-calcs-fire-summary-<asOf>-v<version>.json`;
@@ -3542,7 +3566,7 @@ Focus moves only where the user expects:
 | **Use maximum included amount** | The extra contribution input it changed. |
 | **+ Add expense** | The new expense's name field. |
 | **Remove** on an expense | The name field of the expense that takes its place, or of the previous one if it was at the bottom; **+ Add expense** when none remain (as now). |
-| **Methodology and assumptions**, **How the calculators have been checked** | The target section (`#fire-methodology`, `#calculator-checks`), or its heading from the Results foot link, as now. |
+| **How the FIRE calculation works**, **How the calculation works**, **How the calculators have been checked** | The target section (`#fire-methodology`, `#calculator-checks`), or its heading from the Results foot link, as now. |
 | A site footer link to **Terms**, **Privacy** or **Changes**; **Privacy and usage counts** on Home or About | `#main-content` of the new view. |
 | **About the example figures** (the Example figures link) | The summary of the **About the example figures** disclosure, now open (§10, §3A). |
 | The Terms page's **Changes** link | `#main-content` of the Changes view. Its **How the calculators have been checked** link moves focus as in the **How the calculators have been checked** row. |
@@ -3680,7 +3704,8 @@ A full fallback is allowed only when the visible draft and the calculation state
 
 FIRE Planner versions:
 
-- **v10:** restored as saved. v10 adds **Your home** (`yourHome`: `renting`, `ownWithMortgage` or `ownOutright`) in place of Homeownership, and the owner of future investments outside super.
+- **v11:** restored as saved. v11 adds each person's extra contribution choice (`extraContributionMode`: `amount` or `maxSuper`, §10A Max super; roadmap D33 (10)). A v11 person without a valid choice fails the field checks.
+- **v10:** otherwise restored as saved; each person's extra contribution choice becomes `amount`, so the result doesn't change. v10 adds **Your home** (`yourHome`: `renting`, `ownWithMortgage` or `ownOutright`) in place of Homeownership, and the owner of future investments outside super.
 - **v6–v9:** **Your home** is set from the saved Homeownership and mortgage: homeowner with a mortgage becomes **Own with a mortgage**; homeowner with no mortgage becomes **Own outright**; non-homeowner becomes **Renting**, with or without a saved mortgage (decided 26 November 2026). A saved mortgage is kept in the draft in every case, so choosing **Own with a mortgage** restores it. A non-homeowner draft that held a mortgage therefore no longer models it; no notice is shown. A missing future-investments owner becomes Joint 50/50, as below.
 - **v9:** otherwise restored as saved.
 - **v7–v8:** otherwise restored. Fields added since then take their defaults: Prioritise offset and Debt recycling Off, Current deductible debt, Current debt-recycled investments and Current unrealised capital gain blank, and the DR owner Person A.
@@ -3688,6 +3713,8 @@ FIRE Planner versions:
 - **Before v6:** not migrated. The draft falls back in full to the example scenario, labelled as **Example figures** (§12), with a restrained notice:
 
 **Your saved scenario is from an earlier version of the calculator and can't be restored. The example scenario is shown instead.**
+
+Every restore from v10 or earlier sets each person's extra contribution choice to `amount`. A restored draft of any version keeps the return assumptions and plan-through age it holds, including the earlier defaults (5.5% and 6.5%, age 95, or Debt Recycling's 5.5%), with no notice (roadmap D33 (9)).
 
 The pre-v6 value stays in `localStorage` until the user edits a field or resets, as for any draft that can't be restored (below); nothing is saved before the first edit.
 
@@ -3749,7 +3776,7 @@ Home's local-data note reads **Your calculator figures are processed and saved i
 
 ### Tests
 
-Each rule in this section has a test: every FIRE version row (v10 as saved, each v6–v9 **Your home** mapping, v9 as saved apart from that mapping, v7–v8 with their defaults, the v6 return migration and its notice) and both Debt Recycling versions; the pre-v6 fallback and its notice; in each calculator, a corrupt, unknown-version or field-check-failing draft falling back with the notice above while the saved value is kept; no save before the first edit; unavailable or throwing storage, including the **Not saved on this device** label and the notice when reset can't delete; the as-of date never restored; and reset leaving `localStorage` without that calculator's key. The browser network test is in `MODEL.md` §25.
+Each rule in this section has a test: every FIRE version row (v11 as saved, v10 with `amount`, each v6–v9 **Your home** mapping, v9 as saved apart from that mapping, v7–v8 with their defaults, the v6 return migration and its notice) and both Debt Recycling versions; the pre-v6 fallback and its notice; in each calculator, a corrupt, unknown-version or field-check-failing draft falling back with the notice above while the saved value is kept; no save before the first edit; unavailable or throwing storage, including the **Not saved on this device** label and the notice when reset can't delete; the as-of date never restored; and reset leaving `localStorage` without that calculator's key. The browser network test is in `MODEL.md` §25.
 
 The privacy browser tests (the network test, the Content Security Policy check and the console, URL and title checks) run against the production build served by `vite preview`, in their own Playwright project with its own web server, because the development server serves no Content Security Policy. Every production-build test answers requests to the analytics endpoint locally, with status 200 and an empty body, and records them for the wire-format check. Analytics sends only from the origin `https://ockercalcs.pages.dev` (`MODEL.md` §25.1, Off; this supersedes roadmap D23's "`vite preview` builds send real events"), so the tests that check sending load the build at that origin by answering its requests from the built files through Playwright routing, and one test at the `vite preview` origin checks that nothing is sent. Nothing reaches the provider from a test run. Any other cross-origin request is recorded and aborted. A lint rule rejects `console` in `src`, and a source scan rejects URL query and fragment access, `document.title` writes, other browser storage and network APIs in UI code. The only exceptions are the two analytics files named in `MODEL.md` §25.1 (Tests); the export download module, `src/features/calculator/downloadFile.ts`, which alone may use `Blob`, `URL.createObjectURL` and `URL.revokeObjectURL` (§16); and the route module that holds the §3 Routes table, which alone may write `document.title`, and only as one assignment from that table's fixed title strings for the view shown. The scan checks that the file has exactly one `document.title` assignment and that its value is read from the table; nothing else in it reads an input, a result or the URL beyond `location.pathname`. The route module may also call `history.replaceState` and `history.pushState` with a path from the table, and nothing else.
 
@@ -3901,7 +3928,7 @@ Implement this new-user UX revision in small, reviewable stages without changing
 - present Emergency cash separately from the accessible investment total;
 - rename the later-retirement funding position;
 - consume engine-provided `strategyReadyDate` and show core FI / strategy readiness / final retirement consistently;
-- add Sequence risk with exactly four scenario rows, diagnostics and methodology disclosure;
+- add Sequence risk with exactly four scenario rows and their diagnostics (§15);
 - split Needs attention / Important assumptions / government-value detail;
 - remove raw warning-code titles from normal UI.
 
@@ -3975,6 +4002,7 @@ React does no arithmetic on engine values except the §15 display derivations (t
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
 
+- **1 December 2026 (M8a, user decisions D32 and D33).** §2: the Privacy page names GoatCounter and Ko-fi only. §3: Home links to **How the FIRE calculation works**; the FIRE header link is **How the calculation works**; the Results foot drops **How this is calculated**; the Privacy page drops **Hosting**, **Emails** and **How these details are used**; the Support anchors are $10, $20 and $50; the status line sits under the **As at** line in both calculators. §3A: the investment assumptions use FIRE's order, labels and helpers; the 8.0% default return explained from index history; the **Highest estimate** card has its accent back; the chart comes before **About these estimates**; **Details** uses the native disclosure marker. §9: **Mortgage fees per year** always shown, with a helper; the interest rate shows two decimals. §10: income share moves to **Advanced**; the returns help line; About the example figures explains the 8.0% return and drops the plan-through bullet. §10A: **Max super**. §11: interest rates show two decimals. §14: the badge uses the accent. §14A: **About these estimates** is compact, its present-value sentence moves to the capital summary except on a no-FIRE result, and the Moneysmart link joins the limits line; **Needs attention** and **Important assumptions** show the native marker; preservation age shows **60** only. §15: explanations rewritten for readers new to FIRE; **How this total adds up** and **Plan runs until the younger person reaches** removed; Export before the assumptions disclosures; Sequence risk labels carry their returns, the methodology disclosure is removed and the diagnostics use reachable money (`MODEL.md` §6.1.6). §23: FIRE draft v11.
 - **30 November 2026 (M7b T10).** §13: the slow-phone budget is 2.5 seconds, from the measured `/fire` median of 1.563 seconds.
 - **30 November 2026 (M7b T7b, user decision).** §3 About and §23 Usage counts: About's privacy paragraph is Home's local-data note; that note drops "Usage counts never include your figures."
 - **30 November 2026 (M7a, user decisions D28 and D29; `docs/LEGAL_SELF_ASSESSMENT.md`).** §2: the regulatory posture follows `MODEL.md` §2.7 (product-neutral, no credit assistance, no tax help, no compliance claims). In `UI_DESIGN.md`, §3: new Routes table (seven paths, each loading directly, with a fixed title and description; an unknown path shows Home with the address replaced by `/`), a site footer (Terms · Privacy · Changes · Report a problem, a `mailto:ockercalcs@gmail.com` link with a fixed subject), the Terms of use, Privacy and Changes pages with their full text and format, and the **Support Ocker Calcs** panel (Ko-fi link `https://ko-fi.com/ockercalcs`, the ask tied to the yearly rule updates, and the confirmed Ko-fi fee); About repeats the reliance statement and links to Privacy, and the usage-counts switch moves to Privacy; the Example figures notice links to **About the example figures**. §3A: **Highest projected** becomes **Highest estimate** with neutral styling and a caveat sentence after the cards (D29 B); the loan-split table never marks the highest; the subtitle defines today's dollars; **About these estimates** after **Compared at**; **About the example figures** in Investment assumptions; the fixed assumptions listed with their values. §10 and §12: **About the example figures** for FIRE. §13: the **No workers** state and the slow-phone budget method (`{SLOW_PHONE_BUDGET}` filled in M7b). §14: the badge line. §14A: the Purpose / reliance wording subsection is renamed **About these estimates** and holds the block (the present-value sentence, the reliance statement replacing the 26 November 2026 wording, the limits line, the Moneysmart link and the **Government rules may be out of date** notice); `RULES_REFRESH_OVERDUE` under **Needs attention**; Important assumptions: the residence line moves under a new fixed-assumptions line, so old lines 15–17 become 14–16 and lines 17–20 state the fixed wage proxy, the stress paths, the condition of release and residence; print rules for the new blocks. §15: Results order. §17: supported browsers and minimum versions. §21: the `contentinfo` landmark, focus rows for the new links, the tab walk covers the new pages. §23: usage counts on the Privacy page; **Clear saved data** keeps the usage-counts choice; the `document.title` source-scan exception for the route module; analytics sends only from `https://ockercalcs.pages.dev`, superseding D23's "`vite preview` builds send real events"; the crash screen (replacing the D22 text) with **Clear saved data**, the code `render-failed` and its tests through the existing `page.route` module-stub seam; Sharing and hosting (per-route HTML with the same CSP and Open Graph and Twitter tags, `robots.txt`, `_headers`, the Pages Web Analytics setting off, release tags and keeping a copy for 7 years, rollback). Approval (D30): the Support panel heading is **Help keep Ocker Calcs free**, with the copy reworded; the Debt Recycling About the example figures line gives the 6.2% RBA rate (Table F6, September 2026), and both calculators' example home-loan rates change from 5.8% to 6.2% in M7b.

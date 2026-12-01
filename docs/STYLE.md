@@ -310,7 +310,7 @@ Apply the existing palette consistently. Do not add theme colours. `--border-con
 
 State indicators that identify a selected or active control (the active navigation underline, the current-step left border and the selected segmented inset) use `--brand-orange-hover`, which is 3.48:1 on white and 3.03:1 on `--brand-navy-soft`. `--brand-orange` (2.87:1) stays for decorative emphasis, such as the primary-result accent and chart emphasis.
 
-Use the same accent family (state indicators in `--brand-orange-hover`, decoration in `--brand-orange`) for active product navigation, active calculator navigation, selected segmented and radio-card controls, interactive disclosure affordances, primary text links and actions, and restrained chart emphasis and event markers. Use the same focus ring for keyboard focus on inputs, segmented controls, links, menu items and disclosure summaries.
+Use the same accent family (state indicators in `--brand-orange-hover`, decoration in `--brand-orange`) for the Debt Recycling **Highest estimate** card's border and 3px inset top bar (`--brand-orange-hover`; `UI_DESIGN.md` §3A, roadmap D32 (1)), active product navigation, active calculator navigation, selected segmented and radio-card controls, interactive disclosure affordances, primary text links and actions, and restrained chart emphasis and event markers. Use the same focus ring for keyboard focus on inputs, segmented controls, links, menu items and disclosure summaries.
 
 Do not spread accent colour onto whole Results panels, routine helper text, every divider or large section backgrounds. Large result areas stay mostly neutral.
 
