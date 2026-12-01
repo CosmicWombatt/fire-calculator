@@ -162,16 +162,19 @@ function maximumAmount(value: unknown): string {
   return `Up to ${yearlyMoney(entry.maximum)}${entry.enabled === false ? ' (not in effect)' : ''}`
 }
 
-function preservationAges(value: unknown): ValueTable {
-  const cohorts = Array.isArray(value) ? value.map(asRecord) : []
-  return { rows: cohorts.map((entry, index) => {
-    const earliest = index === cohorts.length - 1 && index > 0
-    const date = earliest ? cohorts[index - 1]?.bornFrom : entry?.bornFrom
-    const label = isISODate(date)
-      ? `${earliest ? 'Born before' : 'Born on or after'} ${formatDate(date)}`
-      : 'Not available'
-    return { label, cells: [age(entry?.preservationAge)] }
-  }) }
+function preservationAge(value: unknown): string {
+  if (!Array.isArray(value)) return 'Not available'
+
+  let latestBornFrom = ''
+  let latestAge: unknown
+  for (const cohort of value as unknown[]) {
+    const entry = asRecord(cohort)
+    if (entry && isISODate(entry.bornFrom) && entry.bornFrom > latestBornFrom) {
+      latestBornFrom = entry.bornFrom
+      latestAge = entry.preservationAge
+    }
+  }
+  return isNumber(latestAge) ? String(latestAge) : 'Not available'
 }
 
 function relationshipAmounts(value: unknown, period = '', coupleEach = false): ValueTable {
@@ -218,7 +221,7 @@ const valueFormats: Readonly<Record<string, (value: unknown) => string | ValueTa
   division296LargeBalanceThreshold: money,
   accumulationEarningsTaxRate: percent,
   accumulationCapitalGainsDragRate: percent,
-  preservationAgeCohorts: preservationAges,
+  preservationAgeCohorts: preservationAge,
   unrestrictedAccessAge: age,
   agePensionAge: age,
   deemingThresholds: relationshipAmounts,

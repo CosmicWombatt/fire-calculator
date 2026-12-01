@@ -1,7 +1,8 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import type { FireResult } from '../../engine'
-import { formatDetailMoney, formatMoney, formatSignedMoney } from '../displayMoney'
-import { buildSecondaryFireResultView, type CapitalRequirementRow, type ResultEvent } from './fireResultView'
+import { presentValueSentence } from '../AboutTheseEstimates'
+import { formatDetailMoney, formatMoney } from '../displayMoney'
+import { buildSecondaryFireResultView, type CapitalRequirementRow, type ResultEvent, type SecondaryFireResultView } from './fireResultView'
 import { SequenceRisk } from './SequenceRisk'
 
 function formatDate(value: string, includeDay = false): string {
@@ -58,19 +59,22 @@ function ResultsChart({ title, context, points, events, firstLabel, secondLabel,
 const DetailList = ({ children }: { children: ReactNode }) => <dl className="secondary-detail-list">{children}</dl>
 
 const capitalRowHelp: Record<CapitalRequirementRow['label'], string> = {
-  'Living costs before super is available': 'Estimated accessible investments needed before the first super balance becomes available, after allowing for the full retirement projection.',
-  'Mortgage costs before super is available': 'Accessible investments needed for mortgage costs before the first super balance becomes available.',
-  'Extra capital needed after super access': 'Extra capital needed at retirement for the later years as super becomes available for withdrawals.',
+  'Living costs before super is available': 'Covers your living costs from your retirement date until super can be withdrawn. It includes the effect of tax, investment returns, timing, any Age Pension and the amount to leave at the end, from the full month-by-month projection.',
+  'Mortgage costs before super is available': 'Covers your mortgage repayments, or paying off the loan, from your retirement date until super can be withdrawn.',
+  'Extra capital needed after super access': "Super isn't projected to cover all later spending on its own, so this extra amount is needed at retirement for those later years.",
 }
 
-export function SecondaryFireResults({ result }: { result: FireResult }) {
-  const view = buildSecondaryFireResultView(result)
+export function SecondaryFireResults({ result, view = buildSecondaryFireResultView(result) }: {
+  result: FireResult
+  view?: SecondaryFireResultView | null
+}) {
   if (view === null) return null
   const postSuperTopUp = view.rows.find(({ label }) => label === 'Extra capital needed after super access')
 
   return <div className="secondary-results">
     {view.totalRequiredAtFire !== null && <section className="capital-summary" aria-labelledby="capital-summary-heading">
       <h3 id="capital-summary-heading">Investments needed when you retire</h3>
+      <p className="capital-summary__intro">Super generally can&apos;t be withdrawn until age 60. Retiring before then means living mostly on money held outside super until super can be withdrawn. This is how much of that money the plan needs on your retirement date.</p>
       <dl className="capital-breakdown">
         {view.rows.map(({ label, value }) => (
           <div key={label}>
@@ -80,34 +84,21 @@ export function SecondaryFireResults({ result }: { result: FireResult }) {
         ))}
         <div className="capital-breakdown__total"><dt>Total investments needed at retirement</dt><dd>{formatMoney(view.totalRequiredAtFire)}</dd></div>
       </dl>
-      <p className="result-note">Based on the full retirement projection, including progressive tax on investment income.</p>
-      {postSuperTopUp !== undefined && <p className="result-note">Extra capital is included to cover the later part of the retirement plan.</p>}
+      <p className="result-note">{presentValueSentence} The total comes from a month-by-month projection to the end of your plan, including tax on investment income.</p>
       {view.capitalRowsReconcile === false && <p className="result-mapping-warning">The displayed capital components do not match the calculated total.</p>}
-      {view.reconciliationRows.length > 0 && <details className="capital-reconciliation">
-        <summary>How this total adds up</summary>
-        <p>The quick estimate adds up three parts. The full month-by-month retirement projection then corrects it for what the quick estimate leaves out, such as progressive tax, timing, Age Pension and the balance you want left at the end. The adjustment is that correction. It is not a tax or a fee.</p>
-        <dl className="capital-breakdown">
-          {view.reconciliationRows.map(({ label, value }) => (
-            <div key={label} className={label === 'Total investments needed at retirement' ? 'capital-breakdown__total' : undefined}>
-              <dt>{label}</dt>
-              <dd>{label === 'Adjustment from the full retirement projection' ? formatSignedMoney(value) : formatMoney(value)}</dd>
-            </div>
-          ))}
-        </dl>
-      </details>}
     </section>}
     {view.emergencyFund !== null && <div className="emergency-fund-result"><span>Emergency cash kept aside</span><strong>{formatDetailMoney(view.emergencyFund)}</strong><p>This cash remains set aside throughout the calculation.</p></div>}
     {view.estimatedDebtRecyclingTaxBenefit !== null && <div className="dr-tax-benefit-result"><span>Estimated tax benefit from deductible interest</span><strong>{formatDetailMoney(view.estimatedDebtRecyclingTaxBenefit)}</strong><p>Estimated reduction in household tax from modelled deductible mortgage interest between now and your retirement date.</p></div>}
     {(view.superFundingSurplus !== null || postSuperTopUp !== undefined) && <section className="secondary-detail super-position">
       <h3>Retirement funding after super becomes available</h3>
-      <p>Covers the later retirement years as each person's super becomes available and can be withdrawn.</p>
+      <p>Once super can be withdrawn, it adds to your other investments to pay for retirement. This shows whether the projection has more than the later years need, or needs extra at retirement.</p>
       {view.superFundingSurplus !== null ? <>
         <DetailList><div><dt>Estimated surplus</dt><dd>{formatDetailMoney(view.superFundingSurplus)}</dd></div></DetailList>
-        <p>Projected funding exceeds the estimated later-retirement requirement.</p>
-        <p>It does not reduce the investments needed before super becomes available.</p>
+        <p>Projected super and other investments are more than the later years need.</p>
+        <p>This surplus can&apos;t be spent before super can be withdrawn, so it doesn&apos;t reduce the investments needed when you retire.</p>
       </> : postSuperTopUp !== undefined && <>
         <DetailList><div><dt>Extra capital needed</dt><dd>{formatMoney(postSuperTopUp.value)}</dd></div></DetailList>
-        <p>Included in Investments needed when you retire.</p>
+        <p>Already included in Investments needed when you retire.</p>
       </>}
     </section>}
     <ResultsChart title="Retirement assets" points={view.assets.map((point) => ({ date: point.date, first: point.accessible, second: point.nonSuper, third: point.cashReserves, thirdDetails: [{ label: 'Retirement cash reserve', value: point.retirementReserve }, { label: 'Emergency cash kept aside', value: point.emergencyFund }, { label: 'Excess offset', value: point.excessOffset }] }))} events={view.events} firstLabel="Assets available to spend" secondLabel="Investments outside super" thirdLabel="Cash reserves" />

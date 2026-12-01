@@ -74,10 +74,8 @@ describe('Government values used', () => {
       '$2,100,000.00', '$3,000,000.00', '10%', '65 years']) {
       expect(superRules).toContain(`<dd>${value}</dd>`)
     }
-    for (const [year, age] of [[1964, 60], [1963, 59], [1962, 58], [1961, 57], [1960, 56]]) {
-      expect(superRules).toContain(labelledRow(`Born on or after 1 Jul ${year}`, `${age} years`))
-    }
-    expect(superRules).toContain(labelledRow('Born before 1 Jul 1960', '55 years'))
+    expect(superRules.match(/<dt>Preservation age<\/dt><dd>60<\/dd>/g)).toHaveLength(1)
+    expect(superRules).not.toMatch(/Born (on or after|before)/)
   })
 
   it('shows the as-of Age Pension values and the later fortnightly rates', () => {

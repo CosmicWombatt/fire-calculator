@@ -79,6 +79,36 @@ describe('government values view', () => {
     ])
   })
 
+  it('shows one preservation age from the example rule', () => {
+    const { families } = buildGovernmentValuesView(result.ruleSetSummary)
+    const values = families.find(({ label }) => label === 'Super rules')?.versions[0]?.values
+    expect(values?.filter(({ label }) => label === 'Preservation age')).toEqual([
+      { label: 'Preservation age', text: '60' },
+    ])
+  })
+
+  it.each([
+    [[
+      { bornFrom: '1960-07-01', preservationAge: 59 },
+      { bornFrom: '1964-07-01', preservationAge: 61 },
+      { bornFrom: '1963-07-01', preservationAge: 60 },
+    ], '61'],
+    [[{ bornFrom: 'invalid date', preservationAge: 60 }], 'Not available'],
+    [[{ bornFrom: '1964-07-01', preservationAge: null }], 'Not available'],
+    [null, 'Not available'],
+  ])('formats preservation age from cohorts %j as %s', (cohorts, text) => {
+    const metadata = {
+      sourceName: 'Example source', sourceUrl: 'https://example.com', effectiveFrom: '2026-07-01', retrievedAt: '2026-07-15',
+    }
+    const { families } = buildGovernmentValuesView({
+      asOf: { super: { status: 'resolved', metadata, values: { preservationAgeCohorts: { value: cohorts } } } },
+      versionsUsed: { super: [{
+        ...metadata, firstMonth: '2026-08-01', lastMonth: '2026-08-01', values: {},
+      }] },
+    })
+    expect(families[0]?.versions[0]?.values).toEqual([{ label: 'Preservation age', text }])
+  })
+
   it('marks missing entries unavailable', () => {
     const { families } = buildGovernmentValuesView({
       asOf: { pension: { status: 'missing' } },

@@ -50,7 +50,8 @@ it.each([false, true])('renders export controls for all result phases (no FIRE d
       assumptionLines={[]} phase={phase} exampleScenario statusLabel="" announcement="" onOpenChecks={() => undefined}
     />).replaceAll('&#x27;', "'")
     const exportHeading = html.indexOf('>Export</h3>')
-    expect(exportHeading).toBeGreaterThan(html.indexOf('Important assumptions</span>'))
+    expect(exportHeading).toBeGreaterThan(html.indexOf('<summary>Projection by year</summary>'))
+    expect(html.indexOf('Important assumptions</span>')).toBeGreaterThan(exportHeading)
     expect(html.indexOf('How the calculators have been checked</button>')).toBeGreaterThan(exportHeading)
     expect(html).toContain("These files contain the figures you entered, including dates of birth. They're created on this device and aren't sent anywhere.")
     for (const label of ['Download monthly projection (CSV)', 'Download scenario summary']) {

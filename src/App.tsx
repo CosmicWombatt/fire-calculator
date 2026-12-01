@@ -25,7 +25,7 @@ import { ExpensesSection } from './features/calculator/ExpensesSection'
 import { localTodayISODate } from './features/calculator/sessionDate'
 import { ProjectionByYear } from './features/calculator/ProjectionByYear'
 import { SecondaryFireResults } from './features/calculator/SecondaryFireResults'
-import { solverFailureLines } from './features/calculator/fireResultView'
+import { buildSecondaryFireResultView, solverFailureLines } from './features/calculator/fireResultView'
 import { YourPlanSection } from './features/calculator/YourPlanSection'
 import { clearCalculatorDraft, loadCalculatorDraftLoadState, saveCalculatorDraft } from './features/calculator/calculatorPersistence'
 import { DebtRecyclingPage } from './features/debt-recycling/DebtRecyclingPage'
@@ -254,10 +254,12 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
     error: 'Calculation failed — showing the previous result.',
   }[phase]
 
+  const secondaryView = buildSecondaryFireResultView(result)
   const aboutEstimates = <AboutTheseEstimates
     calculator="fire"
     ruleCurrency={result.ruleCurrency}
     focusId="important-assumptions-summary"
+    showPresentValue={secondaryView === null || secondaryView.totalRequiredAtFire === null}
   />
 
   if (result.fireDate === null) {
@@ -277,8 +279,8 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
         {aboutEstimates}
         <PlanningContext result={result} />
         <ProjectionByYear result={result} />
-        <ImportantAssumptions result={result} lines={assumptionLines} />
         <FireExport result={result} inputs={resultInputs} phase={phase} />
+        <ImportantAssumptions result={result} lines={assumptionLines} />
         <ResultsFoot onOpenChecks={onOpenChecks} />
         <SupportPanel heading="h3" />
       </section>
@@ -326,11 +328,11 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
       </div>
 
       {aboutEstimates}
-      <SecondaryFireResults result={result} />
+      <SecondaryFireResults result={result} view={secondaryView} />
       <PlanningContext result={result} />
       <ProjectionByYear result={result} />
-      <ImportantAssumptions result={result} lines={assumptionLines} />
       <FireExport result={result} inputs={resultInputs} phase={phase} />
+      <ImportantAssumptions result={result} lines={assumptionLines} />
       <ResultsFoot onOpenChecks={onOpenChecks} />
       <SupportPanel heading="h3" />
     </section>
@@ -338,18 +340,12 @@ export function FireOutcome({ result, resultInputs, assumptionLines, phase, exam
 }
 
 function PlanningContext({ result }: { result: FireResult }) {
-  const personCount = result.superAccessByPerson
-    ? Object.keys(result.superAccessByPerson).length
-    : result.projection[0]?.people.length ?? 0
-
   return (
     <section className="secondary-detail secondary-detail--tertiary planning-context" aria-labelledby="planning-context-heading">
       <h3 id="planning-context-heading">Planning context</h3>
       <div className="result-basis">
         <span>Investments needed to retire today<small>Core accessible investments required if retirement began today, before any selected retirement cash reserve.</small></span>
         <strong>{result.fireNumberTodayReal === null ? 'Not available' : formatHeadlineMoney(result.fireNumberTodayReal)}</strong>
-        <span>{personCount > 1 ? 'Plan runs until the younger person reaches' : 'Plan runs until age'}</span>
-        <strong>Age {result.targetAge}</strong>
       </div>
     </section>
   )
@@ -369,7 +365,7 @@ function ImportantAssumptions({ result, lines }: { result: FireResult; lines: re
   const notes = displayWarnings.filter(({ code }) => !attentionCodes.has(code) && code !== 'RULES_PROJECTED_BEYOND_KNOWN_HORIZON')
   return <div className="important-assumptions">
     {attention.length > 0 && <details className="attention-disclosure">
-      <summary><span>Needs attention</span><strong>{attention.length}</strong></summary>
+      <summary><span><span>Needs attention</span><strong>{attention.length}</strong></span></summary>
       <ul className="model-warning-list">{attention.map((warning) => {
         const lines = warning.code === 'SOLVER_FAILED_TO_BRACKET' ? solverFailureLines(result) : []
         return <li key={warning.code}>

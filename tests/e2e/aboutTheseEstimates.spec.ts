@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test'
 import { assertNoOverflow, openDebtRecycling, openFirePlanner, waitForCurrent } from './a11yHelpers'
-import { debtRecyclingLimits, fireLimits, relianceStatement } from '../helpers/estimateCopy'
+import { debtRecyclingLimits, fireLimits, presentValueSentence, relianceStatement } from '../helpers/estimateCopy'
 
 async function checkMoneysmartLink(view: Locator) {
   const link = view.getByRole('link', { name: 'Choosing a financial adviser (Moneysmart) (opens in a new tab)', exact: true })
@@ -10,7 +10,7 @@ async function checkMoneysmartLink(view: Locator) {
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
 }
 
-for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+for (const [width, height] of [[1440, 900], [768, 900], [375, 844]] as const) {
   test.describe(`About these estimates at ${width}px`, () => {
     test.use({ viewport: { width, height } })
 
@@ -36,16 +36,26 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
         await expect(notice).toBeVisible()
         await expect(block.locator('[aria-live], [role="status"], [role="alert"]')).toHaveCount(0)
         await expect(block.getByText(fire ? fireLimits : debtRecyclingLimits)).toBeVisible()
-        await checkMoneysmartLink(block)
+        const limits = block.locator('.about-estimates__limits')
+        await expect(limits).toHaveText(/All assumptions and limits · Choosing a financial adviser \(Moneysmart\)/)
+        await checkMoneysmartLink(limits)
+        await expect(block).toHaveCSS('margin-top', '16px')
+        await expect(block).toHaveCSS('font-size', '14px')
+        await expect(block.getByRole('heading')).toHaveCSS('font-size', '16px')
         await assertNoOverflow(page, calculator)
 
         const previous = block.locator('xpath=preceding-sibling::*[1]')
         await expect(previous).toContainText(fire ? 'Estimated retirement date' : 'Compared at')
         if (fire) {
+          await expect(block).not.toContainText(presentValueSentence)
           await expect(block.locator('xpath=following-sibling::*[1]')).toContainText('Investments needed when you retire')
+          await expect(page.locator('.capital-summary .result-note')).toHaveText(
+            presentValueSentence + ' The total comes from a month-by-month projection to the end of your plan, including tax on investment income.',
+          )
         }
 
         const summary = page.locator('summary').filter({ hasText: fire ? /^Important assumptions$/ : /^Details/ })
+        if (fire) await expect(summary).toHaveCSS('display', 'list-item')
         const details = summary.locator('..')
         await expect(details).toHaveJSProperty('open', false)
         const link = block.getByRole('link', { name: 'All assumptions and limits', exact: true })
@@ -63,7 +73,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       const main = page.getByRole('main')
       await expect(main.getByText(relianceStatement('25 November 2026'), { exact: true })).toBeVisible()
       await expect(main.getByText('Your calculator figures are processed and saved in this browser. No account is required.', { exact: true })).toBeVisible()
-      await checkMoneysmartLink(main)
+      await checkMoneysmartLink(main.locator('p').filter({ hasText: 'Choosing a financial adviser (Moneysmart)' }))
       await assertNoOverflow(page, 'About')
     })
   })

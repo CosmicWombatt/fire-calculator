@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { SequenceRisk } from '../../src/features/calculator/SequenceRisk'
 import { YourPlanSection } from '../../src/features/calculator/YourPlanSection'
-import { FireOutcome } from '../../src/App'
+import { AboutView, FireOutcome } from '../../src/App'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import { householdDraftFromInputs, prepareFireInputs } from '../../src/features/calculator/householdDraft'
 import { assessRuleCurrency, calculateFirePlan, MODEL_VERSION } from '../../src/engine'
@@ -20,11 +20,14 @@ import { presentValueSentence, relianceStatement } from '../helpers/estimateCopy
 const solverWarning = { code: 'SOLVER_FAILED_TO_BRACKET', message: 'Solver diagnostic.' } as const
 const planningHelper = 'Core accessible investments required if retirement began today, before any selected retirement cash reserve.'
 const capitalRowHelpers = [
-  'Estimated accessible investments needed before the first super balance becomes available, after allowing for the full retirement projection.',
-  'Accessible investments needed for mortgage costs before the first super balance becomes available.',
-  'Extra capital needed at retirement for the later years as super becomes available for withdrawals.',
+  'Covers your living costs from your retirement date until super can be withdrawn. It includes the effect of tax, investment returns, timing, any Age Pension and the amount to leave at the end, from the full month-by-month projection.',
+  'Covers your mortgage repayments, or paying off the loan, from your retirement date until super can be withdrawn.',
+  'Super isn&#x27;t projected to cover all later spending on its own, so this extra amount is needed at retirement for those later years.',
 ]
-const superPositionHelper = 'Covers the later retirement years as each person&#x27;s super becomes available and can be withdrawn.'
+const superPositionHelper = 'Once super can be withdrawn, it adds to your other investments to pay for retirement. This shows whether the projection has more than the later years need, or needs extra at retirement.'
+
+const capitalIntro = 'Super generally can&#x27;t be withdrawn until age 60. Retiring before then means living mostly on money held outside super until super can be withdrawn. This is how much of that money the plan needs on your retirement date.'
+const capitalNote = presentValueSentence + ' The total comes from a month-by-month projection to the end of your plan, including tax on investment income.'
 
 function fireResultFixture(overrides: Partial<FireResult> = {}): FireResult {
   return {
@@ -94,7 +97,7 @@ function renderFireOutcome(result: FireResult, assumptionLines: readonly string[
   )
 }
 
-describe('result metadata, reconciliation and foot', () => {
+describe('result metadata and foot', () => {
   it.each([fireResultFixture, noFireResultFixture])('shows the result date and version together, and only the checks control at the foot', (fixture) => {
     const html = renderFireOutcome(fixture({ asOfDate: '2026-08-20', modelVersion: '2026.11.0' }))
     expect(html).toContain('As at <strong>20 Aug 2026</strong> · Calculator version <strong>2026.11.0</strong>')
@@ -105,34 +108,14 @@ describe('result metadata, reconciliation and foot', () => {
     expect(html).toContain('The same inputs give the same results in the same browser, on the same calculator version and as-at date.')
     expect(renderFireOutcome(fixture({ modelVersion: '2099.01.2' }))).toContain('Calculator version <strong>2099.01.2</strong>')
   })
-
-  it.each([
-    [598_040, 180_030, 139_960, 962_345, '+$44,000'],
-    [650_049, 0, 0, 637_900, '−$12,000'],
-    [500_020, 0, 0, 500_000, '$0'],
-    [5_649, 0, 0, 5_678.4, '+$80'],
-  ])('shows a collapsed disclosure and formats its signed adjustment for living costs of %i', (living, mortgage, afterSuper, total, adjustment) => {
-    const analyticalTotal = living + mortgage + afterSuper
-    const html = renderFireOutcome(fireResultFixture({
-      capitalRequirementAtFire: {
-        preSuperLivingCapitalAtFireReal: living,
-        preSuperMortgageCapitalAtFireReal: mortgage,
-        postSuperFundingGapAtFirstAccessReal: afterSuper,
-        positivePostSuperGapCapitalAtFireReal: afterSuper,
-        analyticalTotalRequiredAccessibleCapitalAtFireReal: analyticalTotal,
-        simulationAdjustmentReal: total - analyticalTotal,
-        totalRequiredAccessibleCapitalAtFireReal: total,
-      },
-    }))
-    const disclosure = html.match(/<details(?: class="[^"]*")?><summary>How this total adds up<\/summary>.*?<\/details>/)?.[0]
-    expect(disclosure).toContain('The quick estimate adds up three parts. The full month-by-month retirement projection then corrects it for what the quick estimate leaves out, such as progressive tax, timing, Age Pension and the balance you want left at the end. The adjustment is that correction. It is not a tax or a fee.')
-    expect(disclosure).toContain('Living costs before super is available (quick estimate)')
-    expect(disclosure).toContain(`<dt>Adjustment from the full retirement projection</dt><dd>${adjustment}</dd>`)
-    expect(disclosure).toContain('Total investments needed at retirement')
-  })
 })
 
 describe('result assumptions and warnings', () => {
+  it('keeps the About page Moneysmart link in its own paragraph', () => {
+    const html = renderToStaticMarkup(<AboutView onNavigate={() => undefined} />)
+    expect(html).toContain('<p><a class="estimate-link" href="https://moneysmart.gov.au/financial-advice/choosing-a-financial-adviser" target="_blank" rel="noopener noreferrer">Choosing a financial adviser (Moneysmart)<span class="sr-only"> (opens in a new tab)</span></a></p>')
+  })
+
   it('shows source dates and per-value projections in Government values used', () => {
     const html = renderFireOutcome(calculateFirePlan(exampleInputs))
     const provenance = html.slice(html.indexOf('<details class="rule-provenance">'))
@@ -177,7 +160,15 @@ describe('result assumptions and warnings', () => {
       `</ul>`,
     )
     expect(html).toMatch(/<h3[^>]*>About these estimates<\/h3>/)
-    expect(html).toContain(presentValueSentence)
+    const about = html.match(/<section class="about-estimates".*?<\/section>/)?.[0]
+    expect(about).toBeDefined()
+    if (fixture === noFireResultFixture) {
+      expect(about).toContain('>About these estimates</h3><p>' + presentValueSentence + '</p>')
+    } else {
+      expect(about).not.toContain(presentValueSentence)
+      expect(html).toContain('<p class="result-note">' + capitalNote + '</p>')
+    }
+    expect(about).toMatch(/<p class="about-estimates__limits">[^]*?>All assumptions and limits<\/a> · <a [^>]*>Choosing a financial adviser \(Moneysmart\)<span class="sr-only"> \(opens in a new tab\)<\/span><\/a><\/p>/)
     expect(html).toContain(relianceStatement('25 November 2026'))
     expect(html).not.toContain('Government rules may be out of date')
     expect(html).not.toContain('These results are estimates based on your inputs and assumptions.')
@@ -204,7 +195,7 @@ describe('result assumptions and warnings', () => {
     }))
 
     const attention = html.match(/<details class="attention-disclosure">.*?<\/details>/)?.[0]
-    expect(attention).toContain('<summary><span>Needs attention</span><strong>2</strong></summary>')
+    expect(attention).toContain('<summary><span><span>Needs attention</span><strong>2</strong></span></summary>')
     expect(attention).toContain('<strong>Working cash flow is negative</strong><span>Income after tax is below current spending and commitments, so accessible investments reduce while you are working.</span>')
     expect(html.match(/Working cash flow is negative/g)).toHaveLength(1)
     expect(html).not.toContain('Future government values are estimated')
@@ -214,7 +205,7 @@ describe('result assumptions and warnings', () => {
 function expectNoFirePlanningDetails(html: string): void {
   expect(html).toContain('<h3 id="planning-context-heading">Planning context</h3>')
   expect(html).toContain(`<span>Investments needed to retire today<small>${planningHelper}</small></span><strong>$900,000</strong>`)
-  expect(html).toContain('<span>Plan runs until age</span><strong>Age 95</strong>')
+  expect(html).not.toContain('Plan runs until')
   expect(html).toMatch(/<summary(?: [^>]*)?><span>Important assumptions<\/span><\/summary>/)
   expect(html).toContain('<summary>Government values used</summary>')
 }
@@ -496,11 +487,13 @@ describe('reserve-aware retirement date presentation', () => {
     }
     expect(html).toContain('<div class="emergency-fund-result"><span>Emergency cash kept aside</span>')
     expect(html).toContain('Estimated tax benefit from deductible interest')
-    expect(html).toContain('<summary><span>Needs attention</span><strong>1</strong></summary>')
+    expect(html).toContain('<summary><span><span>Needs attention</span><strong>1</strong></span></summary>')
     expect(html).toContain('A reliable retirement funding requirement could not be found for these inputs.')
     expect(html).not.toContain('Investments needed when you retire')
     expect(html).not.toContain('Total investments needed at retirement')
-    expect(html).not.toContain('Based on the full retirement projection, including progressive tax on investment income.')
+    const copy = html.replaceAll('&#x27;', "'")
+    expect(copy).toContain('>About these estimates</h3><p>' + presentValueSentence + '</p>')
+    expect(copy).not.toContain(capitalNote)
     expect(html).not.toContain('Retirement funding after super becomes available')
   })
 
@@ -515,10 +508,12 @@ describe('reserve-aware retirement date presentation', () => {
     const html = renderFireOutcome(result)
 
     expect(html).toContain('<dl class="capital-breakdown"><div class="capital-breakdown__total"><dt>Total investments needed at retirement</dt><dd>$650,000</dd></div></dl>')
+    expect(html.replaceAll('&#x27;', "'")).toContain('<p class="result-note">' + capitalNote + '</p>')
+    expect(html.match(/Amounts are in today&#x27;s dollars:/g)).toHaveLength(1)
     for (const helper of capitalRowHelpers) expect(html).not.toContain(helper)
     expect(html).not.toContain('The displayed capital components do not match the calculated total.')
     expect(html).not.toContain('Retirement funding after super becomes available')
-    expect(html).toContain('<summary><span>Needs attention</span><strong>1</strong></summary>')
+    expect(html).toContain('<summary><span><span>Needs attention</span><strong>1</strong></span></summary>')
     expect(html).toContain('<strong>This result could not be verified reliably</strong><span>The breakdown of this amount couldn&#x27;t be calculated. The total comes from the full retirement projection.</span><span>Investments needed to retire today couldn&#x27;t be calculated for these inputs.</span>')
     expect(html).not.toContain('A reliable retirement funding requirement could not be found for these inputs.')
   })
@@ -532,11 +527,15 @@ describe('reserve-aware retirement date presentation', () => {
     const result = fireResultFixture()
     result.capitalRequirementAtFire!.preSuperMortgageCapitalAtFireReal = 50_000
     const html = renderFireOutcome(result)
+    expect(html).toMatch(new RegExp('>Investments needed when you retire</h3><p[^>]*>' + capitalIntro + '</p>'))
+    expect(html.replaceAll('&#x27;', "'")).toContain('<p class="result-note">' + capitalNote + '</p>')
+    expect(html).not.toContain('How this total adds up')
     const labels = ['Living costs before super is available', 'Mortgage costs before super is available', 'Extra capital needed after super access']
     labels.forEach((label, index) => {
       expect(html).toContain(`<dt>${label}<small class="detail-value-help">${capitalRowHelpers[index]}</small></dt>`)
     })
     expect(html).toContain(`<h3>Retirement funding after super becomes available</h3><p>${superPositionHelper}</p>`)
+    expect(html).toContain('<dt>Extra capital needed</dt><dd>$350,000</dd></div></dl><p>Already included in Investments needed when you retire.</p>')
   })
 
   it('explains how an estimated later-retirement surplus affects the earlier requirement', () => {
@@ -544,7 +543,7 @@ describe('reserve-aware retirement date presentation', () => {
     result.capitalRequirementAtFire!.postSuperFundingGapAtFirstAccessReal = -65_000
     result.capitalRequirementAtFire!.positivePostSuperGapCapitalAtFireReal = 0
     const html = renderFireOutcome(result)
-    expect(html).toContain('<p>Projected funding exceeds the estimated later-retirement requirement.</p><p>It does not reduce the investments needed before super becomes available.</p>')
+    expect(html).toContain('<p>Projected super and other investments are more than the later years need.</p><p>This surplus can&#x27;t be spent before super can be withdrawn, so it doesn&#x27;t reduce the investments needed when you retire.</p>')
   })
 
   it('shows the cumulative deductible-interest tax benefit only when the engine supplies it', () => {
@@ -583,13 +582,15 @@ describe('reserve-aware retirement date presentation', () => {
     }))
     expect(html.match(/<strong>A future government value could not be estimated<\/strong>/g)).toHaveLength(1)
     expect(html.match(/<strong>Tax on large super balances is not included<\/strong>/g)).toHaveLength(1)
-    expect(html).toContain('<summary><span>Needs attention</span><strong>1</strong></summary>')
+    expect(html).toContain('<summary><span><span>Needs attention</span><strong>1</strong></span></summary>')
   })
 
-  it('shows the plan-through value as an age in Planning context', () => {
-    const html = renderFireOutcome(fireResultFixture())
-    expect(html).toContain('>Plan runs until age</span><strong>Age 95</strong>')
-    expect(html).not.toContain('>Plan runs until age</span><strong>95</strong>')
+  it.each([false, true])('shows one Planning context row (couple: %s)', (couple) => {
+    const result = fireResultFixture()
+    if (couple) result.superAccessByPerson.partner = { accessDate: '2049-01-01', projectedBalanceAtAccessReal: null }
+    const html = renderFireOutcome(result)
+    expect(html).toContain('<div class="result-basis"><span>Investments needed to retire today<small>' + planningHelper + '</small></span><strong>$900,000</strong></div>')
+    expect(html).not.toContain('Plan runs until')
   })
 
   it('orders planning context immediately before final disclosures and omits the standalone ending target', () => {
@@ -611,7 +612,7 @@ describe('reserve-aware retirement date presentation', () => {
       'Later-life outlook',
       'Planning context',
       'Investments needed to retire today',
-      'Plan runs until the younger person reaches',
+      '>Export</h3>',
       'Needs attention',
       'Important assumptions',
       'Government values used',
@@ -621,7 +622,7 @@ describe('reserve-aware retirement date presentation', () => {
     expect(positions).toEqual([...positions].sort((a, b) => a - b))
     expect(html.match(/Investments needed to retire today/g)).toHaveLength(1)
     expect(html).not.toContain('Projection and tax adjustment')
-    expect(html).toContain('Based on the full retirement projection, including progressive tax on investment income.')
+    expect(html.replaceAll('&#x27;', "'")).toContain(capitalNote)
     expect(html).not.toContain('Amount to leave at the end')
     expect(html).toContain('Below ending-balance target')
   })
@@ -670,16 +671,10 @@ describe('reserve-aware retirement date presentation', () => {
     expect(html).not.toContain('selected retirement cash reserve is not fully funded')
   })
 
-  it('shows the couple horizon even when there are no ages at FIRE', () => {
-    const result = noFireResultFixture()
-    result.superAccessByPerson.partner = { accessDate: '2049-01-01', projectedBalanceAtAccessReal: null }
-    expect(renderFireOutcome(result)).toContain('<span>Plan runs until the younger person reaches</span><strong>Age 95</strong>')
-  })
-
   it('shows why the retire-today amount is unavailable in a no-FIRE result', () => {
     const html = renderFireOutcome(noFireResultFixture({ warnings: [solverWarning], fireNumberTodayReal: null }))
     expect(html).toContain(`<span>Investments needed to retire today<small>${planningHelper}</small></span><strong>Not available</strong>`)
-    expect(html).toContain('<summary><span>Needs attention</span><strong>1</strong></summary>')
+    expect(html).toContain('<summary><span><span>Needs attention</span><strong>1</strong></span></summary>')
     expect(html).toContain('Investments needed to retire today couldn&#x27;t be calculated for these inputs.')
     expect(html).not.toContain('A reliable retirement funding requirement could not be found for these inputs.')
   })

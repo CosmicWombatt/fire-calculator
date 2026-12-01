@@ -5,6 +5,7 @@ import { assessRuleCurrency } from '../../src/engine'
 import { CALCULATOR_STORAGE_KEY, serializeCalculatorDraft } from '../../src/features/calculator/calculatorPersistence'
 import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import { householdDraftFromInputs } from '../../src/features/calculator/householdDraft'
+import { presentValueSentence } from '../helpers/estimateCopy'
 import { blockStorage } from './storageUnavailable'
 
 declare global {
@@ -25,8 +26,8 @@ async function mockFireWorkerClient(page: Page): Promise<void> {
   }))
 }
 
-async function resolveNoFireResult(page: Page): Promise<void> {
-  await page.evaluate((ruleCurrency) => window.fireWorkerRequests.at(-1)!.resolve({
+async function resolveNoFireResult(page: Page, hasWarning = false): Promise<void> {
+  await page.evaluate(({ ruleCurrency, hasWarning }) => window.fireWorkerRequests.at(-1)!.resolve({
     asOfDate: '2026-08-01',
     modelVersion: '2026.11.0',
     projectionEndDate: '2082-04-01',
@@ -38,8 +39,8 @@ async function resolveNoFireResult(page: Page): Promise<void> {
     projection: [],
     ruleSetSummary: {},
     ruleCurrency,
-    warnings: [],
-  }), assessRuleCurrency('2026-08-01'))
+    warnings: hasWarning ? [{ code: 'NEGATIVE_INVESTABLE_SURPLUS', message: 'Cash flow diagnostic.' }] : [],
+  }), { ruleCurrency: assessRuleCurrency('2026-08-01'), hasWarning })
 }
 
 async function waitForRecalculation(page: Page): Promise<void> {
@@ -254,20 +255,31 @@ test('provides a restrained product Home and preserves the FIRE draft across nav
   await expect(page.getByRole('textbox', { name: 'Investments outside super', exact: true })).toHaveValue('123456')
 })
 
+for (const width of [1440, 768, 375]) {
+  test('shows native no-FIRE disclosure markers at ' + width + 'px', async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockFireWorkerClient(page)
+    await openFirePlanner(page)
+    await resolveNoFireResult(page, true)
+
+    const results = page.locator('.results-panel')
+    await expect(results.getByRole('heading', { name: 'No FIRE date found' })).toBeVisible()
+    await expect(results.locator('.about-estimates > p').first()).toHaveText(presentValueSentence)
+    for (const name of ['Needs attention', 'Important assumptions', 'Government values used']) {
+      const summary = results.locator('summary').filter({ hasText: name })
+      await expect(summary).toHaveCSS('display', 'list-item')
+      await summary.press('Enter')
+      await expect(summary.locator('..')).toHaveJSProperty('open', true)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  })
+}
+
 for (const width of [1440, 768]) {
-  test(`opens the reconciliation and follows the FIRE header methodology button at ${width}px`, async ({ page }) => {
+  test('follows the FIRE header methodology button at ' + width + 'px', async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await openFirePlanner(page)
     await expect(page.getByText('Results up to date', { exact: true })).toBeVisible({ timeout: 15_000 })
-
-    const disclosure = page.locator('.capital-summary details').filter({ hasText: 'How this total adds up' })
-    const adjustment = disclosure.getByText('Adjustment from the full retirement projection', { exact: true })
-    await expect(adjustment).toBeHidden()
-    await disclosure.locator('summary').press('Enter')
-    await expect(adjustment).toBeVisible()
-    expect(await disclosure.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(
-      await disclosure.evaluate((element) => element.clientWidth),
-    )
 
     const methodologyButton = page.getByRole('button', { name: 'How the calculation works', exact: true })
     await expect(methodologyButton).toBeVisible()
@@ -305,13 +317,13 @@ test('renders the approved result order and inspectable chart decompositions', a
     'Super access',
     'Later-life outlook',
     'Planning context',
+    'Export',
     'Important assumptions',
     'Government values used',
     'Income tax',
     'Medicare levy',
     'Super rules',
     'Age Pension',
-    'Export',
     'Help keep Ocker Calcs free',
   ])
   const immediateRetirementContext = page.locator('.planning-context .result-basis > span').filter({ hasText: 'Investments needed to retire today' })
@@ -319,9 +331,12 @@ test('renders the approved result order and inspectable chart decompositions', a
   await expect(immediateRetirementContext).toBeVisible()
   await expect(page.getByText('Core accessible investments required if retirement began today, before any selected retirement cash reserve.', { exact: true })).toBeVisible()
   await expect(page.getByText('This is not your current shortfall.')).toHaveCount(0)
-  await expect(page.getByText('Projected funding exceeds the estimated later-retirement requirement.', { exact: true })).toBeVisible()
-  await expect(page.getByText('It does not reduce the investments needed before super becomes available.', { exact: true })).toBeVisible()
+  await expect(page.getByText('Projected super and other investments are more than the later years need.', { exact: true })).toBeVisible()
+  await expect(page.getByText("This surplus can't be spent before super can be withdrawn, so it doesn't reduce the investments needed when you retire.", { exact: true })).toBeVisible()
   await expect(page.locator('.results-panel')).not.toContainText('Amount to leave at the end')
+  await expect(page.locator('.results-panel')).not.toContainText('Plan runs until')
+  await expect(page.locator('.results-panel')).not.toContainText('How this total adds up')
+  await expect(page.locator('.results-panel')).not.toContainText('How this is calculated')
 
   const hierarchy = await page.locator('.results-panel').evaluate((panel) => {
     const targets: Array<[string, string]> = [
@@ -336,10 +351,9 @@ test('renders the approved result order and inspectable chart decompositions', a
       ['h3', 'Later-life outlook'],
       ['h3', 'Planning context'],
       ['.result-basis > span', 'Investments needed to retire today'],
-      ['.result-basis > span', 'Plan runs until the younger person reaches'],
+      ['h3', 'Export'],
       ['.important-assumptions summary', 'Important assumptions'],
       ['.important-assumptions summary', 'Government values used'],
-      ['h3', 'Export'],
       ['.results-foot button', 'How the calculators have been checked'],
     ]
     const descendants = Array.from(panel.querySelectorAll('*'))
@@ -390,6 +404,9 @@ test('edits the retirement reserve and exposes accessible Sequence risk details'
     /Market crash \(−40%\)/,
     /Extended downturn \(−13%, −17%, −20%\)/,
   ])
+  for (const display of await sequence.locator('.sequence-risk__scenario > summary').evaluateAll((summaries) => summaries.map((summary) => getComputedStyle(summary).display))) {
+    expect(display).toBe('list-item')
+  }
   await sequence.locator('.sequence-risk__scenario summary').first().focus()
   await page.keyboard.press('Enter')
   await expect(sequence.getByText('Retirement cash used').first()).toBeVisible()
