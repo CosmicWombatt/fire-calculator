@@ -80,7 +80,10 @@ export interface SequenceOfReturnsScenarioResult {
   retirementCashUsedReal: number
   retirementCashRemainingReal: number
   retirementCashExhausted: boolean
-  minimumInvestedAssetsReal: number
+  minimumAccessibleAssetsReal: number
+  minimumAccessibleAssetsMonth: ISODate
+  unfundedSpendingReal: number
+  unfundedMonthCount: number
   projectedEndingAssetsReal: number
 }
 

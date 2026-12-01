@@ -25,6 +25,7 @@ import { validateFireDate } from './validateFireDate'
 import { validateInputs, type InputValidationError } from './validateInputs'
 import { cloneFireMortgageDebtCharacterState, cloneFireNonSuperState } from './fireInfrastructureState'
 import { buildWorkingProjectionLedger } from './workingProjectionLedger'
+import { closingAccessibleAssetsNominal } from './retirementAccessibleAssets'
 import { buildRetirementProjectionLedger } from './retirementProjectionLedger'
 
 type FirePlanRuleRepository = RuleRepository<ResidentIncomeTaxRuleSet, SuperRuleSet, PensionRuleSet>
@@ -705,7 +706,6 @@ function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPa
       Object.entries(month.closingNonSuperBalanceByPersonNominal)
         .map(([id, balance]) => [id, real(balance)]),
     )
-    const accessibleSuper = month.people.reduce((sum, person) => sum + (person.superAccessibleForEndOfMonth ? person.closingAccumulationSuperBalanceNominal + person.closingRetirementPhaseSuperBalanceNominal : 0), 0)
     return {
       date: month.month,
       people: month.people.map((person) => ({
@@ -753,11 +753,7 @@ function buildCombinedProjection(inputs: FireInputs, path: WorkingAccumulationPa
           month.mortgageExcessOffsetNominal +
           month.closingRetirementCashReserveNominal,
       ),
-      accessibleInvestableAssetsReal: real(
-        sumNonSuperLedger(month.closingNonSuperBalanceByPersonNominal) +
-          accessibleSuper +
-          month.closingRetirementCashReserveNominal,
-      ),
+      accessibleInvestableAssetsReal: real(closingAccessibleAssetsNominal(month)),
       totalInvestableAssetsReal: real(
         month.closingInvestableAssetsNominal +
           month.closingRetirementCashReserveNominal,

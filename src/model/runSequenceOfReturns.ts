@@ -5,6 +5,7 @@ import type {
 } from '../types/result'
 import { calculateExactAge } from './dates'
 import { toAsOfReal } from './money'
+import { closingAccessibleAssetsNominal } from './retirementAccessibleAssets'
 import type {
   RetirementRuleResolver,
   RetirementStartingState,
@@ -85,25 +86,26 @@ function toScenarioResult(
       ? simulation.projectionEndDate
       : null
   const endingYears = yearsFromAsOf(inputs.asOfDate, simulation.projectionEndDate)
-  const minimumInvestedAssetsReal = simulation.months.reduce(
-    (minimum, month) => Math.min(
-      minimum,
-      toAsOfReal(
-        month.closingInvestableAssetsNominal,
-        yearsFromAsOf(inputs.asOfDate, month.month),
-        inputs.assumptions.inflation,
-      ),
-    ),
-    Number.POSITIVE_INFINITY,
-  )
-  const retirementCashUsedReal = simulation.months.reduce(
-    (total, month) => total + toAsOfReal(
-      month.retirementCashWithdrawalNominal,
-      yearsFromAsOf(inputs.asOfDate, month.month),
-      inputs.assumptions.inflation,
-    ),
-    0,
-  )
+  const inflation = inputs.assumptions.inflation
+  let minimumAccessibleAssetsReal = Number.POSITIVE_INFINITY
+  let minimumAccessibleAssetsMonth = simulation.retirementStartDate
+  let unfundedSpendingReal = 0
+  let unfundedMonthCount = 0
+  let retirementCashUsedReal = 0
+
+  for (const month of simulation.months) {
+    const years = yearsFromAsOf(inputs.asOfDate, month.month)
+    const accessibleAssetsReal = toAsOfReal(closingAccessibleAssetsNominal(month), years, inflation)
+    if (accessibleAssetsReal < minimumAccessibleAssetsReal) {
+      minimumAccessibleAssetsReal = accessibleAssetsReal
+      minimumAccessibleAssetsMonth = month.month
+    }
+    if (month.unfundedCashFlowNominal > 0) {
+      unfundedSpendingReal += toAsOfReal(month.unfundedCashFlowNominal, years, inflation)
+      unfundedMonthCount++
+    }
+    retirementCashUsedReal += toAsOfReal(month.retirementCashWithdrawalNominal, years, inflation)
+  }
 
   return {
     id,
@@ -125,9 +127,12 @@ function toScenarioResult(
     retirementCashExhausted:
       simulation.openingRetirementCashReserveAtFireNominal > 0 &&
       simulation.endingRetirementCashReserveNominal <= 1e-9,
-    minimumInvestedAssetsReal: Number.isFinite(minimumInvestedAssetsReal)
-      ? minimumInvestedAssetsReal
+    minimumAccessibleAssetsReal: Number.isFinite(minimumAccessibleAssetsReal)
+      ? minimumAccessibleAssetsReal
       : 0,
+    minimumAccessibleAssetsMonth,
+    unfundedSpendingReal,
+    unfundedMonthCount,
     projectedEndingAssetsReal: toAsOfReal(
       simulation.endingInvestableAssetsNominal +
         simulation.endingRetirementCashReserveNominal,

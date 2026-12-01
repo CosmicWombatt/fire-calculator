@@ -70,18 +70,28 @@ export function SequenceRisk({
                 <strong>{status}</strong>
               </summary>
               <dl className="sequence-risk__diagnostics">
+                {scenario.failureReason === 'unfunded_month' ? <>
+                  {scenario.failureDate !== null && (
+                    <Diagnostic label="First funding shortfall" value={formatMonth(scenario.failureDate)} />
+                  )}
+                  <Diagnostic
+                    label="Spending not covered"
+                    value={`${formatDetailMoney(scenario.unfundedSpendingReal)} over ${scenario.unfundedMonthCount} ${scenario.unfundedMonthCount === 1 ? 'month' : 'months'}`}
+                  />
+                </> : <>
+                  <Diagnostic
+                    label="Lowest assets available to spend"
+                    value={`${formatDetailMoney(scenario.minimumAccessibleAssetsReal)} (${formatMonth(scenario.minimumAccessibleAssetsMonth)})`}
+                  />
+                  <Diagnostic label="Projected ending assets" value={formatDetailMoney(scenario.projectedEndingAssetsReal)} />
+                  {scenario.failureReason === 'target_ending_balance' && (
+                    <Diagnostic label="Target ending balance" value={formatDetailMoney(targetEndingBalanceReal)} />
+                  )}
+                </>}
                 {hasReserve && <>
                   <Diagnostic label="Retirement cash used" value={formatDetailMoney(scenario.retirementCashUsedReal)} />
                   <Diagnostic label="Cash reserve exhausted" value={scenario.retirementCashExhausted ? 'Yes' : 'No'} />
                 </>}
-                <Diagnostic label="Lowest invested balance" value={formatDetailMoney(scenario.minimumInvestedAssetsReal)} />
-                <Diagnostic label="Projected ending assets" value={formatDetailMoney(scenario.projectedEndingAssetsReal)} />
-                {scenario.failureReason === 'unfunded_month' && scenario.failureDate !== null && (
-                  <Diagnostic label="First funding shortfall" value={formatMonth(scenario.failureDate)} />
-                )}
-                {scenario.failureReason === 'target_ending_balance' && (
-                  <Diagnostic label="Target ending balance" value={formatDetailMoney(targetEndingBalanceReal)} />
-                )}
               </dl>
             </details>
           )

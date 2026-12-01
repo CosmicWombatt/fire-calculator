@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { exampleInputs } from '../../src/features/calculator/exampleInputs'
 import type {
   WorkingAccumulationMonth,
   WorkingAccumulationPath,
@@ -19,6 +20,7 @@ import { exhaustiveCandidateFireSearch } from '../helpers/exhaustiveCandidateFir
 import {
   additionalWorkHouseholds,
   finiteValueHouseholds,
+  goldenFireScenarios,
   inputs,
   longProjectionHousehold,
   mortgage,
@@ -48,6 +50,54 @@ function assertAllNumbersFinite(value: unknown, path = 'result'): void {
 }
 
 describe('MODEL.md section 22 engine properties', () => {
+  it.each([
+    { id: 'example', build: () => exampleInputs },
+    ...goldenFireScenarios,
+  ])('reports reachable sequence-risk assets and funding gaps for $id', ({ build }) => {
+    const result = calculateFirePlan(build())
+    const scenarios = result.sequenceOfReturns!.scenarios
+    expect(scenarios).toHaveLength(4)
+
+    for (const scenario of scenarios) {
+      const runsShort = scenario.failureReason === 'unfunded_month'
+      expect(scenario.unfundedMonthCount > 0, scenario.id).toBe(runsShort)
+      expect(scenario.unfundedSpendingReal, scenario.id).toBeGreaterThanOrEqual(0)
+      if (runsShort) {
+        expect(scenario.minimumAccessibleAssetsReal, scenario.id).toBeLessThanOrEqual(1e-6)
+        expect(scenario.minimumAccessibleAssetsMonth <= scenario.failureDate!, scenario.id).toBe(true)
+      }
+    }
+
+    const retiredMonths = result.projection.filter(({ hasRetired }) => hasRetired)
+    const minimum = Math.min(...retiredMonths.map(({ accessibleInvestableAssetsReal }) => accessibleInvestableAssetsReal))
+    const firstMinimumMonth = retiredMonths.find(({ accessibleInvestableAssetsReal }) => accessibleInvestableAssetsReal === minimum)!
+    const expected = scenarios.find(({ id }) => id === 'expected')!
+    expect(Math.abs(expected.minimumAccessibleAssetsReal - minimum)).toBeLessThanOrEqual(1e-6)
+    expect(expected.minimumAccessibleAssetsMonth).toBe(firstMinimumMonth.date)
+  }, 30_000)
+
+  it('pins the expected minimum and distinct funding gaps for the example', () => {
+    const result = calculateFirePlan(exampleInputs)
+    const [expected, ...stresses] = result.sequenceOfReturns!.scenarios
+    expect(expected).toMatchObject({
+      id: 'expected',
+      passed: true,
+      unfundedSpendingReal: 0,
+      minimumAccessibleAssetsMonth: '2044-10-01',
+    })
+    expect(expected!.minimumAccessibleAssetsReal).toBeGreaterThan(0)
+    expect(expected!.minimumAccessibleAssetsReal).toBeCloseTo(5_613.56, 2)
+    expect(stresses.map(({ id, passed, failureReason, failureDate }) =>
+      [id, passed, failureReason, failureDate],
+    )).toEqual([
+      ['early_downturn', false, 'unfunded_month', '2042-09-01'],
+      ['market_crash', false, 'unfunded_month', '2040-01-01'],
+      ['extended_downturn', false, 'unfunded_month', '2039-03-01'],
+    ])
+    expect(new Set(stresses.map(({ failureDate }) => failureDate)).size).toBe(3)
+    expect(new Set(stresses.map(({ unfundedSpendingReal }) => unfundedSpendingReal)).size).toBe(3)
+  }, 30_000)
+
   it('returns only finite numeric values for constrained synthetic households', () => {
     for (const model of finiteValueHouseholds()) {
       assertAllNumbersFinite(calculateFirePlan(model))

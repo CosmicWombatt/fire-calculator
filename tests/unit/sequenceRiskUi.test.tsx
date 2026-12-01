@@ -223,8 +223,11 @@ function scenario(
     retirementCashUsedReal: 12_000,
     retirementCashRemainingReal: 8_000,
     retirementCashExhausted: false,
-    minimumInvestedAssetsReal: 250_000,
-    projectedEndingAssetsReal: 450_000,
+    minimumAccessibleAssetsReal: 250_049,
+    minimumAccessibleAssetsMonth: '2051-10-01',
+    unfundedSpendingReal: 0,
+    unfundedMonthCount: 0,
+    projectedEndingAssetsReal: 450_049,
     ...overrides,
   }
 }
@@ -243,6 +246,10 @@ function sequenceResult(): SequenceOfReturnsResult {
         failureDate: '2078-03-01',
         failureAgeByPerson: { you: 81.4 },
         retirementCashExhausted: true,
+        minimumAccessibleAssetsReal: 0,
+        minimumAccessibleAssetsMonth: '2078-03-01',
+        unfundedSpendingReal: 395_049,
+        unfundedMonthCount: 46,
       }),
       scenario('expected'),
       scenario('early_downturn', {
@@ -303,10 +310,6 @@ describe('SequenceRisk', () => {
     expect(html).toContain('aria-label="Early downturn (−10%, 0%): Below ending-balance target"')
     expect(html).toContain('aria-label="Market crash (−40%): Runs short at age 81"')
     expect(html).toContain('<span>Extended downturn (−13%, −17%, −20%)</span>')
-    for (const label of [
-      'Retirement cash used', 'Cash reserve exhausted', 'Lowest invested balance',
-      'Projected ending assets', 'First funding shortfall', 'Target ending balance',
-    ]) expect(html).toContain(label)
     expect(html).not.toContain('How these stress tests work')
     expect(html).not.toContain('sequence-risk__methodology')
     expect(html).not.toContain('-10%')
@@ -315,22 +318,47 @@ describe('SequenceRisk', () => {
     expect(html).not.toMatch(/used (first )?(only )?during negative-return/i)
   })
 
-  it('shows the retirement cash rows only when a retirement cash reserve is selected', () => {
-    const withReserve = renderToStaticMarkup(
-      <SequenceRisk sequenceOfReturns={sequenceResult()} targetEndingBalanceReal={100_000} />,
-    )
-    expect(withReserve.match(/<dt>Retirement cash used<\/dt>/g)).toHaveLength(4)
-    expect(withReserve.match(/<dt>Cash reserve exhausted<\/dt>/g)).toHaveLength(4)
+  it.each([true, false])('shows ordered diagnostics with reserve selected: %s', (hasReserve) => {
+    const result = sequenceResult()
+    if (!hasReserve) result.retirementCashReserveMonths = 0
 
-    const noReserve = { ...sequenceResult(), retirementCashReserveMonths: 0 }
     const html = renderToStaticMarkup(
-      <SequenceRisk sequenceOfReturns={noReserve} targetEndingBalanceReal={100_000} />,
+      <SequenceRisk sequenceOfReturns={result} targetEndingBalanceReal={100_049} />,
     )
-    expect(html).not.toContain('Retirement cash used')
-    expect(html).not.toContain('Cash reserve exhausted')
-    expect(html).not.toContain('Retirement cash reserve')
-    expect(html.match(/<dt>Lowest invested balance<\/dt>/g)).toHaveLength(4)
-    expect(html.match(/<dt>Projected ending assets<\/dt>/g)).toHaveLength(4)
+    const rows = (label: string) => {
+      const disclosure = html.split('<details class="sequence-risk__scenario">').find((part) => part.includes(`<span>${label}</span>`))
+      return Array.from(disclosure!.matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g), ([, term, value]) => [term, value])
+    }
+    const reserveRows = hasReserve ? [['Retirement cash used', '$12,000']] : []
+    const fundedReserveRows = hasReserve ? [...reserveRows, ['Cash reserve exhausted', 'No']] : []
+    const fundedRows = [
+      ['Lowest assets available to spend', '$250,000 (Oct 2051)'],
+      ['Projected ending assets', '$450,000'],
+    ]
+
+    expect(rows('Expected returns')).toEqual([...fundedRows, ...fundedReserveRows])
+    expect(rows('Early downturn (−10%, 0%)')).toEqual([
+      ...fundedRows,
+      ['Target ending balance', '$100,000'],
+      ...fundedReserveRows,
+    ])
+    expect(rows('Market crash (−40%)')).toEqual([
+      ['First funding shortfall', 'Mar 2078'],
+      ['Spending not covered', '$395,000 over 46 months'],
+      ...reserveRows,
+      ...(hasReserve ? [['Cash reserve exhausted', 'Yes']] : []),
+    ])
+    if (!hasReserve) expect(html).not.toContain('Retirement cash reserve')
+    expect(html).not.toContain('Lowest invested balance')
+  })
+
+  it('uses the singular unit for one unfunded month', () => {
+    const result = sequenceResult()
+    result.scenarios.find(({ id }) => id === 'market_crash')!.unfundedMonthCount = 1
+    const html = renderToStaticMarkup(
+      <SequenceRisk sequenceOfReturns={result} targetEndingBalanceReal={100_000} />,
+    )
+    expect(html).toContain('<dt>Spending not covered</dt><dd>$395,000 over 1 month</dd>')
   })
 
   it('renders nothing for a null SOR result and no aggregate score language', () => {
