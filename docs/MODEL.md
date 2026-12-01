@@ -629,7 +629,9 @@ export interface PersonInputs {
   // How the extra concessional contribution is set (§9.3). 'amount' (the
   // default when absent) uses annualSalarySacrifice. 'max_super' ignores
   // annualSalarySacrifice (the adapter sends 0) and contributes up to the
-  // general concessional cap each month.
+  // general concessional cap each month. The TypeScript type is the only
+  // guard on its value, as for division293PaymentSource; §19 has no
+  // validation code for it.
   extraContributionMode?: 'amount' | 'max_super';
 
   // Expected total annual deductions for the modelled income year. From
@@ -4448,7 +4450,7 @@ Required dedicated tests. Each names, in parentheses, the section that defines t
 - projection end when youngest person reaches target age (§6),
 - display rounding helpers tested separately from model calculations (§4.8).
 - each input-validation error listed in §19, rejected at its input path, and each warning code listed in §19, raised under the condition stated there and not otherwise (§19),
-- Max super (§9.3, Max super), with Inflation 2.5%, as-of date 1 August 2026, SG 12%, no bonus and no real salary growth, the annual-rate contribution in the given month: salary $145,000: **$15,100.00** in Aug 2026 (gross concessional exactly the $32,500 cap), **$14,701.66** in Jul 2027 (salary $148,319.49), **$16,300.62** in Jul 2029 (salary $155,828.16, cap $35,000) and **$18,333.14** in Jul 2030 (salary $159,723.86, cap $37,500); salary $260,000: **$1,300.00** in Aug 2026 and **$0.40** in Jul 2028 (salary $272,600.99 above the maximum contribution base, SG $32,499.60); salary $20,000: **$20,000.00** in Aug 2026 (limited by salary); a fixed $10,000 in amount mode: **$10,228.93** in Jul 2027 (inflation only); a $20,000 qualifying bonus against a non-qualifying one; Division 293 at taxable income $250,000 applied to the Max super contribution as §9.4; Extra super contributions Off sending 0 for both people; and the example result unchanged when no person uses Max super. The cap path behind these values is the engine's own continuation (§4.7); the M8c brief recomputes and pins every value,
+- Max super (§9.3, Max super), with Inflation 2.5%, as-of date 1 August 2026, SG 12%, no bonus and no real salary growth, the annual-rate contribution in the given month: salary $145,000: **$15,100.00** in Aug 2026 (gross concessional exactly the $32,500 cap), **$14,701.66** in Jul 2027 (salary $148,319.49), **$16,300.62** in Jul 2029 (salary $155,828.16, cap $35,000) and **$18,333.14** in Jul 2030 (salary $159,723.86, cap $37,500); salary $260,000: **$1,300.00** in Aug 2026 and **$0.40** in Jul 2028 (salary $272,600.99 above the maximum contribution base, SG $32,499.60); salary $20,000: **$20,000.00** in Aug 2026 (limited by salary); a fixed $10,000 in amount mode: **$10,228.93** in Jul 2027 (inflation only); a $20,000 bonus in Aug 2026 on salary $145,000: **$12,700.00** when it attracts SG and **$15,100.00** when it doesn't; Division 293 applied to the Max super contribution as §9.4, in Aug 2026: salary $240,000 gives Max super **$3,700.00** and Division 293 tax **$2,670.00** a year, and salary $253,125 gives Max super **$2,125.00**, taxable income exactly $250,000 and Division 293 tax **$4,875.00** a year; Extra super contributions Off sending 0 for both people; and the example result unchanged when no person uses Max super. The cap path behind these values is the engine's own continuation (§4.7); the M8c brief recomputes and pins every value,
 - the return defaults recomputed from the return assumptions rule file (§6): the yearly-rebalanced 40/60 mix's annualised nominal return over 1996–97 to 2025–26 (8.93%), its real return with RBA G1 CPI (6.09%), plus 2.5% inflation less the 0.3% fee allowance (8.44%), rounded down to 0.5% gives **0.08**.
 
 #### Sequence of returns and reserve-aware retirement
