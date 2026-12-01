@@ -156,13 +156,13 @@ The legal position is set by `docs/LEGAL_SELF_ASSESSMENT.md` (30 November 2026, 
 
 - **Advice.** Both calculators are treated as possibly giving financial product advice, possibly personal advice, in the course of a business (Corporations Act s766B, s911A, s18). Every output stays a number and a description of that number, with no recommendation (§26).
 - **Debt Recycling** relates to investments and a home loan, not super, so it is a financial calculator under ASIC Corporations (Generic Calculators) Instrument 2026/41. It is designed to meet s8(1) except (b), which is mostly met: no product promoted, reasonable defaults with the reason shown, purpose, limits, assumptions and present values shown clearly, the not-for-reliance statement, printing and storing, and a copy kept for 7 years. Under (b), every non-statutory assumption is editable except the eventual-sale CGT context, the loan-split sizes, no fees and the others listed in `DEBT_RECYCLING.md` §21.3, which are fixed and shown with their values. That gap is part of accepted risk 3 below.
-- **FIRE Planner** relates to super, so 2026/41 excludes it. It does not claim relief under Instrument 2022/603 (D29 A): it uses CPI today's dollars, plans to age 95 by default, and keeps the national wage-growth proxy, the Sequence risk paths and the condition-of-release assumption fixed. It is still designed to meet every disclosure, printing and record-keeping condition it can.
-- **Product-neutral.** No financial product, fund, investment platform, lender or adviser is named or linked in the interface, methodology, exports or the Ko-fi page, other than government sources and Moneysmart. The **Support Ocker Calcs** link to Ko-fi and the service providers named on the Privacy page (Cloudflare, GoatCounter, Ko-fi and Google) are not financial products and are exempt. No ads, affiliate links, sponsorship, referral fees or commissions. The DHHF reference (§6, §28) stays in code and spec metadata only.
+- **FIRE Planner** relates to super, so 2026/41 excludes it. It does not claim relief under Instrument 2022/603 (D29 A): it uses CPI today's dollars and keeps the national wage-growth proxy, the Sequence risk paths and the condition-of-release assumption fixed. It is still designed to meet every disclosure, printing and record-keeping condition it can.
+- **Product-neutral.** No financial product, fund, investment platform, lender or adviser is named or linked in the interface, methodology, exports or the Ko-fi page, other than government sources and Moneysmart. The **Support Ocker Calcs** link to Ko-fi and the service providers named on the Privacy page (GoatCounter and Ko-fi) are not financial products and are exempt. No ads, affiliate links, sponsorship, referral fees or commissions. The publisher of the index history behind the default returns (§6, §28) is named only in the rule file and spec metadata (roadmap D33 (6)).
 - **No credit assistance.** No lender or loan product is named or linked, and nothing suggests applying for, increasing or keeping a loan or split with any provider (National Consumer Credit Protection Act s8).
 - **No tax agent service.** Tax figures are estimates inside a projection, not a tax-return estimate, and the site never offers tax help (Tax Agent Services Act s90-5, s50-10).
 - **No compliance claims.** Nothing on the site, in the Terms or in the README claims ASIC approval, legal compliance or reliance on any relief instrument.
 
-**Accepted risk.** On 30 November 2026 the person who runs the site accepted the remaining risks listed at the end of the self-assessment (D29 C): unlicensed advice; FIRE not covered by relief; Debt Recycling's relief depending on every s8 condition being kept, including the fixed assumptions under s8(1)(b); misleading conduct; consumer guarantees; personal liability; third parties (Ko-fi, GoatCounter, Gmail); and that the assessment may be wrong. No CS 74 submission is made.
+**Accepted risk.** On 30 November 2026 the person who runs the site accepted the remaining risks listed at the end of the self-assessment (D29 C): unlicensed advice; FIRE not covered by relief; Debt Recycling's relief depending on every s8 condition being kept, including the fixed assumptions under s8(1)(b); misleading conduct; consumer guarantees; personal liability; third parties (Ko-fi, GoatCounter, Gmail); and that the assessment may be wrong. No CS 74 submission is made. On 1 December 2026 they also accepted the accent on Debt Recycling's **Highest estimate** card (roadmap D32 (1)), which makes the marker look more like a recommendation and weakens the case for Instrument 2026/41, and an 8.0% default return in both calculators, based on 30 years of share index history (D33 (4), (7)).
 
 **Recheck at each rule refresh (R).** Instrument 2022/603's repeal on 1 July 2027 and the outcome of CS 74 (closes 23 December 2026; proposed new end 1 July 2032); Instrument 2026/41's repeal on 1 April 2031 and any change to its s6 or s8; any reissue of RG 276, RG 36, RG 244 or RG 175; and the other dates in the self-assessment's "Dates to recheck". A change updates the self-assessment and this section in the same pull request.
 
@@ -428,7 +428,7 @@ Bonus uses the same additive relationship as salary:
 nominal bonus growth = inflation + real salary growth
 ```
 
-Annual salary sacrifice and annual tax deductions grow with inflation only.
+Annual salary sacrifice and annual tax deductions grow with inflation only. A person in **Max super** (§9.3) has no fixed salary sacrifice to grow: their contribution is recalculated each month from that month's salary, bonus and super rules (roadmap D33 (10), (11)).
 
 ### 4.7 Future government rule continuation
 
@@ -625,6 +625,12 @@ export interface PersonInputs {
   annualSalaryExcludingSuper: number;
   annualBonus: number;
   annualSalarySacrifice: number;
+
+  // How the extra concessional contribution is set (§9.3). 'amount' (the
+  // default when absent) uses annualSalarySacrifice. 'max_super' ignores
+  // annualSalarySacrifice (the adapter sends 0) and contributes up to the
+  // general concessional cap each month.
+  extraContributionMode?: 'amount' | 'max_super';
 
   // Expected total annual deductions for the modelled income year. From
   // 2026–27 the engine applies at least the statutory standard work-expense
@@ -923,7 +929,15 @@ The engine then derives the effective return for each tax environment:
 
 `incomeReturnShare` and `frankingCreditRate` are shared portfolio-composition assumptions in v1 to keep the input set compact. If a user's non-super and super portfolios have materially different income/franking characteristics, the result is an approximation. Separate return profiles are outside v1.
 
-The built-in example return values use DHHF as a reference diversified-growth portfolio (§28). DHHF is **not** special-cased in the calculation engine, and every return/composition field remains user-editable. Product defaults must be versioned separately from government rule data and presented as assumptions, not recommendations.
+The built-in default return values come from long-run share index history (roadmap D32 (2), D33 (4)–(8)). Every return/composition field remains user-editable, nothing in the engine depends on where a default came from, and defaults are presented as assumptions, not recommendations. Product defaults are versioned separately from government rule data, in `src/rules/returnAssumptions/<version>.ts`. That folder isn't part of the government rule repository, `ruleSetSummary`, **Government values used** or `RULE_REFRESH` (§20). Each version holds:
+
+- the portfolio mix: 40% Australian shares and 60% international shares (unhedged), rebalanced each year;
+- the financial-year total returns for each asset class, 1996–97 to 2025–26, from the 2026 Vanguard Index Chart (Andex Charts data, June 2026), with the source URL and retrieval date (§28);
+- CPI over the same period, from RBA Table G1 (series GCPIAG): 46.31 at June 1996 and 102.31 at June 2026, 2.68% a year (§28);
+- the method: the mix's yearly-rebalanced annualised nominal return over the period (8.93%), converted to a real return over the period with the CPI figure (6.09%), then the default Inflation (2.5%) added back multiplicatively and a 0.3% a year fee allowance subtracted (8.44%), rounded down to the nearest 0.5%;
+- the resulting defaults: `nonSuperNominalReturnAfterFeesBeforeTax` and `superNominalReturnAfterFeesBeforeTax` both **0.08**, the standalone Debt Recycling example's expected return **0.08** (`UI_DESIGN.md` §3A; D33 (7)), `incomeReturnShare` **0.35** and `frankingCreditRate` **0.17**, the last two estimates for the same mix (about 4% yields on Australian shares and 2% on international shares, Australian dividends about 70% franked).
+
+A unit test recomputes the return default from the stored yearly returns, CPI, mix, fee allowance and default Inflation with the stated rounding, so the default can't drift from its source (§23.1). The same figure applies in super and outside super because both inputs are before-tax returns on the same mix and the engine applies each environment's tax (D33 (5)). The rule file is rechecked when a new Index Chart is published each July (roadmap R).
 
 The model's deterministic return path must use the derived effective return from §7.9 consistently in accumulation, present-value discounting/projection and retirement simulation. The engine has no after-tax return inputs.
 
@@ -1054,6 +1068,32 @@ After `fireDate` is established:
 - scenario outcomes do not feed back into any retirement date.
 
 Because a valid reserve-aware `fireDate` requires the ordinary/base plan to remain feasible after the full reserve is split from non-super, the `expected` scenario passes by construction. A failure indicates a calculation-consistency defect that must be surfaced/tested, not accepted as an ordinary stress result.
+
+#### 6.1.6 Scenario diagnostics
+
+Each scenario reports diagnostics from money that can be reached at each date (roadmap M8 item 3, D33 (2)). Locked super is never counted: preserved super is large, keeps growing until access and is drawn down late, so a total that includes it always reaches its lowest point in the final month and says nothing about the stress years. And because unpaid spending stays unpaid (D24 (5)), the stress paths rejoin the expected 10-year return (§6.1.3), and super often has no flows before access, scenarios that run short can reach identical states, so ending assets alone can't tell them apart.
+
+For each scenario, over its retired months (from `fireDate` to the projection end):
+
+```text
+accessibleAssetsNominal(month) =
+    closing non-super balance
+  + closing retirement cash reserve
+  + closing super of each person whose super is accessible at that month end (§10)
+
+minimumAccessibleAssetsReal  = min over months of real(accessibleAssetsNominal(month))
+minimumAccessibleAssetsMonth = the earliest month with that minimum
+unfundedSpendingReal         = sum over months of real(unfundedCashFlowNominal(month))
+unfundedMonthCount           = number of months with unfundedCashFlowNominal > 0
+```
+
+`real(x)` deflates a month-end nominal amount to as-of-date dollars as the projection does (§4.4). The definition of accessible assets is the same as `ProjectionMonth.accessibleInvestableAssetsReal` (§17), so for `expected` the minimum equals the minimum of the base projection's retired-month `accessibleInvestableAssetsReal`. `unfundedCashFlowNominal(month)` is the nominal amount behind `ProjectionMonth.unfundedCashFlowReal` (§17, §14.10): every cash need of that month that no accessible money could fund, including spending, mortgage cash flow, the retirement-date payoff, the reserve split and progressive investment tax. Later balances assume it stays unpaid.
+
+Rules:
+
+- `unfundedMonthCount > 0` exactly when `failureReason === 'unfunded_month'`; then `minimumAccessibleAssetsReal` is 0 (within 1e-6) and its month is on or before `failureDate`.
+- `projectedEndingAssetsReal` is unchanged (§6, ending investable assets). It assumes unpaid spending stays unpaid, so the UI shows it only when every month is funded (`UI_DESIGN.md` §15, Sequence risk).
+- The diagnostics are reporting only: they don't change feasibility, the retirement-date search or any scenario's simulation.
 
 ### 6.2 Retirement cash reserve
 
@@ -2053,9 +2093,31 @@ salarySacrifice = 0
 
 to the calculation engine. Switching the strategy back On restores the retained UI draft value.
 
-This On/Off state is presentation/draft state, not an engine input.
+This On/Off state is presentation/draft state, not an engine input. While Off, the adapter also sends `extraContributionMode` as `'amount'` (or leaves it out) for every person, whatever their saved choice, so a person in Max super contributes nothing (§9.3, Max super).
 
 For couples, values and headroom remain person-specific even when the UI uses one household-level Extra super contributions toggle.
+
+### Max super
+
+A person whose `extraContributionMode` is `'max_super'` (roadmap D32 (4), D33 (10)) contributes, in each working month, at the annual rate:
+
+```text
+maxSuperSalarySacrifice(month) =
+  min(
+    max(0, generalCap(month) - employerContribution(month)),
+    salary(month) + bonus(month)
+  )
+monthlySalarySacrifice = maxSuperSalarySacrifice(month) / 12
+```
+
+- `generalCap(month)` is the general concessional cap in the rules in force for that month (§9.3, §4.7), so it steps up when the projected cap does.
+- `employerContribution(month)` is the annual-rate employer contribution for that month under §9.1, at that month's nominal salary and bonus, with the person's `bonusQualifiesForSuper` choice and the maximum contribution base.
+- `salary(month) + bonus(month)` are that month's nominal annual amounts; the limit matches `SALARY_SACRIFICE_EXCEEDS_CASH_INCOME` (§19).
+- Carry-forward is not modelled. Division 293 (§9.4) and every other treatment of salary sacrifice apply unchanged. Contributions stop when the person stops working, as for a fixed amount.
+- `annualSalarySacrifice` is ignored, and the current-year input boundary above doesn't apply to that person: the amount never exceeds the general cap by construction.
+- In the as-of-date month the amount equals `maxSuperContributionThisYear = min(maximumModelledExtraConcessionalContribution, salary + bonus)`. The engine/domain boundary exposes it for each person next to `maximumModelledExtraConcessionalContribution`, and the UI shows it as this year's amount without doing the maths.
+
+The contribution is computed in one place, with the month's resolved super rules, and used by both the accumulation and the retirement-date search.
 
 ### Future projected concessional-cap treatment
 
@@ -3662,7 +3724,18 @@ export interface SequenceOfReturnsScenarioResult {
   retirementCashRemainingReal: number;
   retirementCashExhausted: boolean;
 
-  minimumInvestedAssetsReal: number;
+  // §6.1.6: lowest month-end accessible assets over the retired months, in
+  // as-of-date dollars, and the earliest month it occurs. Excludes super
+  // that can't yet be accessed. Replaces minimumInvestedAssetsReal (M8).
+  minimumAccessibleAssetsReal: number;
+  minimumAccessibleAssetsMonth: ISODate;
+
+  // §6.1.6: unfunded cash flow over the scenario, each month deflated to
+  // as-of-date dollars, and the number of months with any. 0 when every
+  // month is funded.
+  unfundedSpendingReal: number;
+  unfundedMonthCount: number;
+
   projectedEndingAssetsReal: number;
 }
 
@@ -4374,7 +4447,9 @@ Required dedicated tests. Each names, in parentheses, the section that defines t
 - additional-work-after-FIRE months (§14.11),
 - projection end when youngest person reaches target age (§6),
 - display rounding helpers tested separately from model calculations (§4.8).
-- each input-validation error listed in §19, rejected at its input path, and each warning code listed in §19, raised under the condition stated there and not otherwise (§19).
+- each input-validation error listed in §19, rejected at its input path, and each warning code listed in §19, raised under the condition stated there and not otherwise (§19),
+- Max super (§9.3, Max super), with Inflation 2.5%, as-of date 1 August 2026, SG 12%, no bonus and no real salary growth, the annual-rate contribution in the given month: salary $145,000: **$15,100.00** in Aug 2026 (gross concessional exactly the $32,500 cap), **$14,701.66** in Jul 2027 (salary $148,319.49), **$16,300.62** in Jul 2029 (salary $155,828.16, cap $35,000) and **$18,333.14** in Jul 2030 (salary $159,723.86, cap $37,500); salary $260,000: **$1,300.00** in Aug 2026 and **$0.40** in Jul 2028 (salary $272,600.99 above the maximum contribution base, SG $32,499.60); salary $20,000: **$20,000.00** in Aug 2026 (limited by salary); a fixed $10,000 in amount mode: **$10,228.93** in Jul 2027 (inflation only); a $20,000 qualifying bonus against a non-qualifying one; Division 293 at taxable income $250,000 applied to the Max super contribution as §9.4; Extra super contributions Off sending 0 for both people; and the example result unchanged when no person uses Max super. The cap path behind these values is the engine's own continuation (§4.7); the M8c brief recomputes and pins every value,
+- the return defaults recomputed from the return assumptions rule file (§6): the yearly-rebalanced 40/60 mix's annualised nominal return over 1996–97 to 2025–26 (8.93%), its real return with RBA G1 CPI (6.09%), plus 2.5% inflation less the 0.3% fee allowance (8.44%), rounded down to 0.5% gives **0.08**.
 
 #### Sequence of returns and reserve-aware retirement
 
@@ -4425,7 +4500,8 @@ Projection ledger and reproducibility (§17.1, §17.2, §18.1):
 - repeated runs and a structured-clone round trip giving deep-equal results (invariant 94),
 - a stored fingerprint of the example scenario's result that fails when the result changes without a `MODEL_VERSION` bump,
 - `ruleSetSummary.versionsUsed` listing the tax versions resolved across the projection with their source URLs, and each value's `value` equal to its rule file,
-- the returned result's structured-clone size for the performance suite's worst-case scenario staying under the budget of §24.
+- the returned result's structured-clone size for the performance suite's worst-case scenario staying under the budget of §24,
+- scenario diagnostics (§6.1.6): a synthetic golden (one person, super accessible only after retirement year 10, a non-super bridge that the Market crash exhausts) where `minimumAccessibleAssetsMonth` is the first unfunded month, `minimumAccessibleAssetsReal` is 0 within 1e-6 and `unfundedSpendingReal` is the deflated unfunded cash flow of the months from the first unfunded month to the month before super access (end-of-month flows in the access month can use super, as `superAccessibleForEndOfMonth`), less the part of the first unfunded month that was funded; a property over all four scenarios of the example and the fixtures that `unfundedMonthCount > 0` exactly when `failureReason === 'unfunded_month'`, with `minimumAccessibleAssetsReal ≤ 1e-6` in those scenarios and `unfundedSpendingReal ≥ 0` always; on the example, every stress scenario that runs short has an `unfundedSpendingReal` and `failureDate` different from each other one that runs short, and `expected` has `unfundedSpendingReal = 0` and `minimumAccessibleAssetsReal > 0`; which scenarios run short, and the month of the expected minimum, are pinned by the M8c brief from the example after the new defaults; and for `expected`, `minimumAccessibleAssetsReal` equal to the minimum retired-month `accessibleInvestableAssetsReal` of the base projection.
 
 ### 23.2 Boundary tests
 
@@ -4720,10 +4796,10 @@ Usage analytics counts how the calculators are used: visits, which calculator is
 Sections:
 
 - FIRE Planner results: `important_assumptions` (**Important assumptions**), `government_values` (**Government values used**) and `projection_by_year` (**Projection by year**).
-- FIRE Planner methodology: `methodology`, when the user follows any methodology link (the Home calculator card's, **Methodology and assumptions** in the FIRE header, or **How this is calculated** at the foot of FIRE Results). It shows **How the FIRE calculation works** on Home. The header and Results-foot links also change the view, so they send a `page_view` of `home` too.
+- FIRE Planner methodology: `methodology`, when the user follows either methodology link (the Home calculator card's **How the FIRE calculation works**, or **How the calculation works** in the FIRE header). It shows **How the FIRE calculation works** on Home. The header link also changes the view, so it sends a `page_view` of `home` too.
 - Debt Recycling results: `details` (**Details**), `loan_split_comparison` (**Compare loan split strategies**, inside **Details**) and `yearly_breakdown` (**Year by year**, inside **Details**). Each counts when it is opened, so opening more than one sends each.
 
-**How this total adds up** and **How the calculators have been checked** send nothing: the first is shown only when a FIRE date exists, and the second is a part of About, which sends its own `page_view`. Nor do **About the example figures**, **About these estimates**, the Moneysmart link, **Report a problem**, the crash screen's **Clear saved data** or the **Support Ocker Calcs** link (`UI_DESIGN.md` §3, §14A): there is no `donate_opened` event (roadmap D25 as amended). The Terms of use, Privacy and Changes pages send only their `page_view`.
+**How the calculators have been checked** sends nothing: it is a part of About, which sends its own `page_view`. Nor do **About the example figures**, **About these estimates**, the Moneysmart link, **Report a problem**, the crash screen's **Clear saved data** or the **Support Ocker Calcs** link (`UI_DESIGN.md` §3, §14A): there is no `donate_opened` event (roadmap D25 as amended). The Terms of use, Privacy and Changes pages send only their `page_view`.
 
 A result section counts only if it is shown for every calculated result. Input sections never send an event. Nor do **Needs attention** and the sequence-risk disclosures, because whether they appear depends on the result.
 
@@ -4878,7 +4954,7 @@ simulationAdjustmentReal                      D
 totalRequiredAccessibleCapitalAtFireReal     A+B+C+D
 ```
 
-`A+B+C` is the analytical estimate. `D` is the signed reconciliation to the authoritative full-simulation capital requirement and is positive or negative. The main breakdown never shows `D` as its own row and never presents the analytical subtotal as a competing FIRE number: **Living costs before super is available** shows `A + D`, so the displayed rows add to the authoritative total. A collapsed **How this total adds up** disclosure inside the breakdown shows `A`, `B` and `C` (`C` is left out when the post-super gap is negative), then `D` as **Adjustment from the full retirement projection**, then the total, with a helper saying that the adjustment is the difference between the quick estimate and the full month-by-month retirement projection, and is not a tax or a fee (`UI_DESIGN.md` §15 defines both sets of rows and their rounding).
+`A+B+C` is the analytical estimate. `D` is the signed reconciliation to the authoritative full-simulation capital requirement and is positive or negative. The main breakdown never shows `D` as its own row and never presents the analytical subtotal as a competing FIRE number: **Living costs before super is available** shows `A + D`, so the displayed rows add to the authoritative total (`UI_DESIGN.md` §15 defines the rows and their rounding). The analytical parts and `D` are kept for diagnostics and the scenario summary, and aren't shown (**How this total adds up** was removed in M8, roadmap D33).
 
 The Emergency fund is shown separately as **Emergency cash kept aside**. It is not part of `totalRequiredAccessibleCapitalAtFireReal`.
 
@@ -4927,7 +5003,7 @@ The regulatory position is in §2.7. Debt Recycling is designed to meet Instrume
 
 Normal browser printing must remain usable. So that a result can be reproduced (§18.1), Results offer a local export of the projection and a scenario summary, each showing `MODEL_VERSION` and the as-of date (`UI_DESIGN.md` §16). There is no compliance-retention store, and user financial data is never stored server-side (§25).
 
-FIRE Results link to **How this is calculated** (the explanation above) and both calculators to **How the calculators have been checked** (`UI_DESIGN.md` §3), a plain summary of `docs/CONFIDENCE.md` that says which parts are checked against official material and which only for internal consistency.
+The FIRE header links to the explanation above (**How the calculation works**), and both calculators' Results link to **How the calculators have been checked** (`UI_DESIGN.md` §3), a plain summary of `docs/CONFIDENCE.md` that says which parts are checked against official material and which only for internal consistency.
 
 ## 27. Current rule snapshot used to bootstrap implementation
 
@@ -5080,10 +5156,12 @@ The CGT method (cost-base indexation with the minimum rate, §7.9, §27) is a mo
 
 ### Product-default reference
 
-- Betashares Diversified All Growth ETF (DHHF) — reference source for editable example/default return composition only:
-  https://www.betashares.com.au/fund/diversified-all-growth-etf/
-- DHHF factsheet — underlying index yield / franked yield reference where used by the default assumptions:
-  https://www.betashares.com.au/files/factsheets/DHHF-Factsheet.pdf
+Sources for the editable default returns only (§6; roadmap D32 (2), D33 (4)). Neither is named in the UI.
+
+- Vanguard Investments Australia — 2026 Vanguard Index Chart (data: Andex Charts Pty Ltd, June 2026), "Financial year total returns (%) for the major asset classes", 1997 to 2026, Australian shares and international shares (unhedged) used; Australian shares 9.0% a year and international shares 8.6% a year over 1 July 1996 to 30 June 2026. Checked 1 December 2026:
+  https://fund-docs.vanguard.com/AU-Vanguard_Index_Chart_Brochure.pdf
+- Reserve Bank of Australia — Table G1 Consumer Price Inflation, series GCPIAG (published 29 October 2026): 46.31 at June 1996, 102.31 at June 2026. Checked 1 December 2026:
+  https://www.rba.gov.au/statistics/tables/csv/g1-data.csv
 
 ### Australian Securities and Investments Commission
 
@@ -5287,7 +5365,7 @@ This section defines each engine term once. Other sections use the term and link
 | Calculation-consistency warning | `AUTHORITATIVE_SIMULATION_INCONSISTENCY`: the fresh rerun of the selected candidate, or the `expected` SOR scenario, failed. | This result could not be verified reliably | §6.1.5, §14.9, §19 |
 | Display rounding | Rounding applied only when a value is shown: 3 significant figures for headline projected amounts, $100 for detail. Calculations never use rounded values. | — | §4.8, §26 |
 | Primary comparison metric | Standalone: `afterTaxStrategyWealthReal`, cash or offset plus investments less remaining mortgage debt and embedded tax at the comparison date, in today's dollars. Excludes the home. | Projected after-tax wealth | `DEBT_RECYCLING.md` §17 |
-| Headline result (standalone) | The selected Prioritise offset, Invest directly and Debt recycle wealth, with signed differences from Offset and the configuration behind each; the highest is marked in neutral styling, with a caveat that it depends on the assumptions and isn't a recommendation. | Highest estimate (the marker) | `DEBT_RECYCLING.md` §18 |
+| Headline result (standalone) | The selected Prioritise offset, Invest directly and Debt recycle wealth, with signed differences from Offset and the configuration behind each; the highest is marked with an accent (roadmap D32 (1)), with a caveat that it depends on the assumptions and isn't a recommendation. | Highest estimate (the marker) | `DEBT_RECYCLING.md` §18 |
 | Scenario matrix | Standalone: every ownership and loan-split combination the engine runs (for a couple 3 Offset, 3 Direct and 45 Debt Recycle cases), with matched comparisons. Only the selected cases are shown. | Compare loan split strategies (the five selected-owner rows) | `DEBT_RECYCLING.md` §19 |
 | Rule file | A dated file under `src/rules` holding one family's government values (tax, Medicare, super or pension) with each value's source, effective date and continuation policy. | — | §20 |
 | Rule refresh | `RULE_REFRESH` in `src/rules/refresh.ts`: the date every rule file was last confirmed against its sources, and any change already dated then. `assessRuleCurrency` turns it into `ruleCurrency` on each result: overdue more than six months after the refresh, or from the next 20 March, 1 July or 20 September after it. | Government rules current to [date]; **Government rules may be out of date** (the notice) | §20, §18 |
@@ -5305,6 +5383,8 @@ This section defines each engine term once. Other sections use the term and link
 ## 31. Change log
 
 This log records how the specification changed. The body describes only current behaviour; history belongs here. Newest entries first.
+
+- **1 December 2026 (M8a, user decisions D32 and D33).** §2.7: the plan-through default is 92 (no longer a 2022/603 gap), the Privacy page names GoatCounter and Ko-fi only, and the accepted risks add the **Highest estimate** accent and the 8.0% default return. §4.6 and §9.3: **Max super** (`extraContributionMode`), recalculated each month from the cap and expected employer super; fixed amounts still grow with inflation only. §5.2: `extraContributionMode`. §6: default returns come from share index history in `src/rules/returnAssumptions` (8.0% in super, outside super and in Debt Recycling), replacing the DHHF reference. §6.1.6: Sequence risk diagnostics use money that can be reached (`minimumAccessibleAssetsReal`, `minimumAccessibleAssetsMonth`, `unfundedSpendingReal`, `unfundedMonthCount`), replacing `minimumInvestedAssetsReal`. §18: the scenario result type. §23.1: Max super, return-default and diagnostics tests. §25.1: the methodology links renamed, **How this is calculated** and **How this total adds up** removed. §26: the reconciliation disclosure removed. §28: the index-history and CPI sources. §30: the marker has an accent.
 
 - **30 November 2026 (M7a, user decisions D28 and D29).** §2.7 now records the legal self-assessment (`docs/LEGAL_SELF_ASSESSMENT.md`): Debt Recycling is designed to meet Instrument 2026/41 s8; FIRE does not claim 2022/603 (D29 A); product-neutral, no credit assistance, no tax agent service, no compliance claims; the remaining risks accepted on 30 November 2026 (D29 C); the instrument dates to recheck at each rule refresh. §26: the one required "consider getting advice" sentence is allowed inside the reliance statement; "best", "optimal", "winner", "you can afford" and "on track" are banned, as is any suggested action drawn from a result; **Highest estimate** is named. §20: new Rule refresh subsection, `RULE_REFRESH` (last confirmed refresh 25 November 2026) and `assessRuleCurrency` (overdue more than six months after the refresh, or on or after the next 20 March, 1 July or 20 September, or a change already dated, with no grace period). §18: `ruleCurrency` on `FireResult` and `RuleCurrency`. §18.1: updating `RULE_REFRESH` bumps `MODEL_VERSION`; adding `ruleCurrency` and `RULES_REFRESH_OVERDUE` in M7b bumps it from `2026.11.0` to the next version for the month that change merges, and the example fingerprint is stored again with it. §19: `RULES_REFRESH_OVERDUE`, added once from `ruleCurrency`. §20: the six-month reason only ever accompanies a known-change reason. §23.2: rule-currency boundary tests with exact dates, including a 20 September refresh. §25: a hosting line (Cloudflare Pages sees requests, never inputs). §25.1: page views for `terms`, `privacy` and `changes`; `render_failed` takes `/terms`, `/privacy` and `/changes` from the path, and the sentence about `/fire` not being restored on load is removed; the usage-counts switch is on the Privacy page; no event for the new links, panels or the crash screen's **Clear saved data**; analytics sends only from the origin `https://ockercalcs.pages.dev`, superseding D23's "`vite preview` builds send real events"; the event set is otherwise unchanged. §26: the closing regulatory paragraph is rewritten to cite §2.7, 2026/41 and 2022/603, and the exception covers the Moneysmart link and the Terms' wording. §28: 2022/603's annotation now says FIRE doesn't claim relief under it; Instrument 2026/41 and Moneysmart are added. §30: **Highest estimate** and Rule refresh rows.
 - **27 November 2026 (M5, user decision).** §17.2: `ProjectionYear` gains `closingTotals` (outside super, super, cash and mortgage debt), the household closing balances the **Projection by year** summary table shows (`UI_DESIGN.md` §16). §22 invariant 93 checks them.
