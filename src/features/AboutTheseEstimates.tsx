@@ -2,7 +2,7 @@ import type { RuleCurrency } from '../engine'
 import { focusAfterRender } from './focusAfterRender'
 import { formatDate } from './formatDate'
 
-export const presentValueSentence = "Amounts are in today's dollars: future amounts converted back to today's value using your Inflation assumption."
+export const presentValueSentence = "Amounts are in today's dollars."
 
 const calculatorCopy = {
   fire: {

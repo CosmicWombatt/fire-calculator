@@ -133,8 +133,8 @@ describe('secondary FIRE result mapping', () => {
   it('places a positive super top-up inside the additive capital rows', () => {
     const view = buildSecondaryFireResultView(resultWithGap(150_000, 140_000))!
     expect(view.rows).toEqual([
-      { label: 'Living costs before super is available', value: 620_000 },
-      { label: 'Mortgage costs before super is available', value: 180_000 },
+      { label: 'To cover living costs until super is available', value: 620_000 },
+      { label: 'To cover mortgage costs until super is available', value: 180_000 },
       { label: 'Extra capital needed after super access', value: 140_000 },
     ])
     expect(view.totalRequiredAtFire).toBe(940_000)
@@ -159,7 +159,7 @@ describe('secondary FIRE result mapping', () => {
           .analyticalTotalRequiredAccessibleCapitalAtFireReal + adjustment
       const view = buildSecondaryFireResultView(result)!
       expect(view.rows[0]).toEqual({
-        label: 'Living costs before super is available',
+        label: 'To cover living costs until super is available',
         value: 620_000 + adjustment,
       })
       expect(view.rows.map(({ label }) => label)).not.toContain('Projection and tax adjustment')
@@ -188,8 +188,8 @@ describe('secondary FIRE result mapping', () => {
     }
     const view = buildSecondaryFireResultView(result)!
     expect(view.rows).toEqual([
-      { label: 'Living costs before super is available', value: 620_000 },
-      { label: 'Mortgage costs before super is available', value: 180_000 },
+      { label: 'To cover living costs until super is available', value: 620_000 },
+      { label: 'To cover mortgage costs until super is available', value: 180_000 },
       { label: 'Extra capital needed after super access', value: 140_000 },
     ])
     expect(view.totalRequiredAtFire).toBe(940_000)
@@ -203,8 +203,8 @@ describe('secondary FIRE result mapping', () => {
 
     const view = buildSecondaryFireResultView(result)!
     expect(view.rows).toEqual([
-      { label: 'Living costs before super is available', value: 909_900 },
-      { label: 'Mortgage costs before super is available', value: 180_000 },
+      { label: 'To cover living costs until super is available', value: 909_900 },
+      { label: 'To cover mortgage costs until super is available', value: 180_000 },
       { label: 'Extra capital needed after super access', value: 140_100 },
     ])
     expect(view.totalRequiredAtFire).toBe(1_230_000)
@@ -218,8 +218,8 @@ describe('secondary FIRE result mapping', () => {
 
     const view = buildSecondaryFireResultView(result)!
     expect(view.rows).toEqual([
-      { label: 'Living costs before super is available', value: 4_480 },
-      { label: 'Mortgage costs before super is available', value: 1_200 },
+      { label: 'To cover living costs until super is available', value: 4_480 },
+      { label: 'To cover mortgage costs until super is available', value: 1_200 },
     ])
     expect(view.totalRequiredAtFire).toBe(5_680)
     expect(view.rows.reduce((sum, row) => sum + row.value, 0)).toBe(view.totalRequiredAtFire)
@@ -231,7 +231,7 @@ describe('secondary FIRE result mapping', () => {
 
     const view = buildSecondaryFireResultView(result)!
     expect(view.rows).toEqual([
-      { label: 'Living costs before super is available', value: view.totalRequiredAtFire },
+      { label: 'To cover living costs until super is available', value: view.totalRequiredAtFire },
     ])
   })
 

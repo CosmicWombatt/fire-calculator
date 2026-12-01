@@ -581,7 +581,7 @@ test('mortgage strategy changes displayed financial results', async ({ page }) =
   const total = page.locator('.capital-summary > .capital-breakdown .capital-breakdown__total dd')
   const continueTotal = await total.textContent()
   await expect(page.locator('.results-panel').getByRole('heading', { name: 'Mortgage when you retire' })).toHaveCount(0)
-  await expect(page.locator('.capital-summary > .capital-breakdown')).toContainText('Mortgage costs before super is available')
+  await expect(page.locator('.capital-summary > .capital-breakdown')).toContainText('To cover mortgage costs until super is available')
   await expect(page.getByText('While working', { exact: true })).toHaveCount(0)
   await expect(page.getByText('At retirement', { exact: true })).toHaveCount(0)
 

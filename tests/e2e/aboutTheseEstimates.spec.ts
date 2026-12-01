@@ -50,7 +50,7 @@ for (const [width, height] of [[1440, 900], [768, 900], [375, 844]] as const) {
           await expect(block).not.toContainText(presentValueSentence)
           await expect(block.locator('xpath=following-sibling::*[1]')).toContainText('Investments needed when you retire')
           await expect(page.locator('.capital-summary .result-note')).toHaveText(
-            presentValueSentence + ' The total comes from a month-by-month projection to the end of your plan, including tax on investment income.',
+            presentValueSentence,
           )
         }
 

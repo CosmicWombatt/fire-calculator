@@ -2,7 +2,7 @@ import type { FireResult } from '../../engine'
 import { roundDetailAmount, roundHeadlineAmount } from '../displayMoney'
 
 export interface CapitalRequirementRow {
-  label: 'Living costs before super is available' | 'Mortgage costs before super is available' | 'Extra capital needed after super access'
+  label: 'To cover living costs until super is available' | 'To cover mortgage costs until super is available' | 'Extra capital needed after super access'
   value: number
 }
 export interface ResultEvent { date: string; label: string; kind: 'fire' | 'super' | 'mortgage' | 'pension' }
@@ -71,8 +71,8 @@ export function buildSecondaryFireResultView(result: FireResult): SecondaryFireR
     const displayedMortgage = roundDetailAmount(requirement.preSuperMortgageCapitalAtFireReal)
     const displayedPostSuper = roundDetailAmount(requirement.positivePostSuperGapCapitalAtFireReal)
     const displayedLiving = displayedTotal - displayedMortgage - displayedPostSuper
-    rows.push({ label: 'Living costs before super is available', value: displayedLiving })
-    if (displayedMortgage !== 0) rows.push({ label: 'Mortgage costs before super is available', value: displayedMortgage })
+    rows.push({ label: 'To cover living costs until super is available', value: displayedLiving })
+    if (displayedMortgage !== 0) rows.push({ label: 'To cover mortgage costs until super is available', value: displayedMortgage })
     if (displayedPostSuper > 0) rows.push({ label: 'Extra capital needed after super access', value: displayedPostSuper })
     capitalRowsReconcile = rows.reduce((sum, row) => sum + row.value, 0) === displayedTotal
 

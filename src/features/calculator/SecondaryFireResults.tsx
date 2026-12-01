@@ -59,8 +59,8 @@ function ResultsChart({ title, context, points, events, firstLabel, secondLabel,
 const DetailList = ({ children }: { children: ReactNode }) => <dl className="secondary-detail-list">{children}</dl>
 
 const capitalRowHelp: Record<CapitalRequirementRow['label'], string> = {
-  'Living costs before super is available': 'Covers your living costs from your retirement date until super can be withdrawn. It includes the effect of tax, investment returns, timing, any Age Pension and the amount to leave at the end, from the full month-by-month projection.',
-  'Mortgage costs before super is available': 'Covers your mortgage repayments, or paying off the loan, from your retirement date until super can be withdrawn.',
+  'To cover living costs until super is available': 'Covers your living costs from your retirement date until super can be withdrawn. It includes the effect of tax, investment returns, timing, any Age Pension and the amount to leave at the end, from the full month-by-month projection.',
+  'To cover mortgage costs until super is available': 'Covers your mortgage repayments, or paying off the loan, from your retirement date until super can be withdrawn.',
   'Extra capital needed after super access': "Super isn't projected to cover all later spending on its own, so this extra amount is needed at retirement for those later years.",
 }
 
@@ -84,7 +84,7 @@ export function SecondaryFireResults({ result, view = buildSecondaryFireResultVi
         ))}
         <div className="capital-breakdown__total"><dt>Total investments needed at retirement</dt><dd>{formatMoney(view.totalRequiredAtFire)}</dd></div>
       </dl>
-      <p className="result-note">{presentValueSentence} The total comes from a month-by-month projection to the end of your plan, including tax on investment income.</p>
+      <p className="result-note">{presentValueSentence}</p>
       {view.capitalRowsReconcile === false && <p className="result-mapping-warning">The displayed capital components do not match the calculated total.</p>}
     </section>}
     {view.emergencyFund !== null && <div className="emergency-fund-result"><span>Emergency cash kept aside</span><strong>{formatDetailMoney(view.emergencyFund)}</strong><p>This cash remains set aside throughout the calculation.</p></div>}
