@@ -296,6 +296,7 @@ export function validateInputs(
     }
 
     if (
+      person.extraContributionMode !== 'max_super' &&
       Number.isFinite(person.annualSalarySacrifice) &&
       Number.isFinite(person.annualSalaryExcludingSuper) &&
       Number.isFinite(person.annualBonus) &&
@@ -680,7 +681,7 @@ export function validateInputs(
     const resolution = contributionRules.resolveSuper(inputs.asOfDate)
     if (resolution.status !== 'missing') {
       inputs.people.forEach((person, index) => {
-        if (!contributionInputsUsable(person)) return
+        if (person.extraContributionMode === 'max_super' || !contributionInputsUsable(person)) return
         const maximum = calculateMaximumModelledExtraContribution(person, resolution.value)
         if (person.annualSalarySacrifice > maximum) {
           addError(errors, 'CONCESSIONAL_CONTRIBUTION_EXCEEDS_MODELLED_MAXIMUM', `people[${index}].annualSalarySacrifice`, 'Salary sacrifice must not exceed the current-year maximum extra contribution included.')

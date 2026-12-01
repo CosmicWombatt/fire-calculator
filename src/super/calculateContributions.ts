@@ -120,3 +120,13 @@ export function calculateMaximumModelledExtraContribution(
       withoutVoluntaryContributions.employerContribution,
   )
 }
+
+export function calculateMaxSuperSalarySacrifice(
+  inputs: SuperContributionInputs,
+  rules: SuperRuleSet,
+): number {
+  return Math.min(
+    calculateMaximumModelledExtraContribution(inputs, rules),
+    inputs.annualSalaryExcludingSuper + inputs.annualBonus,
+  )
+}

@@ -9,7 +9,7 @@ import type { FireInputs, ISODate } from '../types/inputs'
 import type { ProjectionMonth } from '../types/projection'
 import type { FireCapitalRequirement, FireResult, RuleSetSummary } from '../types/result'
 import type { ModelWarning } from '../types/warnings'
-import { buildWorkingAccumulationPath, type AccumulationMedicareLevyCalculator, type WorkingAccumulationMonth, type WorkingAccumulationPath } from './accumulate'
+import { buildWorkingAccumulationPath, nominalEmploymentInputs, type AccumulationMedicareLevyCalculator, type WorkingAccumulationMonth, type WorkingAccumulationPath } from './accumulate'
 import { assessRuleCurrency } from './assessRuleCurrency'
 import { searchEarliestFireDate, type CandidateFireSearchDiagnostics, type CandidateRetirementFeasibilityEvaluator } from './candidateFireSearch'
 import { addCalendarMonths, calculateExactAge, calendarMonthsBetween, compareISODates, firstDayOfMonth, getMonthTargetAgeReached, getProjectionStartMonth } from './dates'
@@ -599,7 +599,11 @@ function buildNoStrategyReadyResult(input: {
 }
 
 function calculateHeadroom(inputs: FireInputs, superRules: SuperRuleSet): Record<string, number> {
-  return Object.fromEntries(inputs.people.map((person) => [person.id, calculateContributions(person, superRules).additionalConcessionalContributionHeadroom]))
+  const asOfMonth = firstDayOfMonth(inputs.asOfDate)
+  return Object.fromEntries(inputs.people.map((person) => {
+    const asOfEmployment = nominalEmploymentInputs(person, inputs, asOfMonth, superRules)
+    return [person.id, calculateContributions(asOfEmployment, superRules).additionalConcessionalContributionHeadroom]
+  }))
 }
 
 function buildRuleSetSummary(

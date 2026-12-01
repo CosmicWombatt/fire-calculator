@@ -5,7 +5,7 @@ import {
 import { validateInputs } from './model/validateInputs'
 import type { FireInputs } from './types/inputs'
 import type { FireResult } from './types/result'
-export { getMaximumModelledExtraContribution } from './super/maximumModelledExtraContribution'
+export { getMaximumModelledExtraContribution, getMaxSuperContributionThisYear } from './super/maximumModelledExtraContribution'
 export { calculateExactAge } from './model/dates'
 export { assessRuleCurrency } from './model/assessRuleCurrency'
 export { RULE_REFRESH, type RuleRefreshMetadata } from './rules/refresh'
